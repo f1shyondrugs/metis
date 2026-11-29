@@ -60,6 +60,7 @@ export type ToolCallData = {
   id: string;
   name: string;
   status: string;
+  questionResolved?: boolean;
   phase?: "preparing" | "executing";
   inputChars?: number;
   detail?: string;
@@ -297,7 +298,7 @@ export const ToolCallChip = memo(function ToolCallChip({
   const resolvedName = display.name || name;
   const searchResult = useMemo(() => /(?:^|__|[.:])(?:grep_search|file_search)$/.test(resolvedName) ? workspaceSearchResult(result) : undefined, [resolvedName, result]);
   const deleteTool = /(^|[._:/-])(delete|remove|unlink)(?=[._:/-]|$)/i.test(resolvedName);
-  const headline = useMemo(() => toolCallHeadline({ name: resolvedName, kind: resolvedKind, input, detail, path, hostnames }), [resolvedName, resolvedKind, input, detail, path, hostnames]);
+  const headline = useMemo(() => toolCallHeadline({ name: resolvedName, kind: resolvedKind, input, result, detail, path, hostnames }), [resolvedName, resolvedKind, input, result, detail, path, hostnames]);
   const sourceLabel = toolSourceLabel({ name, input, kind: resolvedKind, source });
   const Icon = deleteTool && (resolvedKind === "edit" || headline.icon === "edit")
     ? Trash2
@@ -322,10 +323,10 @@ export const ToolCallChip = memo(function ToolCallChip({
           ) : null}
           <Icon className={cn("size-3 shrink-0 opacity-70", failed && "text-destructive")} />
           {failed ? <span className="shrink-0 text-destructive">{/cancel/i.test(status) ? "Canceled" : "Failed"}</span> : null}
-          <span className={cn("truncate", deleteTool && "text-rose-400/80")}>{headline.title}{sourceLabel ? <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50" title={sourceLabel}>{sourceLabel}</span> : null}</span>
+          <span className={cn("truncate", headline.wait && "shrink-0", deleteTool && "text-rose-400/80")}>{headline.title}{sourceLabel ? <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50" title={sourceLabel}>{sourceLabel}</span> : null}</span>
           {searchResult ? <span className="shrink-0 text-[10px] text-muted-foreground">{workspaceSearchCount(searchResult)}</span> : null}
           {previewText ? (
-            <span className="hidden truncate text-muted-foreground/45 sm:inline">· {previewText}</span>
+            <span className={cn("truncate", headline.wait ? "text-muted-foreground" : "hidden text-muted-foreground/45 sm:inline")}>· {previewText}</span>
           ) : null}
           {kind === "subagent" && subagent?.model ? (
             <span className="shrink-0 text-[10px] text-muted-foreground/50">{subagent.model}</span>
@@ -411,6 +412,7 @@ export const ToolCallChip = memo(function ToolCallChip({
             onOpenWorkspace={() => { setUserOpen(false); onOpenWorkspace?.(); }}
             onBuildPlan={(plan, options) => { setUserOpen(false); onBuildPlan?.(plan, options); }}
             onNavigate={() => setUserOpen(false)} buildDisabled={buildDisabled} />
+          {headline.wait && headline.preview ? <p className="mb-2 break-words text-foreground">{headline.preview}</p> : null}
           {noteReferences.length > 0 ? <section aria-label="Referenced notes" className="mb-3 space-y-1 border-b border-border pb-3">
             {noteReferences.map(note => <a key={note.id} href={note.noteLink}
               className="flex min-h-8 items-center gap-2 rounded px-1.5 text-foreground hover:bg-muted"
@@ -506,7 +508,9 @@ export const ToolCallGroup = memo(function ToolCallGroup({
  : undefined;
  const preparingTool = latestPreparingTool(entries);
  const groupTitle = activityGroupLabel(entries, combinedThinking);
-  const groupOpen = userOpen ?? Boolean(live || autoExpand);
+  const resolvedQuestionOnly = entries.length > 0 && entries.every(tool => tool.questionResolved)
+    && combinedThinking?.done !== false;
+  const groupOpen = userOpen ?? (!resolvedQuestionOnly && Boolean(live || autoExpand));
   const openWorkspace = (tool: ToolCallData) => {
     const url = tool.inputUrl || tool.resultUrl;
     if (!url) { onOpenWorkspace?.(tool); return; }

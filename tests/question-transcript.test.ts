@@ -28,6 +28,23 @@ test("answer sits immediately after ask_user, before later tools and final text,
   assert.equal(projectChatTranscript(projected).filter(item => item.kind === "message").length, 5);
 });
 
+test("an exact submitted form removes a stale running presentation without rewriting stored tool events", () => {
+  const call = { ...ask("ask"), status: "running", phase: "executing" };
+  const reading = { id: "read", type: "tool", name: "read_file", status: "running" };
+  const origin: Message = { id: "source", role: "assistant", content: "", parts: [call, reading], streaming: true };
+  const resolved = { ...answer("q"), questionAnswer: { questionId: "q", assistantMessageId: "source", toolCallId: "ask" } };
+  const result = projectQuestionTranscript([origin, resolved]);
+  assert.equal(result[0].parts?.[0].questionResolved, true);
+  assert.equal(result[0].parts?.[0].status, "completed");
+  assert.equal(result[0].parts?.[0].result, undefined);
+  assert.equal(result[2].parts?.[0].status, "running");
+  assert.equal(origin.parts?.[0].status, "running");
+  const withoutPersistentAnchor = projectQuestionTranscript([origin, answer("q")]);
+  assert.notEqual(withoutPersistentAnchor[0].parts?.[0].questionResolved, true);
+  const mismatched: Message = { ...origin, parts: [{ ...call, result: JSON.stringify({questionId:"different"}) }] };
+  assert.notEqual(projectQuestionTranscript([mismatched,resolved])[0].parts?.[0].questionResolved, true);
+});
+
 test("runtime permission confirmations anchor answers before subsequent work", () => {
   for (const name of ["request_runtime_mode_change", "request_mode_change"]) {
     const message: Message = { id: "assistant", role: "assistant", content: "Before.", parts: [

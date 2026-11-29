@@ -109,12 +109,14 @@ test("provider bridge exposes delegation and self-diagnostics as core tools", ()
     "list_recent_errors",
     "read_error_log_detail",
     "wait",
+    "wait_for",
   ]);
   assert.deepEqual(selected, [
     "delegate_subagent",
     "subagent_status",
     "list_recent_errors",
     "read_error_log_detail",
+    "wait_for",
   ]);
 });
 

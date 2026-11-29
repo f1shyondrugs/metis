@@ -34,8 +34,20 @@ function native(id:string,delay=0){
  setAutostart:async(value:boolean)=>{state.autostartEnabled=value;return value;},setOverlayCaptureHidden:async(value:boolean)=>{state.hideOverlayFromCapture=value;return value;}}});
 }
 function browser(){nativeId="";delete (window as Window&{metisApp?:unknown}).metisApp;}
+const completedAccounts=new Set<string>();
+const completionWrites=new Map<string,number>();
+let completionReadGate:Promise<void>|undefined,failCompletion=false;
 window.fetch=async(input,init)=>{
  const url=String(input);
+ if(url==="/api/onboarding/completion"){
+  const owner=new Headers(init?.headers).get("X-Metis-Onboarding-Account")!;
+  if(init?.method==="PUT"){
+   completionWrites.set(owner,(completionWrites.get(owner)||0)+1);
+   if(failCompletion){failCompletion=false;return Response.json({error:"Synthetic write failure"},{status:503});}
+   completedAccounts.add(owner);
+  }else await completionReadGate;
+  return Response.json({completed:completedAccounts.has(owner)});
+ }
  if(url.startsWith("/api/onboarding/downloads")){
   const platform=new URL(url,location.origin).searchParams.get("platform");await pause(platform==="windows"?300:40);
   if(downloadFail){downloadFail=false;return Response.json({error:"Synthetic download error"},{status:503});}
@@ -199,11 +211,20 @@ async function run(){
  downloadFail=true;await selectPlatform("linux");await pause(100);
  check(document.querySelector('[role="alert"]')?.textContent?.includes("Synthetic download error"),"download lookup failure is visible");
  await click("Retry");await pause(100);check(!!document.querySelector(".onboarding-downloads a"),"download lookup can retry successfully");
- check(linearNavigation(),"app offer has only Back and Finish navigation");await click("Finish");
+ check(linearNavigation(),"app offer has only Back and Finish navigation");
+ failCompletion=true;await click("Finish");
+ check(!!button("Finish")&&read("alice")?.phase==="app"&&!completedAccounts.has("alice")&&!!document.querySelector('[role="alert"]')?.textContent?.includes("Could not save completion"),"failed Finish leaves pending progress retryable");
+ await click("Finish");
  check(!document.querySelector(".onboarding-tour,.onboarding-tour-highlight")&&read("alice")?.phase==="done","Finish enters workspace directly without cards or target rings");
  check(nav.length===0,"completion never navigates away from the current workspace");
- await mount();check(!document.querySelector(".onboarding-stage"),"completed introduction stays closed after remount");
  const savedWeb=localStorage.getItem(onboardingStorageKey("alice"));
+ localStorage.removeItem(onboardingStorageKey("alice"));
+ let releaseRead!:()=>void;
+ completionReadGate=new Promise<void>(resolve=>{releaseRead=resolve;});
+ await mount();check(!document.querySelector(".onboarding-stage"),"Welcome does not flash before the account check resolves");
+ completionReadGate=undefined;releaseRead();await pause();
+ check(!document.querySelector(".onboarding-stage"),"fresh browser storage honors account completion");
+ localStorage.setItem(onboardingStorageKey("alice"),savedWeb!);
  const savedAppearance=localStorage.getItem(APPEARANCE_STORAGE_KEY);
  await fill("Existing draft","Unsent draft from before replay");
  await click("Replay onboarding");check(!!document.querySelector(".onboarding-stage h1")?.textContent?.includes("Welcome, alice"),"Replay onboarding opens at Welcome despite completed progress");
@@ -222,26 +243,30 @@ async function run(){
   const owner="legacy-tour-"+tourIndex;
   localStorage.setItem(onboardingStorageKey(owner),JSON.stringify({version:1,phase:"tour",tourIndex}));
   await mount(owner);
-  check(!document.querySelector(".onboarding-stage,.onboarding-tour,.onboarding-tour-highlight"),"saved tour step "+tourIndex+" opens directly in workspace");
+  check(!document.querySelector(".onboarding-stage,.onboarding-tour,.onboarding-tour-highlight")&&completedAccounts.has(owner),"saved tour step "+tourIndex+" migrates directly to account completion");
+  await mount(owner);
+  check(completionWrites.get(owner)===1,"legacy completion is not written again after acknowledgement");
  }
  dispatchEvent(new Event("metis:onboarding-open"));await pause();check(!!document.querySelector(".onboarding-stage"),"account menu event can restart a completed guide");
  native("one");await mount("alice");
- check(!document.body.textContent?.includes("Metis · This desktop")&&document.body.textContent?.includes("Welcome, alice")&&read("alice")?.phase==="done","native client is separate from web completion without desktop eyebrow");
+ check(!document.querySelector(".onboarding-stage"),"fresh desktop honors completion from the browser");
+ await mount("native-owner");
+ check(!document.body.textContent?.includes("Metis · This desktop")&&document.body.textContent?.includes("Welcome, native-owner"),"a pending account receives native onboarding without the desktop eyebrow");
  await click("Continue");
  check(!document.querySelector('[aria-label="Get the Metis app"]')&&!!document.querySelector('input[type="checkbox"]'),"native onboarding offers one optional device choice instead of another settings panel");
  check(linearNavigation(),"native device step has only Back and Finish buttons");
  check(permissionCalls===0,"OS permission prompts are never automatic");
- document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();await pause();await click("Finish");check(pairingNavigationCalls===1&&!document.querySelector(".onboarding-stage")&&read("alice","desktop:one")?.phase==="device","opt-in Continue opens real pairing settings without completing or losing the device step");dispatchEvent(new Event("metis:onboarding-open"));await pause();
- await click("Finish");check(!document.querySelector(".onboarding-stage,.onboarding-tour,.onboarding-tour-highlight"),"desktop webview finishes directly without tour cards");check(read("alice","desktop:one")?.phase==="done","native completion is stored for this user/installation");
+ document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();await pause();await click("Finish");check(pairingNavigationCalls===1&&!document.querySelector(".onboarding-stage")&&read("native-owner","desktop:one")?.phase==="device","opt-in Continue opens real pairing settings without completing or losing the device step");dispatchEvent(new Event("metis:onboarding-open"));await pause();
+ await click("Finish");check(!document.querySelector(".onboarding-stage,.onboarding-tour,.onboarding-tour-highlight"),"desktop webview finishes directly without tour cards");check(read("native-owner","desktop:one")?.phase==="done","native completion is stored for this user/installation");
  check(permissionCalls===0&&deviceCalls===0&&serverCalls===0,"Continue never prompts or changes system access");
- const savedDesktop=localStorage.getItem(onboardingStorageKey("alice","desktop:one"));
+ const savedDesktop=localStorage.getItem(onboardingStorageKey("native-owner","desktop:one"));
  await click("Replay onboarding");
  await click("Continue");
  check(!!document.querySelector(".onboarding-stage h1")?.textContent?.includes("Set up this desktop")&&!document.querySelector('.onboarding-stage input[type="checkbox"]'),"desktop webview replay explains device setup without offering a pairing action");
  await click("Finish");
- check(!document.querySelector(".onboarding-stage")&&localStorage.getItem(onboardingStorageKey("alice","desktop:one"))===savedDesktop&&pairingNavigationCalls===1&&permissionCalls===0&&deviceCalls===0&&serverCalls===0,"desktop webview replay leaves install progress, pairing and permissions unchanged");
- native("two");await mount("alice");check(!!document.querySelector(".onboarding-stage"),"another desktop gets an independent guide");
- await mount("bob");check(document.body.textContent?.includes("Welcome, bob"),"another user on this desktop gets their own guide");
+ check(!document.querySelector(".onboarding-stage")&&localStorage.getItem(onboardingStorageKey("native-owner","desktop:one"))===savedDesktop&&pairingNavigationCalls===1&&permissionCalls===0&&deviceCalls===0&&serverCalls===0,"desktop webview replay leaves install progress, pairing and permissions unchanged");
+ native("two");await mount("native-owner");check(!document.querySelector(".onboarding-stage"),"another desktop honors the same account's completion");
+ await mount("native-other");check(document.body.textContent?.includes("Welcome, native-other"),"another user on this desktop gets their own guide");
  native("late",300);root.render(<Harness key={++nonce} owner="late-owner"/>);await pause(20);browser();await mount("other-owner");await pause(400);
  check(document.body.textContent?.includes("Welcome, other-owner")&&!document.body.textContent?.includes("Welcome, late-owner"),"late native-context reply cannot switch another user's onboarding");
  localStorage.setItem(onboardingStorageKey("broken"),"{bad");await mount("broken");check(!!document.querySelector(".onboarding-stage"),"corrupt client progress recovers to welcome");

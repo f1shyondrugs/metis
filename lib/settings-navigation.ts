@@ -12,8 +12,8 @@ export const SETTINGS_SECTIONS: Record<string, SettingsSection[]> = {
     { id: "settings-dictionary", label: "Dictionary", parentSectionId: "settings-voice-input", keywords: "voice words spellings worter wörter worterbuch wörterbuch" },
     { id: "settings-browser", label: "Browser", keywords: "realtime preview stream fps viewport width height echtzeit breite hohe höhe" },
     { id: "settings-browser-storage", label: "Browser storage", parentSectionId: "settings-browser", keywords: "cookies persistent website sessions localstorage sessionstorage speicher sitzungen" },
-    { id: "settings-links", label: "Website & GitHub", keywords: "links website github source code webseite quellcode" },
-    { id: "settings-replay-onboarding", label: "Replay onboarding", keywords: "welcome introduction tutorial wiederholen einführung" },
+    { id: "settings-application-logs", label: "Application logs", keywords: "diagnostics frontend browser API worker runtime errors remote audit protokolle diagnose" },
+    { id: "settings-links", label: "Website, GitHub & desktop download", keywords: "links website github source code webseite quellcode desktop app installer download herunterladen" },
   ],
   models: [
     { id: "settings-usage", label: "Usage", keywords: "quota cost limits tokens plan verbrauch kosten kontingent" },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import {SETTINGS_TABS, settingsOverviewSections, visibleSettingsSections, type SettingsSearchEntry} from "../lib/settings-navigation";
+import {SETTINGS_SECTIONS, SETTINGS_TABS, settingsOverviewSections, visibleSettingsSections, type SettingsSearchEntry} from "../lib/settings-navigation";
 
 const settingsSource = readFileSync(new URL("../components/settings-panel.tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("settings-panel.tsx", settingsSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -112,7 +112,6 @@ test("overview sections preserve navigation order and each visible section has a
     for (const row of elements(overview, "SettingsTile")) {
       const onOpen = attribute(row, "onOpen");
       assert.ok(onOpen && ts.isJsxExpression(onOpen) && onOpen.expression);
-      if (literalAttribute(row, "id") === "settings-replay-onboarding") continue;
       assert.ok(nodes(onOpen.expression, ts.isCallExpression).some(call =>
         ts.isIdentifier(call.expression) && call.expression.text === "openSettingsPane"), literalAttribute(row, "id"));
     }
@@ -146,7 +145,7 @@ test("Devices install step can show macOS and Linux desktop downloads", () => {
 });
 
 test("the shared Website and GitHub footer keeps safe direct destinations and stays outside mobile General", () => {
-  assert.deepEqual(tabIds("general").slice(-2), ["settings-links", "settings-replay-onboarding"]);
+  assert.equal(tabIds("general").at(-1), "settings-links");
   const group = settingsLinksGroup();
   const generalFooter = elements(tabElement("general"), "SettingsExternalLinks");
   assert.equal(generalFooter.length, 1);
@@ -162,6 +161,7 @@ test("the shared Website and GitHub footer keeps safe direct destinations and st
   assert.deepEqual(links.map(link => literalAttribute(link, "href")), [
     "https://metis.f1shy312.com",
     "https://github.com/f1shyondrugs/metis-ai",
+    "https://github.com/f1shyondrugs/Metis-Apps/releases/latest",
   ]);
   for (const link of links) {
     assert.equal(literalAttribute(link, "target"), "_blank");
@@ -169,14 +169,9 @@ test("the shared Website and GitHub footer keeps safe direct destinations and st
   }
 });
 
-test("Replay onboarding is a direct action at the bottom of General", () => {
-  const tile = elements(tabElement("general"), "SettingsTile").find(item => literalAttribute(item, "id") === "settings-replay-onboarding");
-  assert.ok(tile);
-  assert.equal(literalAttribute(tile, "title"), "Replay onboarding");
-  assert.equal(attribute(tile, "onOpen")?.getText(source), "{onReplayOnboarding}");
-  const guard = tile.parent;
-  assert.ok(ts.isConditionalExpression(guard));
-  assert.equal(guard.condition.getText(source), "onReplayOnboarding");
+test("General no longer shows replay onboarding or a dead search destination", () => {
+  assert.ok(!tabIds("general").includes("settings-replay-onboarding"));
+  assert.ok(!SETTINGS_SECTIONS.general.some(section => section.id === "settings-replay-onboarding"));
 });
 
 function functionDeclaration(name: string) {
@@ -284,6 +279,23 @@ test("Passkeys use a peer Security detail with search and focus-return navigatio
     nav.openSettingsSearchResult({id: "settings-passkeys", sectionId: "settings-passkeys", tab: "security", label: "Passkeys", category: "Security"});
     assert.deepEqual({tab: nav.state.tab, menu: nav.state.menu, pane: nav.state.pane, target: nav.state.target},
       {tab: "security", menu: false, pane: "passkeys", target: "pane"});
+  }
+});
+
+test("Application logs load only in their General detail and return focus to the tile", () => {
+  const sectionId = "settings-application-logs";
+  assert.equal(elements(tabElement("general"), "SettingsApplicationLogs").length, 0);
+  assert.equal(elements(paneNode("application-logs"), "SettingsApplicationLogs").length, 1);
+  assert.equal(elements(source, "SettingsApplicationLogs").length, 1);
+  for (const mobile of [true, false]) {
+    const nav = navigationHarness(mobile);
+    nav.openSettingsCategory("agent");
+    nav.openSettingsSearchResult({ id: sectionId, sectionId, tab: "general", label: "Application logs", category: "General" });
+    assert.deepEqual({ tab: nav.state.tab, menu: nav.state.menu, pane: nav.state.pane, target: nav.state.target },
+      { tab: "general", menu: false, pane: "application-logs", target: "pane" });
+    nav.backToSettings(sectionId);
+    assert.equal(nav.state.pane, "tab");
+    assert.equal(nav.state.target, sectionId);
   }
 });
 

@@ -827,6 +827,67 @@ export function resolveToolAction(name?: string, kind?: string): {
   return { verb: "Used", icon: "other", category: "tool" };
 }
 
+// Only promote explicit fields from core wait tools, not arbitrary
+// status messages, browser DOM text, selector strings, or child MCP output.
+function waitHeadline(name: string, payload: Record<string, unknown> | undefined, result?: string) {
+  const tool = name.replace(/^mcp__metis_ai__/, "");
+  const nestedTool = stringField(payload, "tool") || stringField(payload, "toolName") || stringField(payload, "tool_name");
+  const nested = parseNestedArgs(payload?.arguments) || parseNestedArgs(payload?.args);
+  const server = stringField(payload, "server");
+  const routedName = nested && nestedTool?.replace(/^mcp__metis_ai__/, "");
+  const routed = routedName && (routedName === tool || isMcpWrapperName(tool));
+  if (routed && server && server !== "metis_ai") return undefined;
+  const identity = routed ? routedName : tool;
+  const args = routed ? nested : payload;
+
+  if (identity === "browser_wait_for") {
+    const condition = stringField(args, "selector") ? "Visible element"
+      : stringField(args, "text") ? (args?.exact === true ? "Exact visible text" : "Visible text")
+        : undefined;
+    const timeout = args?.timeout_ms;
+    const preview = [condition, typeof timeout === "number" && Number.isInteger(timeout) && timeout >= 250 && timeout <= 30_000
+      ? `Timeout: ${timeout / 1000}s` : undefined].filter(Boolean).join(" · ");
+    return { title: "Browser wait", preview: preview || undefined };
+  }
+  if (identity === "wait_for") {
+    const event = args?.event;
+    const condition = event === "subagent.terminal" ? "Subagent completion"
+      : event === "browser.download.completed" ? "Browser download" : undefined;
+    const response = unwrapToolRecord(result);
+    const outcome = condition && response && response.event === event && response.isError !== true ? response.outcome : undefined;
+    const status = outcome === "matched" ? "Event observed" : outcome === "timed_out" ? "Timed out"
+      : outcome === "cancelled" ? "Cancelled" : outcome === "not_found" ? "Not available" : undefined;
+    const timeout = args?.timeoutMs;
+    const limit = typeof timeout === "number" && Number.isInteger(timeout) && timeout >= 1 && timeout <= 30_000
+      ? `Timeout: ${timeout / 1000}s` : undefined;
+    const preview = [condition, status ?? limit].filter(Boolean).join(" · ");
+    return { title: "Event wait", preview: preview || undefined };
+  }
+  if (identity !== "wait") return undefined;
+
+  const reason = stringField(args, "reason");
+  // An activity summary is not a raw-data surface. Omit suspicious, oversized
+  // or control-bearing reasons rather than clipping potentially sensitive data.
+  const safeReason = reason && reason.length <= 500 &&
+    !/[<>\p{Cf}\p{Cc}]/u.test(reason) &&
+    !/https?:\/\/|\b(?:bearer|password|secret|token|credential|cookie|api[_ -]?key)\b|\b(?:sk-|gh[pousr]_|xox[baprs]-|AKIA[A-Z0-9]{16})|[A-Za-z0-9+/_=-]{32,}/i.test(reason)
+    ? compactToolPreview(reason, 82)
+    : undefined;
+  const response = unwrapToolRecord(result);
+  const until = response?.isError !== true && typeof response?.waitedMs === "number" && response.waitedMs > 0
+    ? stringField(response, "waitingUntil") : undefined;
+  const deadline = until && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(until) &&
+    Number.isFinite(Date.parse(until)) && new Date(until).toISOString() === until
+    ? `Deadline: ${until.slice(0, -1).replace("T", " ").replace(/\.000$/, "")} UTC` : undefined;
+  const duration = args?.durationMs;
+  const preset = args?.duration;
+  const requested = typeof duration === "number" && Number.isInteger(duration) && duration > 0
+    ? `${duration / 1000}s`
+    : preset === "10s" || preset === "60s" || preset === "5m" ? preset : undefined;
+  const preview = [safeReason, deadline ?? (requested ? `Requested: ${requested}` : undefined)].filter(Boolean).join(" · ");
+  return { title: "Wait", preview: preview || undefined };
+}
+
 export function toolCallHeadline(input: {
   name: string;
   kind?: string;
@@ -834,8 +895,15 @@ export function toolCallHeadline(input: {
   detail?: string;
   path?: string;
   hostnames?: Record<string, string>;
-}): { title: string; preview?: string; remote?: boolean; icon: ToolActionIcon; verb: string } {
-  const payload = parseJsonObject(input.input) || parseJsonObject(input.detail);
+  result?: string;
+}): { title: string; preview?: string; remote?: boolean; icon: ToolActionIcon; verb: string; wait?: boolean } {
+  const request = parseJsonObject(input.input);
+  const wait = waitHeadline(input.name, request, input.result);
+  if (wait) {
+    const { icon, verb } = resolveToolAction(input.name, input.kind);
+    return { ...wait, icon, verb, wait: true };
+  }
+  const payload = request || parseJsonObject(input.detail);
   const unwrapped = unwrapToolPayload(input.name, payload);
   const args = unwrapped.args;
   const toolName = unwrapped.toolName === "call_mcp_tool" ? input.name : unwrapped.toolName;

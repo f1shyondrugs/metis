@@ -45,6 +45,9 @@ import { findNotesSection, scrollNotesSection } from "@/lib/notes-section-naviga
 import { NotesLinkIcons } from "@/lib/notes-link-icons";
 import { EditorLinkIcons } from "@/components/notes/editor-link-icons";
 import { NotesContextToolbar } from "@/components/notes/context-toolbar";
+import { DocumentFindBar, useDocumentFind } from "@/components/document-find";
+import { findRichTextRanges } from "@/lib/document-find";
+import { NotesFindDecoration, notesFindDecorations } from "@/lib/notes-find-decoration";
 import "./block-editor.css";
 
 export type NotesIssueCreation = NotesIssueReference & { openCreated?: () => void };
@@ -232,6 +235,7 @@ function NotesBlockEditorInstance({
   const valueSync = useRef(createEditorValueSync(value));
   const [sourceMode, setSourceMode] = useState(initialMode !== "blocks" || Boolean(sourceLocation)), [draft, setDraft] = useState(value);
   const sourceModeRef = useRef(sourceMode); sourceModeRef.current = sourceMode;
+  const find = useDocumentFind(root, !sourceMode);
   const [error, setError] = useState(""), [slash, setSlash] = useState<SlashMenu | null>(null), [menuIndex, setMenuIndex] = useState(0);
   const [hover, setHover] = useState<HoverBlock | null>(null), [blockMenu, setBlockMenu] = useState<MenuPosition | null>(null);
   const [reference, setReference] = useState<SlashMenu | null>(null);
@@ -275,7 +279,7 @@ function NotesBlockEditorInstance({
     if(settings.current.disabled||!markdownChangeFitsLimit(latest.current,source,settings.current.limit))return;
     try{collaboration?.applySource(source);publish(source);}catch{setError("Could not apply this Markdown. Your source is preserved.");}
   },[collaboration,publish]);
-  const extensions = useMemo(() => [...notesEditorExtensions(Boolean(collaboration)), NotesLinkIcons, ...(collaboration?.extensions || [])].map((extension) => {
+  const extensions = useMemo(() => [...notesEditorExtensions(Boolean(collaboration)), NotesLinkIcons, NotesFindDecoration, ...(collaboration?.extensions || [])].map((extension) => {
     if (extension.name === "image") return markdownDisplayImageExtension((src) => settings.current.resolveUrl?.(src, "image") || src, extension.options);
     if (extension.name === "pageReference") return NotesPageReference.extend({ addNodeView: () => ReactNodeViewRenderer(LinkBlockView) });
     if (extension.name === "embedBlock") return NotesEmbed.extend({ addNodeView: () => ReactNodeViewRenderer(LinkBlockView) });
@@ -338,6 +342,17 @@ function NotesBlockEditorInstance({
     onSelectionUpdate: () => render((count) => count + 1),
   }, [identity]);
   const editorRef = useRef(editor); editorRef.current = editor;
+  const searchableDoc = editor?.state.doc;
+  const findQuery = find.open && !sourceMode ? find.query : "";
+  const matches = useMemo(() => searchableDoc ? findRichTextRanges(searchableDoc, findQuery) : [], [searchableDoc, findQuery]);
+  const activeMatch = matches.length ? find.index % matches.length : -1;
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || editor.state.doc !== searchableDoc) return;
+    const shown = notesFindDecorations.getState(editor.state);
+    if (!matches.length && !shown?.find().length) return;
+    editor.view.dispatch(editor.state.tr.setMeta(notesFindDecorations, { matches, active: activeMatch }));
+    if (activeMatch >= 0) editor.view.dom.querySelector(".notes-find-current")?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [editor, searchableDoc, matches, activeMatch]);
   const uploadRef = useRef<(files: File[]) => Promise<void>>(async () => {});
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
@@ -679,7 +694,7 @@ function NotesBlockEditorInstance({
       else{const navigation=internalLinkNavigation(internal);window.dispatchEvent(new CustomEvent(navigation.event,{detail:navigation.detail}));}
     }
   };
-  return <div ref={root} className={"notes-block-editor" + (disabled ? " is-readonly" : "") + (className ? " " + className : "")} data-section-navigation-root data-note-drop-target={noteId || workspace?.id || identity} onPointerDown={onPointerDown} aria-disabled={disabled || undefined}
+  return <div ref={root} className={"notes-block-editor" + (disabled ? " is-readonly" : "") + (className ? " " + className : "")} data-section-navigation-root data-document-find-target={!sourceMode && editor ? "" : undefined} data-note-drop-target={noteId || workspace?.id || identity} onPointerDown={onPointerDown} aria-disabled={disabled || undefined}
     onMouseOver={(event)=>{const anchor=(event.target as HTMLElement).closest<HTMLAnchorElement>(".notes-prosemirror a");if(anchor)setPreviewAnchor(anchor);}}
     onFocusCapture={(event)=>{const anchor=(event.target as HTMLElement).closest<HTMLAnchorElement>(".notes-prosemirror a");if(anchor)setPreviewAnchor(anchor);}}
     onClickCapture={activateLink} onAuxClickCapture={activateLink}>
@@ -704,6 +719,7 @@ function NotesBlockEditorInstance({
     }}> {editor && findNotesTask(editor.getJSON() as EditorNode,issueRecovery.sourceId) ? "Convert updated task" : "Insert issue link"}</button><button type="button" aria-label="Dismiss issue notice" onClick={() => setIssueRecovery(null)}><X size={14}/></button></div>}
     {uploadTasks.length > 0 && <div className="notes-editor-uploads" aria-live="polite">{uploadTasks.map((task) => <div key={task.id}><span>{task.name} · {task.status === "error" ? task.error : Math.round(task.loaded / Math.max(1,task.size) * 100) + "%"}</span>{task.status === "error" && <button type="button" onClick={() => retryUpload(task.id)}>Retry</button>}<button type="button" aria-label={"Cancel upload " + task.name} onClick={() => cancelUpload(task.id)}><X size={13}/></button></div>)}</div>}
     {fileDrag && <div className="notes-editor-file-drag" role="status">Drop images or files here</div>}
+    {!sourceMode && <DocumentFindBar find={find} count={matches.length} />}
     {sourceMode ? <MarkdownSourceEditor value={draft} onChange={publishSource} disabled={disabled} maxLength={limit} ariaLabel={ariaLabel + " Markdown source"} placeholderText={placeholderText} autoFocus sourceLocation={sourceLocation} onExceeded={() => setError("Document is full. Remove some content before adding more.")} onFiles={uploadFiles}/> :
       <div className="notes-editor-canvas" onMouseMove={(event) => {
         if (!editor || disabled || blockMenu) return;

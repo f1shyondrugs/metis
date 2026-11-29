@@ -35,7 +35,6 @@ function App() {
   const mobile=useIsMobile();
   const [tab,setTab]=useState("general"), [open,setOpen]=useState(false);
   const panel=<SettingsPanel open={open} onOpenChange={setOpen} mobile={mobile} settingsTab={tab} onSettingsTabChange={setTab}
-    onReplayOnboarding={()=>{calls.push("general-replay");setOpen(false);}}
  memories={[]} soundCuesEnabled={false} onSoundCuesEnabledChange={noop}
  voiceInputEnabled={false} voiceMaxDurationSeconds={60} voiceProvider="browser" voiceModelId="" voiceRealtime={false} voiceEndpoint="" onVoiceApiKeySave={done} onVoiceInputSettingsChange={noop}
  browserEnabled={false} browserRealtime={false} browserFps={1} browserViewportWidth={960} browserViewportHeight={720} onBrowserSettingsChange={noop}
@@ -188,16 +187,18 @@ async function run() {
   if(mobile) {button("Back to Settings",regular)!.click();(await until(()=>query('[data-settings-tile="settings-category-general"]',regular))).click();}
   else if(sidebar)button("General",regular)?.click();
   else {await openMenu(query('[aria-label="Settings section"]',regular)!);await openSettings("General");}
-  (await until(()=>query("#settings-replay-onboarding",regular),"General Replay")).click();
-  await until(()=>!query('section[aria-label="Settings"]') && calls.includes("general-replay"));
-  check(true,"regular General Replay still works");
+  await until(()=>query("#settings-appearance",regular),"General overview");
+  check(!query("#settings-replay-onboarding",regular),"regular General does not replay onboarding");
+  if (mobile) button("Close fixture")!.click();
+  else key(regular,"Escape");
+  await until(()=>!query('section[aria-label="Settings"]'));
   await until(()=>!document.querySelector('[role="dialog"]'));
   await openMenu(trigger);
   await openSettings("App settings");
   const reopened=await until(dialog);
   button("Replay onboarding",reopened)!.click();
   await until(()=>calls.includes("app-replay") || calls.includes("early-replay"),"App Replay");
-  check(calls.filter(call=>call.endsWith("replay")).join(",")==="general-replay,app-replay"&&!dialog(),"app Replay closes the dialog before requesting onboarding exactly once");
+  check(calls.filter(call=>call.endsWith("replay")).join(",")==="app-replay"&&!dialog(),"app Replay closes the dialog before requesting onboarding exactly once");
 }
 void run().catch(error=>results.push("FAIL "+String(error)+"; bridge calls: "+calls.join(","))).finally(async()=>{
   if(!params.has("verify"))return;

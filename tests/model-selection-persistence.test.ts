@@ -27,12 +27,14 @@ type ModelSelectionRequest = { version: number; chatId: string | null; chatVersi
 function fixture(chatId: string | null = "chat") {
   const calls: Array<{ url: string; body: ProjectModelSelection & {chainId?:string|null}; resolve: (response: Response) => void; reject: (error: Error) => void }> = [];
   const errors: string[] = [];
+  const refreshes: string[] = [];
   const preferenceWrites: unknown[] = [];
   const storage = new Map<string, string>();
   const writtenSnapshots = new Map<string, ProjectModelSelection>();
   const initial = { modelId: "p/a", modelParams: [{ id: "effort", value: "low" }] };
   const context = {
     Error, modelForSelection, createChatModelSettingsQueue,
+    refreshActiveChatFromServer: async (id: string) => { refreshes.push(id); },
     chatModelChain: {chain:null as {id:string}|null,refresh:()=>{}},
     chainSelectionBusyRef: {current:false}, notifyModelChainsChanged:()=>{},
     projectModel: null as ProjectModelSelection | null, modelId: initial.modelId, modelParams: initial.modelParams as Params,
@@ -75,7 +77,7 @@ function fixture(chatId: string | null = "chat") {
     for (let attempt = 0; attempt < 20 && context.chatModelSettingsRef.current?.pending(context.activeChatIdRef.current || ""); attempt++) await new Promise(resolve => setImmediate(resolve));
     await new Promise(resolve => setImmediate(resolve));
   };
-  return { context, select: functions.selectModel, applyParams: functions.applyModelParams, save: functions.saveChatModelSelection, calls, errors, storage, preferenceWrites, writtenSnapshots, switchTo, flush };
+  return { context, select: functions.selectModel, applyParams: functions.applyModelParams, save: functions.saveChatModelSelection, calls, errors, refreshes, storage, preferenceWrites, writtenSnapshots, switchTo, flush };
 }
 const success = (modelId: string, modelParams: Params = []) => Response.json({ chat: { modelId, modelParams } });
 
@@ -156,6 +158,7 @@ test("late chat saves update the originating cache and never overwrite a differe
       assert.equal(f.context.modelId, returnToChat ? fail ? "p/a" : "p/b" : "p/other");
       assert.equal(f.context.chatCacheRef.current.get("chat")?.modelId, fail ? "p/a" : "p/b");
       assert.equal(f.calls[0].url, "/api/chats/chat"); assert.equal(f.preferenceWrites.length, 0);
+      assert.deepEqual(f.refreshes, returnToChat ? ["chat"] : []);
     }
   }
 });

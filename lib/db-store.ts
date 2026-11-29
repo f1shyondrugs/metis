@@ -12,6 +12,7 @@ import { createChatShareAccess, validChatShareAccess } from "@/lib/chat-share-ac
 import { chatShareAssets } from "@/lib/chat-share-assets";
 import { getDatabase, parseData, transaction } from "@/lib/sqlite";
 import { config } from "@/lib/config";
+import { recordChatTitleChange } from "@/lib/chat-title-revert";
 import {ensureSafeDirectory,copySafeFile} from "@/lib/safe-file-read";
 import { recordAccountUsage, syncAccountUsage } from "@/lib/account-usage";
 import type {
@@ -682,7 +683,7 @@ export function updateChat(
     projectId?: string | null;
   },
   ownerId?: string,
-  options?: { metadataProjection?: boolean },
+  options?: { metadataProjection?: boolean; titleTurnMessageId?: string },
 ) {
   return transaction(() => {
     if (!workerProjectionLeaseValid(id)) return null;
@@ -696,6 +697,12 @@ export function updateChat(
       if (title) next.title = title;
     }
     if (patch.titleSource) next.titleSource = patch.titleSource;
+    if (next.title !== chat.title || next.titleSource !== chat.titleSource) {
+      const turn = options?.titleTurnMessageId;
+      const messageId = next.titleSource === "agent" && turn
+        && getChatMessage(id, turn, ownerId)?.role === "user" ? turn : undefined;
+      recordChatTitleChange(chat, next, messageId);
+    }
     if (patch.agentTitleLocked !== undefined) {
       next.agentTitleLocked = patch.agentTitleLocked;
     }

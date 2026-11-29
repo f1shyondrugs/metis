@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ChatListClient } from "../lib/chat-list-client";
 import type { ChatIndexEntry } from "../lib/store";
+import { isNearChatListEnd } from "../lib/chat-list-pagination";
 
 const chat = (id: string): ChatIndexEntry => ({id,title:id,createdAt:"2026-01-01",updatedAt:"2026-01-01"});
 const page = (ids: string[], nextCursor: string | null) => Response.json({chats:ids.map(chat),nextCursor});
@@ -53,6 +54,28 @@ test("scope changes and sign-out abort stale results even if transport ignores a
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(client.getSnapshot().chats,[]);
   client.dispose();
+});
+
+test("background refresh never presents a pagination spinner; a real append does", async () => {
+  const client = new ChatListClient(async input => String(input).includes("cursor=") ? page(["b"],null) : page(["a"],"next"));
+  const snapshots: Array<{ loading: boolean; loadingMore: boolean }> = [];
+  client.subscribe(() => snapshots.push(client.getSnapshot()));
+  client.configure(true,null);
+  await idle(client);
+  await client.refresh();
+  assert.ok(snapshots.some(state=>state.loading));
+  assert.ok(snapshots.every(state=>!state.loadingMore));
+  await client.loadMore();
+  assert.ok(snapshots.some(state=>state.loadingMore));
+  assert.equal(client.getSnapshot().loadingMore,false);
+  client.dispose();
+});
+
+test("the sidebar only auto-loads on real scrolling near the end of an overflowing list", () => {
+  assert.equal(isNearChatListEnd({scrollTop:0,scrollHeight:400,clientHeight:400}),false);
+  assert.equal(isNearChatListEnd({scrollTop:0,scrollHeight:450,clientHeight:400}),false);
+  assert.equal(isNearChatListEnd({scrollTop:100,scrollHeight:1000,clientHeight:400}),false);
+  assert.equal(isNearChatListEnd({scrollTop:480,scrollHeight:1000,clientHeight:400}),true);
 });
 
 test("errors preserve loaded rows and cursor; retry works without automatic retry loops", async () => {

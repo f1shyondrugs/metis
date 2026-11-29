@@ -1,10 +1,9 @@
 import { Worker } from "node:worker_threads";
 import { config } from "./config";
-import { notificationDatabase, type NotificationRecord } from "./notification-store";
+import { notificationDatabase } from "./notification-store";
+import { readyNotificationSessions, sendQueuedNotification } from "./notification-remote";
 
-type Send = (clientId: string, ownerId: string, notification: NotificationRecord) => Promise<boolean>;
 type Options = {
-  send?: Send;
   intervalMs?: number;
   restartMs?: number;
   stopTimeoutMs?: number;
@@ -12,7 +11,7 @@ type Options = {
   onError?: (message: string) => void;
 };
 
-/** One worker, one serial poll, at most the existing delivery batch (32) in flight. */
+/** SQLite polling stays in the worker; authenticated sockets stay in the parent. */
 export function startNotificationObserver(options: Options = {}) {
   // Establish the first-install cursor before accepting requests or new events.
   notificationDatabase();
@@ -22,10 +21,6 @@ export function startNotificationObserver(options: Options = {}) {
   let inFlight = 0;
   let stopping: Promise<void> | undefined;
   const report = options.onError ?? ((message: string) => console.warn("[notifications] Observer failed", message));
-  const send: Send = options.send ?? (async (...args) => {
-    const { sendRemoteNotification } = await import("./notification-remote");
-    return sendRemoteNotification(...args);
-  });
   function launch() {
     if (stopped) return;
     const current = new Worker(new URL("./notification-observer-worker.mjs", import.meta.url), {
@@ -38,17 +33,19 @@ export function startNotificationObserver(options: Options = {}) {
       if (stopped || worker !== current) return;
       if (message.type === "ready") options.onReady?.();
       else if (message.type === "warning") report(message.error);
-      else if (message.type === "send") {
+      else if (message.type === "snapshot") {
+        current.postMessage({ type: "result", id: message.id, value: readyNotificationSessions() });
+      } else if (message.type === "send") {
         if (inFlight >= 32) {
-          current.postMessage({ type: "result", id: message.id, acknowledged: false });
+          current.postMessage({ type: "result", id: message.id, value: null });
           return;
         }
         inFlight++;
-        void Promise.resolve().then(() => send(message.clientId, message.ownerId, message.notification))
-          .catch(() => false).then(acknowledged => {
+        void sendQueuedNotification(message.target, message.notification, message.agentFinished)
+          .catch(() => null).then(value => {
             inFlight--;
             if (!stopped && worker === current)
-              current.postMessage({ type: "result", id: message.id, acknowledged });
+              current.postMessage({ type: "result", id: message.id, value });
           });
       }
     });

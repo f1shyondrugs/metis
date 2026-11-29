@@ -3,13 +3,17 @@ import { getRemoteClient } from "@/lib/remote-clients";
 import { getNotificationPrefs, notificationForDisplay, type NotificationRecord } from "@/lib/notification-store";
 import { remoteNotificationAllowed } from "@/lib/notification-preferences";
 type Socket = { readyState: number; send(data: string): void; on(event: "message" | "close", callback: (raw?: unknown) => void): void };
-type Session = { socket: Socket; ownerId: string; native: boolean; pending: Map<string, { id: string; resolve(value: boolean): void; timer: ReturnType<typeof setTimeout> }> };
+export type ReadyNotificationSession = { clientId: string; ownerId: string; sessionId: string };
+type Session = { id: string; socket: Socket; ownerId: string; native: boolean; pending: Map<string, { id: string; resolve(value: boolean): void; timer: ReturnType<typeof setTimeout> }> };
 const globals = globalThis as typeof globalThis & { __metisNotificationSessions?: Map<string, Session> };
 const sessions = globals.__metisNotificationSessions ??= new Map();
 export function bindNotificationSession(socket: Socket, clientId: string, ownerId: string) {
   const old = sessions.get(clientId);
-  if (old) for (const item of old.pending.values()) { clearTimeout(item.timer); item.resolve(false); }
-  const session: Session = { socket, ownerId, native: false, pending: new Map() };
+  if (old) {
+    for (const item of old.pending.values()) { clearTimeout(item.timer); item.resolve(false); }
+    old.pending.clear();
+  }
+  const session: Session = { id: randomUUID(), socket, ownerId, native: false, pending: new Map() };
   sessions.set(clientId, session);
   socket.on("message", raw => {
     if (sessions.get(clientId) !== session) return;
@@ -33,17 +37,36 @@ export function notificationCapability(clientId: string, ownerId: string) {
   const client = getRemoteClient(clientId, ownerId);
   return Boolean(client && client.status !== "revoked" && session?.ownerId === ownerId && session.native && session.socket.readyState === 1);
 }
+export function readyNotificationSessions(): ReadyNotificationSession[] {
+  // Registration and preferences are checked by the worker, then again at
+  // the socket boundary because the snapshot can go stale in transit.
+  return Array.from(sessions, ([clientId, session]) => ({ clientId, session }))
+    .filter(({ session }) => session.native && session.socket.readyState === 1)
+    .map(({ clientId, session }) => ({ clientId, ownerId: session.ownerId, sessionId: session.id }));
+}
+
+export async function sendQueuedNotification(target: ReadyNotificationSession, notification: NotificationRecord, agentFinished: boolean) {
+  return sendNotification(target.clientId, target.ownerId, notification, 10000, agentFinished, target.sessionId);
+}
+
 export async function sendRemoteNotification(clientId: string, ownerId: string, notification: NotificationRecord, timeoutMs = 10000) {
-  if (!notificationCapability(clientId, ownerId)) return false;
+  return (await sendNotification(clientId, ownerId, notification, timeoutMs, false)) === true;
+}
+
+// null means no dispatch: stale readiness must not impose a retry cooldown.
+function sendNotification(clientId: string, ownerId: string, notification: NotificationRecord, timeoutMs: number, agentFinished: boolean, sessionId?: string) {
+  if (!notificationCapability(clientId, ownerId) || (sessionId !== undefined && sessions.get(clientId)?.id !== sessionId)) return null;
+  const age = Date.now() - Date.parse(notification.createdAt);
+  if (!Number.isFinite(age) || age >= 86400000) return null;
   const prefs = getNotificationPrefs(ownerId);
-  if (!remoteNotificationAllowed(prefs, false, clientId)) return false;
+  if (!remoteNotificationAllowed(prefs, agentFinished, clientId)) return null;
   const display = notificationForDisplay(ownerId, notification, prefs);
   const session = sessions.get(clientId)!;
   const requestId = randomUUID();
-  return new Promise<boolean>(resolve => {
+  return new Promise<boolean | null>(resolve => {
     const timer = setTimeout(() => { session.pending.delete(requestId); resolve(false); }, timeoutMs);
     session.pending.set(requestId, { id: notification.id, resolve, timer });
     try { session.socket.send(JSON.stringify({ type: "notification", requestId, notification: display })); }
-    catch { clearTimeout(timer); session.pending.delete(requestId); resolve(false); }
+    catch { clearTimeout(timer); session.pending.delete(requestId); resolve(null); }
   });
 }

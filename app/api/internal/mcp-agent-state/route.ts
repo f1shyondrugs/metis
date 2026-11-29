@@ -1,7 +1,8 @@
 import { runAgentTimedWait } from "@/lib/agent-wait";
+import { parseAgentEventWait, waitForAgentEvent } from "@/lib/agent-event-wait";
 import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
 import { cancelAgentJob, getJob, listChildJobs, listRunEvents } from "@/lib/db-jobs";
-import { getChat } from "@/lib/db-store";
+import { getChat, getChatMetadata } from "@/lib/db-store";
 import { bearerTokenMatches } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -91,19 +92,38 @@ export async function POST(req: Request) {
   if (!internalRunLeaseAuthorized(req, jobId)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!chatId || !jobId || !getChat(chatId, userId)) {
+  const input: unknown = await req.json().catch(() => null);
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return Response.json({ error: "Expected a request object" }, { status: 400 });
+  }
+  const body = input as Record<string, unknown>;
+
+  if (body.action === "wait_for") {
+    const parent = getJob(jobId);
+    const chat = userId && chatId ? getChatMetadata(chatId, userId) : null;
+    if (!userId || !chat || chat.incognito || !parent || parent.userId !== userId || parent.chatId !== chatId
+      || parent.incognito || parent.automationId || parent.automationRunId) {
+      return Response.json({ error: "Invalid event wait context" }, { status: 403 });
+    }
+    const target = parseAgentEventWait(body);
+    if (!target) return Response.json({ error: "Invalid event, targetId, or timeoutMs (1–30000)" }, { status: 400 });
+    const browserEvents = target.event === "browser.download.completed"
+      ? (await import("@/lib/server-browser")).browserEvents : undefined;
+    const result = await waitForAgentEvent({
+      ...target,
+      ownerId: userId,
+      chatId,
+      jobId,
+      signal: req.signal,
+      browserEvents,
+      isActive: () => getJob(jobId)?.status === "running" && internalRunLeaseAuthorized(req, jobId),
+    });
+    return Response.json(result, result.outcome === "not_found" ? { status: 404 } : undefined);
+  }
+
+  if (!chatId || !getChat(chatId, userId)) {
     return Response.json({ error: "Invalid chat context" }, { status: 400 });
   }
-  const body = (await req.json().catch(() => ({}))) as {
-    action?: unknown;
-    duration?: unknown;
-    durationMs?: unknown;
-    reason?: unknown;
-    waitMs?: unknown;
-    afterEventId?: unknown;
-    agentId?: unknown;
-  };
-
   if (body.action === "cancel" || body.action === "stop") {
     const parent = getJob(jobId);
     if (!parent || parent.chatId !== chatId || parent.userId !== userId || !["queued", "running", "switching", "waiting_input", "waiting_for_user"].includes(parent.status)) {

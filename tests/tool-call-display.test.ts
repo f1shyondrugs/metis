@@ -29,6 +29,48 @@ import {
   type MessagePartLike,
 } from "../lib/message-parts";
 
+test("timed waits use explicit request fields and the actual MCP completion deadline", () => {
+  const input = JSON.stringify({ durationMs: 1250, reason: "Allow the export to finish" });
+  const result = JSON.stringify({ content: [{ type: "text", text: JSON.stringify({
+    waitedMs: 1250, waitingUntil: "2026-11-29T18:02:12.250Z",
+  }) }] });
+  assert.equal(toolCallHeadline({ name: "mcp__metis_ai__wait", input }).preview, "Allow the export to finish · Requested: 1.25s");
+  assert.equal(toolCallHeadline({ name: "wait", input, result }).preview, "Allow the export to finish · Deadline: 2026-11-29 18:02:12.250 UTC");
+  assert.equal(toolCallHeadline({ name: "wait", input: "{}", detail: "Agent wait finished." }).preview, undefined);
+  assert.equal(toolCallHeadline({ name: "wait", result: '{"waitedMs":1000,"waitingUntil":"2026-11-31T18:02:12.250Z"}' }).preview, undefined);
+  assert.equal(toolCallHeadline({ name: "wait", result: '{"isError":true,"waitedMs":1000,"waitingUntil":"2026-11-29T18:02:12.250Z"}' }).preview, undefined);
+});
+
+test("wait summaries omit sensitive or malformed values and preserve browser selector precedence", () => {
+  for (const reason of ["", " ", 123, "Bearer abc123", "Wait for https://example.test/?key=abc", "text\u202Espoof", "<img>", "x".repeat(501)]) {
+    assert.equal(toolCallHeadline({ name: "wait", input: JSON.stringify({ reason, duration: "10s" }) }).preview, "Requested: 10s");
+  }
+  const input = JSON.stringify({ selector: "#private", text: "Private DOM data", exact: true, timeout_ms: 2500 });
+  assert.equal(toolCallHeadline({ name: "browser_wait_for", input }).preview, "Visible element · Timeout: 2.5s");
+  const args = { text: "Private DOM data", exact: true };
+  assert.equal(toolCallHeadline({ name: "call_mcp_tool", input: JSON.stringify({
+    tool: "browser_wait_for", arguments: JSON.stringify(args),
+  }) }).preview, "Exact visible text");
+  assert.equal(toolCallHeadline({ name: "browser_wait_for", input: "{}" }).preview, undefined);
+  assert.equal(toolCallHeadline({ name: "wait", input: JSON.stringify({
+    server: "other", tool: "wait", arguments: { reason: "Not a core wait" },
+  }) }).wait, undefined);
+  assert.equal(toolCallHeadline({ name: "unrelated_wait", input }).wait, undefined);
+});
+
+test("event wait summaries show the scoped condition and outcome without exposing target IDs", () => {
+  const input = JSON.stringify({ event:"subagent.terminal", targetId:"sensitive-fixture-job", timeoutMs:2500 });
+  const waiting = toolCallHeadline({name:"mcp__metis_ai__wait_for",input});
+  assert.equal(waiting.title,"Event wait");
+  assert.equal(waiting.preview,"Subagent completion · Timeout: 2.5s");
+  const result = JSON.stringify({ event:"subagent.terminal", targetId:"sensitive-fixture-job", outcome:"matched", status:"completed" });
+  assert.equal(toolCallHeadline({name:"wait_for",input,result}).preview,"Subagent completion · Event observed");
+  assert.equal(toolCallHeadline({name:"wait_for",input,result:result.replace("subagent.terminal","browser.download.completed")}).preview,"Subagent completion · Timeout: 2.5s");
+  const download=JSON.stringify({event:"browser.download.completed",targetId:"sensitive-fixture-tab"});
+  assert.equal(toolCallHeadline({ name:"wait_for", input:download,
+    result:JSON.stringify({event:"browser.download.completed",outcome:"timed_out"}) }).preview,"Browser download · Timed out");
+});
+
 test("MCP badges show the requested server for wrapped and already-normalized calls", () => {
   for (const name of ["call_mcp_tool", "get_issue", "mcp__metis_ai__call_mcp_tool"]) {
     for (const kind of ["other", "read", "mcp"]) {

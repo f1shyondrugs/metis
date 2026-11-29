@@ -5,6 +5,11 @@ export const CHAT_LIST_MAX_PAGE_SIZE = 100;
 export type ChatListCursor = { pinned: number; sentAt: string; id: string };
 export type ChatListPage = { chats: ChatIndexEntry[]; nextCursor: string | null };
 
+export function isNearChatListEnd({ scrollTop, scrollHeight, clientHeight }: { scrollTop: number; scrollHeight: number; clientHeight: number }) {
+  return scrollTop > 0 && clientHeight > 0 && scrollHeight > clientHeight
+    && scrollHeight - scrollTop - clientHeight <= 120;
+}
+
 export function chatListCursor(chat: ChatIndexEntry): ChatListCursor {
   return { pinned: chat.pinned ? 1 : 0, sentAt: chat.lastMessageSent ?? chat.createdAt, id: chat.id };
 }

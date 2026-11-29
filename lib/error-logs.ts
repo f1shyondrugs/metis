@@ -1,3 +1,4 @@
+import { getRequestAuthenticatedUser } from "@/lib/auth";
 import { getDatabase, withSqliteRetry } from "@/lib/sqlite";
 
 export const ERROR_LOG_LEVELS = ["error", "warn", "info"] as const;
@@ -98,6 +99,7 @@ export function ensureErrorLogsTable(): void {
     CREATE INDEX IF NOT EXISTS error_logs_ts ON error_logs(ts);
     CREATE INDEX IF NOT EXISTS error_logs_source ON error_logs(source, ts);
     CREATE INDEX IF NOT EXISTS error_logs_chat_id ON error_logs(chat_id, ts);
+    CREATE INDEX IF NOT EXISTS error_logs_user_ts ON error_logs(user_id, ts, id);
   `);
 }
 
@@ -215,6 +217,61 @@ export function queryErrorLogs(query: ErrorLogQuery = {}): ErrorLogRow[] {
   }
 }
 
+/**
+ * Account-facing snapshot. Free text and identifiers are deliberately not
+ * selected: even the message can contain credentials or provider output.
+ */
+export type AccountLogSource = ErrorLogSource | "remote-audit";
+type AccountLog = { ts: number; level: ErrorLogLevel; source: AccountLogSource };
+
+export function queryAccountErrorLogSummary(
+  userId: string,
+  filters: Omit<ErrorLogQuery, "source" | "chatId"> & { source?: AccountLogSource } = {},
+): AccountLog[] {
+  if (!userId.trim()) throw new Error("Account scope is required.");
+  ensureErrorLogsTable();
+  const now = Date.now();
+  const since = Math.max(now - 7 * 86_400_000, filters.since ?? 0);
+  const limit = Math.max(1, Math.min(50, Math.trunc(filters.limit ?? 50) || 50));
+  const conditions = ["user_id = ?", "ts BETWEEN ? AND ?"];
+  const params: (string | number)[] = [userId, since, now];
+  if (filters.source) {
+    conditions.push("source = ?");
+    params.push(filters.source);
+  }
+  if (filters.level) {
+    conditions.push("level = ?");
+    params.push(filters.level);
+  }
+  const appLogs = filters.source === "remote-audit" ? [] : withSqliteRetry(() =>
+    getDatabase().prepare(`
+      SELECT ts, level, source FROM error_logs
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY ts DESC, id DESC LIMIT ?
+    `).all(...params, limit),
+  ) as AccountLog[];
+
+  // Remote gateway operations already have an account-owned audit record in
+  // SQLite. Do not select the action, device ID, request, response or error text.
+  if (since > now || (filters.source && filters.source !== "remote-audit") || filters.level === "info") return appLogs;
+  const statuses = filters.level === "error" ? ["error"]
+    : filters.level === "warn" ? ["denied", "unknown"] : ["error", "denied", "unknown"];
+  const audit = withSqliteRetry(() =>
+    getDatabase().prepare(`
+      SELECT created_at, status FROM remote_audit
+      WHERE owner_id = ? AND created_at BETWEEN ? AND ?
+        AND status IN (${statuses.map(() => "?").join(", ")})
+      ORDER BY created_at DESC, rowid DESC LIMIT ?
+    `).all(userId, new Date(Math.ceil(since)).toISOString(), new Date(now).toISOString(), ...statuses, limit),
+  );
+  const remoteLogs = audit.flatMap(({ created_at, status }): AccountLog[] => {
+    const ts = typeof created_at === "string" ? Date.parse(created_at) : NaN;
+    if (!(ts >= since && ts <= now)) return [];
+    return [{ ts, source: "remote-audit", level: status === "error" ? "error" : "warn" }];
+  });
+  return [...appLogs, ...remoteLogs].sort((a, b) => b.ts - a.ts).slice(0, limit);
+}
+
 /** Get one full log entry (stack + context included). */
 export function getErrorLogDetail(id: number): ErrorLogRow | null {
   try {
@@ -254,9 +311,16 @@ export function captureApiError(
   req?: Request,
   extra: Record<string, unknown> = {},
 ): void {
+  let userId: string | undefined;
+  try {
+    if (req) userId = getRequestAuthenticatedUser(req)?.id;
+  } catch {
+    // Preserve best-effort logging even when the session store is unavailable.
+  }
   void logError({
     level: "error",
     source: "api",
+    userId,
     message: error instanceof Error ? error.message : String(error),
     stack: error instanceof Error ? error.stack : undefined,
     context: {

@@ -1,6 +1,7 @@
 "use client";
 import { findNotesSection, scrollNotesSection } from "@/lib/notes-section-navigation";
 import { BannerHeader } from "@/components/banner-image";
+import { SharedBrandMark } from "@/components/shared-brand-mark";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, ListTodo, LockKeyhole, Menu, X } from "lucide-react";
@@ -122,7 +123,7 @@ export function SharedNoteTree({ token, initialShare }: {token:string;initialSha
   return <div className="relative flex h-dvh min-h-0 overflow-hidden bg-background" data-shared-note-tree>
     {sidebar&&<button aria-label="Close shared page browser" className="absolute inset-0 z-20 bg-black/40 lg:hidden" onClick={()=>setSidebar(false)}/>}
     <aside aria-label="Shared note tree" className={cn("absolute inset-y-0 left-0 z-30 w-[280px] shrink-0 flex-col border-r border-border bg-background lg:relative lg:z-0 lg:flex lg:w-[260px]",sidebar?"flex":"hidden")}>
-      <div className="flex h-12 items-center justify-between border-b border-border px-4"><span className="text-sm font-medium">Shared pages</span><Button variant="ghost" size="icon" className="size-8 lg:hidden" aria-label="Close shared page browser" onClick={()=>setSidebar(false)}><X className="size-4"/></Button></div>
+      <div className="flex h-12 items-center gap-2 border-b border-border px-2"><SharedBrandMark link /><span className="flex-1 text-sm font-medium">Shared pages</span><Button variant="ghost" size="icon" className="size-8 lg:hidden" aria-label="Close shared page browser" onClick={()=>setSidebar(false)}><X className="size-4"/></Button></div>
       <nav className="min-h-0 flex-1 overflow-auto p-2" aria-label="Shared pages">
         {rows.map(row=><div key={row.note.id} className={cn("flex min-h-10 items-center rounded-md",note.id===row.note.id?"bg-muted":"hover:bg-muted/60")} style={{paddingLeft:Math.min(row.depth,12)*14}}>
           <button className="flex size-7 shrink-0 items-center justify-center text-muted-foreground disabled:opacity-0" disabled={!row.children} aria-label={(expanded.has(row.note.id)?"Collapse ":"Expand ")+title(row.note)} aria-expanded={row.children?expanded.has(row.note.id):undefined} onClick={()=>setExpanded(previous=>{const next=new Set(previous);if(next.has(row.note.id))next.delete(row.note.id);else next.add(row.note.id);return next;})}>{expanded.has(row.note.id)?<ChevronDown className="size-3.5"/>:<ChevronRight className="size-3.5"/>}</button>

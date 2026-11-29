@@ -29,8 +29,7 @@ type CommandBase = { id: string; label: string; detail?: string; keywords?: stri
   current?: boolean; disabled?: boolean; context?: string; parentId?: string };
 export type ComposerCommand = CommandBase & (
   | { children: ComposerCommand[]; number?: { parameter: ModelParameter; value: string; apply: (value: string) => void }; empty?: string }
-  | { run: () => void; restoreFocus?: boolean }
-  | { fill: "goal" }
+  | { run: (context?: { cursor?: number }) => void; restoreFocus?: boolean }
 );
 export type CommandScope = Extract<ComposerCommand, { children: ComposerCommand[] }>;
 
@@ -45,6 +44,7 @@ type CatalogInput = {
   workspaceTabs: readonly WorkspaceTab[]; onWorkspace: (tab: WorkspaceCommandTab) => void; canCreate: boolean;
   onCreate: (type: "canvas" | "plan") => void;
   onSettings: () => void; onAgentHub: () => void; onCalendar: () => void; onChatSearch: () => void; onFiles: () => void;
+  onGoal: (context?: { cursor?: number }) => void; goalDisabled?: boolean;
 };
 const glyph = (Icon: typeof Cpu) => <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
 const parameterLabel = (parameter: ModelParameter) => parameter.displayName || parameter.id;
@@ -104,7 +104,8 @@ export function composerCommands(input: CatalogInput): ComposerCommand[] {
       ] },
     { id: "chat", label: "Chat and navigation", shortcut: "/chat", icon: glyph(Search), keywords: "navigation settings chat",
       children: [
-        { id: "goal", label: "Chat goal", detail: "Write a goal; use /goal reset to clear it", shortcut: "/goal", icon: glyph(ClipboardList), fill: "goal" },
+        { id: "goal", label: "Chat goal", detail: "Set, edit or clear the goal without sending a message", shortcut: "/goal",
+          icon: glyph(ClipboardList), disabled: input.goalDisabled, run: input.onGoal, restoreFocus: false },
         { id: "attach", label: "Attach files", icon: glyph(Paperclip), run: input.onFiles, restoreFocus: false },
         { id: "search-chats", label: "Search chats", icon: glyph(Search), run: input.onChatSearch, restoreFocus: false },
         { id: "settings", label: "Settings", icon: glyph(Settings2), run: input.onSettings, restoreFocus: false },

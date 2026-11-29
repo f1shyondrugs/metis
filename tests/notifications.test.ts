@@ -134,23 +134,133 @@ test("notification backend: owner boundaries, durable replay, ACK and API authen
     db.prepare("UPDATE remote_clients SET revoked_at=NULL WHERE id='alice-pc'").run();
     fresh.emit("close");
   });
+  await t.test("1,200 older offline, removed or revoked deliveries do not delay the next dispatch", async () => {
+    const owner = "backlog-owner";
+    db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES (?,?,?,?)").run(owner,owner,"synthetic",now);
+    const register = db.prepare("INSERT INTO remote_clients(id,owner_id,name,status,created_at,updated_at,revoked_at) VALUES (?,?,?,?,?,?,?)");
+    register.run("backlog-offline",owner,"Offline","online",now,now,null);
+    register.run("backlog-revoked",owner,"Revoked","revoked",now,now,now);
+    register.run("backlog-ready",owner,"Ready","offline",now,now,null);
+    store.setNotificationPrefs(owner,{remoteClientIds:["backlog-offline","backlog-ready"]});
+    const old = new Date(Date.now()-3600000).toISOString();
+    const expired = new Date(Date.now()-25*3600000).toISOString();
+    const seed = db.prepare("INSERT INTO notification_records(id,owner_id,title,body,created_at) VALUES (?,?,?,'',?)");
+    const enqueue = db.prepare("INSERT INTO notification_deliveries(notification_id,client_id,acknowledged_at) VALUES (?,?,?)");
+    db.exec("BEGIN");
+    for (let i=0; i<1200; i++) {
+      const id = "backlog-" + i;
+      seed.run(id,owner,"Old",old);
+      enqueue.run(id,["backlog-offline","backlog-gone","backlog-revoked"][i%3],null);
+    }
+    seed.run("backlog-history",owner,"Previously acknowledged",expired);
+    enqueue.run("backlog-history","backlog-gone",now);
+    seed.run("backlog-expired",owner,"Expired",expired);
+    enqueue.run("backlog-expired","backlog-offline",null);
+    db.exec("COMMIT");
+    const fresh = store.createNotification(owner,{title:"Run completed"},`run:${owner}:done:synthetic-job`);
+    const socket = new FakeSocket();
+    remote.bindNotificationSession(socket,"backlog-ready",owner);
+    socket.message({type:"heartbeat",nativeNotifications:true});
+    const dispatch = observer.createNotificationDispatcher();
+    const calls: [string,string][] = [];
+    const send = async (target: {clientId:string}, notification: {id:string}) => {
+      calls.push([target.clientId,notification.id]);
+      return true;
+    };
+    await dispatch(undefined,send);
+    assert.deepEqual(calls,[["backlog-ready",fresh.id]]);
+    const pending = (clientId: string) => db.prepare("SELECT notification_id,attempts FROM notification_deliveries WHERE client_id=? AND acknowledged_at IS NULL").all(clientId);
+    assert.equal(pending("backlog-gone").length,0);
+    assert.equal(pending("backlog-revoked").length,0);
+    const offline = pending("backlog-offline");
+    assert.equal(offline.length,401);
+    assert.ok(offline.every(row => row.attempts === 0 && row.notification_id !== "backlog-expired"));
+    assert.equal(db.prepare("SELECT acknowledged_at FROM notification_deliveries WHERE notification_id='backlog-history'").get()?.acknowledged_at,now);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM notification_records WHERE owner_id=?").get(owner)?.n,1203);
+
+    const reconnect = new FakeSocket();
+    remote.bindNotificationSession(reconnect,"backlog-offline",owner);
+    await dispatch(undefined,send);
+    assert.equal(calls.length,1,"authenticated but not native-ready must not dispatch");
+    reconnect.message({type:"heartbeat",nativeNotifications:true});
+    await dispatch(undefined,send);
+    assert.deepEqual(calls.at(-1),["backlog-offline","backlog-0"]);
+    await dispatch(undefined,send);
+    assert.deepEqual(calls.at(-1),["backlog-offline","backlog-3"]);
+    store.setNotificationPrefs(owner,{remoteClientIds:["backlog-ready"]});
+    store.setNotificationPrefs(owner,{remoteClientIds:["backlog-ready","backlog-offline"]});
+    await dispatch(undefined,send);
+    assert.equal(calls.length,3,"re-enabling must not replay withdrawn deliveries");
+    socket.emit("close");
+    reconnect.emit("close");
+  });
+  await t.test("dispatch rotates across more than 32 ready devices and skips superseded readiness without a retry",async () => {
+    const owner = "fairness-owner";
+    db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES (?,?,?,?)").run(owner,owner,"synthetic",now);
+    const ids = Array.from({length:33},(_,i)=>"fair-" + String(i).padStart(2,"0"));
+    const register = db.prepare("INSERT INTO remote_clients(id,owner_id,name,created_at,updated_at) VALUES (?,?,?,?,?)");
+    const bind = (clientId:string) => {
+      const socket = new FakeSocket();
+      remote.bindNotificationSession(socket,clientId,owner);
+      socket.message({type:"heartbeat",nativeNotifications:true});
+      return socket;
+    };
+    const sockets = ids.map(id => { register.run(id,owner,id,now,now); return bind(id); });
+    try {
+      store.createNotification(owner,{title:"First"});
+      const second = store.createNotification(owner,{title:"Second"});
+      const dispatch = observer.createNotificationDispatcher();
+      const passes: string[] = [];
+      const send = async ({clientId}: {clientId:string}) => { passes.push(clientId); return true; };
+      await dispatch(undefined,send);
+      assert.deepEqual(passes,ids.slice(0,32));
+      passes.length=0;
+      await dispatch(undefined,send);
+      assert.deepEqual(passes,[ids[32],...ids.slice(0,31)]);
+
+      const target = remote.readyNotificationSessions().find(target => target.clientId === ids[32])!;
+      sockets.push(bind(target.clientId)); // No send against the stale snapshot.
+      await dispatch([target]);
+      const state = () => db.prepare("SELECT attempts,retry_at,acknowledged_at FROM notification_deliveries WHERE notification_id=? AND client_id=?").get(second.id,target.clientId);
+      assert.equal(state()?.attempts,0);
+      assert.equal(state()?.retry_at,0);
+      const pass = dispatch(remote.readyNotificationSessions().filter(item=>item.clientId===target.clientId));
+      await Promise.resolve();
+      const request = sockets.at(-1)!.sent.at(-1)!;
+      sockets.at(-1)!.message({type:"notification_ack",requestId:request.requestId,notificationId:second.id,ok:true});
+      await pass;
+      assert.equal(state()?.attempts,1);
+      assert.ok(state()?.acknowledged_at);
+    } finally {
+      for (const socket of sockets) socket.emit("close");
+    }
+  });
   await t.test("outbox retries negative ACK, records positive ACK and honors disabled selection", async () => {
     // Keep this retry fixture below one batch; default enrollment is tested separately.
     store.setNotificationPrefs("bob",{remoteEnabled:false});
+    const dispatch = observer.createNotificationDispatcher();
+    const socket = new FakeSocket();
+    remote.bindNotificationSession(socket,"alice-pc","alice");
+    socket.message({type:"heartbeat",nativeNotifications:true});
+    const pending = () => Number((db.prepare("SELECT count(*) AS n FROM notification_deliveries WHERE client_id='alice-pc' AND acknowledged_at IS NULL").get() as {n:number}).n);
+    const total = pending();
     let sends=0;
-    await observer.deliverPendingNotifications(async()=>{sends++;return false;});
+    for (let i=0; i<total; i++) await dispatch(undefined,async()=>{sends++;return false;});
     assert.ok(sends>0);
     const negative=sends;
-    await observer.deliverPendingNotifications(async()=>{sends++;return true;});
+    await dispatch(undefined,async()=>{sends++;return true;});
     assert.equal(sends,negative);
     db.prepare("UPDATE notification_deliveries SET retry_at=0").run();
-    await observer.deliverPendingNotifications(async()=>{sends++;return true;});
+    for (let i=0; i<total; i++) await dispatch(undefined,async()=>{sends++;return true;});
+    assert.equal(pending(),0);
     const positive=sends;
-    await observer.deliverPendingNotifications(async()=>{sends++;return true;});
+    await dispatch(undefined,async()=>{sends++;return true;});
     assert.equal(sends,positive);
     store.createNotification("alice",{title:"disabled"});
     store.setNotificationPrefs("alice",{remoteClientIds:[]});
-    await observer.deliverPendingNotifications(async()=>{assert.fail("Disabled client received data");return true;});
+    await dispatch(undefined,async()=>{sends++;return true;});
+    assert.equal(sends,positive);
+    socket.emit("close");
     // Records survive; disabling channels does not erase the browser feed.
     assert.equal(store.getNotificationFeed("alice",0).notifications.at(-1)?.title,"disabled");
   });
@@ -167,7 +277,7 @@ test("notification backend: owner boundaries, durable replay, ACK and API authen
     store.setNotificationPrefs("alice",{remoteEnabled:false});
     assert.deepEqual(store.getNotificationPrefs("alice").remoteClientIds,["alice-pc"]);
     assert.equal(store.notificationDeliverySummary("alice",custom.id).queuedDevices,0);
-    await observer.deliverPendingNotifications(async()=>{assert.fail("Globally muted notification sent");return true});
+    await observer.createNotificationDispatcher()();
     const offline=store.createNotification("alice",{title:"disabled custom"});
     assert.equal(store.notificationDeliverySummary("alice",offline.id).status,"disabled");
     store.setNotificationPrefs("alice",{remoteEnabled:true,agentFinishedEnabled:true});

@@ -3,6 +3,7 @@ import { requestJobCancel } from "@/lib/db-jobs";
 import { getAgentCwd } from "@/lib/mcp";
 import { revertMessages } from "@/lib/revert";
 import { getChat, saveChat } from "@/lib/db-store";
+import { revertChatTitle } from "@/lib/chat-title-revert";
 import { retainDraftAttachmentPreviews } from "@/lib/chat-attachment-preview-store";
 import { transaction } from "@/lib/sqlite";
 import { revertChatNotes } from "@/lib/shared-context";
@@ -21,63 +22,69 @@ export async function POST(req: Request, { params }: Params) {
 
   const { id } = await params;
   const ownerId = await getAuthenticatedUserId(req) ?? undefined;
-  const chat = getChat(id, ownerId);
-  if (!chat) return Response.json({ error: "Not found" }, { status: 404 });
-  requestJobCancel(id, ownerId);
-
   let body: { messageId?: string; keepMessage?: boolean };
   try {
     body = (await req.json()) as { messageId?: string; keepMessage?: boolean };
   } catch {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  if (!body.messageId || typeof body.messageId !== "string") {
+  if (!body || typeof body.messageId !== "string" || !body.messageId) {
     return Response.json({ error: "messageId is required" }, { status: 400 });
   }
 
-  const index = chat.messages.findIndex((message) => message.id === body.messageId);
-  if (index < 0) return Response.json({ error: "Message not found" }, { status: 404 });
+  const rollback = transaction(() => {
+    const chat = getChat(id, ownerId);
+    if (!chat) return { error: "Not found" } as const;
+    const index = chat.messages.findIndex((message) => message.id === body.messageId);
+    if (index < 0) return { error: "Message not found" } as const;
 
-  const target = chat.messages[index];
-  const rollbackStart = body.keepMessage === true ? index + 1 : index;
-  const messagesForRevert = chat.messages.map((message) => ({
-    ...message,
-    tools: hydrateToolsForRevert(id, message.id, message.tools),
-  }));
-  const result = revertMessages(messagesForRevert, rollbackStart, getAgentCwd(ownerId));
-  const revertedNotes = revertChatNotes(id, ownerId, chat.messages[index].createdAt);
-  chat.messages = chat.messages.slice(0, body.keepMessage === true ? index + 1 : index);
+    // Invalid requests must not cancel a running job. Serialize valid ones
+    // with lease-guarded title updates before projecting the rewound chat.
+    requestJobCancel(id, ownerId);
 
-  // A visual transcript revert is not enough for native providers. Their
-  // session cursor still contains the removed turn, so resuming it would put
-  // the reverted message straight back into model context. Invalidate every
-  // native continuation and let the next run bootstrap from the already-trimmed
-  // durable Metis history instead.
-  delete chat.agentId;
-  chat.sessionState = withoutProviderSessionBindings(chat.sessionState);
+    const target = chat.messages[index];
+    const rollbackStart = body.keepMessage === true ? index + 1 : index;
+    const discarded = chat.messages.slice(rollbackStart);
+    const messagesForRevert = discarded.map((message) => ({
+      ...message,
+      tools: hydrateToolsForRevert(id, message.id, message.tools),
+    }));
+    const agentCwd = getAgentCwd(ownerId);
+    const revertedNotes = revertChatNotes(id, ownerId, target.createdAt);
+    revertChatTitle(chat, index, body.keepMessage === true);
+    chat.messages = chat.messages.slice(0, rollbackStart);
 
-  // Follow-ups and interactive state created after this point belong to the
-  // abandoned branch as well. They must never fire after Retry/Revert.
-  delete chat.queuedMessages;
-  delete chat.queueMessage;
-  delete chat.pendingQuestion;
-  delete chat.pendingApproval;
+    // A native provider must bootstrap from the trimmed durable transcript,
+    // not resume a cursor or interactive state from the discarded branch.
+    delete chat.agentId;
+    chat.sessionState = withoutProviderSessionBindings(chat.sessionState);
+    delete chat.queuedMessages;
+    delete chat.queueMessage;
+    delete chat.pendingQuestion;
+    delete chat.pendingApproval;
 
-  if (result.canvasUpdated) {
-    delete chat.canvas;
-    if (chat.workspaces) {
-      chat.workspaces = chat.workspaces.filter((workspace) => workspace.type !== "canvas");
+    const canvasUpdated = discarded.some(message =>
+      message.role === "assistant" && message.content.includes("```canvas"));
+    if (canvasUpdated) {
+      delete chat.canvas;
+      if (chat.workspaces) {
+        chat.workspaces = chat.workspaces.filter((workspace) => workspace.type !== "canvas");
+      }
     }
-  }
-  chat.runStatus = "cancelled";
-  chat.runUpdatedAt = new Date().toISOString();
-  const saved = transaction(() => {
-    const savedChat = saveChat(chat);
+    chat.runStatus = "cancelled";
+    chat.runUpdatedAt = new Date().toISOString();
+    const saved = saveChat(chat);
     if (ownerId && target.role === "user" && body.keepMessage !== true) {
       retainDraftAttachmentPreviews(id, ownerId, target.attachments);
     }
-    return savedChat;
+    return { saved, revertedNotes, canvasUpdated, messagesForRevert, agentCwd };
   });
+  if ("error" in rollback) return Response.json({ error: rollback.error }, { status: 404 });
+
+  const { saved, revertedNotes, canvasUpdated, messagesForRevert, agentCwd } = rollback;
+  // Filesystem effects cannot roll back with SQLite or safely replay on its
+  // retry path. Only attempt them once the durable rewind has committed.
+  const result = revertMessages(messagesForRevert, agentCwd);
 
   return Response.json({
     chat: saved,
@@ -93,7 +100,7 @@ export async function POST(req: Request, { params }: Params) {
       ...result.revertedFiles
         .filter((file) => file.status === "warning")
         .map((file) => `${file.path}: ${file.reason}`),
-      ...(result.canvasUpdated
+      ...(canvasUpdated
         ? ["Canvas content was cleared because its previous state is not stored."]
         : []),
     ],

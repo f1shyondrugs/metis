@@ -1,6 +1,6 @@
 import { canAccessChat } from "@/lib/project-access";
 import { notificationDatabase, createNotification, getNotificationPrefs, isAgentFinishedNotification, type NotificationRecord } from "@/lib/notification-store";
-import { sendRemoteNotification } from "@/lib/notification-remote";
+import { readyNotificationSessions, sendQueuedNotification, type ReadyNotificationSession } from "@/lib/notification-remote";
 import { transaction } from "@/lib/sqlite";
 import { remoteNotificationAllowed } from "@/lib/notification-preferences";
 
@@ -52,38 +52,85 @@ export function observeNotificationEvents() {
     return events.length;
   });
 }
-export async function deliverPendingNotifications(send = sendRemoteNotification) {
+export type SendQueuedNotification = (target: ReadyNotificationSession, notification: NotificationRecord, agentFinished: boolean) => Promise<boolean | null>;
+type Delivery = NotificationRecord & { sourceKey: string | null; retryAt: number };
+const BATCH_LIMIT = 32;
+const RETRY_MS = 30000;
+
+// Deliberately leave the records and acknowledged rows in place. There is
+// no device FK on deliveries: deleting a device must not erase its ACK history.
+function prunePendingDeliveries(cutoff: string) {
   const db = notificationDatabase();
-  const rows = db.prepare(`SELECT n.id,n.sequence,n.owner_id AS ownerId,n.title,n.body,n.chat_id AS chatId,n.created_at AS createdAt,d.client_id AS clientId,n.source_key AS sourceKey
-    FROM notification_deliveries d JOIN notification_records n ON n.id=d.notification_id
-    WHERE d.acknowledged_at IS NULL AND d.retry_at<=? ORDER BY n.sequence LIMIT 32`).all(Date.now()) as Array<NotificationRecord & {ownerId:string;clientId:string;sourceKey:string|null}>;
-  await Promise.all(rows.map(async row => {
-    if (!remoteNotificationAllowed(getNotificationPrefs(row.ownerId),isAgentFinishedNotification(row.ownerId,row.sourceKey),row.clientId) || Date.now() - Date.parse(row.createdAt) > 86400000) {
-      db.prepare("DELETE FROM notification_deliveries WHERE notification_id=? AND client_id=?").run(row.id,row.clientId);
-      return;
-    }
-    // Reserve before awaiting. A second observer cannot dispatch this same attempt.
-    const claimed = db.prepare("UPDATE notification_deliveries SET retry_at=?,attempts=attempts+1 WHERE notification_id=? AND client_id=? AND retry_at<=? AND acknowledged_at IS NULL")
-      .run(Date.now()+30000,row.id,row.clientId,Date.now());
-    if (!claimed.changes) return;
-    const { ownerId, clientId, sourceKey: _sourceKey, ...notification } = row;
-    const acknowledged = await send(clientId, ownerId, notification).catch(() => false);
-    if (acknowledged) db.prepare("UPDATE notification_deliveries SET acknowledged_at=? WHERE notification_id=? AND client_id=?")
-      .run(new Date().toISOString(),row.id,row.clientId);
-  }));
+  const stale = `acknowledged_at IS NULL AND EXISTS (
+    SELECT 1 FROM notification_records n
+    WHERE n.id=notification_deliveries.notification_id
+      AND (julianday(n.created_at) IS NULL OR julianday(n.created_at)<=julianday(?) OR NOT EXISTS (
+        SELECT 1 FROM remote_clients c WHERE c.id=notification_deliveries.client_id AND c.owner_id=n.owner_id
+          AND c.revoked_at IS NULL AND c.status<>'revoked'
+      ))
+  )`;
+  if (db.prepare(`SELECT 1 FROM notification_deliveries WHERE ${stale} LIMIT 1`).get(cutoff))
+    db.prepare(`DELETE FROM notification_deliveries WHERE ${stale}`).run(cutoff);
 }
-export function startNotificationObserver() {
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try { observeNotificationEvents(); await deliverPendingNotifications(); }
-    catch (error) { console.warn("[notifications] Observer failed", error instanceof Error ? error.message : "Unknown error"); }
-    finally { busy = false; }
+
+export function createNotificationDispatcher() {
+  const inFlight = new Set<string>();
+  let lastServed: string | undefined;
+  return async function dispatch(
+    ready = readyNotificationSessions(),
+    send: SendQueuedNotification = sendQueuedNotification,
+  ) {
+    const db = notificationDatabase();
+    const now = Date.now();
+    const cutoff = new Date(now - 86400000).toISOString();
+    prunePendingDeliveries(cutoff);
+    const slots = BATCH_LIMIT - inFlight.size;
+    if (slots <= 0 || !ready.length) return;
+
+    // Rotate by stable device ID (even if the previously served device
+    // disappears). A slow device occupies at most one slot across polls.
+    const ordered = [...ready].sort((a, b) => a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0);
+    const after = lastServed;
+    const start = ordered.findIndex(target => after === undefined || target.clientId > after);
+    const offset = start < 0 ? 0 : start;
+    const find = db.prepare(`SELECT n.id,n.sequence,n.title,n.body,n.chat_id AS chatId,n.created_at AS createdAt,
+      n.source_key AS sourceKey,d.retry_at AS retryAt
+      FROM notification_deliveries d JOIN notification_records n ON n.id=d.notification_id
+      JOIN remote_clients c ON c.id=d.client_id AND c.owner_id=n.owner_id
+      WHERE d.client_id=? AND n.owner_id=? AND c.revoked_at IS NULL AND c.status<>'revoked'
+        AND d.acknowledged_at IS NULL AND d.retry_at<=? AND julianday(n.created_at)>julianday(?)
+        AND (? OR n.source_key IS NULL OR substr(n.source_key,1,length(?))<>?)
+      ORDER BY n.sequence LIMIT 1`);
+    const claim = db.prepare(`UPDATE notification_deliveries SET retry_at=?
+      WHERE notification_id=? AND client_id=? AND retry_at=? AND acknowledged_at IS NULL`);
+    const complete = db.prepare(`UPDATE notification_deliveries SET attempts=attempts+1,acknowledged_at=?
+      WHERE notification_id=? AND client_id=? AND retry_at=? AND acknowledged_at IS NULL`);
+    const deliveries: Promise<void>[] = [];
+    try {
+      for (let index = 0; index < ordered.length && deliveries.length < slots; index++) {
+        const target = ordered[(offset + index) % ordered.length];
+        const { ownerId, clientId } = target;
+        if (inFlight.has(clientId)) continue;
+        const prefs = getNotificationPrefs(ownerId);
+        if (!remoteNotificationAllowed(prefs,false,clientId)) continue;
+        const prefix = `run:${ownerId}:done:`;
+        const row = find.get(clientId,ownerId,now,cutoff,Number(prefs.agentFinishedEnabled),prefix,prefix) as Delivery | undefined;
+        if (!row) continue;
+        const { retryAt, sourceKey, ...notification } = row;
+        const reservedUntil = now + RETRY_MS;
+        if (!claim.run(reservedUntil,row.id,clientId,retryAt).changes) continue;
+        inFlight.add(clientId);
+        lastServed = clientId;
+        deliveries.push(Promise.resolve().then(() => send(target,notification,isAgentFinishedNotification(ownerId,sourceKey)))
+          .catch(() => false).then(outcome => {
+            if (outcome === null) claim.run(retryAt,row.id,clientId,reservedUntil);
+            else complete.run(outcome ? new Date().toISOString() : null,row.id,clientId,reservedUntil);
+          }).finally(() => { inFlight.delete(clientId); }));
+      }
+    } finally {
+      // Observe all completion errors even if claiming another row throws.
+      const outcomes = await Promise.allSettled(deliveries);
+      for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
+    }
   };
-  // Initialize synchronously before accepting requests/worker events.
-  notificationDatabase();
-  const timer = setInterval(() => { void tick(); }, 1000);
-  timer.unref();
-  return () => clearInterval(timer);
 }

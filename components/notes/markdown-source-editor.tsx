@@ -12,6 +12,8 @@ import { resolveMarkdownSourceLocation } from "@/lib/markdown-source-location";
 import type { WorkspaceFileLocation } from "@/lib/workspace-file-link";
 import { NotesSpellcheckContext } from "./spellcheck-context";
 import { notesSpellcheckAttributes } from "@/lib/notes-spellcheck";
+import { DocumentFindBar, useDocumentFind } from "@/components/document-find";
+import { findTextRanges } from "@/lib/document-find";
 import "./block-editor.css";
 
 export function MarkdownSourceEditor({ value, onChange, disabled, maxLength, ariaLabel, placeholderText, autoFocus, sourceLocation, onExceeded, onFiles }: {
@@ -19,11 +21,17 @@ export function MarkdownSourceEditor({ value, onChange, disabled, maxLength, ari
   autoFocus?: boolean; sourceLocation?: WorkspaceFileLocation | null; onExceeded: () => void; onFiles: (files: File[]) => Promise<void>;
 }) {
   const spellcheckChoice = useContext(NotesSpellcheckContext);
+  const findRoot = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null), view = useRef<EditorView | null>(null);
+  const find = useDocumentFind(findRoot);
+  const findQuery = find.open ? find.query : "";
+  const matches = useMemo(() => findQuery ? findTextRanges(value.replace(/\r\n/g, "\n"), findQuery) : [], [value, findQuery]);
+  const activeMatch = matches.length ? find.index % matches.length : -1;
   const callback = useRef(onChange), current = useRef(value), syncing = useRef(false);
   const valueSync = useRef(createEditorValueSync(value));
   const settings = useRef({ disabled, maxLength, onExceeded, onFiles }); settings.current = { disabled, maxLength, onExceeded, onFiles };
   const config = useMemo(() => new Compartment(), []), highlights = useMemo(() => new Compartment(), []);
+  const findHighlights = useMemo(() => new Compartment(), []);
   callback.current = onChange;
   useEffect(() => {
     if (!host.current) return;
@@ -34,7 +42,7 @@ export function MarkdownSourceEditor({ value, onChange, disabled, maxLength, ari
         EditorState.lineSeparator.of(current.current.includes("\r\n") ? "\r\n" : "\n"),
         config.of([EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled),
           placeholder(placeholderText || "Write Markdown…"), EditorView.contentAttributes.of({ "aria-label": ariaLabel, ...notesSpellcheckAttributes(spellcheckChoice) })]),
-        highlights.of([]),
+        highlights.of([]), findHighlights.of([]),
         EditorState.changeFilter.of((transaction) => {
           if (syncing.current) return true;
           if (settings.current.disabled) return false;
@@ -86,5 +94,17 @@ export function MarkdownSourceEditor({ value, onChange, disabled, maxLength, ari
       effects: [highlights.reconfigure(EditorView.decorations.of(Decoration.set(ranges, true))), EditorView.scrollIntoView(location.from, { y: "center" })] });
     instance.focus();
   }, [sourceLocation, highlights]);
-  return <div ref={host} className="notes-markdown-source" />;
+  useEffect(() => {
+    const instance = view.current; if (!instance) return;
+    const ranges = matches.filter(({ to }) => to <= instance.state.doc.length).map(({ from, to }, index) =>
+      Decoration.mark({ class: index === activeMatch ? "notes-find-current" : "notes-find-match" }).range(from, to));
+    const active = matches[activeMatch];
+    const effects = [findHighlights.reconfigure(EditorView.decorations.of(Decoration.set(ranges, true))),
+      ...(active && active.to <= instance.state.doc.length ? [EditorView.scrollIntoView(active.from, { y: "center" })] : [])];
+    instance.dispatch({ effects, annotations: Transaction.addToHistory.of(false) });
+  }, [activeMatch, findHighlights, matches]);
+  return <div ref={findRoot} data-document-find-target="">
+    <DocumentFindBar find={find} count={matches.length} />
+    <div ref={host} className="notes-markdown-source" />
+  </div>;
 }

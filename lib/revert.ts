@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -45,14 +46,19 @@ export function resolveAgentPath(rawPath: string, agentCwd: string): string | nu
   return candidate;
 }
 
-function readCurrent(filePath: string): string | undefined {
-  if (!existsSync(filePath)) return undefined;
+// null means present or inaccessible but unverifiable; undefined means absent.
+function readCurrent(filePath: string): string | null | undefined {
+  let current;
   try {
-    const stat = statSync(filePath);
-    if (!stat.isFile() || stat.size > MAX_ROLLBACK_BYTES) return undefined;
-    return readSafeFile(filePath,MAX_ROLLBACK_BYTES).toString("utf8");
+    current = lstatSync(filePath);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : null;
+  }
+  if (!current.isFile() || current.size > MAX_ROLLBACK_BYTES) return null;
+  try {
+    return readSafeFile(filePath, MAX_ROLLBACK_BYTES).toString("utf8");
   } catch {
-    return undefined;
+    return null;
   }
 }
 
@@ -105,6 +111,9 @@ export function revertEditTool(tool: ToolPart, agentCwd: string): RevertFileResu
     return { status: "conflict", path: displayPath, reason: "no complete before/after snapshot" };
   }
   const current = readCurrent(filePath);
+  if (current === null) {
+    return { status: "conflict", path: displayPath, reason: "cannot verify current file contents" };
+  }
   before = recoverBeforeFromEditInput(tool, current, after) ?? before;
   if (current !== after) {
     return { status: "conflict", path: displayPath, reason: "current file differs from recorded result" };
@@ -129,20 +138,15 @@ export function revertEditTool(tool: ToolPart, agentCwd: string): RevertFileResu
 
 export function revertMessages(
   messages: ChatMessage[],
-  startIndex: number,
   agentCwd: string,
 ) {
   const revertedFiles: RevertFileResult[] = [];
   const nonReversibleNames: string[] = [];
   const nonReversibleTools: ToolPart[] = [];
-  let canvasUpdated = false;
-
-  for (let i = messages.length - 1; i >= startIndex; i -= 1) {
-    const message = messages[i];
-    if (message.role === "assistant" && message.content.includes("```canvas")) {
-      canvasUpdated = true;
-    }
-    for (const tool of message.tools ?? []) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const tools = messages[i].tools ?? [];
+    for (let j = tools.length - 1; j >= 0; j -= 1) {
+      const tool = tools[j];
       if (tool.kind === "edit") {
         revertedFiles.push(revertEditTool(tool, agentCwd));
       } else {
@@ -156,6 +160,5 @@ export function revertMessages(
     revertedFiles,
     nonReversibleNames,
     nonReversibleTools,
-    canvasUpdated,
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 import { CustomSelect, SettingsTile } from "@/components/settings-navigation-controls";
 import { LoadError } from "@/components/load-error";
+import { SettingsApplicationLogs } from "@/components/settings-application-logs";
 import { PublicShareUrlHint, usePublicBaseUrl } from "@/components/public-base-url";
 import { chatShareUrl } from "@/lib/public-base-url";
 import { DesktopDeviceSettings, RemoteClientInstallActions } from "@/components/desktop-device-settings";
@@ -27,6 +28,7 @@ import {
   Globe2,
   KeyRound,
   Link2,
+  ListFilter,
   Mic,
   MessageSquare,
   Monitor,
@@ -241,7 +243,6 @@ export type FinishSound = {
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onReplayOnboarding?: () => void;
   mobile?: boolean;
   settingsTab: string;
   onSettingsTabChange: (tab: string) => void;
@@ -330,6 +331,7 @@ type SettingsPaneId =
   | "memories"
   | "agent-settings"
   | "dictionary"
+  | "application-logs"
   | "attachments"
   | "subagent-model"
   | "compression"
@@ -357,6 +359,7 @@ const SETTINGS_SECTION_TO_PANE: Partial<Record<string, Exclude<SettingsPaneId, "
   "settings-memories": "memories",
   "settings-agent-runtime": "agent-settings",
   "settings-dictionary": "dictionary",
+  "settings-application-logs": "application-logs",
   "settings-attachments": "attachments",
   "settings-subagent-model": "subagent-model",
   "settings-token-compression": "compression",
@@ -404,7 +407,7 @@ const SETTINGS_CATEGORY_DESCRIPTIONS: Record<string, string> = {
 
 function SettingsExternalLinks() {
   return (
-    <div id="settings-links" role="group" aria-label="Website and GitHub" className="grid grid-cols-2 gap-2 px-3 py-3">
+    <div id="settings-links" role="group" aria-label="Website, GitHub, and desktop download" className="grid grid-cols-2 gap-2 px-3 py-3">
                   <Button asChild variant="outline" className="h-11 w-full justify-between px-3">
                     <a href="https://metis.f1shy312.com" target="_blank" rel="noopener noreferrer">
                       <span className="flex items-center gap-2">
@@ -419,6 +422,14 @@ function SettingsExternalLinks() {
                       <span className="flex items-center gap-2">
                         <GithubLogo className="size-4" aria-hidden="true" />
                         GitHub
+                      </span>
+                      <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline" className="col-span-2 h-11 w-full justify-between px-3">
+                    <a href="https://github.com/f1shyondrugs/Metis-Apps/releases/latest" target="_blank" rel="noopener noreferrer">
+                      <span className="flex items-center gap-2">
+                        <Download className="size-4" aria-hidden="true" /> Desktop app download
                       </span>
                       <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
                     </a>
@@ -630,7 +641,6 @@ function RemotePermissionsEditor({
 export function SettingsPanel({
   open,
   onOpenChange,
-  onReplayOnboarding,
   mobile = false,
   settingsTab,
   onSettingsTabChange,
@@ -2067,6 +2077,10 @@ export function SettingsPanel({
      <ProviderLimitSettings />
      <ProviderRetrySettings />
    </SettingsFeaturePane>
+ ) : settingsPane === "application-logs" ? (
+ <SettingsFeaturePane backLabel="General" title="Application logs" slot="application-logs" onBack={() => backToSettings("settings-application-logs")}>
+   {open ? <SettingsApplicationLogs key={String(isHostAdmin)} isHostAdmin={isHostAdmin} /> : null}
+ </SettingsFeaturePane>
  ) : settingsPane === "attachments" ? (
  <SettingsFeaturePane backLabel="General" title="Attachments" slot="attachment-settings" onBack={() => backToSettings("settings-attachments")}>
  <AttachmentSettings />
@@ -2684,8 +2698,8 @@ export function SettingsPanel({
   <SettingsTile id="settings-notifications" title="Notifications" meta={notificationSettings.error ? "Unavailable · open to retry" : !notificationSettings.prefs ? "Loading…" : `Sounds ${soundCuesEnabled ? "on" : "off"} · ${notificationSettings.prefs.remoteClientIds.length} delivery devices`} icon={Bell} onOpen={() => openSettingsPane("notifications")} />
   <SettingsTile id="settings-voice-input" title="Voice & dictionary" meta={voiceInputEnabled ? `On · ${voiceModelId || "Transcription settings"}` : "Voice input off"} icon={Mic} onOpen={() => openSettingsPane("voice")} />
   <SettingsTile id="settings-browser" title="Browser" meta={browserEnabled ? `On · ${browserViewportWidth} × ${browserViewportHeight}` : "Browser workspace off"} icon={Globe2} onOpen={() => openSettingsPane("browser")} />
+  <SettingsTile id="settings-application-logs" title="Application logs" meta="Recent events reported for your account" icon={ListFilter} onOpen={() => openSettingsPane("application-logs")} />
   {!mobile ? <SettingsExternalLinks /> : null}
-  {onReplayOnboarding ? <SettingsTile id="settings-replay-onboarding" title="Replay onboarding" meta="See the introduction again without changing your settings" icon={RotateCcw} onOpen={onReplayOnboarding} /> : null}
  </SettingsOverview>
 </TabsContent>
 <TabsContent value="models" className="mt-0">

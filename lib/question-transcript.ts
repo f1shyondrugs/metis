@@ -1,7 +1,7 @@
-import { innerToolName } from "./tool-call-display";
+import { innerToolName, isToolRunning } from "./tool-call-display";
 
 type Tool = { id: string; name: string; input?: string; status?: string; result?: string };
-type Part = { type: string; content?: string; id?: string; name?: string; input?: string; status?: string; result?: string; transcriptIndex?: number };
+type Part = { type: string; content?: string; id?: string; name?: string; input?: string; status?: string; result?: string; transcriptIndex?: number; phase?: string; questionResolved?: boolean };
 
 export type QuestionTranscriptCursor = { partIndex: number; textOffset?: number };
 export type QuestionAnswerAnchor = { assistantMessageId: string; toolCallId?: string; cursor?: QuestionTranscriptCursor };
@@ -216,11 +216,26 @@ export function projectQuestionTranscript<T extends TranscriptMessage>(messages:
   for (const message of messages) {
     if (anchors.has(message.id)) continue;
     if (message.role !== "assistant") { result.push(message); continue; }
-    const parts = partsFor(message);
+    const messagesAnswers = answers.get(message.id) ?? [];
+    const namedAnswers = new Map(messagesAnswers.flatMap(({ answer, anchor }) => {
+      const ref = answer.questionAnswer;
+      return ref?.assistantMessageId === message.id && ref.toolCallId && ref.toolCallId === anchor.toolCallId
+        ? [[ref.toolCallId, ref.questionId] as const] : [];
+    }));
+    const parts = partsFor(message).map(part => {
+      if (part.type !== "tool" || !part.id || !namedAnswers.has(part.id)
+          || !/(?:^|__|[/.])ask_user$/.test(innerToolName(part.name ?? "", part.input, part.result))
+          || /^(?:error|failed|declined|cancelled|canceled)$/i.test(part.status ?? "")) return part;
+      const resultId = resultQuestionId(part.result);
+      if (resultId && resultId !== namedAnswers.get(part.id)) return part;
+      // Exact persisted answer identity outranks a delayed provider lifecycle event.
+      // Only touch the presentation: do not manufacture a tool result or an approval.
+      return { ...part, questionResolved: true, ...(isToolRunning(part.status) ? { status: "completed", phase: undefined } : {}) };
+    });
     const positions = [0];
     for (const part of parts) positions.push(positions.at(-1)! + partLength(part));
     const total = positions.at(-1)!;
-    const boundaries = (answers.get(message.id) ?? []).flatMap(({ answer, anchor }) => {
+    const boundaries = messagesAnswers.flatMap(({ answer, anchor }) => {
       const position = anchorPosition(message, anchor, parts);
       return position !== undefined ? [{ position, answer }] : [];
     }).sort((a, b) => a.position - b.position);

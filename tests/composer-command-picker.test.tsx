@@ -31,6 +31,7 @@ function fixture(locks: { modelLock?: string; optionLock?: string } = {}, allowM
     onModel: id => applied.push(["model", id]), onChain: chain => applied.push(["chain", chain.id]),
     onModelParams: params => applied.push(params), onWorkspace: tab => applied.push(["workspace", tab]),
     onCreate: type => applied.push(["create", type]), onSettings() {}, onAgentHub() {}, onCalendar() {}, onChatSearch() {}, onFiles() {},
+    onGoal: context => applied.push(["goal", context?.cursor]),
     ...locks,
   });
   return { commands, applied };
@@ -56,6 +57,16 @@ test("typing finds Deep Research, commands inside groups, models, chains and wor
   assert(!commandResults(commands, ["workspace"], "").some(row => row.id === "tab:team"));
   assert(!commandResults(commands, ["mode"], "").some(row => row.id.includes("deep-research")));
   assert.equal(commandResults(commands, [], "reasoning")[0].parentId, "model-options");
+});
+
+test("/goal is an ordinary action in the slash catalog and receives the invocation position", () => {
+  const { commands, applied } = fixture();
+  const item = commandResults(commands, [], "goal")[0];
+  assert.ok(item && "run" in item && !item.disabled);
+  assert.equal(item.shortcut, "/goal");
+  item.run({ cursor: 12 });
+  assert.deepEqual(applied, [["goal", 12]]);
+  assert.equal(item.restoreFocus, false);
 });
 
 test("model option values use the model contract, including numeric constraints and locks", () => {

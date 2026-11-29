@@ -6,22 +6,29 @@ export const BUILT_IN_SLASH_COMMANDS: ReadonlyArray<{
   description: string;
 }> = [
   { id: "model", label: "/model", description: "Choose a model" },
-  { id: "goal", label: "/goal", description: "Send and keep a chat goal; /goal reset clears it" },
+  { id: "goal", label: "/goal", description: "Open the chat goal editor; /goal reset clears it" },
 ];
 
 export const SLASH_SCOPES = ["model", "model-options", "mode", "access", "workspace", "chat"] as const;
-export type SlashTrigger = { raw: string; query: string; scope?: typeof SLASH_SCOPES[number] };
+export type SlashTrigger = { raw: string; query: string; scope?: typeof SLASH_SCOPES[number]; start?: number };
 
-/** The slash owns only the prefix before the caret, never a path, URL, selection, or suffix. */
+export function slashTriggerIdentity(trigger?: SlashTrigger | null): string | null {
+  return trigger ? `${trigger.start ?? 0}:${trigger.raw}` : null;
+}
+
+/** The slash owns only a separate token before the caret, never a path, URL, selection, or suffix. */
 export function slashTrigger(input: string, cursor: number, selectionEnd = cursor): SlashTrigger | null {
-  if (!Number.isInteger(cursor) || cursor < 1 || cursor > input.length || cursor !== selectionEnd || input[0] !== "/") return null;
+  if (!Number.isInteger(cursor) || cursor < 1 || cursor > input.length || cursor !== selectionEnd) return null;
   if (cursor < input.length && !/\s/u.test(input[cursor])) return null;
-  const raw = input.slice(0, cursor);
+  const start = input.lastIndexOf("/", cursor - 1);
+  if (start < 0 || (start > 0 && !/\s/u.test(input[start - 1]))) return null;
+  const raw = input.slice(start, cursor);
+  const location = start ? { start } : {};
   const plain = raw.match(/^\/([a-z-]*)$/i);
-  if (plain) return { raw, query: plain[1].toLowerCase() };
+  if (plain) return { raw, query: plain[1].toLowerCase(), ...location };
   const scoped = raw.match(/^\/([a-z-]+)(?:[ \t]+|:[ \t]*)([^\/\r\n]{0,160})$/i);
   const scope = SLASH_SCOPES.find(name => name === scoped?.[1].toLowerCase());
-  return scoped && scope ? { raw, scope, query: scoped[2] } : null;
+  return scoped && scope ? { raw, scope, query: scoped[2], ...location } : null;
 }
 
 export function slashCommandQuery(input: string, cursorPosition: number): string | null {
@@ -31,8 +38,15 @@ export function slashCommandQuery(input: string, cursorPosition: number): string
 /** Refuse stale DOM edits; a command consumes only its own token. */
 export function consumeSlashTrigger(input: string, trigger: SlashTrigger | null): string | null {
   if (!trigger) return input;
-  if (!input.startsWith(trigger.raw) || (input.length > trigger.raw.length && !/\s/u.test(input[trigger.raw.length]))) return null;
-  return input.slice(trigger.raw.length).trimStart();
+  const start = trigger.start ?? 0;
+  const end = start + trigger.raw.length;
+  if (!input.startsWith(trigger.raw, start) || (start > 0 && !/\s/u.test(input[start - 1]))
+      || (end < input.length && !/\s/u.test(input[end]))) return null;
+  const suffix = input.slice(end);
+  if (!start) return suffix.trimStart();
+  const prefix = input.slice(0, start);
+  // Keep newlines/indentation in the draft. Only remove one redundant horizontal separator.
+  return prefix + (/[ \t]$/.test(prefix) && /^[ \t]/.test(suffix) ? suffix.slice(1) : suffix);
 }
 
 export function goalCommandAction(argument: string): { kind: "reset" } | { kind: "set"; goal: string } {

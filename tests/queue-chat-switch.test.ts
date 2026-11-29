@@ -4,6 +4,7 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { createChatModelSettingsQueue } from "../lib/chat-model-settings";
+import { createChatRefreshQueue } from "../lib/chat-refresh-queue";
 
 const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const callbacks = new Map<string, string>();
@@ -23,6 +24,10 @@ function callback(name: string, context: Record<string, unknown>) {
   }).outputText;
   return vm.runInNewContext(js, {
     chatModelSettingsRef: { current: createChatModelSettingsQueue(async (_id, selection) => selection) },
+    chatLoadRequestRef: { current: 0 },
+    liveModelSnapshotRef: { current: 0 },
+    chatRefreshEtagRef: { current: new Map<string,string>() },
+    chatRefreshQueueRef: { current: createChatRefreshQueue() },
     ...context,
   });
 }
@@ -96,7 +101,6 @@ test("fresh ETag applies persisted queue and model even when activity and update
   const etags = { current: new Map([["chat", "old-etag"]]) };
   const context: Record<string, unknown> = {
     document: { visibilityState: "visible" },
-    chatRefreshInFlightRef: { current: new Set() },
     chatRefreshEtagRef: etags,
     activeChatIdRef: { current: "chat" },
     CHAT_MESSAGE_LOAD_LIMIT: 10,

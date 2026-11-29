@@ -8,6 +8,7 @@ import {
 import { bearerTokenMatches } from "@/lib/security";
 import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
 import { getJob } from "@/lib/db-jobs";
+import { transaction } from "@/lib/sqlite";
 import { ChatProjectError, chatProjectChoices, moveChatToProject } from "@/lib/chat-projects";
 
 export const runtime = "nodejs";
@@ -75,28 +76,43 @@ export async function POST(req: Request) {
   if (action === "title") {
     const title = normalizeChatTitle(body.title);
     if (!title) return Response.json({ error: "title must not be empty" }, { status: 400 });
-    const agentTitleLocked = chat.agentTitleLocked === true
-      || (chat.agentTitleLocked === undefined && chat.titleSource === "user");
-    if (agentTitleLocked) {
+    return transaction(() => {
+      const job = getJob(jobId);
+      if (!job || job.chatId !== chatId || job.userId !== userId) {
+        return Response.json({ error: "Invalid run context" }, { status: 403 });
+      }
+      // Recheck under the write lock: cancellation/revert and manual title
+      // changes must not race this agent write.
+      if (!internalRunLeaseAuthorized(req, jobId)) {
+        return Response.json({ error: "Worker run lease is expired or invalid" }, { status: 409 });
+      }
+      const current = getChatMetadata(chatId, userId);
+      if (!current) return Response.json({ error: "Chat not found" }, { status: 404 });
+      if (current.agentTitleLocked === true
+        || (current.agentTitleLocked === undefined && current.titleSource === "user")) {
+        return Response.json({
+          chatId,
+          title: current.title,
+          titleSource: current.titleSource || "user",
+          updated: false,
+          skipped: "agent-title-locked",
+          actor: "agent",
+          jobId,
+        });
+      }
+      const updated = updateChat(chatId, { title, titleSource: "agent" }, userId, {
+        titleTurnMessageId: job.messageId,
+        metadataProjection: true,
+      });
+      if (!updated) return Response.json({ error: "Chat not found" }, { status: 404 });
       return Response.json({
         chatId,
-        title: chat.title,
-        titleSource: chat.titleSource || "user",
-        updated: false,
-        skipped: "agent-title-locked",
+        title: updated.title,
+        titleSource: updated.titleSource || "agent",
+        updated: true,
         actor: "agent",
         jobId,
       });
-    }
-    const updated = updateChat(chatId, { title, titleSource: "agent" }, userId);
-    if (!updated) return Response.json({ error: "Chat not found" }, { status: 404 });
-    return Response.json({
-      chatId,
-      title: updated.title,
-      titleSource: updated.titleSource || "agent",
-      updated: true,
-      actor: "agent",
-      jobId,
     });
   }
 

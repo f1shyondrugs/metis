@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
 import { workspaceFileDirectory, type WorkspaceFileLocation, type WorkspaceFileRequest } from "@/lib/workspace-file-link";
 import { fileEntryNameError, parentFileDirectory, parseFileListing, type FileEntry } from "@/lib/file-editor";
-import { ArrowUp, ChevronRight, Download, File, FilePlus2, Folder, FolderPlus, LoaderCircle, MoreHorizontal, PanelLeft, Pencil, RefreshCw, Save, Trash2 } from "lucide-react";
+import { ChevronRight, Download, File, FilePlus2, Folder, FolderPlus, LoaderCircle, MoreHorizontal, PanelLeft, Pencil, RefreshCw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -24,6 +24,7 @@ import { editedFileHref } from "@/lib/edited-files";
 import { EditableMarkdown } from "@/components/editable-markdown";
 import { isMarkdownFile } from "@/lib/markdown-file";
 import { markdownFileDisplayUrl } from "@/lib/markdown-file-url";
+import { useDocumentFindTarget } from "@/components/document-find";
 
 type RemoteFileEditorProps = {
   cwd: string;
@@ -76,6 +77,7 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
   const loadVersionRef = useRef(0);
   const handledFileRequestRef = useRef<number | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const editorPanel = useRef<HTMLElement>(null);
   const [fileLocation, setFileLocation] = useState<WorkspaceFileLocation | null>(null);
   const fileLocationRef = useRef<WorkspaceFileLocation | null>(null);
   fileLocationRef.current = fileLocation;
@@ -88,6 +90,14 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
   const { content, savedContent, conflict, reviewing, setReviewing, syncError, syncMessage, setContent, loadSnapshot, syncNow, saveCurrent, useDisk } = useFileSync(selectedPath, loading || saving || mutating, applyDiskContent);
   useEffect(() => () => { diffListenerRef.current?.dispose(); }, []);
   const dirty = Boolean(selectedPath) && canEditFile && content !== savedContent;
+  const monacoFind = Boolean(selectedPath && !diffReview && !fileTextError && (fileView === "code" || !previewKind)
+    && (!markdownFile || (reviewing && conflict)));
+  useDocumentFindTarget(editorPanel, () => {
+    const action = editorRef.current?.getAction("actions.find");
+    if (!action?.isSupported()) return false;
+    void action.run();
+    return true;
+  }, monacoFind);
   useEffect(() => {
     if (fileView === "preview" || (markdownFile && !reviewing)) { editorRef.current = null; decorationRef.current = null; diffListenerRef.current?.dispose(); }
   }, [fileView, markdownFile, reviewing, selectedPath]);
@@ -95,6 +105,7 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
   const directoryStateRef = useRef({ cwd, busy });
   directoryStateRef.current = { cwd, busy };
   const visibleEntries = entries;
+  const parentDirectory = parentFileDirectory(cwd);
   const entryDialogTitle = entryDialogMode === "rename" ? "Rename entry" : entryDialogMode === "create-file" ? "New file" : "New folder";
 
   const revealLocation = useCallback((location: WorkspaceFileLocation | null) => {
@@ -358,7 +369,6 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
         </div>
       </div>
       <form className="flex shrink-0 items-center gap-1 py-2" onSubmit={event => { event.preventDefault(); const path = directoryInput.trim(); if (path) runAfterUnsavedCheck(() => void loadDirectory(path)); }}>
-        <Button type="button" size="icon-sm" variant="ghost" disabled={busy || cwd === "/"} onClick={() => runAfterUnsavedCheck(() => void loadDirectory(parentFileDirectory(cwd)))} aria-label="Parent folder" title="Parent folder"><ArrowUp className="size-4" /></Button>
         <Input value={directoryInput} onChange={event => setDirectoryInput(event.target.value)} aria-label="Remote directory" className="h-9 min-w-0 flex-1 font-mono text-xs" onKeyDown={event => { if (event.key === "Escape") setDirectoryInput(cwd); }} />
         <Button type="submit" size="icon-sm" variant="ghost" disabled={busy || !directoryInput.trim()} aria-label="Open directory" title="Open directory"><ChevronRight className="size-4" /></Button>
         <Button type="button" size="icon-sm" variant="ghost" disabled={busy} onClick={() => void loadDirectory(cwd, true)} aria-label="Refresh files" title="Refresh files"><RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} /></Button>
@@ -368,6 +378,12 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
         <aside hidden={!explorerOpen} className="file-explorer flex min-h-0 shrink-0 flex-col border-r border-border/50" style={{ width: explorerWidth }} aria-label="File explorer">
           <FileExplorerSearch directory={cwd} query={filter} onQueryChange={setFilter} onOpen={openSearchResult} disabled={busy} revision={searchRevision} />
           {!filter.trim() ? <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" aria-busy={loading}>
+            {parentDirectory !== cwd && <button type="button" disabled={busy} title="Parent folder" aria-label="Parent folder (..)"
+              onClick={() => runAfterUnsavedCheck(() => void loadDirectory(parentDirectory))}
+              className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>..</span>
+            </button>}
             {visibleEntries.map(entry => (
               <div key={entry.path} className={`group flex items-center rounded-md ${entry.path === selectedPath ? "bg-muted" : "hover:bg-muted/50"}`}>
                 <button type="button" disabled={busy} onClick={() => openEntry(entry)} aria-current={entry.path === selectedPath ? "page" : undefined} title={entry.name} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -390,7 +406,7 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
           {selectedPath ? <Button size="sm" variant="ghost" className="file-navigation-toggle m-2 hidden" onClick={() => setExplorerOpen(false)}>Back to editor</Button> : null}
         </aside>
         <div hidden={!explorerOpen} role="separator" aria-orientation="vertical" aria-label="Resize file explorer" aria-valuemin={160} aria-valuemax={420} aria-valuenow={explorerWidth} tabIndex={0} onPointerDown={startDragging} onKeyDown={onResizeKeyDown} className="file-explorer-resize w-2 shrink-0 cursor-col-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-        <section className="file-editor-pane flex min-h-0 min-w-0 flex-1 flex-col">
+        <section ref={editorPanel} data-document-find-target={monacoFind ? "" : undefined} className="file-editor-pane flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border/50 px-2 py-1">
             <Button size="icon-sm" variant="ghost" aria-label={explorerOpen ? "Hide file explorer" : "Show file explorer"} title="Toggle file explorer" aria-expanded={explorerOpen} onClick={() => { if (!explorerOpen && loadedDirectoryRef.current !== cwd) void loadDirectory(cwd, true); setExplorerOpen(open => !open); }}><PanelLeft className="size-4" /></Button>
             <div className="min-w-0 flex-1">

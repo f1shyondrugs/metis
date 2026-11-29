@@ -16,6 +16,19 @@ before(async()=>{
 });
 const kinds: NonNullable<ToolCallData["kind"]>[] = ["read","edit","shell","todo","plan","canvas","memory","automation","note","browser","subagent","mcp","compaction","other"];
 
+test("live wait rows show explicit context and never use generic status text as a reason", () => {
+  const html = renderToStaticMarkup(<Group autoExpand live tools={[
+    { id: "timer", name: "wait", status: "running", input: JSON.stringify({ durationMs: 1000, reason: "Allow the export to finish" }) },
+    { id: "empty", name: "wait", status: "completed", detail: "Agent wait finished." },
+    { id: "browser", name: "call_mcp_tool", status: "running", input: JSON.stringify({
+      tool: "browser_wait_for", arguments: { text: "Private DOM data" },
+    }) },
+  ]}/>);
+  assert.match(html, /Allow the export to finish · Requested: 1s/);
+  assert.match(html, /Visible text/);
+  assert.doesNotMatch(html, /Agent wait finished|Private DOM data/);
+});
+
 test("every tool kind retains a compact row in input order without inventing cards from missing results",()=>{
   const tools=kinds.map((kind,index)=>({id:String(index),name:kind+" operation",kind,status:"completed"}));
   const html=renderToStaticMarkup(<Group tools={tools}/>);
@@ -27,6 +40,17 @@ test("every tool kind retains a compact row in input order without inventing car
   const rendered=[...expanded.matchAll(/data-tool-kind="([^"]+)"/g)].map(match=>match[1]);
   assert.deepEqual(rendered,kinds);
   assert.doesNotMatch(html,/Task checklist|Memory details|Build with/);
+});
+
+test("answered question groups collapse while a genuinely running sibling keeps the group open", () => {
+  const answered = { id: "ask", name: "ask_user", status: "completed", questionResolved: true };
+  const only = renderToStaticMarkup(<Group tools={[answered]} live autoExpand/>);
+  assert.match(only,/aria-expanded="false"/);
+  assert.doesNotMatch(only,/data-tool-call-row=/);
+  const sibling = { id: "read", name: "read_file", status: "running" };
+  const active = renderToStaticMarkup(<Group tools={[answered, sibling]} live autoExpand/>);
+  assert.match(active,/aria-expanded="true"/);
+  assert.equal((active.match(/data-tool-call-row=/g)||[]).length,2);
 });
 
 test("a single wrapped write_todos call follows the same collapsed path",()=>{

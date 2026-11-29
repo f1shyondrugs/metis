@@ -16,6 +16,8 @@ export type ToolPart = {
   id: string;
   name: string;
   status: "running" | "completed" | "error" | string;
+  /** UI-only: the exact question has a locally rendered, persisted answer. */
+  questionResolved?: boolean;
   /** Presentation phase, reported from real provider input-stream events. */
   phase?: "preparing" | "executing";
   /** Number of serialized argument characters received, never an estimated token count. */

@@ -86,7 +86,7 @@ type GatewayProcess = {
   proc: ReturnType<typeof spawn>;
   requestId: number;
   initialized: boolean;
-  pending: Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>;
+  pending: Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; cleanup: () => void }>;
 };
 
 const startedProcesses = new Map<string, GatewayProcess>();
@@ -115,8 +115,7 @@ function startGateway(env: Record<string, string>): GatewayProcess {
         const message = JSON.parse(line);
         const pending = gateway.pending.get(message.id);
         if (pending) {
-          gateway.pending.delete(message.id);
-          clearTimeout(pending.timer);
+          pending.cleanup();
           if (message.error) pending.reject(new Error(message.error.message || "MCP error"));
           else pending.resolve(message.result);
         }
@@ -132,7 +131,7 @@ function startGateway(env: Record<string, string>): GatewayProcess {
   proc.on("exit", () => {
     for (const [, pending] of gateway.pending) {
       pending.reject(new Error("MCP gateway process exited"));
-      clearTimeout(pending.timer);
+      pending.cleanup();
     }
     gateway.pending.clear();
     gateway.initialized = false;
@@ -142,14 +141,28 @@ function startGateway(env: Record<string, string>): GatewayProcess {
   return gateway;
 }
 
-function callGateway(gateway: GatewayProcess, method: string, params: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
+function callGateway(gateway: GatewayProcess, method: string, params: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
   const id = ++gateway.requestId;
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const timer = setTimeout(() => {
-      gateway.pending.delete(id);
+      cleanup();
       reject(new Error(`MCP ${method} timed out after ${Math.round(timeoutMs / 1000)}s`));
     }, timeoutMs);
-    gateway.pending.set(id, { resolve, reject, timer });
+    function cleanup() {
+      gateway.pending.delete(id);
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+    function cancel() {
+      cleanup();
+      gateway.proc.stdin?.write(JSON.stringify({
+        jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id },
+      }) + "\n");
+      reject(signal?.reason ?? new Error("MCP request cancelled"));
+    }
+    gateway.pending.set(id, { resolve, reject, cleanup });
+    signal?.addEventListener("abort", cancel, { once: true });
     gateway.proc.stdin?.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   });
 }
@@ -194,7 +207,7 @@ export type HttpMcpTarget = {
 type HttpMcpSession = {
   client: {
     listTools: () => Promise<{ tools?: McpBridgeTool[] }>;
-    callTool: (request: { name: string; arguments: Record<string, unknown> }, resultSchema?: undefined, options?: { timeout: number; maxTotalTimeout: number }) => Promise<unknown>;
+    callTool: (request: { name: string; arguments: Record<string, unknown> }, resultSchema?: undefined, options?: { timeout: number; maxTotalTimeout: number; signal?: AbortSignal }) => Promise<unknown>;
     close: () => Promise<void>;
   };
   transport: { close?: () => Promise<void> };
@@ -311,6 +324,7 @@ export const CORE_MCP_TOOL_ALLOWLIST = [
   "request_runtime_mode_change",
   "delegate_subagent",
   "project_handoff",
+  "wait_for",
   "subagent_status",
   "subagent_cancel",
   "list_recent_errors",
@@ -368,10 +382,12 @@ export async function mcpBridgeTools(
   for (const definition of definitions) {
     if (!allowed.has(definition.name)) continue;
     const schema = sanitizeJsonSchema(definition.inputSchema || { type: "object", properties: {} });
-    const bridgedExecute = async (args: Record<string, unknown>) => {
+    const bridgedExecute = async (args: Record<string, unknown>, execution?: { abortSignal?: AbortSignal }) => {
+      const signal = definition.name === "wait_for" ? execution?.abortSignal : undefined;
+      signal?.throwIfAborted();
       const validatedArgs = assertBridgeToolInput(definition.name, args, schema);
       const result = await withFreshGateway(env, async (gateway) => {
-        return callGateway(gateway, "tools/call", { name: definition.name, arguments: validatedArgs }, bridgeToolTimeoutMs(validatedArgs, definition.inputSchema || schema));
+        return callGateway(gateway, "tools/call", { name: definition.name, arguments: validatedArgs }, bridgeToolTimeoutMs(validatedArgs, definition.inputSchema || schema), signal);
       });
       const record = result as { content?: Array<{ type?: string; text?: string }> };
       const text = (record?.content || [])
@@ -405,11 +421,14 @@ export async function mcpBridgeHttpTools(
   for (const definition of definitions) {
     if (!allowed.has(definition.name)) continue;
     const schema = sanitizeJsonSchema(definition.inputSchema || { type: "object", properties: {} });
-    const bridgedExecute = async (args: Record<string, unknown>) => {
+    const bridgedExecute = async (args: Record<string, unknown>, execution?: { abortSignal?: AbortSignal }) => {
+      const signal = definition.name === "wait_for" ? execution?.abortSignal : undefined;
+      signal?.throwIfAborted();
       const validatedArgs = assertBridgeToolInput(definition.name, args, schema);
       const result = await withHttpSession(target, async (session) => {
+        signal?.throwIfAborted();
         const timeout = bridgeToolTimeoutMs(validatedArgs, definition.inputSchema || schema);
-        return session.client.callTool({ name: definition.name, arguments: validatedArgs }, undefined, { timeout, maxTotalTimeout: timeout });
+        return session.client.callTool({ name: definition.name, arguments: validatedArgs }, undefined, { timeout, maxTotalTimeout: timeout, signal });
       });
       const record = result as { content?: Array<{ type?: string; text?: string }>; isError?: boolean };
       const text = (record?.content || [])

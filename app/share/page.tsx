@@ -8,6 +8,7 @@ import type { PublicMarkdownShare } from "@/lib/public-markdown";
 import { Markdown } from "@/components/markdown";
 import { PublicMarkdownContext } from "@/components/public-markdown-context";
 import { SharedPreviewDialog } from "@/components/shared-preview-dialog";
+import { SharedBrandMark } from "@/components/shared-brand-mark";
 import { WorkspaceExportMenu } from "@/components/workspace-export-menu";
 import { useShareInitialScroll } from "@/components/use-share-initial-scroll";
 import { sharedChatWorkspaces, sharedWorkspaceFromTool, type SharedWorkspace } from "@/lib/shared-workspace";
@@ -376,7 +377,8 @@ function ShareView() {
 
   return (
     <PublicMarkdownContext.Provider value={publicShare}>
-    <main ref={viewportRef} data-share-scroll className="h-dvh overflow-y-auto bg-background px-4 py-8 text-foreground sm:px-6">
+    <main ref={viewportRef} data-share-scroll className="h-dvh overflow-y-auto bg-background px-4 pb-8 pt-16 text-foreground sm:px-6">
+      <SharedBrandMark className="fixed left-3 top-3 z-20" />
       <div ref={contentRef} className="mx-auto max-w-3xl">
         <header className="mb-8 flex items-center gap-3 border-b border-border/60 pb-5">
           <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">

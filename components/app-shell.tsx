@@ -41,6 +41,7 @@ import { resolveReferenceQuery } from "@/lib/reference-query";
 import { ReferenceLink } from "@/components/reference-link";
 import { ComposerReferenceChips } from "@/components/composer-reference-chips";
 import { workspaceFileHref, parseWorkspaceFileLink, type WorkspaceFileRequest } from "@/lib/workspace-file-link";
+import { isDocumentFindShortcut, requestDocumentFind } from "@/lib/document-find";
 import { QuestionForm } from "@/components/question-form";
 import { copyText } from "@/lib/copy-text";
 import { ShareLinkControls } from "@/components/share-link-controls";
@@ -184,7 +185,9 @@ import { FileDropZone } from "@/components/file-drop-zone";
 import { ChatFileDropZone } from "@/components/chat-file-drop-zone";
 import { RichComposerInput, composerPlainText } from "@/components/rich-composer-input";
 import { QueuedPromptPreview } from "@/components/queued-prompt-preview";
+import { QueuedMessagesDisclosure } from "@/components/queued-messages-disclosure";
 import { ChatGoalBanner } from "@/components/chat-goal-banner";
+import { ChatGoalCommandDialog } from "@/components/chat-goal-command-dialog";
 import { ChatTodoBar } from "@/components/chat-todo-bar";
 import { ProjectAgentActions, ProjectAgentChatHeader, useProjectChatAgents } from "@/components/project-agents-panel";
 import type { ProjectAgent } from "@/lib/project-team-types";
@@ -216,6 +219,7 @@ import { ProviderSetupPrompt } from "@/components/provider-setup-prompt";
 import { ProjectModelLock } from "@/components/project-model-select";
 import { projectDefaultModel, projectModelLockMessage } from "@/lib/project-model";
 import { createChatModelSettingsQueue, type ChatModelSettingsSelection } from "@/lib/chat-model-settings";
+import { createChatRefreshQueue } from "@/lib/chat-refresh-queue";
 import { ModelOptionsMenu } from "@/components/model-options-menu";
 import { modelForSelection } from "@/lib/model-selection";
 import type {
@@ -249,7 +253,7 @@ import { canvasFromToolPayload, classifyToolKind, isToolRunning, layoutAssistant
 import { reconcileChatMessageWindow } from "@/lib/chat-message-window";
 import { stripTranscriptDump } from "@/lib/agent-transcript";
 import { planLooksParallelizable } from "@/lib/modes";
-import { consumeSlashTrigger, goalCommandAction, matchSlashCommand, slashTrigger, type SlashTrigger } from "@/lib/slash-commands";
+import { consumeSlashTrigger, goalCommandAction, matchSlashCommand, slashTrigger, slashTriggerIdentity, type SlashTrigger } from "@/lib/slash-commands";
 import {
   COMPOSER_STATE_COMMIT_MS,
   composerLiveText,
@@ -1696,6 +1700,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [modeId, setModeId] = useState("agent");
   const [chatGoal, setChatGoal] = useState("");
   const [chatGoalReferences, setChatGoalReferences] = useState<ReferenceItem[]>([]);
+  const [goalCommandEditor, setGoalCommandEditor] = useState<{ chatId: string | null; initialGoal: string; cursor?: number } | null>(null);
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(DEFAULT_RUNTIME_MODE);
   const [defaultModelId, setDefaultModelId] = useState("");
   const [defaultModelParams, setDefaultModelParams] = useState<ModelParamSelection[]>([]);
@@ -1749,7 +1754,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [sidebarAllProjects, setSidebarAllProjects] = useState(true);
   // Chat membership identifies its context; only explicit navigation selects the sidebar filter.
   const sidebarProjectId = sidebarAllProjects ? null : projectHomeId || draftProjectId;
-  const { chats, setChats, loaded: chatsLoaded, loading: chatsLoading, error: chatsError,
+  const { chats, setChats, loaded: chatsLoaded, loading: chatsLoading, loadingMore: chatsLoadingMore, error: chatsError,
     nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId);
   const draftProjectIdRef = useRef<string | null>(null);
   const [sidebarProjects, setSidebarProjects] = useState<Array<{
@@ -2243,8 +2248,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const chatPrefetchInFlightRef = useRef<Set<string>>(new Set());
   const loadedChatIdsRef = useRef<Set<string>>(new Set());
   const serverSnapshotVersionRef = useRef<Map<string, string>>(new Map());
-  const chatRefreshInFlightRef = useRef<Set<string>>(new Set());
+  const chatRefreshQueueRef = useRef(createChatRefreshQueue());
   const chatRefreshEtagRef = useRef(new Map<string,string>());
+  const liveModelSnapshotRef = useRef(0);
   const pendingFilesRef = useRef<PendingFile[]>([]);
   const notifiedQuestionRef = useRef<string | null>(null);
   const pendingQuestionIdRef = useRef<string | null>(null);
@@ -2361,7 +2367,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     if (!slashMenu) return;
     const dismiss = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || composerFormRef.current?.contains(event.target)) return;
-      slashDismissedRef.current = slashMenu.trigger?.raw ?? null;
+      slashDismissedRef.current = slashTriggerIdentity(slashMenu.trigger);
       setSlashMenu(null);
     };
     document.addEventListener("pointerdown", dismiss);
@@ -3987,6 +3993,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     if (!result.current) return;
     applyChatModelSelection(chatId, result.selection);
     if (result.error) toast.error(result.error.message);
+    // A remote write may have landed while this browser was saving.
+    if (activeChatIdRef.current === chatId) void refreshActiveChatFromServer(chatId);
   }
 
   function applyModelParams(next: ModelParamSelection[]) {
@@ -4460,7 +4468,17 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       const controller = new AbortController();
       chatLoadAbortRef.current = controller;
       const requestId = ++chatLoadRequestRef.current;
+      chatRefreshEtagRef.current.delete(id);
       const modelReadRevision = chatModelSettingsRef.current!.revision(id);
+      const liveModelRevision = liveModelSnapshotRef.current;
+      const resolveLoadedModel = (modelId: string, params?: ModelParamSelection[]) => {
+        // Navigation and live refresh have separate requests. Do not roll the
+        // picker back if live refresh already applied options during this load.
+        if (liveModelRevision !== liveModelSnapshotRef.current) {
+          return { modelId: stateRef.current.modelId, modelParams: stateRef.current.modelParams };
+        }
+        return chatModelSettingsRef.current!.resolve(id, { modelId, modelParams: Array.isArray(params) ? params : [] }, modelReadRevision);
+      };
       if (!alreadyActive && activeChatIncognito && previousChatId) {
         await fetch("/api/browser", {
           method: "POST",
@@ -4488,7 +4506,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           activeChatIdRef.current === id &&
           chatLoadRequestRef.current === requestId
         ) {
-          const selection = chatModelSettingsRef.current!.resolve(id, { modelId: diskCached.modelId, modelParams: diskCached.modelParams ?? [] }, modelReadRevision);
+          const selection = resolveLoadedModel(diskCached.modelId, diskCached.modelParams);
           cached = { ...diskCached, ...selection };
           chatCacheRef.current.set(id, cached);
         }
@@ -4575,7 +4593,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
               updatedAt: data.chat.updatedAt,
         activityRevision: data.chat.activityRevision,
               agentId: data.chat.agentId,
-              ...chatModelSettingsRef.current!.resolve(id, { modelId: mid, modelParams: Array.isArray(data.chat.modelParams) ? data.chat.modelParams : [] }, modelReadRevision),
+              ...resolveLoadedModel(mid, data.chat.modelParams),
               removedQueuedMessageIds: data.chat.removedQueuedMessageIds,
               queuedMessages: Array.isArray(data.chat.queuedMessages)
                 ? data.chat.queuedMessages
@@ -4602,6 +4620,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             setChatTitle(next.chatTitle);
             setAgentId(next.agentId);
             if (!runtimeRef.current.has(id)) {
+              stateRef.current.modelId = next.modelId;
+              stateRef.current.modelParams = next.modelParams;
               setModelId(next.modelId);
               setModelParams(next.modelParams);
             }
@@ -4712,7 +4732,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         updatedAt: data.chat.updatedAt,
         activityRevision: data.chat.activityRevision,
         agentId: data.chat.agentId,
-        ...chatModelSettingsRef.current!.resolve(id, { modelId: mid, modelParams: Array.isArray(data.chat.modelParams) ? data.chat.modelParams : [] }, modelReadRevision),
+        ...resolveLoadedModel(mid, data.chat.modelParams),
         removedQueuedMessageIds: data.chat.removedQueuedMessageIds,
         queuedMessages: Array.isArray(data.chat.queuedMessages)
           ? data.chat.queuedMessages
@@ -5119,34 +5139,47 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   }, [activeChatIncognito, authed, automationsOpen, loadChat, notesOpen, openDraft, persistActiveSnapshot, routeChatId, routeView]);
 
   const refreshActiveChatFromServer = useCallback(async (chatId: string) => {
-      // Durable checkpoints are the same path a reload uses. Keep applying them
-      // on the sending device too; mergeMessages preserves in-flight tokens.
-      if (document.visibilityState === "hidden" || chatRefreshInFlightRef.current.has(chatId)) return;
-      chatRefreshInFlightRef.current.add(chatId);
-      const modelReadRevision = chatModelSettingsRef.current!.revision(chatId);
+    // Durable checkpoints are the same path a reload uses. Keep applying them
+    // on the sending device too; mergeMessages preserves in-flight tokens.
+    const settings = chatModelSettingsRef.current;
+    if (!settings) return;
+    const loadRequest = chatLoadRequestRef.current;
+    const isCurrent = () => chatModelSettingsRef.current === settings
+      && activeChatIdRef.current === chatId && chatLoadRequestRef.current === loadRequest;
+    await chatRefreshQueueRef.current(chatId, async () => {
+      if (document.visibilityState === "hidden" || !isCurrent()) return;
+      const modelReadRevision = settings.revision(chatId);
       try {
-        const previousEtag=chatRefreshEtagRef.current.get(chatId);
+        const previousEtag = chatRefreshEtagRef.current.get(chatId);
         const res = await fetchReadWithRetry(
           `/api/chats/${chatId}?messageLimit=${CHAT_MESSAGE_LOAD_LIMIT}&messageOffset=0`,
           { cache: "no-store", headers: previousEtag ? { "If-None-Match": previousEtag } : undefined },
         );
-        if (res.status===304 || !res.ok || activeChatIdRef.current !== chatId) return;
+        if (!res.ok || !isCurrent()) return;
         const data = (await res.json()) as { chat: Chat };
-        const etag=res.headers.get("etag");
-        if(etag){chatRefreshEtagRef.current.set(chatId,etag);if(chatRefreshEtagRef.current.size>32)chatRefreshEtagRef.current.delete(chatRefreshEtagRef.current.keys().next().value!);}
-        if (activeChatIdRef.current !== chatId) return;
+        if (!isCurrent()) return;
+        const etag = res.headers.get("etag");
         const activityChanged = chatProgramEventsChanged(stateRef.current.messages, data.chat.messages);
         // Queue/model/session writes deliberately keep the sidebar timestamp.
         // A new ETag still represents a new durable snapshot of those fields.
         const metadataChanged = Boolean(etag && etag !== previousEtag);
         if (!acceptServerSnapshot(chatId, data.chat.updatedAt, !activityChanged && !metadataChanged)) return;
         const liveRun = runtimeRef.current.has(chatId);
-        if (data.chat.modelId && !liveRun) {
-          const selection = chatModelSettingsRef.current!.resolve(chatId, { modelId: data.chat.modelId, modelParams: data.chat.modelParams ?? [] }, modelReadRevision);
-          stateRef.current.modelId = selection.modelId;
-          stateRef.current.modelParams = selection.modelParams;
-          setModelId(selection.modelId);
-          setModelParams(selection.modelParams);
+        const modelSnapshotAccepted = !liveRun && settings.acceptsSnapshot(chatId, modelReadRevision);
+        if (data.chat.modelId && modelSnapshotAccepted) {
+          liveModelSnapshotRef.current++;
+          const params = data.chat.modelParams ?? [];
+          stateRef.current.modelId = data.chat.modelId;
+          stateRef.current.modelParams = params;
+          setModelId(data.chat.modelId);
+          setModelParams(params);
+        }
+        // Do not let a 304 hide options that this read did not apply.
+        if (etag && (!data.chat.modelId || modelSnapshotAccepted)) {
+          chatRefreshEtagRef.current.set(chatId, etag);
+          if (chatRefreshEtagRef.current.size > 32) {
+            chatRefreshEtagRef.current.delete(chatRefreshEtagRef.current.keys().next().value!);
+          }
         }
         if (data.chat.activityRevision !== undefined) renderedActivityRef.current.set(chatId, data.chat.activityRevision);
         setChatTitle(data.chat.title);
@@ -5208,9 +5241,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         }
       } catch {
         /* EventSource replay or the disconnected fallback will retry. */
-      } finally {
-        chatRefreshInFlightRef.current.delete(chatId);
       }
+    });
   }, [acceptServerSnapshot, setBusySynced]);
 
   useEffect(() => {
@@ -5295,7 +5327,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   useEffect(() => {
     if (!authed) return;
     const refresh = () => {
-      if (document.visibilityState !== "hidden") void loadChats();
+      if (document.visibilityState === "hidden") return;
+      void loadChats();
+      const current = activeChatIdRef.current;
+      if (current) void refreshActiveChatFromServer(current);
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -5303,7 +5338,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [authed, loadChats]);
+  }, [authed, loadChats, refreshActiveChatFromServer]);
+
+  useEffect(() => {
+    const current = activeChatIdRef.current;
+    if (!authed || !current || stateRef.current.loadingChatId || runningChatIds.includes(current)) return;
+    // Catch up on model options skipped while a local stream owned the chat.
+    void refreshActiveChatFromServer(current);
+  }, [authed, refreshActiveChatFromServer, runningChatIds]);
 
   useEffect(() => {
     if (!authed) return;
@@ -5573,7 +5615,18 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
  }
  return;
  }
- if (modifier && key === "f") {
+      if (isDocumentFindShortcut(event)) {
+        if (target?.closest("[role=dialog]")) return;
+        const scope = notesOpen ? document.querySelector("[data-notes-workspace]:not([data-embedded])")
+          : workspaceOpen && !accountView && !automationsOpen && !target?.closest(".composer-input-area, [data-chat-find]")
+            ? document.querySelector("[data-workspace-document-find]") : null;
+        if (requestDocumentFind(scope, target)) {
+          event.preventDefault();
+          setFindOpen(false);
+          return;
+        }
+        // Monaco's own shortcut is still available for focused diff views.
+        if (target?.closest(".monaco-editor")) return;
         event.preventDefault();
         if (notesOpen) {
           window.dispatchEvent(new Event("ai-chat:focus-notes-search"));
@@ -5637,7 +5690,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [authed, chats, findMatchCount, findOpen, loadChat, modes, modeId, notesOpen, openDraft]);
+  }, [accountView, authed, automationsOpen, chats, findMatchCount, findOpen, loadChat, modes, modeId, notesOpen, openDraft, workspaceOpen]);
 
   useEffect(() => {
     if (!authed) return;
@@ -6133,6 +6186,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     await fetch("/api/auth", { method: "DELETE" });
     chatModelSettingsRef.current?.dispose();
     chatModelSettingsRef.current = null;
+    chatRefreshEtagRef.current.clear();
     window.dispatchEvent(new Event("metis:auth-changed"));
     setAccountView(null);
     setMobileNavOpen(false);
@@ -6298,6 +6352,43 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     } finally {
       if (creatingChatRef.current === createPromise) creatingChatRef.current = null;
     }
+  }
+
+  async function saveComposerGoal(value: string, expectedChatId: string | null, candidates: readonly ReferenceItem[]) {
+    const goal = value.trim().slice(0, 4000);
+    if (activeChatIdRef.current !== expectedChatId) throw new Error("The chat changed. Open /goal in the current chat.");
+    const chatId = expectedChatId ?? (goal ? await ensureChatId() : null);
+    if (!chatId && goal) throw new Error("Could not create a chat for this goal.");
+    if (activeChatIdRef.current !== chatId) throw new Error("The chat changed. Open /goal in the current chat.");
+    const goalReferences = goal ? [...new Map(candidates
+      .filter(reference => goal.includes(`@${reference.label}`))
+      .map(reference => [JSON.stringify([reference.kind, reference.id]), reference] as const)).values()].slice(0, 20) : [];
+    if (chatId) {
+      // This patch owns only goal metadata. Other tabs may edit the draft,
+      // browser or workspace while the goal editor is open.
+      const response = await fetch(`/api/chats/${chatId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionState: { goal: goal || null, goalReferences } }),
+      });
+      if (!response.ok) throw new Error("Could not save the chat goal.");
+      const cached = chatCacheRef.current.get(chatId);
+      if (cached) {
+        const sessionState = { ...cached.sessionState, goal: goal || undefined, goalReferences };
+        chatCacheRef.current.set(chatId, { ...cached, sessionState });
+      }
+    }
+    if (activeChatIdRef.current === chatId) {
+      setChatGoal(goal);
+      setChatGoalReferences(goalReferences);
+    }
+    return chatId;
+  }
+
+  function dismissComposerGoal(focusChatId = goalCommandEditor?.chatId) {
+    const cursor = goalCommandEditor?.cursor;
+    setGoalCommandEditor(null);
+    if (activeChatIdRef.current === focusChatId) focusComposerAfterPicker(cursor);
   }
 
   function openRename(id: string, currentTitle: string, agentTitleLocked = false) {
@@ -7360,42 +7451,29 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     const live = textOverride ?? composerLiveText(textareaRef.current ? composerPlainText(textareaRef.current, "Message Metis…") : "", input);
     let text = live.trim();
     const slashCommand = !isOverride ? matchSlashCommand(text) : null;
-    if (!isOverride && slashMenu?.trigger) {
+    // An explicitly typed standalone /goal with text keeps the existing
+    // set-and-send shortcut. The menu action, including inline use, never sends.
+    const explicitGoal = slashCommand?.id === "goal" && slashCommand.argument ? slashCommand : null;
+    if (!isOverride && slashMenu?.trigger && !explicitGoal) {
       selectSlashCommand(slashRows[selectedSlashIndex]);
       return;
     }
-    if (!isOverride && slashCommand?.id !== "goal") {
-      const trigger = slashTrigger(live, live.length);
-      if (trigger) { openSlashMenu(trigger); return; }
+    if (!isOverride && !explicitGoal) {
+      const trigger = slashTrigger(live, live.length) ??
+        (slashCommand?.id === "goal" ? slashTrigger(live, live.trimEnd().length) : null);
+      if (trigger && !live.slice(0, trigger.start ?? 0).trim()) { openSlashMenu(trigger); return; }
       if (/^\/[a-z-]+(?:\s|$)/i.test(text)) { toast.error("Unknown slash command"); return; }
     }
     let goalMessage: string | null = null;
-    if (slashCommand?.id === "goal") {
-      const action = goalCommandAction(slashCommand.argument);
+    if (explicitGoal) {
+      const action = goalCommandAction(explicitGoal.argument);
       const goal = action.kind === "set" ? action.goal : "";
-      const goalChatId = goal ? await ensureChatId() : activeChatIdRef.current;
-      if (!goalChatId && goal) {
-        toast.error("Could not create a chat for this goal.");
+      try {
+        const goalChatId = await saveComposerGoal(goal, activeChatIdRef.current, [...chatGoalReferences, ...references]);
+        if (activeChatIdRef.current !== goalChatId) return;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not save the chat goal.");
         return;
-      }
-      if (goalChatId) {
-        const cached = chatCacheRef.current.get(goalChatId);
-        const goalReferences = goal
-          ? references.filter((reference) => goal.includes(`@${reference.label}`))
-          : [];
-        const sessionState = { ...(cached?.sessionState || {}), goal: goal || null, goalReferences };
-        const goalResponse = await fetch(`/api/chats/${goalChatId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionState }),
-        }).catch(() => null);
-        if (!goalResponse?.ok) {
-          toast.error("Could not save the chat goal.");
-          return;
-        }
-        if (cached) chatCacheRef.current.set(goalChatId, { ...cached, sessionState });
-        setChatGoal(goal);
-        setChatGoalReferences(goalReferences);
       }
       setReferenceMenu(null);
       setSlashMenu(null);
@@ -8615,6 +8693,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     onCreate: type => void createWorkspaceFromComposer(type),
     onSettings: () => openAccountPage("settings"), onAgentHub: () => openAccountPage("agent-hub"), onCalendar: openCalendar,
     onChatSearch: () => setCommandPaletteOpen(true), onFiles: () => fileInputRef.current?.click(),
+    goalDisabled: Boolean(loadingChatId || reverting),
+    onGoal: ({ cursor } = {}) => setGoalCommandEditor({ chatId: activeChatIdRef.current, initialGoal: chatGoal, cursor }),
   }) : [];
   const slashScope = slashMenu ? commandScope(slashCommands, slashMenu.path) : undefined;
   const slashRows = slashMenu ? commandResults(slashCommands, slashMenu.path, slashMenu.query) : [];
@@ -8791,9 +8871,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     if (!trigger) {
       slashDismissedRef.current = null;
       setSlashMenu(current => current?.trigger ? null : current);
-    } else if (trigger.raw !== slashDismissedRef.current) {
+    } else if (slashTriggerIdentity(trigger) !== slashDismissedRef.current) {
       setReferenceMenu(null);
-      if (slashMenu?.trigger?.raw !== trigger.raw) {
+      if (slashTriggerIdentity(slashMenu?.trigger) !== slashTriggerIdentity(trigger)) {
         setSlashIndex(0);
         setSlashMenu({ trigger, path: trigger.scope ? [trigger.scope] : [], query: trigger.query });
       }
@@ -8838,9 +8918,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
 
   function dismissSlashMenu(restoreFocus = false) {
     if (!slashMenu) return;
-    slashDismissedRef.current = slashMenu.trigger?.raw ?? null;
+    slashDismissedRef.current = slashTriggerIdentity(slashMenu.trigger);
     setSlashMenu(null);
-    if (restoreFocus) focusComposerAfterPicker(slashMenu.trigger?.raw.length);
+    if (restoreFocus) focusComposerAfterPicker(slashMenu.trigger ? (slashMenu.trigger.start ?? 0) + slashMenu.trigger.raw.length : undefined);
   }
 
   function selectSlashCommand(item: ComposerCommand | undefined) {
@@ -8855,15 +8935,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       window.requestAnimationFrame(() => slashSearchInputRef.current?.focus());
       return;
     }
-    const next = "fill" in item ? "/goal " + rest.trimStart() : rest;
+    const cursor = slashMenu.trigger ? slashMenu.trigger.start ?? 0 : undefined;
     dismissSlashMenu();
-    if (live !== next) {
-      setInput(next);
+    if (live !== rest) {
+      setInput(rest);
       setComposerSyncNonce(current => current + 1);
     }
-    if ("fill" in item) { focusComposerAfterPicker(next.length); return; }
-    item.run();
-    if (item.restoreFocus !== false) focusComposerAfterPicker(slashMenu.trigger ? 0 : undefined);
+    item.run({ cursor });
+    if (item.restoreFocus !== false) focusComposerAfterPicker(cursor);
   }
 
   function backSlashMenu() {
@@ -9439,7 +9518,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     <ProviderSetupPrompt onClick={() => setProviderSetupOpen(true)} />
   ) : (
     <div className="w-full space-y-2">
-      {queuedList}
+      {queuedList && <QueuedMessagesDisclosure key={activeChatId ?? "draft"} count={queuedMessages.length}>{queuedList}</QueuedMessagesDisclosure>}
       {chatGoal ? <ChatGoalBanner goal={chatGoal} references={chatGoalReferences} /> : null}
       {referenceText ? (
         <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs">
@@ -10256,7 +10335,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         onCollapseNav={() => setMobileNavOpen(false)}
             />
           )}
-          <ChatListLoadMore hasMore={Boolean(chatsNextCursor)} loading={chatsLoaded && chatsLoading}
+          <ChatListLoadMore hasMore={Boolean(chatsNextCursor)} loading={chatsLoadingMore} busy={chatsLoading}
             error={chatsError} onLoadMore={loadMoreChats} onRetry={loadChats} />
         </div>
       </div>
@@ -10377,7 +10456,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         mobile={isMobileSettings}
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        onReplayOnboarding={replayOnboarding}
         settingsTab={settingsTab}
         onSettingsTabChange={setSettingsTab}
         sectionRequest={settingsSectionRequest}
@@ -10515,7 +10593,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         onExport={exportCurrentChat}
       />
       {findOpen ? (
-        <div className="fixed right-4 top-3 z-50 flex items-center gap-1.5 rounded-xl border border-border/60 bg-popover/95 p-1.5 shadow-lg backdrop-blur">
+        <div data-chat-find className="fixed right-4 top-3 z-50 flex items-center gap-1.5 rounded-xl border border-border/60 bg-popover/95 p-1.5 shadow-lg backdrop-blur">
           <Search className="ml-1 size-4 text-muted-foreground" />
           <Input
             ref={findInputRef}
@@ -11541,12 +11619,19 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         </>}
       </ChatFileDropZone>
       {settingsOpen && !isMobileSettings ? <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen}>{settingsPanel}</SettingsDialog> : null}
+      {goalCommandEditor ? <ChatGoalCommandDialog initialGoal={goalCommandEditor.initialGoal}
+        onDismiss={() => dismissComposerGoal()}
+        onApply={async goal => {
+          const chatId = await saveComposerGoal(goal, goalCommandEditor.chatId, [...chatGoalReferences, ...referencesRef.current]);
+          dismissComposerGoal(chatId);
+          toast.success(goal ? "Chat goal saved" : "Chat goal cleared");
+        }} /> : null}
 
       {!accountView && !notesOpen && !automationsOpen && workspaceMounted && workspaceFullscreen ? (
         <div className="fixed inset-0 z-40 bg-background/55" aria-hidden="true" />
       ) : null}
       {!accountView && !notesOpen && !automationsOpen && workspaceMounted ? (
-        <aside data-onboarding-target="tools"
+        <aside data-onboarding-target="tools" data-workspace-document-find
           className={cn(
             "workspace-surface relative flex min-h-0 w-full shrink-0 flex-col overflow-hidden border-l border-border/55 bg-background",
             !workspaceFullscreen && "max-md:absolute max-md:inset-0 max-md:z-30 max-md:!w-full",

@@ -301,6 +301,16 @@ export function getDatabase(): DatabaseSync {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS chat_title_revert_snapshots (
+      id INTEGER PRIMARY KEY,
+      chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      turn_message_id TEXT NOT NULL,
+      before_title TEXT NOT NULL,
+      before_source TEXT,
+      after_title TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS chat_title_revert_snapshots_chat
+      ON chat_title_revert_snapshots(chat_id, id);
     CREATE TABLE IF NOT EXISTS deleted_chats (
       id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

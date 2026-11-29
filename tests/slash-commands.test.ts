@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUILT_IN_SLASH_COMMANDS, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger } from "../lib/slash-commands";
+import { BUILT_IN_SLASH_COMMANDS, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger, slashTriggerIdentity } from "../lib/slash-commands";
 
 test("built-in slash commands are discoverable at the composer start", () => {
   assert.deepEqual(BUILT_IN_SLASH_COMMANDS.map((command) => command.id), ["model", "goal"]);
   assert.equal(slashCommandQuery("/mo", 3), "mo");
   assert.equal(slashCommandQuery("/goal ", 6), null);
-  assert.equal(slashCommandQuery("hello /model", 12), null);
+  assert.equal(slashCommandQuery("hello /model", 12), "model");
 });
 
 test("scoped command triggers preserve the suffix and reject unrelated or stale text", () => {
@@ -23,6 +23,20 @@ test("scoped command triggers preserve the suffix and reject unrelated or stale 
   assert.equal(consumeSlashTrigger("/deep-researcher", trigger), null);
   assert.equal(consumeSlashTrigger("a newer draft", trigger), null);
   assert.equal(consumeSlashTrigger(input, null), input);
+});
+
+test("inline command selection leaves the surrounding draft, references and newlines intact", () => {
+  const input = "Keep @Notebook /model the rest";
+  const caret = "Keep @Notebook /model".length;
+  const trigger = slashTrigger(input, caret);
+  assert.deepEqual(trigger, {raw:"/model",query:"model",start:"Keep @Notebook ".length});
+  assert.equal(consumeSlashTrigger(input,trigger),"Keep @Notebook the rest");
+  assert.equal(consumeSlashTrigger("Shifted "+input,trigger),null);
+  assert.notEqual(slashTriggerIdentity(trigger),slashTriggerIdentity(slashTrigger("/model",6)));
+  const multiline="One\n  /mode\nTwo";
+  assert.equal(consumeSlashTrigger(multiline,slashTrigger(multiline,"One\n  /mode".length)),"One\n  \nTwo");
+  assert.equal(slashTrigger("See /home/metis", "See /home/metis".length),null);
+  assert.equal(slashTrigger("See https://example.test/model", "See https://example.test/model".length),null);
 });
 
 test("slash command parser keeps goal arguments and rejects unknown commands", () => {

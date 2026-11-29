@@ -1,6 +1,6 @@
 import { notificationDatabase } from "./notification-store";
 import { cleanupExpiredIncognitoChats } from "./db-store";
-export { observeNotificationEvents, deliverPendingNotifications } from "./notification-observer";
+export { observeNotificationEvents, createNotificationDispatcher } from "./notification-observer";
 
 // Housekeeping belongs off the HTTP thread too. Expired chats are already hidden
 // by access checks; deleting their data no longer blocks sidebar polling.

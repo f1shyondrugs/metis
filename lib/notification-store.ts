@@ -94,7 +94,8 @@ export function createNotification(ownerId: string, input: unknown, sourceKey?: 
     if (!record) throw new Error("Notification source collision");
     const prefs = getNotificationPrefs(ownerId);
     for (const clientId of inserted.changes && remoteNotificationAllowed(prefs,isAgentFinishedNotification(ownerId,sourceKey)) ? prefs.remoteClientIds : []) {
-      db.prepare("INSERT OR IGNORE INTO notification_deliveries(notification_id,client_id) VALUES (?,?)").run(record.id, clientId);
+      db.prepare(`INSERT OR IGNORE INTO notification_deliveries(notification_id,client_id)
+        SELECT ?, id FROM remote_clients WHERE id=? AND owner_id=? AND revoked_at IS NULL AND status<>'revoked'`).run(record.id, clientId, ownerId);
     }
     return record;
   });

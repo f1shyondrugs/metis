@@ -55,6 +55,35 @@ command transport only under full-access policy; otherwise update the client.
 There is one file per call, so existing edit snapshots and message Revert remain
 available.
 
+## Waiting for lifecycle events
+
+Use `wait_for({ event, targetId, timeoutMs? })` in an interactive leased Metis chat.
+The timeout defaults to 10,000 ms and accepts integer values from 1 to 30,000 ms.
+The tool observes existing work; it does not start or stop it.
+
+| Event | Target | When it matches |
+| --- | --- | --- |
+| `subagent.terminal` | The `jobId` returned by `delegate_subagent` with `wait: false` | A direct durable child of the calling job reaches `completed`, `error`, `cancelled`, or `interrupted`. Already-terminal children match immediately. |
+| `browser.download.completed` | An exact ordinary Metis browser tab ID (`tabId`) | The existing browser event stream emits a successful `browser_download` action after saving, for the same owner, chat, and tab. Only events observed while subscribed on the same application process match; they are not persisted or replayed. |
+
+The response includes `event`, `targetId`, and `outcome` (`matched`,
+`timed_out`, or `cancelled`); a matching child also returns its terminal
+`status`, not its transcript. Unrelated or missing child IDs are not found.
+A missing/closed browser tab or an already-emitted, failed, or externally
+initiated download does not match. Each event requires its existing source tool authority: `subagent_status`
+or `browser_download`. The response does not expose browser URLs or paths.
+
+Cancel via the MCP request, or stop the calling run. The observer also stops
+when the calling job is no longer running or its lease is lost. If the
+transport is cancelled, the client may receive a cancellation error instead
+of a response. Cancelling the observation does not cancel the target.
+
+There are no subscriptions to arbitrary commands, process IDs, file paths,
+remote-device jobs, upload state, protected browser downloads, Cursor-native
+task IDs, other runs' children, or external event feeds. Server commands in
+this release do not expose a scoped background command lifecycle handle.
+The timer `wait` and DOM-condition `browser_wait_for` are unchanged.
+
 The gateway can discover and call registered child MCP servers, expose web and
 documentation tools, run allowlisted platform operations, persist workflows,
 and provision supported servers from the official MCP Registry. Dangerous

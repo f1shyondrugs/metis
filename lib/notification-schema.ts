@@ -14,4 +14,6 @@ CREATE TABLE IF NOT EXISTS notification_deliveries (
  notification_id TEXT NOT NULL REFERENCES notification_records(id) ON DELETE CASCADE,
  client_id TEXT NOT NULL, acknowledged_at TEXT, retry_at INTEGER NOT NULL DEFAULT 0,
  attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(notification_id, client_id));
+CREATE INDEX IF NOT EXISTS notification_deliveries_pending_client
+ ON notification_deliveries(client_id, retry_at) WHERE acknowledged_at IS NULL;
 `;

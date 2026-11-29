@@ -1,3 +1,6 @@
+.notes-find-match { background-color: color-mix(in srgb, #facc15 30%, transparent); }
+.notes-find-current { background-color: #facc15; color: #171717; }
+
 .notes-reference-popover { position:fixed; z-index:90; width:min(384px,calc(100vw - 16px)); max-height:min(288px,calc(100dvh - 16px)); overflow-y:auto; border:1px solid var(--border); border-radius:12px; background:var(--popover); color:var(--popover-foreground); padding:6px; box-shadow:0 8px 30px #0003; }
 .notes-reference-popover button:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }
 .notes-reference-menu { max-width:calc(100vw - 16px); max-height:min(350px, calc(100dvh - 16px)); }

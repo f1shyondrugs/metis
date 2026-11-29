@@ -1,8 +1,8 @@
 import { CHAT_LIST_PAGE_SIZE, type ChatListPage } from "@/lib/chat-list-pagination";
 import type { ChatIndexEntry } from "@/lib/store";
 
-export type ChatListState = ChatListPage & { loaded: boolean; loading: boolean; error: string };
-const emptyState = (): ChatListState => ({ chats: [], nextCursor: null, loaded: false, loading: false, error: "" });
+export type ChatListState = ChatListPage & { loaded: boolean; loading: boolean; loadingMore: boolean; error: string };
+const emptyState = (): ChatListState => ({ chats: [], nextCursor: null, loaded: false, loading: false, loadingMore: false, error: "" });
 
 /** One serialized request stream per sidebar scope; obsolete responses never commit. */
 export class ChatListClient {
@@ -57,7 +57,7 @@ export class ChatListClient {
   private run(append: boolean): Promise<void> {
     const controller = new AbortController();
     this.controller = controller;
-    this.publish({ loading: true, error: "" });
+    this.publish({ loading: true, loadingMore: append, error: "" });
     const projectId = this.projectId;
     const task = async () => {
       try {
@@ -86,7 +86,7 @@ export class ChatListClient {
       } finally {
         if (this.controller === controller && !controller.signal.aborted) {
           this.request = null;
-          this.publish({ loading: false });
+          this.publish({ loading: false, loadingMore: false });
           if (this.refreshPending) {
             this.refreshPending = false;
             void this.refresh();

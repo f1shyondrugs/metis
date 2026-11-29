@@ -51,7 +51,8 @@ export async function GET(req: Request, { params }: Params) {
   // including job/handoff status changes that do not alter chat.updatedAt.
   const db=getDatabase();
   const version=JSON.stringify([db.prepare("PRAGMA data_version").get(),db.prepare("SELECT total_changes() AS changes").get()]);
-  const etag=JSON.stringify(createHash("sha256").update(pageBootId+":"+id+":"+searchParams.toString()+":"+version).digest("base64url"));
+  // Shared project chats have a different personal model/options projection per account.
+  const etag=JSON.stringify(createHash("sha256").update(JSON.stringify([pageBootId, ownerId, id, searchParams.toString(), version])).digest("base64url"));
   if(req.headers.get("if-none-match")===etag)return new Response(null,{status:304,headers:{ETag:etag,"Cache-Control":"private, no-store"}});
   const beforeValue=searchParams.get("messageBefore");
   const before=beforeValue!==null && Number.isSafeInteger(Number(beforeValue)) && Number(beforeValue)>=0 ? Number(beforeValue) : undefined;
