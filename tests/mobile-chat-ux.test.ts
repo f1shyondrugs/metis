@@ -49,12 +49,23 @@ test("intermediate progress narration is visually quieter than the final answer"
   assert.match(shell, /hasLaterActivity && "text-\[14px\] leading-6 text-foreground\/75"/);
 });
 
-test("assistant response footer copies the raw Markdown beside run metadata", () => {
-  assert.match(shell, /mt-2\.5 flex flex-wrap items-center gap-1\.5 text-\[11px\] tabular-nums/);
-  assert.match(shell, /aria-label="Copy raw Markdown response"/);
+test("assistant Copy and Fork share one completed response row and the user actions use the same style", () => {
+  const assistantStart = shell.indexOf('m.role === "assistant" && !m.streaming && m.runMetadata ? (');
+  const assistantEnd = shell.indexOf('m.role === "assistant" && m.suggestions?.length', assistantStart);
+  assert.ok(assistantStart >= 0 && assistantEnd > assistantStart);
+  const assistantRow = shell.slice(assistantStart, assistantEnd);
+  assert.match(assistantRow, /inline-flex items-center gap-1/);
+  assert.match(assistantRow, /aria-label="Copy raw Markdown response"[\s\S]*?canForkCurrentChat[\s\S]*?<GitFork/);
+  assert.equal(assistantRow.match(/className=\{messageActionButtonClassName\}/g)?.length, 2);
+  assert.equal(shell.match(/title="Fork chat from here"/g)?.length, 2);
+
+  const userStart = shell.indexOf('title="Revert and resend this message"');
+  const userEnd = shell.indexOf("</article>", userStart);
+  assert.ok(userStart >= 0 && userEnd > userStart);
+  const userRow = shell.slice(shell.lastIndexOf('{canRevert ? (', userStart), userEnd);
+  assert.equal(userRow.match(/className=\{messageActionButtonClassName\}/g)?.length, 5);
   assert.match(shell, /await copyText\(raw\)/);
-  const rawMessageCopyHandlers = shell.match(/copyRawMessage\(m\.content \|\| ""\)/g) || [];
-  assert.equal(rawMessageCopyHandlers.length, 2);
+  assert.equal(shell.match(/copyRawMessage\(m\.content \|\| ""\)/g)?.length, 2);
 });
 
 test("legacy Codex diagnostic rows are hidden from existing chat history", () => {

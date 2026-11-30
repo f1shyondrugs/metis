@@ -429,6 +429,8 @@ function formatMetricNumber(value: number) {
   return Math.max(0, Math.round(value)).toLocaleString("en");
 }
 
+const messageActionButtonClassName = "h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100";
+
 async function copyRawMessage(raw: string) {
   try {
     await copyText(raw);
@@ -11631,25 +11633,27 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                             formatCompletedAt(m.runMetadata.completedAt),
                           ].filter(Boolean).join(" · ")}
                         </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
-                          onClick={() => void copyRawMessage(m.content || "")}
-                          title="Copy raw Markdown response"
-                          aria-label="Copy raw Markdown response"
-                        >
-                          <Copy className="size-3" />
-                          Copy
-                        </Button>
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            className={messageActionButtonClassName}
+                            onClick={() => void copyRawMessage(m.content || "")}
+                            title="Copy raw Markdown response"
+                            aria-label="Copy raw Markdown response"
+                          >
+                            <Copy className="size-3" />
+                            Copy
+                          </Button>
+                          {canForkCurrentChat ? (
+                            <Button type="button" size="xs" variant="ghost" className={messageActionButtonClassName}
+                              title="Fork chat from here" onClick={() => void forkMessage(m)}>
+                              <GitFork className="size-3" /> Fork
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
-                    ) : null}
-                    {m.role === "assistant" && !m.streaming && canForkCurrentChat ? (
-                      <Button type="button" size="xs" variant="ghost" className="mt-1 h-8 gap-1 text-xs text-muted-foreground sm:h-6"
-                        title="Fork chat from here" onClick={() => void forkMessage(m)}>
-                        <GitFork className="size-3" /> Fork
-                      </Button>
                     ) : null}
                     {m.role === "assistant" && m.suggestions?.length ? (
                       <div className="mt-3 flex flex-col items-start gap-1" aria-label="Suggested next steps">
@@ -11696,7 +11700,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         disabled={
                           reverting ||
                           Boolean(editingMessageId)
@@ -11712,7 +11716,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         disabled={reverting || Boolean(editingMessageId) || busy}
                         onClick={() => startEditing(m)}
                         title="Edit this message and resend"
@@ -11725,7 +11729,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         onClick={() => void copyRawMessage(m.content || "")}
                         title="Copy raw message"
                         aria-label="Copy raw message"
@@ -11734,7 +11738,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         Copy
                       </Button>
                       {canForkCurrentChat ? <Button type="button" size="xs" variant="ghost"
-                        className="h-9 gap-1 text-[11px] text-muted-foreground sm:h-6"
+                        className={messageActionButtonClassName}
                         title="Fork chat from here" onClick={() => void forkMessage(m)}>
                         <GitFork className="size-3" /> Fork
                       </Button> : null}
@@ -11742,7 +11746,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         disabled={
                           reverting ||
                           Boolean(editingMessageId) ||
