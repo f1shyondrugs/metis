@@ -23,6 +23,8 @@ type RichComposerInputProps = {
   syncNonce?: number;
   /** Passive desktop voice must not acquire keyboard focus after sending. */
   focusOnClear?: boolean;
+  fillHeight?: boolean;
+  onOverflowChange?: (overflowing: boolean) => void;
   onChange: (value: string, cursorPosition: number) => void;
   /** Caret-only updates must not mark the draft dirty or persist it. */
   onSelectionChange?: (value: string, start: number, end: number) => void;
@@ -48,13 +50,20 @@ export function composerPlainText(element: HTMLElement | null | undefined, place
   return stripComposerPlaceholderLeak(raw.replace(/\u00a0/g, " "), placeholder);
 }
 
-function fitComposerHeight(element: HTMLTextAreaElement) {
+function fitComposerHeight(element: HTMLTextAreaElement, fillHeight: boolean) {
+  if (fillHeight) {
+    element.style.height = "";
+    element.style.overflowY = "";
+    return false;
+  }
   const scrollTop = element.scrollTop;
   element.style.height = "auto";
   const fullHeight = element.scrollHeight;
   element.style.height = Math.min(MAX_COMPOSER_HEIGHT, Math.max(MIN_COMPOSER_HEIGHT, fullHeight)) + "px";
-  element.style.overflowY = fullHeight > MAX_COMPOSER_HEIGHT ? "auto" : "hidden";
+  const overflowing = fullHeight > MAX_COMPOSER_HEIGHT;
+  element.style.overflowY = overflowing ? "auto" : "hidden";
   element.scrollTop = scrollTop;
+  return overflowing;
 }
 
 export const RichComposerInput = forwardRef<HTMLTextAreaElement, RichComposerInputProps>(
@@ -64,6 +73,8 @@ export const RichComposerInput = forwardRef<HTMLTextAreaElement, RichComposerInp
       mentionLabels = [],
       syncNonce,
       focusOnClear = true,
+      fillHeight = false,
+      onOverflowChange,
       onChange,
       onSelectionChange,
       onMentionQueryChange,
@@ -99,8 +110,11 @@ export const RichComposerInput = forwardRef<HTMLTextAreaElement, RichComposerInp
       editorRef.current = node;
       if (typeof ref === "function") ref(node);
       else if (ref) ref.current = node;
-      if (node) fitComposerHeight(node);
     }, [ref]);
+    const resizeEditor = useCallback((element: HTMLTextAreaElement) => {
+      const overflow = fitComposerHeight(element, fillHeight);
+      if (!fillHeight) onOverflowChange?.(overflow);
+    }, [fillHeight, onOverflowChange]);
 
     useLayoutEffect(() => {
       const element = editorRef.current;
@@ -117,17 +131,21 @@ export const RichComposerInput = forwardRef<HTMLTextAreaElement, RichComposerInp
         if (liveValue === "" || focused) element.setSelectionRange(cursor, cursor);
         element.scrollTop = element.scrollHeight;
       }
-      fitComposerHeight(element);
-    }, [liveValue, syncNonce, compositionEpoch, focusOnClear]);
+      resizeEditor(element);
+    }, [liveValue, syncNonce, compositionEpoch, focusOnClear, resizeEditor]);
     useLayoutEffect(() => {
-      const element=editorRef.current;if(!element)return;
-      let width=element.clientWidth;
-      const observer=new ResizeObserver(()=>{
-        if(element.clientWidth===width)return;
-        width=element.clientWidth;fitComposerHeight(element);
+      const element = editorRef.current;
+      if (!element) return;
+      resizeEditor(element);
+      let width = element.clientWidth;
+      const observer = new ResizeObserver(() => {
+        if (element.clientWidth === width) return;
+        width = element.clientWidth;
+        resizeEditor(element);
       });
-      observer.observe(element);return ()=>observer.disconnect();
-    }, []);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }, [resizeEditor]);
 
     return (
       <textarea
@@ -148,12 +166,13 @@ export const RichComposerInput = forwardRef<HTMLTextAreaElement, RichComposerInp
           "placeholder:select-none placeholder:text-muted-foreground",
           "focus-visible:ring-0",
           "disabled:pointer-events-none disabled:opacity-50",
+          fillHeight && "h-full max-h-none overscroll-contain",
           className,
         )}
         onChange={(event) => {
           const element = event.currentTarget;
           const next = element.value;
-          fitComposerHeight(element);
+          resizeEditor(element);
           if (!composingRef.current) {
             onChange(next, element.selectionStart ?? next.length);
             reportSelection(element);
@@ -167,7 +186,7 @@ export const RichComposerInput = forwardRef<HTMLTextAreaElement, RichComposerInp
         onCompositionEnd={(event) => {
           composingRef.current = false;
           const element = event.currentTarget;
-          fitComposerHeight(element);
+          resizeEditor(element);
           onChange(element.value, element.selectionStart);
           reportSelection(element);
           finishComposition();

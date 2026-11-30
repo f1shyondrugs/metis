@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { projectActivityIndicator, chatActivityIndicator, type ChatAttention } from "@/lib/chat-activity";
+import { projectActivityIndicator, chatActivityIndicator, type ChatAttention, type ProjectActivityIndicators } from "@/lib/chat-activity";
 import { ChatActivityIndicator } from "@/components/chat-activity-indicator";
 import { FolderPlus, Plus, Sparkles } from "lucide-react";
 import { ProjectColorPicker, ProjectIconPicker } from "@/components/project-appearance-picker";
@@ -75,6 +75,7 @@ function loadProjectCache(force = false) {
 
 export function ProjectNav({
  chats,
+ projectActivity,
  activeChatId,
  activeProjectId,
  notesOpen,
@@ -89,6 +90,7 @@ export function ProjectNav({
   onOverlayOpen,
 }: {
  chats: SidebarChat[];
+ projectActivity?: ProjectActivityIndicators;
  activeChatId?: string | null;
  activeProjectId?: string | null;
  notesOpen?: boolean;
@@ -248,7 +250,9 @@ export function ProjectNav({
         className="size-4 rounded-full"
        />
        <span className="min-w-0 truncate">{project.name}</span>
-       <ChatActivityIndicator indicator={projectActivityIndicator(chats.filter(chat => chat.projectId === project.id), activeChatId)}/>
+       <ChatActivityIndicator indicator={activeProjectId && project.id !== activeProjectId
+        ? projectActivity?.[project.id] ?? null
+        : projectActivityIndicator(chats.filter(chat => chat.projectId === project.id), activeChatId)}/>
       </button>,
       )}
       </div>

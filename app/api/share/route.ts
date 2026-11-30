@@ -11,12 +11,12 @@ function requestId(req: Request) {
 }
 
 export async function GET(req: Request) {
-  const result = getChatByShareId(requestId(req));
+  const result = getChatByShareId(requestId(req), undefined, undefined, { includeNoteArtifacts: true });
   if (result.status === "not_found") return Response.json({ error: "Share not found" }, { status: 404 });
   if (result.status === "password_required") {
     return Response.json({ error: "Password required", share: result.share }, { status: 401 });
   }
-  return Response.json({ chat: result.chat }, { headers: { "Cache-Control": "private, no-store" } });
+  return Response.json({ chat: result.chat, noteArtifacts: result.noteArtifacts }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(req: Request) {
@@ -37,13 +37,13 @@ export async function POST(req: Request) {
       { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } },
     );
   }
-  const result = getChatByShareId(body.id || "", body.password);
+  const result = getChatByShareId(body.id || "", body.password, undefined, { includeNoteArtifacts: true });
   if (result.status === "not_found") return Response.json({ error: "Share not found" }, { status: 404 });
   if (result.status === "password_required") {
     return Response.json({ error: "Incorrect password", share: result.share }, { status: 401 });
   }
   rateLimit.reset();
-  const response = Response.json({ chat: result.chat }, { headers: { "Cache-Control": "private, no-store" } });
+  const response = Response.json({ chat: result.chat, noteArtifacts: result.noteArtifacts }, { headers: { "Cache-Control": "private, no-store" } });
   const credential = unlockChatShare(body.id, body.password || "");
   if (credential) response.headers.set("Set-Cookie", chatShareAccessCookie(req,body.id,credential));
   return response;

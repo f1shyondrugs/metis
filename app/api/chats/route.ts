@@ -1,5 +1,6 @@
 import { CHAT_LIST_PAGE_SIZE, CHAT_LIST_MAX_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/lib/chat-list-pagination";
 import { getProject } from "@/lib/projects";
+import { listProjectChatAttention } from "@/lib/project-chat-attention";
 import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
 import { captureApiError } from "@/lib/error-logs";
 import {
@@ -29,17 +30,20 @@ export async function GET(req: Request) {
     } catch {
       return Response.json({ error: "Invalid chat list cursor" }, { status: 400 });
     }
-    const rows = listChatsForUser((await getAuthenticatedUserId(req)) ?? undefined, {
+    const userId = (await getAuthenticatedUserId(req)) ?? undefined;
+    const sidebar = params.get("sidebar") === "true";
+    const rows = listChatsForUser(userId, {
       includeArchived: params.get("includeArchived") === "true",
       limit: limit + 1,
       after,
       projectId: params.get("projectId") || undefined,
-      sidebar: params.get("sidebar") === "true",
+      sidebar,
     });
     const chats = rows.slice(0, limit);
     return Response.json({
       chats,
       nextCursor: rows.length > limit ? encodeChatListCursor(chats[chats.length - 1]) : null,
+      ...(sidebar && !after && userId ? { projectActivity: listProjectChatAttention(userId) } : {}),
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     captureApiError("/api/chats GET", error, req);

@@ -41,14 +41,21 @@ test("a second session catches up to a model and effort saved during its in-flig
   let captured!: () => void;
   const responseCaptured = new Promise<void>(resolve => { captured = resolve; });
   let etag: string | undefined;
+  let persistedUpdatedAt: string | undefined;
   const applied: Array<{id: string; options: ModelParamSelection[]}> = [];
   const readFromB = async (pause = false) => {
     const response = await get(browserB, etag);
     assert.equal(response.status, 200);
-    if (pause) { captured(); await delayed; }
     const saved = (await response.json()).chat;
+    if (pause) {
+      // Compare the committed snapshot, not the creation response's pre-save timestamp.
+      persistedUpdatedAt = saved.updatedAt;
+      captured();
+      await delayed;
+    }
     etag = response.headers.get("etag")!;
-    assert.equal(saved.updatedAt, chat.updatedAt, "model metadata must not reorder the sidebar");
+    assert.ok(persistedUpdatedAt, "Initial read must capture the persisted sidebar timestamp");
+    assert.equal(saved.updatedAt, persistedUpdatedAt, "model metadata must not reorder the sidebar");
     applied.push({id: saved.modelId, options: saved.modelParams});
   };
 
@@ -88,6 +95,80 @@ test("conditional chat reads never reuse another shared-project member's model p
   assert.equal(memberResponse.status, 200);
   assert.notEqual(memberResponse.headers.get("etag"),etag);
   assert.deepEqual((await memberResponse.json()).chat.modelParams,ultra);
+});
+
+test("context count is identical across pages and independent sessions on one revision", async () => {
+  const {selectContextSample} = await import("../lib/chat-context-usage");
+  const {parseModelKey} = await import("../lib/providers/types");
+  const chat = await create("Paged context", high);
+  const sessionB = "ai_chat_auth=" + modules[0].authenticateUser("chat-settings-owner","synthetic-password")!.token;
+  assert.notEqual(sessionB, cookie);
+  const store = modules[1];
+  const selection = {...parseModelKey(modelId), contextWindow: 128_000};
+  const run = {providerId:"openai", modelId:"fixture-model", connectionId:"fixture-connection", contextWindow:128_000, completedAt:"2026-11-30T00:00:00Z"} as const;
+  store.appendMessage(chat.id, {id:"measured", role:"assistant", content:"hidden old turn", contextTokenEstimate:15,
+    runMetadata:{...run, contextUsedTokens:32_100, costUsd:25}}, owner);
+  store.appendMessage(chat.id, {id:"other-tier", role:"assistant", content:"other tier", contextTokenEstimate:5,
+    runMetadata:{...run, configuredContextWindow:256_000, contextWindowSource:"runtime", contextUsedTokens:90_000}}, owner);
+  for(let index=0;index<10;index++) store.appendMessage(chat.id,
+    {id:"tail-"+index, role:"user", content:"latest text", contextTokenEstimate:76}, owner);
+  const get = async (query:string, session=cookie) => {
+    const response = await modules[5].GET(request("/api/chats/"+chat.id+query,"GET",undefined,session),params(chat.id));
+    assert.equal(response.status,200);
+    return await response.json();
+  };
+  // Simulate an already-indexed chat upgraded without the new context index.
+  modules[3].getDatabase().prepare("DELETE FROM chat_page_context WHERE chat_id=?").run(chat.id);
+  const first = await get("?messageLimit=10"), earlier = await get("?messageBefore=2",sessionB);
+  assert.equal(first.pageRevision, earlier.pageRevision);
+  assert.ok(!first.chat.messages.some((message:{id:string})=>message.id==="measured"));
+  assert.ok(earlier.chat.messages.some((message:{id:string})=>message.id==="measured"));
+  assert.deepEqual(first.contextUsage,earlier.contextUsage);
+  assert.equal(first.contextUsage.estimatedTokens,780);
+  assert.equal(selectContextSample(first.contextUsage,selection)?.used,32_100);
+  assert.equal(selectContextSample(first.contextUsage,selection)?.estimated,false);
+  assert.equal(selectContextSample(first.contextUsage,{...selection,contextWindow:256_000})?.used,90_000);
+  assert.equal(selectContextSample(first.contextUsage,{...selection,connectionId:"different"}),undefined);
+  assert.doesNotMatch(JSON.stringify(first.contextUsage),/hidden old turn|costUsd/);
+  assert.equal((await modules[5].GET(request("/api/chats/"+chat.id,"GET",undefined,strangerCookie),params(chat.id))).status,404);
+
+  store.checkpointAssistantMessage(chat.id,{id:"measured",role:"assistant",content:"updated durable turn",contextTokenEstimate:20,
+    runMetadata:{...run, contextUsedTokens:1200, inputTokens:1200, inputTokensEstimated:true}});
+  const updated = await get("?messageLimit=1",sessionB);
+  assert.ok(updated.pageRevision > first.pageRevision);
+  assert.equal(updated.contextUsage.estimatedTokens,785);
+  assert.equal(selectContextSample(updated.contextUsage,selection)?.used,1200);
+  assert.equal(selectContextSample(updated.contextUsage,selection)?.estimated,true);
+  await patch(chat.id,ultra);
+  const patched = await get("?messageLimit=1");
+  assert.deepEqual(patched.contextUsage,updated.contextUsage);
+
+  store.checkpointAssistantMessage(chat.id,{id:"measured",role:"assistant",content:"compacted",contextTokenEstimate:20,
+    runMetadata:{...run,inputTokens:180_000},
+    parts:[{type:"compaction",id:"compact",name:"context_compaction",kind:"compaction",status:"completed",
+      systemTriggered:true,afterTokens:9_000}, ...Array.from({length:25},()=>({type:"text" as const,content:"event"}))]});
+  const compacted = await get("?messageLimit=1");
+  assert.equal(selectContextSample(compacted.contextUsage,selection)?.used,9_000);
+  assert.equal(selectContextSample(compacted.contextUsage,selection)?.estimated,false);
+  assert.deepEqual(compacted.contextUsage,(await get("?messageBefore=2",sessionB)).contextUsage);
+});
+
+test("shared project context does not expose another member's historical connection telemetry", async () => {
+  const project = modules[9].createProject({ownerId:owner,name:"Context privacy"});
+  const invitation = modules[10].inviteProjectMember(project.id,owner,"chat-settings-member");
+  modules[10].respondProjectInvitation(invitation.id,member,"accept");
+  const chat = await create("Shared context",high,project.id);
+  modules[1].appendMessage(chat.id,{role:"assistant",content:"shared",contextTokenEstimate:12,
+    runMetadata:{providerId:"openai",modelId:"fixture-model",connectionId:"fixture-connection",
+      contextUsedTokens:44_000,completedAt:"2026-11-30T00:00:00Z"}},owner);
+  modules[1].appendMessage(chat.id,{role:"user",content:"newest",contextTokenEstimate:3},owner);
+  const get = async (session:string) => {
+    const response = await modules[5].GET(request("/api/chats/"+chat.id+"?messageLimit=1","GET",undefined,session),params(chat.id));
+    assert.equal(response.status,200);
+    return (await response.json()).contextUsage;
+  };
+  assert.equal((await get(cookie)).samples[0].used,44_000);
+  assert.deepEqual(await get(memberCookie),{estimatedTokens:15,samples:[]});
 });
 
 test("an explicit empty parameter set survives create and PATCH instead of becoming global inheritance",async()=>{const a=await create("Defaults only",[]);assert.ok(Object.hasOwn(a,"modelParams"));assert.deepEqual(a.modelParams,[]);modules[1].clearStoreCaches();assert.deepEqual((await read(a.id)).modelParams,[]);await patch(a.id,high);await patch(a.id,[]);modules[1].clearStoreCaches();assert.deepEqual((await read(a.id)).modelParams,[]);assert.deepEqual(modules[1].getGlobalModelSettings(owner).modelParams,ultra);});

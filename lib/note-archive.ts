@@ -305,6 +305,8 @@ function orderedPages(pages: ImportPage[]) {
 export async function importNoteArchive(input: {
   ownerId: string; file: File; projectId?: string | null; parentId?: string | null; idempotencyKey?: string;
   rootTitle?: string; idempotencyScope?: string; sourceSnapshot?: { id: string; version: number };
+  /** Server-only: revalidate an external read grant before writing the imported copy. */
+  assertSourceCurrent?: () => void;
 }): Promise<ImportResult> {
   const idempotencyScope = input.idempotencyScope ?? "note:import";
   const previous = input.idempotencyKey ? getIdempotentResponse<ImportResult>(idempotencyScope, input.idempotencyKey, input.ownerId) : null;
@@ -358,6 +360,7 @@ export async function importNoteArchive(input: {
       staged.set(page.key, { dir, links });
     }
     return transaction(() => {
+      input.assertSourceCurrent?.();
       const retry = input.idempotencyKey ? getIdempotentResponse<ImportResult>(idempotencyScope, input.idempotencyKey, input.ownerId) : null;
       if (retry) return retry;
       if (input.sourceSnapshot) {

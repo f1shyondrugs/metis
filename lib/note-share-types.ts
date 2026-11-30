@@ -1,3 +1,5 @@
+import type { SharePreview } from "@/lib/share-preview-metadata";
+
 /** Public DTOs intentionally exclude account, project, chat, activity and asset metadata. */
 export type PublicSharedAsset = { url: string; name: string; mimeType: string; size?: number };
 export type PublicSharedTodo = { id: string; content: string; status: "pending" | "in_progress" | "completed" };
@@ -30,4 +32,5 @@ export type NoteShareLink = {
   token: string;
   url: string;
   createdAt: string;
+  preview?: SharePreview;
 };

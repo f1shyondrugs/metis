@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -27,6 +27,7 @@ test("Cancel returns User cancelled through the real internal waiter, persists o
  try{
   for(let i=0;i<30&&!id;i++){id=f.store.getChat(f.chat.id,f.owner.id)?.pendingQuestion?.questionId||"";if(!id)await new Promise(r=>setTimeout(r,10));}
   assert.ok(id);
+  assert.equal(f.questions.getPendingQuestion(id, f.owner.id)?.ordinaryUploads, true);
   assert.equal((await f.respond(id,{cancelled:"true"})).status,400);
   assert.equal((await f.respond(id,{cancelled:true,version:99})).status,409);
   assert.equal((await f.respond(id,{cancelled:true},{"content-type":"application/json"})).status,401);
@@ -51,6 +52,58 @@ test("Cancel returns User cancelled through the real internal waiter, persists o
   f.jobs.updateJob(f.job.id,{status:"completed"});
   assert.equal((await f.respond(id)).status,200);assert.equal(f.jobs.getJob(f.job.id)!.status,"completed");
  }finally{if(id)f.questions.cancelQuestion(id,f.owner.id);await running.catch(()=>{});if(f.jobs.getJob(f.job.id)?.status!=="completed")f.jobs.updateJob(f.job.id,{status:"cancelled"});}
+});
+test("ordinary ask_user uploads persist original bytes and reach the leased tool and durable resume", async () => {
+ const f = await fixture();
+ const [uploadApi, chunks, download] = await Promise.all([
+  import("../app/api/file-uploads/route"), import("../app/api/file-uploads/[id]/route"),
+  import("../app/api/uploads/[chatId]/[name]/route"),
+ ]);
+ const running = f.internal.POST(new Request("http://test/api/internal/mcp-question", {method:"POST",headers:{
+   authorization:"Bearer cancel-test-token","content-type":"application/json","x-ai-chat-id":f.chat.id,"x-ai-chat-user-id":f.owner.id,
+   "x-ai-chat-job-id":f.job.id,"x-ai-chat-worker-id":f.lease.leaseOwner!,"x-ai-chat-lease-token":f.lease.leaseToken!,
+ },body:JSON.stringify({questions:[{question:"Describe the attachment",key:"details",required:false}]})}));
+ let id = "";
+ try {
+   for(let i=0;i<30&&!id;i++){id=f.store.getChat(f.chat.id,f.owner.id)?.pendingQuestion?.questionId||"";if(!id)await new Promise(r=>setTimeout(r,10));}
+   assert.ok(id);
+   assert.equal(f.store.getChat(f.chat.id,f.owner.id)?.pendingQuestion?.ordinaryUploads,true);
+   const issue = (chatId:string, headers:Record<string,string>=f.headers) => uploadApi.POST(new Request("http://test/api/file-uploads", {
+    method:"POST",headers,body:JSON.stringify({question:{chatId,questionId:id},name:"sample.txt",mimeType:"text/plain",size:8}),
+   }));
+   assert.equal((await issue(f.chat.id,{})).status,401);
+   assert.equal((await issue(crypto.randomUUID())).status,400);
+   const created = await issue(f.chat.id);
+   assert.equal(created.status,201);
+   const upload = await created.json();
+   const answer = (uploadIds:unknown, version=1) => f.respond(id,{values:{details:"Evidence"},version,uploadIds});
+   assert.equal((await answer(["/tmp/should-not-be-used"])).status,400);
+   assert.equal((await answer([upload.id])).status,400);
+   const ctx = { params:Promise.resolve({id:upload.id}) };
+   assert.equal((await chunks.PUT(new Request("http://test",{method:"PUT",headers:{...f.headers,"Upload-Offset":"0"},body:"evidence"}),ctx)).status,200);
+   assert.equal((await chunks.POST(new Request("http://test",{method:"POST",headers:f.headers}),ctx)).status,200);
+   assert.equal((await answer([upload.id],99)).status,409);
+   const res = await answer([upload.id]);
+   assert.equal(res.status,200);
+   const transcript = await res.json();
+   assert.equal(transcript.message.attachments[0].id,upload.id);
+   assert.equal(transcript.message.attachments[0].path,undefined);
+   const returned = await (await running).json();
+   assert.equal(returned.attachments[0].id,upload.id);
+   assert.equal(readFileSync(returned.attachments[0].path,"utf8"),"evidence");
+   assert.match(f.jobs.getJob(f.job.id)!.resumePrompt!,new RegExp(upload.id));
+   const downloaded = await download.GET(new Request("http://test",{headers:f.headers}),{
+     params:Promise.resolve({chatId:f.chat.id,name:transcript.message.attachments[0].storedName}),
+   });
+   assert.equal(await downloaded.text(),"evidence");
+   assert.equal((await answer([upload.id])).status,200);
+   assert.equal((await answer([crypto.randomUUID()])).status,400);
+   assert.equal(f.store.getChat(f.chat.id,f.owner.id)!.messages.filter(message => message.id === transcript.message.id).length,1);
+ } finally {
+   if(id)f.questions.cancelQuestion(id,f.owner.id);
+   await running.catch(()=>{});
+   f.jobs.updateJob(f.job.id,{status:"completed"});
+ }
 });
 test("a parked question resumes once with cancellation, but a full Stop cannot be revived",async()=>{
  const f=await fixture();

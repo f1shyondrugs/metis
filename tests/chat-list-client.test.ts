@@ -56,6 +56,25 @@ test("scope changes and sign-out abort stale results even if transport ignores a
   client.dispose();
 });
 
+test("other-project indicators survive paging, refresh, project selection, and clear on sign-out", async () => {
+  let indicator: "running" | "question" = "running";
+  const client = new ChatListClient(async input => String(input).includes("cursor=") ? page(["b"],null)
+    : Response.json({ chats:[chat("a")],nextCursor:"next",projectActivity:{"project-other":indicator} }));
+  client.configure(true,"project-here");
+  await idle(client);
+  assert.deepEqual(client.getSnapshot().projectActivity,{"project-other":"running"});
+  await client.loadMore();
+  assert.deepEqual(client.getSnapshot().projectActivity,{"project-other":"running"});
+  indicator = "question";
+  await client.refresh();
+  assert.deepEqual(client.getSnapshot().projectActivity,{"project-other":"question"});
+  client.configure(true, "project-another"); await idle(client);
+  assert.deepEqual(client.getSnapshot().projectActivity,{"project-other":"question"});
+  client.configure(false,null);
+  assert.deepEqual(client.getSnapshot().projectActivity,{});
+  client.dispose();
+});
+
 test("background refresh never presents a pagination spinner; a real append does", async () => {
   const client = new ChatListClient(async input => String(input).includes("cursor=") ? page(["b"],null) : page(["a"],"next"));
   const snapshots: Array<{ loading: boolean; loadingMore: boolean }> = [];

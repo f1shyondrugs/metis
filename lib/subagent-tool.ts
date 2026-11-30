@@ -1,6 +1,14 @@
 import { parseAgentTranscript } from "@/lib/agent-transcript";
-import type { ToolPart } from "@/lib/store";
+import type { Chat, ToolPart } from "@/lib/store";
 import { isSubagentControlName, isSubagentSpawnName } from "@/lib/subagent-bar";
+
+type ContinuableChat = Pick<Chat, "id" | "ownerId" | "incognito" | "archived" | "runStatus">;
+
+/** A verified, owned, finished chat can be reopened in the normal composer. */
+export function subagentContinuationId(expectedId?: string, viewerId?: string, chat?: ContinuableChat) {
+  if (!expectedId || !viewerId || !chat || chat.id !== expectedId || chat.ownerId !== viewerId || chat.incognito || chat.archived) return null;
+  return ["idle", "completed", "cancelled", "failed", "interrupted", "error"].includes(chat.runStatus ?? "") ? chat.id : null;
+}
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)

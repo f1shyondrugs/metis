@@ -32,6 +32,7 @@ const imports = Promise.all([
   import("../lib/note-sharing"),
   import("../app/api/notes/[id]/share/route"),
   import("../app/api/shared-notes/[token]/route"),
+  import("../app/api/shared-notes/[token]/page/route"),
 ]);
 let modules: Awaited<typeof imports>;
 const owner = randomUUID(), member = randomUUID(), stranger = randomUUID();
@@ -48,6 +49,24 @@ function request(userId?: string, method = "GET", body?: unknown) {
 }
 function context(id: string) { return { params: Promise.resolve({ id }) }; }
 function tokenContext(token: string) { return { params: Promise.resolve({ token }) }; }
+function sharedPageRequest(token: string, options: {
+  noteId?: string; viewer?: string; credential?: string; method?: "GET" | "POST"; origin?: string; key?: string;
+} = {}) {
+  const url = new URL("https://metis.example/api/shared-notes/" + token + "/page");
+  if (options.noteId) url.searchParams.set("noteId", options.noteId);
+  const credentials = [
+    options.viewer ? "ai_chat_auth=" + sessions.get(options.viewer) : "",
+    options.credential ? "metis_note_share_" + token + "=" + options.credential : "",
+  ].filter(Boolean);
+  return new Request(url, {
+    method: options.method ?? "GET",
+    headers: {
+      ...(credentials.length ? { cookie: credentials.join("; ") } : {}),
+      ...(options.origin ? { origin: options.origin } : {}),
+      ...(options.key ? { "Idempotency-Key": options.key } : {}),
+    },
+  });
+}
 function project(withMember = false) {
   const id = randomUUID(), now = new Date().toISOString();
   modules[0].getDatabase().prepare("INSERT INTO projects(id,owner_id,data,created_at,updated_at) VALUES(?,?,?,?,?)")
@@ -67,6 +86,149 @@ before(async () => {
   }
 });
 after(() => { modules?.[0].getDatabase().close(); rmSync(dataDir, { recursive: true, force: true }); });
+
+test("shared Markdown download scopes the selected page, filename, password and revocation", async () => {
+  const [, notes, shares, , , pageApi] = modules;
+  const root = notes.createNote({ ownerId: owner, title: "Shared root", content: "root text" });
+  const child = notes.createNote({ ownerId: owner, parentId: root.id, title: "Überblick: Bob's.md", content: "# Child text\n\nA second paragraph." });
+  const hidden = notes.createNote({ ownerId: owner, title: "Unshared sibling", content: "PRIVATE" });
+  const { token } = shares.createNoteShare(root.id, owner);
+  const context = tokenContext(token);
+  const get = (noteId?: string, credential?: string) => pageApi.GET(sharedPageRequest(token, { noteId, credential }), context);
+  const download = await get(child.id);
+  assert.equal(download.status, 200);
+  assert.equal(await download.text(), child.content);
+  assert.equal(download.headers.get("content-type"), "text/markdown; charset=utf-8");
+  assert.equal(download.headers.get("x-content-type-options"), "nosniff");
+  assert.match(download.headers.get("content-disposition")!, /filename\*=UTF-8''%C3%9Cberblick_%20Bob%27s\.md$/);
+  assert.match(download.headers.get("cache-control")!, /no-store/);
+  assert.equal(await (await get()).text(), root.content);
+  assert.equal((await get(hidden.id)).status, 404);
+  shares.updateNoteShare(root.id, owner, { password: "share test" });
+  assert.equal((await get(child.id)).status, 401);
+  const credential = shares.unlockSharedNote(token, "share test")!;
+  assert.equal(await (await get(child.id, credential)).text(), child.content);
+  shares.revokeNoteShare(root.id, owner);
+  assert.equal((await get(child.id, credential)).status, 404);
+});
+
+test("shared clone writes an independent, private selected page with only referenced shared attachments", async () => {
+  const [, notes, shares, , , pageApi] = modules;
+  const attachments = await import("../lib/note-attachments");
+  const sourceProject = project(true);
+  const parent = notes.createNote({ ownerId: owner, projectId: sourceProject, title: "Project root" });
+  const child = notes.createNote({ ownerId: owner, projectId: sourceProject, parentId: parent.id, title: "Original page",
+    icon: "📚", fullWidth: true, todos: [{ id: "todo", content: "Review", status: "completed", chatIds: ["private-chat"] }] });
+  notes.createNote({ ownerId: owner, projectId: sourceProject, parentId: child.id, title: "Grandchild", content: "Not cloned" });
+  const [image, other] = await attachments.storeNoteFiles(child.id, [
+    new File(["synthetic image"], "cover.png", { type: "image/png" }),
+    new File(["unreferenced private asset"], "private.bin"),
+  ], owner);
+  const framed = image.url + "#metis-image=fit";
+  const original = notes.updateNote(child.id, { ownerId: owner, content: "![Cover](" + framed + ")", cover: framed })!;
+  const { token } = shares.createNoteShare(parent.id, owner);
+  shares.updateNoteShare(parent.id, owner, { password: "share test" });
+  const credential = shares.unlockSharedNote(token, "share test")!;
+  const context = tokenContext(token);
+  const clone = (options: Parameters<typeof sharedPageRequest>[1]) => pageApi.POST(
+    sharedPageRequest(token, { noteId: child.id, method: "POST", ...options }), context,
+  );
+  assert.equal((await clone({ credential })).status, 401);
+  assert.equal((await clone({ viewer: stranger, credential, origin: "https://cross-site.invalid" })).status, 403);
+  assert.equal((await clone({ viewer: stranger })).status, 401);
+  const copied = await clone({ viewer: stranger, credential, key: "same-attempt" });
+  assert.equal(copied.status, 201);
+  const body = await copied.json() as { noteId: string };
+  assert.deepEqual(Object.keys(body), ["noteId"]);
+  assert.notEqual(body.noteId, original.id);
+  const personal = notes.getNote(body.noteId, stranger)!;
+  assert.equal(personal.ownerId, stranger);
+  assert.equal(personal.projectId ?? null, null);
+  assert.equal(personal.parentId ?? null, null);
+  assert.equal(personal.title, original.title);
+  assert.equal(personal.icon, "📚");
+  assert.equal(personal.fullWidth, true);
+  assert.deepEqual(personal.todos, [{ id: "todo", content: "Review", status: "completed" }]);
+  const before = await attachments.listNoteAttachmentFiles(personal.id, stranger);
+  assert.equal(before.length, 1);
+  assert.notEqual(before[0].id, image.id);
+  assert.notEqual(before[0].id, other.id);
+  assert.match(personal.content, new RegExp("/api/notes/" + personal.id + "/attachments/" + before[0].id));
+  assert.equal(personal.cover, "/api/notes/" + personal.id + "/attachments/" + before[0].id + "#metis-image=fit");
+  assert.deepEqual((await attachments.readNoteFile(personal.id, before[0].id, stranger))?.data, Buffer.from("synthetic image"));
+  assert.equal(notes.getNote(personal.id, owner), null);
+  assert.equal(notes.getNote(original.id, owner)?.content, original.content);
+  assert.equal(notes.listNotes({ ownerId: stranger, parentId: personal.id }).length, 0);
+  assert.deepEqual(await (await clone({ viewer: stranger, credential, key: "same-attempt" })).json(), body);
+  const sourceFile = await attachments.resolveNoteFile(child.id, image.id, owner);
+  assert.ok(sourceFile);
+  rmSync(sourceFile.path);
+  const replay = await clone({ viewer: stranger, credential, key: "same-attempt" });
+  assert.equal(replay.status, 201);
+  assert.deepEqual(await replay.json(), body);
+  assert.equal((await clone({ viewer: member, credential, key: "same-attempt" })).status, 409);
+  assert.equal((await clone({ viewer: stranger, key: "same-attempt" })).status, 401);
+  shares.revokeNoteShare(parent.id, owner);
+  assert.equal((await clone({ viewer: stranger, credential, key: "same-attempt" })).status, 404);
+  assert.equal(notes.getNote(personal.id, stranger)?.id, body.noteId);
+});
+
+test("a revoked grant during clone cannot write a note", async () => {
+  const [, notes, shares] = modules;
+  const root = notes.createNote({ ownerId: owner, title: "Revocation check" });
+  const { token } = shares.createNoteShare(root.id, owner);
+  const count = notes.listNotes({ ownerId: member, projectId: null }).length;
+  const inFlight = shares.cloneSharedNotePage({ token, ownerId: member });
+  shares.revokeNoteShare(root.id, owner);
+  await assert.rejects(inFlight, /no longer available/);
+  assert.equal(notes.listNotes({ ownerId: member, projectId: null }).length, count);
+});
+
+test("social preview is an explicit bounded share setting and never leaks on locked or revoked links", async () => {
+  const [, notes, shares, api] = modules;
+  const { socialShareMetadata } = await import("../lib/share-preview-metadata");
+  const root = notes.createNote({ ownerId: owner, title: "PRIVATE TITLE", content: "PRIVATE CONTENT" });
+  const { token } = shares.createNoteShare(root.id, owner);
+  const ctx = context(root.id);
+  const preview = { title: "Release notes", description: "A custom public preview", imageUrl: "https://example.com/cover.png" };
+  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
+  assert.equal((await api.PATCH(request(stranger, "PATCH", { preview }), ctx)).status, 404);
+  const foreign = new Request("https://metis.example/api/test", {
+    method: "PATCH", headers: { cookie: "ai_chat_auth=" + sessions.get(owner), origin: "https://other.example" },
+    body: JSON.stringify({ preview }),
+  });
+  assert.equal((await api.PATCH(foreign, ctx)).status, 403);
+  for (const invalid of [{ facebook: "unsupported" }, { title: "x".repeat(101) }, { title: null },
+    { imageUrl: "http://example.com/plain.png" }, { imageUrl: "https://127.0.0.1:3000/private.png" },
+    { imageUrl: "https://server.internal/secret.png" }, { imageUrl: "https://x:y@example.com/creds.png" }]) {
+    assert.equal((await api.PATCH(request(owner, "PATCH", { preview: invalid }), ctx)).status, 400);
+  }
+  const save = await api.PATCH(request(owner, "PATCH", { preview: { ...preview, title: "  Release notes  " } }), ctx);
+  assert.equal(save.status, 200);
+  assert.deepEqual((await save.json()).share.preview, preview);
+  assert.deepEqual((await (await api.GET(request(owner), ctx)).json()).share.preview, preview);
+  assert.deepEqual(shares.getPublicNoteShareSocialPreview(token), preview);
+  const metadata = socialShareMetadata("Shared notes", shares.getPublicNoteShareSocialPreview(token));
+  assert.deepEqual(metadata.openGraph, { type: "website", title: preview.title, description: preview.description,
+    images: [{ url: preview.imageUrl, alt: preview.title }] });
+  assert.doesNotMatch(JSON.stringify(metadata), /PRIVATE TITLE|PRIVATE CONTENT/);
+  assert.equal(metadata.referrer, "no-referrer");
+  assert.equal((await api.PATCH(request(owner, "PATCH", { password: "locked" }), ctx)).status, 200);
+  const locked = socialShareMetadata("Shared notes", shares.getPublicNoteShareSocialPreview(token));
+  assert.equal(locked.title, "Shared notes");
+  assert.equal(locked.openGraph, undefined);
+  assert.doesNotMatch(JSON.stringify(locked), /Release notes|custom public preview|cover.png/);
+  assert.deepEqual(shares.getNoteShare(root.id, owner)?.preview, preview);
+  shares.updateNoteShare(root.id, owner, { password: null, active: false });
+  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
+  shares.updateNoteShare(root.id, owner, { active: true });
+  assert.deepEqual(shares.getPublicNoteShareSocialPreview(token), preview);
+  assert.equal((await api.PATCH(request(owner, "PATCH", { preview: null }), ctx)).status, 200);
+  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
+  shares.updateNoteShare(root.id, owner, { preview });
+  shares.revokeNoteShare(root.id, owner);
+  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
+});
 
 test("share management requires a real account and current private-note or accepted-project access", async () => {
   const [, notes, shares, api] = modules;

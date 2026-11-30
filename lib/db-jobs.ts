@@ -10,6 +10,8 @@ import { hasUserInputResponse, userInputProgress, type UserInputProgress } from 
 import { providerRateLimit, type ProviderRateLimit } from "@/lib/provider-rate-limit";
 import { getProviderLimitResumeEnabled } from "@/lib/provider-rate-limit-settings";
 import { providerContinuationPrompt } from "@/lib/provider-continuation";
+import { goalCompletionToken, readGoalChecklistCheckpoint } from "@/lib/goal-completion";
+import { currentChatTodos } from "@/lib/chat-todos";
 import { randomUUID } from "node:crypto";
 import { syncHandoffForJob } from "@/lib/project-team-lifecycle";
 import { resolveAgentRuntimeMs } from "@/lib/agent-runtime-policy.mjs";
@@ -21,7 +23,7 @@ import {
   withSqliteRetry,
 } from "@/lib/sqlite";
 import type { AgentJob, JobStatus } from "@/lib/jobs";
-import { appendMessage, claimQueuedMessageInTransaction, getChat, getChatMetadata, getGlobalModelSettings, updateChat } from "@/lib/db-store";
+import { appendMessage, claimQueuedMessageInTransaction, getChat, getChatMessage, getChatMetadata, getGlobalModelSettings, updateChat } from "@/lib/db-store";
 import {
   describeQueueWait,
   parseWorkerConcurrency,
@@ -721,6 +723,8 @@ export function updateJob(
       | "modelChain"
       | "pendingModelChain"
       | "taskContinuationCount"
+      | "goalChecklistCheckpoint"
+      | "goalCompletion"
       | "researchContinuationState"
     >
   > & { providerRateLimit?: ProviderRateLimit },
@@ -804,10 +808,7 @@ export function queueUserInputResume(input: {
     const resume = input.questionId && input.progress ? {
       questionId: input.questionId, attempt: job.attempts, progress: input.progress,
     } : undefined;
-    const waiting = getDatabase().prepare(
-      "SELECT 1 FROM pending_questions WHERE job_id = ? AND status = 'waiting_for_user' UNION ALL SELECT 1 FROM pending_approvals WHERE job_id = ? AND status = 'waiting_for_user' LIMIT 1",
-    ).get(job.id, job.id);
-    if (waiting || (!job.userInputWriterEnded && (activeLease || !shouldQueueUserInputResume(job.status, input.heartbeatAt)))) {
+    if (hasPendingJobInput(job.id) || (!job.userInputWriterEnded && (activeLease || !shouldQueueUserInputResume(job.status, input.heartbeatAt)))) {
       // The existing writer may consume the answer normally. Retain it for
       // recovery if its transport died before the still-valid lease expires.
       updateJob(job.id, {
@@ -844,6 +845,33 @@ export function parkEndedUserInputWriter(jobId: string) {
   });
 }
 
+function hasPendingJobInput(jobId: string) {
+  return Boolean(getDatabase().prepare(
+    `SELECT 1 FROM pending_approvals WHERE job_id = ? AND status = 'waiting_for_user'
+     UNION ALL SELECT 1 FROM pending_questions WHERE job_id = ? AND status = 'waiting_for_user' LIMIT 1`,
+  ).get(jobId, jobId));
+}
+
+function clearVerifiedGoal(job: AgentJob, assistantMessageId: string | undefined) {
+  if (!job.goalCompletion || !assistantMessageId || job.cancellationCause || job.pendingModelId
+    || !hasActiveWorkerLease(getDatabase(), job.id, iso())) return false;
+  if (job.agentRuntimeDeadlineAt) {
+    const deadline = Date.parse(job.agentRuntimeDeadlineAt);
+    if (!Number.isFinite(deadline) || deadline <= Date.now()) return false;
+  }
+  const chat = getChatMetadata(job.chatId, job.userId);
+  if (!chat || chat.incognito || isChatWaitingForUser(chat) || hasPendingJobInput(job.id)
+    || goalCompletionToken(chat.sessionState, job) !== job.goalCompletion) return false;
+  const report = getChatMessage(job.chatId, assistantMessageId, job.userId);
+  if (report?.role !== "assistant" || !report.content.trim() || report.errorMessage) return false;
+  const checklist = currentChatTodos([report]) ?? readGoalChecklistCheckpoint(
+    chat.sessionState, job, messageId => getChatMessage(job.chatId, messageId, job.userId),
+  );
+  if (checklist === null || (checklist && (!checklist.items.length
+    || !checklist.items.every(todo => /^(?:completed|complete|success|succeeded|done)$/i.test(todo.status?.trim() || ""))))) return false;
+  return Boolean(updateChat(job.chatId, { sessionState: { goal: null }, touchUpdatedAt: false }, job.userId, { metadataProjection: true }));
+}
+
 /** The answer route uses the same transaction lock: an answer cannot slip past terminal completion. */
 export function commitWithUserInputContinuation(jobId: string, complete: () => void, agentId?: string, assistantMessageId?: string) {
   return transaction(() => {
@@ -869,7 +897,11 @@ export function commitWithUserInputContinuation(jobId: string, complete: () => v
         return "queued" as const;
       }
     }
+    const goalCleared = clearVerifiedGoal(job, assistantMessageId);
     complete();
+    if (goalCleared && getJob(job.id)?.status !== "completed") {
+      throw new Error("Verified Goal clearance could not be committed with successful job completion.");
+    }
     return "completed" as const;
   });
 }
@@ -879,14 +911,7 @@ export function releaseUserInputWait(jobId: string) {
   return transaction(() => {
     const job = getJob(jobId);
     if (!job || !["waiting_input", "waiting_for_user"].includes(job.status)) return null;
-    const db = getDatabase();
-    const waiting = db.prepare(
-      `SELECT 1 FROM pending_approvals WHERE job_id = ? AND status = 'waiting_for_user'
-       UNION ALL
-       SELECT 1 FROM pending_questions WHERE job_id = ? AND status = 'waiting_for_user'
-       LIMIT 1`,
-    ).get(jobId, jobId);
-    if (waiting) return null;
+    if (hasPendingJobInput(jobId)) return null;
     return updateJob(jobId, { status: "running" }, { expectedRevision: jobRevision(job) });
   });
 }

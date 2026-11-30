@@ -1,4 +1,6 @@
 import { getAuthenticatedUserId } from "@/lib/auth";
+import { requestOriginAllowed } from "@/lib/request-network";
+import { parseSharePreview } from "@/lib/share-preview-metadata";
 import { createNoteShare, getNoteShare, NoteShareUnavailableError, revokeNoteShare, updateNoteShare } from "@/lib/note-sharing";
 
 export const runtime = "nodejs";
@@ -37,6 +39,8 @@ export async function POST(req: Request, { params }: Context) {
 }
 
 export async function PATCH(req: Request, { params }: Context) {
+  if (!requestOriginAllowed(req) || req.headers.get("sec-fetch-site") === "cross-site")
+    return Response.json({ error: "Invalid origin." }, { status: 403, headers });
   const userId = await getAuthenticatedUserId(req);
   if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers });
   let body: unknown;
@@ -45,11 +49,15 @@ export async function PATCH(req: Request, { params }: Context) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       ("active" in body && typeof body.active !== "boolean") ||
       ("password" in body && body.password !== null && (typeof body.password !== "string" || body.password.length > 4096)) ||
-      Object.keys(body).some(key => !["active", "password"].includes(key))) {
+      Object.keys(body).some(key => !["active", "password", "preview"].includes(key))) {
     return Response.json({ error: "Invalid sharing settings" }, { status: 400, headers });
   }
+  const rawPreview = "preview" in body ? body.preview : undefined;
+  const preview = rawPreview == null ? rawPreview : parseSharePreview(rawPreview);
+  if (rawPreview != null && !preview)
+    return Response.json({ error: "Invalid social preview settings." }, { status: 400, headers });
   const { id } = await params;
-  try { return Response.json({ share: updateNoteShare(id, userId, body) }, { headers }); }
+  try { return Response.json({ share: updateNoteShare(id, userId, { ...body, preview }) }, { headers }); }
   catch (error) { return unavailable(error); }
 }
 

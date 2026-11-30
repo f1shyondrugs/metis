@@ -1,6 +1,6 @@
 import { getDatabase, transaction } from "@/lib/sqlite";
 import { updateChat } from "@/lib/db-store";
-import { rebuildChatPage, pageState } from "@/lib/chat-page-store";
+import { rebuildChatPage, pageState, advanceChatContextRevision } from "@/lib/chat-page-store";
 import { acknowledgeChatActivity } from "@/lib/chat-activity-server";
 import { canAccessChat, chatForUser } from "@/lib/project-access";
 import { recordChatSyncEvent } from "@/lib/chat-sync";
@@ -27,6 +27,7 @@ function acknowledge(task:Task) {
     db.prepare(`UPDATE chat_search_state SET ready_revision=ready_revision+1
       WHERE chat_id=? AND ready_revision=(SELECT revision-1 FROM chat_page_state WHERE chat_id=?)`).run(task.chatId,task.chatId);
     db.prepare("UPDATE chat_page_state SET metadata=json_remove(metadata,'$.badge'),ready_revision=revision WHERE chat_id=?").run(task.chatId);
+    advanceChatContextRevision(db,task.chatId,state.revision,state.revision+1);
     delete metadata.badge;
    }
    db.prepare("UPDATE chat_list SET badge=NULL WHERE id=?").run(task.chatId);

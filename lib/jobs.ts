@@ -23,6 +23,10 @@ export type AgentJob = {
   pendingModelChain?: import("@/lib/model-chain-types").ModelChainRun | null;
   /** Bounded repairs of a successful provider exit with unfinished current Goal tasks. */
   taskContinuationCount?: number;
+  /** Exact durable Tasks checkpoint for this job and Goal revision, not chat-wide history. */
+  goalChecklistCheckpoint?: { scope: string; messageId: string };
+  /** Explicitly verified by the agent; consumed only at success for this exact goal and attempt. */
+  goalCompletion?: string;
   /** Deep Research repairs without new persisted source/step/report progress. */
   researchContinuationState?: { count: number; signature?: string };
   /** Durable deferred claim metadata; cleared atomically when the reset is due. */

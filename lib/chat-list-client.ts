@@ -2,7 +2,7 @@ import { CHAT_LIST_PAGE_SIZE, type ChatListPage } from "@/lib/chat-list-paginati
 import type { ChatIndexEntry } from "@/lib/store";
 
 export type ChatListState = ChatListPage & { loaded: boolean; loading: boolean; loadingMore: boolean; error: string };
-const emptyState = (): ChatListState => ({ chats: [], nextCursor: null, loaded: false, loading: false, loadingMore: false, error: "" });
+const emptyState = (): ChatListState => ({ chats: [], nextCursor: null, projectActivity: {}, loaded: false, loading: false, loadingMore: false, error: "" });
 
 /** One serialized request stream per sidebar scope; obsolete responses never commit. */
 export class ChatListClient {
@@ -65,6 +65,7 @@ export class ChatListClient {
         const entries = append ? [...this.state.chats] : [];
         const count = append ? 1 : this.pages;
         let fetched = 0;
+        let projectActivity = append ? this.state.projectActivity : undefined;
         for (let index = 0; index < count; index++) {
           const params = new URLSearchParams({ limit: String(CHAT_LIST_PAGE_SIZE), sidebar: "true" });
           if (projectId) params.set("projectId", projectId);
@@ -74,13 +75,14 @@ export class ChatListClient {
           const page = await response.json() as ChatListPage;
           if (controller.signal.aborted) return;
           entries.push(...page.chats);
+          if (!append && index === 0) projectActivity = page.projectActivity ?? {};
           fetched++;
           cursor = page.nextCursor;
           if (!cursor) break;
         }
         if (controller.signal.aborted) return;
         this.pages = append ? this.pages + 1 : fetched;
-        this.publish({ chats: [...new Map(entries.map(chat => [chat.id, chat])).values()], nextCursor: cursor, loaded: true });
+        this.publish({ chats: [...new Map(entries.map(chat => [chat.id, chat])).values()], nextCursor: cursor, projectActivity, loaded: true });
       } catch (error) {
         if (!controller.signal.aborted) this.publish({ loaded: true, error: error instanceof Error ? error.message : "Failed to load chats" });
       } finally {

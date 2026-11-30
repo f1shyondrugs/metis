@@ -5,6 +5,7 @@ import {
   listAutomations,
   modelParamsPatchFromBody,
   extendedModelParamsPatchFromBody,
+  deleteAfterCompletionPatchFromBody,
   type AutomationSchedule,
 } from "@/lib/automations";
 
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
       ownerId,
       creator: "user",
       ...automationIconPatch(body),
+      ...deleteAfterCompletionPatchFromBody(body),
       chatId: typeof body.chatId === "string" ? body.chatId : undefined,
       name: typeof body.name === "string" ? body.name : "",
       prompt: typeof body.prompt === "string" ? body.prompt : "",

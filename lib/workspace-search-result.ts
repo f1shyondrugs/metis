@@ -1,6 +1,7 @@
 export type WorkspaceSearchEntry = {
   path: string;
   absolutePath: string;
+  directory?: boolean;
   line?: number;
   column?: number;
   text?: string;
@@ -11,6 +12,7 @@ export type WorkspaceSearchResult = {
   type: "file_search" | "text_search";
   root: string;
   pattern: string;
+  rootKind?: "file" | "directory";
   entries: WorkspaceSearchEntry[];
   truncated: boolean;
   limits: string[];
@@ -34,9 +36,10 @@ export function workspaceSearchResult(payload: unknown): WorkspaceSearchResult |
       })) return;
       const skipped = record(data.skipped);
       return { type: data.type, root: data.root, pattern: data.pattern,
+        ...(data.rootKind === "file" || data.rootKind === "directory" ? { rootKind: data.rootKind } : {}),
         entries: entries.map(value => {
           const entry = value as WorkspaceSearchEntry;
-          return { path: entry.path, absolutePath: entry.absolutePath, ...(data.type === "text_search" ? {
+          return { path: entry.path, absolutePath: entry.absolutePath, ...(entry.directory === true ? { directory: true } : {}), ...(data.type === "text_search" ? {
             line: entry.line, column: Number.isSafeInteger(entry.column) && Number(entry.column) > 0 ? entry.column : undefined,
             text: entry.text, textTruncated: entry.textTruncated === true,
             context: Array.isArray(entry.context) ? entry.context.filter(row => Number.isSafeInteger(row?.line) && row.line > 0 && typeof row.text === "string").slice(0, 6) : undefined,

@@ -28,7 +28,9 @@ test("opening chat share settings reads without publishing or reactivating a lin
   const initial = await GET(request(), context);
   assert.equal(initial.status, 200);
   assert.match(initial.headers.get("cache-control") || "", /no-store/);
-  assert.deepEqual(await initial.json(), { share: null });
+  assert.deepEqual(await initial.json(), {
+    share: null, draft: { content: { attachments: true, thinking: true, tools: true, suggestions: true, sources: true, workspaces: true }, notes: [] },
+  });
   assert.equal(db.getChat(chat.id, user.id)?.share, undefined);
 
   const created = await PATCH(request("PATCH", { active: true, password: "synthetic-view-password" }), context);
@@ -69,6 +71,73 @@ test("new shares include every content category while existing explicit and lega
   assert.equal(db.updateChatShare(legacy.id,{active:false},user.id)!.share!.content,undefined);
 });
 
+test("the public view and private clone share only opted-in chat content, never runtime state", async () => {
+  const auth = await import("../lib/auth"), db = await import("../lib/db-store");
+  const owner = auth.createUser("projection-owner", "synthetic-account-password");
+  const visitor = auth.createUser("projection-visitor", "synthetic-account-password");
+  const source = db.createChat("Public projection QA", undefined, owner.id);
+  const now = new Date().toISOString();
+  db.saveChat({
+    ...source,
+    runStatus: "waiting_for_user",
+    sessionState: { input: "private-draft-text" },
+    queuedMessages: [{ id: "queue", text: "private-queued-text" }],
+    approvedPatterns: ["private-approval-text"],
+    modelId: "private-model-selection",
+    workspaces: [{ id: "plan", type: "plan", name: "Plan", content: "selected-workspace-text", createdAt: now, updatedAt: now, idempotencyKey: "private-workspace-key" }],
+    messages: [{
+      id: "assistant-message", role: "assistant", createdAt: now, thinking: "opt-in-reasoning-text",
+      content: "Visible response\n\n```sources\nhttps://example.test/source-only\n```",
+      parts: [{ type: "thinking", content: "hidden-transcript-part" }],
+      references: [{ kind: "note", id: "visible-reference", label: "Reference", content: "unshared-note-body", path: "private-reference-path" }],
+      suggestions: ["opt-in-suggestion-text"],
+      runMetadata: { completedAt: now, modelId: "published-model", connectionId: "private-provider-id" },
+      tools: [
+        { id: "plan", kind: "plan", name: "create_plan", status: "completed", result: "workspace-tool-data" },
+        { id: "generic", kind: "other", name: "say", status: "completed", result: "generic-tool-data" },
+      ],
+    }],
+  });
+  const disabled = { attachments: false, thinking: false, tools: false, suggestions: false, sources: false, workspaces: false };
+  const token = db.updateChatShare(source.id, { active: true, password: "synthetic-view-password", content: disabled }, owner.id)!.share!.id;
+  assert.equal(db.cloneChatByShareId(token, undefined, visitor.id).status, "not_found");
+  const readAndClone = () => {
+    const view = db.getChatByShareId(token, "synthetic-view-password");
+    const cloned = db.cloneChatByShareId(token, "synthetic-view-password", visitor.id);
+    assert.equal(view.status, "ok"); assert.equal(cloned.status, "ok");
+    if (view.status !== "ok" || cloned.status !== "ok") throw new Error("fixture authorization failed");
+    const stored = db.getChat(cloned.chat.id, visitor.id);
+    assert.ok(stored);
+    assert.deepEqual(JSON.parse(JSON.stringify(stored.messages[0])), JSON.parse(JSON.stringify(view.chat.messages[0])));
+    assert.equal(stored.ownerId, visitor.id);
+    assert.equal(stored.runStatus, "idle");
+    assert.equal(stored.share, undefined);
+    assert.equal(db.getChat(cloned.chat.id, owner.id), null);
+    for (const candidate of [view.chat, stored]) {
+      assert.doesNotMatch(JSON.stringify(candidate), /private-|hidden-transcript-part|unshared-note-body/);
+    }
+    return view.chat;
+  };
+  const hidden = readAndClone();
+  assert.equal(hidden.messages[0].content, "Visible response");
+  assert.equal(hidden.workspaces, undefined);
+  assert.deepEqual(hidden.messages[0].tools, []);
+  assert.doesNotMatch(JSON.stringify(hidden), /selected-workspace-text|workspace-tool-data|generic-tool-data|opt-in-/);
+
+  db.updateChatShare(source.id, { content: { ...disabled, workspaces: true } }, owner.id);
+  const plansOnly = readAndClone();
+  assert.equal(plansOnly.workspaces?.[0].content, "selected-workspace-text");
+  assert.deepEqual(plansOnly.messages[0].tools?.map(tool => tool.id), ["plan"]);
+
+  db.updateChatShare(source.id, { content: { ...disabled, tools: true, sources: true, suggestions: true } }, owner.id);
+  const toolsOnly = readAndClone();
+  assert.equal(toolsOnly.workspaces, undefined);
+  assert.deepEqual(toolsOnly.messages[0].tools?.map(tool => tool.id), ["generic"]);
+  assert.match(toolsOnly.messages[0].content, /source-only/);
+  assert.deepEqual(toolsOnly.messages[0].suggestions, ["opt-in-suggestion-text"]);
+  assert.equal(db.getChat(source.id, owner.id)?.sessionState?.input, "private-draft-text");
+});
+
 test("chat share settings require the authenticated owning account", async () => {
   const auth = await import("../lib/auth");
   const db = await import("../lib/db-store");
@@ -83,4 +152,88 @@ test("chat share settings require the authenticated owning account", async () =>
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "Not found" });
   assert.equal(db.getChat(chat.id, owner.id)?.share, undefined);
+});
+
+test("chat social metadata is opt-in, owner-only and restricted to active passwordless shares", async () => {
+  const auth = await import("../lib/auth");
+  const db = await import("../lib/db-store");
+  const { GET, PATCH, DELETE } = await import("../app/api/chats/[id]/share/route");
+  const { GET: publicGet, POST: publicPost } = await import("../app/api/share/route");
+  const { sharedChatMetadata: metadata } = await import("../lib/chat-share-metadata");
+  const owner = auth.createUser("social-preview-owner", "synthetic-account-password");
+  const other = auth.createUser("social-preview-other", "synthetic-account-password");
+  const ownerToken = auth.authenticateUser(owner.username, "synthetic-account-password")!.token;
+  const otherToken = auth.authenticateUser(other.username, "synthetic-account-password")!.token;
+  const chat = db.createChat("Do not reuse this private title", undefined, owner.id);
+  db.appendMessage(chat.id, { role: "user", content: "Do not reuse this private message" }, owner.id);
+  const context = { params: Promise.resolve({ id: chat.id }) };
+  const request = (method: string, token: string, body?: unknown) => new Request("http://localhost/api/chats/" + chat.id + "/share", {
+    method, headers: { cookie: "ai_chat_auth=" + token, "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const fallback = await metadata();
+  assert.deepEqual(fallback, { title: "Shared chat", robots: { index: false, follow: false, noarchive: true }, referrer: "no-referrer" });
+
+  const preview = { title: "Opt-in title", description: "Explicit summary & detail", imageUrl: "https://example.com/card.jpg" };
+  assert.equal((await PATCH(request("PATCH", ownerToken, { preview }), context)).status, 404);
+  assert.equal(db.getChat(chat.id, owner.id)?.share, undefined);
+
+  const before = await PATCH(request("PATCH", ownerToken, { active: true }), context);
+  const shareId: string = (await before.json()).share.id;
+  assert.deepEqual(await metadata(shareId), fallback);
+  assert.deepEqual(await metadata(chat.id), fallback);
+  assert.deepEqual(await metadata(["other", shareId]), fallback);
+
+  assert.equal((await PATCH(request("PATCH", otherToken, { preview }), context)).status, 404);
+  const saved = await PATCH(request("PATCH", ownerToken, { preview: { ...preview, title: " Opt-in title " } }), context);
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).share.preview, preview);
+  assert.deepEqual((await (await GET(request("GET", ownerToken), context)).json()).share.preview, preview);
+  const publicUrl = "http://localhost/api/share?id=" + shareId;
+  const fetchPublic = () => publicGet(new Request(publicUrl));
+  assert.equal((await (await fetchPublic()).json()).chat.share.preview, undefined);
+  const populated = await metadata(shareId);
+  assert.deepEqual(populated.openGraph, {
+    type: "website", title: preview.title, description: preview.description, images: [{ url: preview.imageUrl, alt: preview.title }],
+  });
+  assert.deepEqual(populated.twitter, {
+    card: "summary_large_image", title: preview.title, description: preview.description, images: [preview.imageUrl],
+  });
+  assert.deepEqual(populated.robots, fallback.robots);
+  assert.equal(populated.referrer, "no-referrer");
+  assert.doesNotMatch(JSON.stringify(populated), /private title|private message/);
+
+  for (const invalid of [[], { title: "Rejected", unknown: true }, { description: "line\nbreak" }, { imageUrl: "http://example.com/card.jpg" },
+    { imageUrl: "https://localhost.local/card.jpg" }, { imageUrl: "https://person@example.com/card.jpg" }]) {
+    const rejected = await PATCH(request("PATCH", ownerToken, { active: false, preview: invalid }), context);
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await metadata(shareId), populated);
+  }
+
+  await PATCH(request("PATCH", ownerToken, { password: "synthetic-preview-password" }), context);
+  assert.deepEqual(await metadata(shareId), fallback);
+  const gated = await fetchPublic();
+  assert.equal(gated.status, 401);
+  assert.equal((await gated.json()).share.preview, undefined);
+  const unlocked = await publicPost(new Request(publicUrl, {
+    method: "POST", body: JSON.stringify({ id: shareId, password: "synthetic-preview-password" }),
+  }));
+  assert.equal(unlocked.status, 200);
+  assert.equal((await unlocked.json()).chat.share.preview, undefined);
+  assert.deepEqual(await metadata(shareId), fallback);
+  await PATCH(request("PATCH", ownerToken, { password: null }), context);
+  assert.deepEqual(await metadata(shareId), populated);
+
+  await PATCH(request("PATCH", ownerToken, { active: false }), context);
+  assert.deepEqual(await metadata(shareId), fallback);
+  assert.equal((await fetchPublic()).status, 404);
+  await PATCH(request("PATCH", ownerToken, { active: true }), context);
+  assert.deepEqual(await metadata(shareId), populated);
+
+  await PATCH(request("PATCH", ownerToken, { preview: null }), context);
+  assert.deepEqual(await metadata(shareId), fallback);
+  await PATCH(request("PATCH", ownerToken, { preview }), context);
+  assert.equal((await DELETE(request("DELETE", ownerToken), context)).status, 200);
+  assert.deepEqual(await metadata(shareId), fallback);
+  assert.deepEqual(await metadata("unknown-token"), fallback);
 });

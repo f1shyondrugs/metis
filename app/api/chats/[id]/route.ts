@@ -3,6 +3,7 @@ import { setChatModelChain } from "@/lib/model-chains";
 import { getChatMetadata } from "@/lib/db-store";
 import { ensureChatPage, updateChatOffThread } from "@/lib/chat-page-loader";
 import { getDatabase } from "@/lib/sqlite";
+import { pageState } from "@/lib/chat-page-store";
 import { randomUUID, createHash } from "node:crypto";
 const pageBootId=randomUUID();
 import { canAccessChat } from "@/lib/project-access";
@@ -58,8 +59,8 @@ export async function GET(req: Request, { params }: Params) {
   const before=beforeValue!==null && Number.isSafeInteger(Number(beforeValue)) && Number(beforeValue)>=0 ? Number(beforeValue) : undefined;
   const page = getChatPage(id, ownerId, messageLimit, messageOffset,before);
   if (!page) {
-    const state=getDatabase().prepare("SELECT revision,ready_revision FROM chat_page_state WHERE chat_id=?").get(id) as {revision:number;ready_revision:number}|undefined;
-    if(state && state.revision!==state.ready_revision)return Response.json({error:"Chat changed while loading. Retry shortly."},{status:503,headers:{"Retry-After":"1"}});
+    const state=pageState(db,id);
+    if(state && (state.revision!==state.ready_revision || state.revision!==state.context_revision))return Response.json({error:"Chat changed while loading. Retry shortly."},{status:503,headers:{"Retry-After":"1"}});
     return Response.json({ error: "Not found" }, { status: 404 });
   }
   return Response.json({ ...page, chat: { ...page.chat, messages: withChatProgramEvents(page.chat.messages, id, ownerId) } }, { headers: { "Cache-Control": "private, no-store", ETag: etag } });

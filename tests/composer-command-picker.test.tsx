@@ -7,6 +7,7 @@ import {
   type ComposerCommand,
 } from "../components/composer-command-picker";
 import { ReferencePicker } from "../components/reference-picker";
+import { PickerRow } from "../components/picker-frame";
 import { composerReferenceKeyAction } from "../lib/composer-references";
 import type { ModelInfo } from "../components/settings-panel";
 
@@ -92,6 +93,7 @@ test("Codex shorthand in slash commands applies the canonical value and exposes 
   assert.deepEqual(applied, [[{ id: "context", value: "1050000" }, { id: "effort", value: "low" }]]);
   const markup = renderToStaticMarkup(<ComposerCommandPicker scope={scope} query="1.05m" rows={rows} index={0}
     onIndex={()=>{}} onQuery={()=>{}} onSelect={()=>{}} onKeyDown={()=>{}} />);
+  assert.match(markup, /title="Commands \/ Model options \/ context"/);
   assert.match(markup, /<code>500k<\/code> or <code>1.05m<\/code>/);
   assert.doesNotMatch(markup, /inputMode="numeric"/i);
 });
@@ -107,10 +109,26 @@ test("@ and / render the same accessible picker shell, but only / offers Deep Re
     assert.match(markup, /role="combobox".*aria-activedescendant=/);
     assert.match(markup, /role="listbox"/);
   }
+  assert.match(reference, /title="Context"/);
+  assert.match(slash, /title="Commands"/);
   assert.match(reference, /@skills/);
   assert.doesNotMatch(reference, /Deep Research/);
   assert.match(slash, /\/deep-research/);
   assert.deepEqual(composerReferenceKeyAction({key: "Enter", index: 0, count: commands.length}), {type: "select", index: 0});
   assert.deepEqual(composerReferenceKeyAction({key: "ArrowUp", index: 0, count: commands.length}), {type: "move", index: commands.length - 1});
   assert.equal(composerReferenceKeyAction({key: "Enter", index: 0, count: commands.length, composing: true}), null);
+});
+
+test("picker pointer events retain input focus and do not activate unavailable options", () => {
+  const calls: string[] = [];
+  for (const disabled of [true, false]) {
+    const row = PickerRow({
+      id: "choice", highlighted: false, label: "Choice", disabled,
+      onHighlight: () => calls.push("highlight"), onSelect: () => calls.push("select"),
+    });
+    row.props.onMouseDown({ preventDefault: () => calls.push("keep focus") });
+    row.props.onMouseEnter();
+    row.props.onClick();
+  }
+  assert.deepEqual(calls, ["keep focus", "highlight", "keep focus", "highlight", "select"]);
 });

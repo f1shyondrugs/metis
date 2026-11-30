@@ -15,6 +15,7 @@ export const notificationInput = z.object({
   chatId: z.string().min(1).max(200).optional(),
 }).strict();
 export const notificationPrefsInput = z.object({
+  sleepMode: z.boolean().optional(),
   toastEnabled: z.boolean().optional(),
   browserEnabled: z.boolean().optional(),
   remoteEnabled: z.boolean().optional(),
@@ -93,6 +94,9 @@ export function createNotification(ownerId: string, input: unknown, sourceKey?: 
       .get(ownerId, sourceKey ?? id) as NotificationRecord | undefined;
     if (!record) throw new Error("Notification source collision");
     const prefs = getNotificationPrefs(ownerId);
+    if (inserted.changes && prefs.sleepMode) {
+      db.prepare("INSERT INTO notification_silent_records(notification_id) VALUES (?)").run(record.id);
+    }
     for (const clientId of inserted.changes && remoteNotificationAllowed(prefs,isAgentFinishedNotification(ownerId,sourceKey)) ? prefs.remoteClientIds : []) {
       db.prepare(`INSERT OR IGNORE INTO notification_deliveries(notification_id,client_id)
         SELECT ?, id FROM remote_clients WHERE id=? AND owner_id=? AND revoked_at IS NULL AND status<>'revoked'`).run(record.id, clientId, ownerId);
@@ -147,11 +151,15 @@ export function notificationForDisplay(ownerId: string, record: NotificationReco
 export function getNotificationFeed(ownerId: string, after?: number) {
   const db = notificationDatabase();
   const cursor = Number((db.prepare("SELECT COALESCE(MAX(sequence),0) AS cursor FROM notification_records WHERE owner_id=?").get(ownerId) as {cursor:number}).cursor);
-  const notifications = after === undefined ? [] : db.prepare(
-    "SELECT id,sequence,title,body,chat_id AS chatId,created_at AS createdAt FROM notification_records WHERE owner_id=? AND sequence>? ORDER BY sequence LIMIT 100"
+  const prefs = getNotificationPrefs(ownerId);
+  // This feed drives transient alerts. The inbox reads all durable records separately.
+  const notifications = after === undefined || prefs.sleepMode ? [] : db.prepare(
+    `SELECT id,sequence,title,body,chat_id AS chatId,created_at AS createdAt FROM notification_records n
+     WHERE owner_id=? AND sequence>? AND NOT EXISTS (
+       SELECT 1 FROM notification_silent_records s WHERE s.notification_id=n.id
+     ) ORDER BY sequence LIMIT 100`
   ).all(ownerId, after) as NotificationRecord[];
   const nextCursor = notifications.length ? notifications[notifications.length - 1].sequence : Math.max(after ?? 0, cursor);
-  const prefs = getNotificationPrefs(ownerId);
   return { notifications: notifications.map(record => notificationForDisplay(ownerId, record, prefs)),
     cursor: nextCursor, hasMore: notifications.length === 100, prefs };
 }

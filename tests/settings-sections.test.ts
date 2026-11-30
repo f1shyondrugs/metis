@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { DESKTOP_APP_DOWNLOAD_URL } from "../lib/desktop-bridge";
 import {SETTINGS_SECTIONS, SETTINGS_TABS, settingsOverviewSections, visibleSettingsSections, type SettingsSearchEntry} from "../lib/settings-navigation";
 
 const settingsSource = readFileSync(new URL("../components/settings-panel.tsx", import.meta.url), "utf8");
@@ -158,15 +159,24 @@ test("the shared Website and GitHub footer keeps safe direct destinations and st
   assert.ok(elements(mobileMenu, "nav")[0].end < elements(mobileMenu, "SettingsExternalLinks")[0].pos, "links follow the category list");
   assert.equal(literalAttribute(group, "role"), "group");
   const links = elements(group, "a");
-  assert.deepEqual(links.map(link => literalAttribute(link, "href")), [
+  assert.deepEqual(links.slice(0, 2).map(link => literalAttribute(link, "href")), [
     "https://metis.f1shy312.com",
     "https://github.com/f1shyondrugs/metis-ai",
-    "https://github.com/f1shyondrugs/Metis-Apps/releases/latest",
   ]);
+  assert.equal(links.length, 3);
+  assert.equal(attribute(links[2], "href")?.getText(source), "{DESKTOP_APP_DOWNLOAD_URL}");
+  assert.equal(DESKTOP_APP_DOWNLOAD_URL, "https://github.com/f1shyondrugs/Metis-Apps/releases/latest");
   for (const link of links) {
     assert.equal(literalAttribute(link, "target"), "_blank");
     assert.equal(literalAttribute(link, "rel"), "noopener noreferrer");
   }
+});
+
+test("Remote Clients overview opts into the browser download alternative", () => {
+  const buttons = elements(paneNode("remote-clients"), "DesktopDeviceSettings");
+  assert.equal(buttons.length, 1);
+  assert.ok(opening(buttons[0]).attributes.properties.some(property =>
+    ts.isJsxAttribute(property) && property.name.getText(source) === "downloadInBrowser" && !property.initializer));
 });
 
 test("General no longer shows replay onboarding or a dead search destination", () => {

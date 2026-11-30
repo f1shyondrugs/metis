@@ -13,6 +13,7 @@ import {
 } from "@/lib/context-scope";
 import { projectSkillSettings } from "@/lib/skills";
 import { buildSkillContext } from "@/lib/skill-context";
+import { sleepModeRunInstruction } from "@/lib/sleep-mode-policy";
 import { METIS_SHARED_AGENT_CONTROL, toolContractPrompt } from "@/lib/agent-control";
 import { metisAgentIdentity } from "@/lib/agent-identity";
 import { formatChatGoal } from "@/lib/chat-goal";
@@ -161,6 +162,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
       hasVisualReference: Boolean(job.attachments?.some((attachment) => attachment.kind === "image")),
     }),
     "Working style: precise, technically fluent, proactive. Act with tools instead of narrating steps. Reply in the user's language. On clear orders decide and act; ask only when genuinely ambiguous or destructive.",
+    sleepModeRunInstruction(ownerId),
     "Execution efficiency: batch related read-only inspection instead of issuing many tiny calls; reuse the known project/repository cwd instead of rediscovering it; run targeted checks while iterating and the expensive full test/build pass only once after the working tree has stopped changing. Parallelize independent lightweight reads when safe, but do not run competing heavyweight builds. Keep progress narration to short milestone updates rather than one message per tool call.",
     !incognito ? agentRulesPrompt(globalSettings) : "",
     project?.instructions ? `Project instructions override the user\'s global custom instructions while this chat is in the project:\n${project.instructions}` : "",
@@ -187,7 +189,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
   ].filter(Boolean).join("\n\n");
   const context = [
     !incognito ? projectTeamContextBlock(chat.id, ownerId) : "",
-    formatChatGoal(chat.sessionState, ownerId, chat.id, incognito),
+    formatChatGoal(chat.sessionState, ownerId, chat.id, incognito, job),
     chatMetadataPrompt(chat, incognito),
     // Keep every attachment path available even when reference previews fill their budget.
     buildAttachmentPrompt(job.chatId, job.attachments, ownerId),

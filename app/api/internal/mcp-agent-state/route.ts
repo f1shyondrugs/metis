@@ -1,7 +1,9 @@
 import { runAgentTimedWait } from "@/lib/agent-wait";
 import { parseAgentEventWait, waitForAgentEvent } from "@/lib/agent-event-wait";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { cancelAgentJob, getJob, listChildJobs, listRunEvents } from "@/lib/db-jobs";
+import { internalRunContextAuthorized, internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
+import { cancelAgentJob, getJob, listChildJobs, listRunEvents, updateJob } from "@/lib/db-jobs";
+import { goalCompletionToken } from "@/lib/goal-completion";
+import { transaction } from "@/lib/sqlite";
 import { getChat, getChatMetadata } from "@/lib/db-store";
 import { bearerTokenMatches } from "@/lib/security";
 
@@ -97,6 +99,27 @@ export async function POST(req: Request) {
     return Response.json({ error: "Expected a request object" }, { status: 400 });
   }
   const body = input as Record<string, unknown>;
+
+  if (body.action === "complete_goal") {
+    const token = body.token;
+    const verification = typeof body.verification === "string" ? body.verification.trim() : "";
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token) || !verification || verification.length > 2000) {
+      return Response.json({ error: "The current goal token and verification evidence (1–2000 characters) are required." }, { status: 400 });
+    }
+    return transaction(() => {
+      if (!internalRunContextAuthorized(req, jobId)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      const job = getJob(jobId);
+      const chat = getChatMetadata(chatId, userId);
+      if (!job || job.status !== "running" || job.pendingModelId || !chat || chat.incognito
+        || goalCompletionToken(chat.sessionState, job) !== token) {
+        return Response.json({ error: "This goal or run attempt is no longer current." }, { status: 409 });
+      }
+      if (job.goalCompletion !== token && !updateJob(job.id, { goalCompletion: token }, { expectedRevision: job.revision ?? 0 })) {
+        return Response.json({ error: "Could not record completion for the current goal." }, { status: 409 });
+      }
+      return Response.json({ accepted: true, clearsAfterSuccessfulTurn: true });
+    });
+  }
 
   if (body.action === "wait_for") {
     const parent = getJob(jobId);

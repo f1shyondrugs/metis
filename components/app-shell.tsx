@@ -45,6 +45,12 @@ import { isDocumentFindShortcut, requestDocumentFind } from "@/lib/document-find
 import { QuestionForm } from "@/components/question-form";
 import { copyText } from "@/lib/copy-text";
 import { ShareLinkControls } from "@/components/share-link-controls";
+import { ChatTranscriptImport } from "@/components/chat-transcript-import";
+import { decodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING } from "@/lib/chat-transcript";
+import { SocialPreviewFields } from "@/components/social-preview-fields";
+import type { SharePreview } from "@/lib/share-preview-metadata";
+import type { ChatShareNoteChange, ChatShareNoteSelection, ChatShareNoteSetting } from "@/lib/chat-share-note-artifacts";
+import type { ChatShareDraft } from "@/lib/chat-share-defaults";
 import { PublicShareUrlHint, usePublicBaseUrl } from "@/components/public-base-url";
 import { chatShareUrl } from "@/lib/public-base-url";
 import { ResearchProgressCard } from "@/components/research-progress-card";
@@ -116,6 +122,7 @@ import {
   FolderInput,
   FolderX,
   Fullscreen,
+  GitFork,
   Globe2,
   Eye,
   EyeOff,
@@ -180,10 +187,12 @@ import { SidebarQueuedCount } from "@/components/sidebar-queued-count";
 import { ChatTeamActivity, ChatTeamReview } from "@/components/chat-team-activity";
 import { chatProgramEventsChanged, projectChatTranscript, type ChatProgramEvent } from "@/lib/chat-program-events";
 import { projectQuestionTranscript, type QuestionAnswerReference } from "@/lib/question-transcript";
-import { extractAssistantImages, uniqueAssistantImages } from "@/lib/assistant-images";
+import { assistantGalleryImages, prepareAssistantMarkdown } from "@/lib/assistant-images";
 import { FileDropZone } from "@/components/file-drop-zone";
 import { ChatFileDropZone } from "@/components/chat-file-drop-zone";
 import { RichComposerInput, composerPlainText } from "@/components/rich-composer-input";
+import { useComposerResume } from "@/components/use-composer-resume";
+import { locateChatQuote, markChatQuote } from "@/lib/chat-quote-navigation";
 import { QueuedPromptPreview } from "@/components/queued-prompt-preview";
 import { QueuedMessagesDisclosure } from "@/components/queued-messages-disclosure";
 import { ChatGoalBanner } from "@/components/chat-goal-banner";
@@ -235,9 +244,9 @@ import {
   contextWindowForSelection,
   formatContextWindow,
   estimateContextTokens,
-  lastMeasuredInputTokens,
   resolveContextTotal,
 } from "@/lib/context-window";
+import { selectContextSample, type ChatContextUsage } from "@/lib/chat-context-usage";
 import {
   dedupeChatBarSubagents,
   isBarSubagentLive,
@@ -270,6 +279,7 @@ import {
   shouldPersistComposerSession,
   shouldStartQueuedFollowUp,
 } from "@/lib/composer-send";
+import { createQueuedVoiceCorrections, voiceDictionaryCorrection, type ComposerVoiceInsertion } from "@/lib/voice-dictionary-correction";
 import { removeQueuedFollowUp, saveQueuedFollowUps, updateChatQueue, type ChatQueueState, type ChatQueueUpdate } from "@/lib/queue-client";
 import { hiddenTranscriptMessageCount, anchoredTranscriptScrollTop, pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction, visibleTranscriptMessages } from "@/lib/chat-scroll";
 import { mergeIncomingWorkspace, remainingWorkspaceDraft, type WorkspaceDraftPatch } from "@/lib/workspace-drafts";
@@ -374,6 +384,16 @@ const SetupWizard = dynamic(() => import("@/components/setup-wizard").then((mod)
 const SubagentChatView = dynamic(() => import("@/components/subagent-chat-view").then((mod) => mod.SubagentChatView));
 
 type Role = "user" | "assistant" | "system";
+type ChatShareSettings = NonNullable<ChatIndexEntry["share"]> & { preview?: SharePreview; noteArtifacts?: ChatShareNoteSetting[] };
+
+const SHARE_CONTENT_OPTIONS = [
+  ["attachments", "Attachments", "Allow visitors to open shared files and images."],
+  ["thinking", "Agent thinking", "Show the agent’s thinking blocks."],
+  ["tools", "Agent tool calls", "Show tool calls and their details."],
+  ["suggestions", "Suggested next steps", "Show suggestions below agent messages."],
+  ["sources", "Sources", "Show source links included in agent messages."],
+  ["workspaces", "Plans & canvas", "Share read-only plans and canvas documents."],
+] as const;
 
 type RunMetadata = {
   providerId?: string;
@@ -455,6 +475,7 @@ type Suggestion = { label: string; prompt: string };
 type MsgAttachment = ChatAttachment;
 
 type Msg = {
+  importedTextEncoding?: Chat["messages"][number]["importedTextEncoding"];
   authorId?: string;
   authorName?: string;
   contextTokenEstimate?: number;
@@ -652,6 +673,7 @@ type ChatIndexEntry = {
 
 type Chat = ChatIndexEntry & {
   messages: Array<{
+    importedTextEncoding?: typeof IMPORTED_CHAT_TEXT_ENCODING;
     authorId?: string;
     authorName?: string;
     contextTokenEstimate?: number;
@@ -687,6 +709,8 @@ type Chat = ChatIndexEntry & {
 };
 
 type ChatPage = {
+  pageRevision?: number;
+  contextUsage?: ChatContextUsage;
   chat: Chat & { modelParams?: ModelParamSelection[] };
   messageOffset?: number;
   hasEarlierMessages?: boolean;
@@ -1077,23 +1101,6 @@ function contextSelectionLabel(model: ModelInfo, params: ModelParamSelection[]) 
     || model.defaultParams?.find((entry) => entry.id === "context")?.value;
   if (parameter.customNumber && value) return formatContextWindow(contextWindowForSelection(model, params));
   return parameter.values.find((entry) => entry.value === value)?.displayName || value;
-}
-
-function runMatchesModel(
-  run: RunMetadata,
-  selection: { providerKey: string; modelId: string; connectionId?: string; contextWindow?: number },
-) {
-  if (typeof run.modelId !== "string" || !run.modelId) return false;
-  if (run.providerId && run.providerId !== selection.providerKey) return false;
-  if (run.connectionId && selection.connectionId && run.connectionId !== selection.connectionId) return false;
-  if (
-    run.contextWindowSource !== "runtime" &&
-    typeof run.contextWindow === "number" &&
-    typeof selection.contextWindow === "number" &&
-    run.contextWindow !== selection.contextWindow
-  ) return false;
-  const runModelId = parseModelKey(run.modelId).modelId;
-  return runModelId === selection.modelId || run.modelId === selection.modelId;
 }
 
 type ChatSnapshot = {
@@ -1491,6 +1498,7 @@ function mapApiMessages(
       role: m.role,
       programEvent: m.programEvent,
       questionAnswer: m.questionAnswer,
+      importedTextEncoding: m.importedTextEncoding,
       contextTokenEstimate: m.contextTokenEstimate,
       eventsUrl: m.eventsUrl, eventOffset: m.eventOffset, historyPosition: m.historyPosition, contentUrl: m.contentUrl,
       content: legacyError ? "" : m.content,
@@ -1627,6 +1635,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
 
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
+  // Keep durable telemetry separate from SSE messages and the disk snapshot cache.
+  const [durableContext, setDurableContext] = useState<{ chatId: string; revision: number; usage: ChatContextUsage }>();
+  const applyContextUsage = useCallback((chatId: string, page: ChatPage) => {
+    if (page.pageRevision === undefined || !page.contextUsage) return;
+    const snapshot = { chatId, revision: page.pageRevision, usage: page.contextUsage };
+    setDurableContext((current) => current?.chatId === chatId && current.revision > snapshot.revision
+      ? current : snapshot);
+  }, []);
   const projectedTranscript = useMemo(() => projectChatTranscript(projectQuestionTranscript(messages)), [messages]);
   const researchTrackByTool = useMemo(() => researchTracks(messages), [messages]);
   const [expandedUserMessages, setExpandedUserMessages] = useState<Set<string>>(new Set());
@@ -1746,6 +1762,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [notesOpen, setNotesOpen] = useState(false);
   const suppressNotesRouteRef = useRef(false);
   const [automationsOpen, setAutomationsOpen] = useState(false);
+  const [automationSourceChat, setAutomationSourceChat] = useState<{ chatId: string; projectId?: string } | null>(null);
+  const clearAutomationSourceChat = useCallback(() => setAutomationSourceChat(null), []);
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
   const [childRunByChatId, setChildRunByChatId] = useState<Record<string, string>>({});
   const [focusedAutomationId, setFocusedAutomationId] = useState<string | null>(null);
@@ -1754,7 +1772,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [sidebarAllProjects, setSidebarAllProjects] = useState(true);
   // Chat membership identifies its context; only explicit navigation selects the sidebar filter.
   const sidebarProjectId = sidebarAllProjects ? null : projectHomeId || draftProjectId;
-  const { chats, setChats, loaded: chatsLoaded, loading: chatsLoading, loadingMore: chatsLoadingMore, error: chatsError,
+  const { chats, setChats, projectActivity, loaded: chatsLoaded, loading: chatsLoading, loadingMore: chatsLoadingMore, error: chatsError,
     nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId);
   const draftProjectIdRef = useRef<string | null>(null);
   const [sidebarProjects, setSidebarProjects] = useState<Array<{
@@ -1794,6 +1812,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const sidebarRevealPinnedRef = useRef(false);
   const [remoteTerminalCwd, setRemoteTerminalCwd] = useState(workspaceDefaultCwd);
   const [remoteFileCwd, setRemoteFileCwd] = useState(workspaceDefaultCwd);
+  const [workspaceOpenFile, setWorkspaceOpenFile] = useState("");
   const [workspaceFileRequest, setWorkspaceFileRequest] = useState<WorkspaceFileRequest | null>(null);
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
   const [activeTerminalTabId, setActiveTerminalTabId] = useState<string | null>(null);
@@ -1859,6 +1878,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voiceState, setVoiceState] = useState("idle");
   const [voiceLiveTranscript, setVoiceLiveTranscript] = useState("");
+  const voiceInsertionRef = useRef<ComposerVoiceInsertion | null>(null);
+  const queuedVoiceCorrectionsRef = useRef<ReturnType<typeof createQueuedVoiceCorrections> | null>(null);
+  queuedVoiceCorrectionsRef.current ??= createQueuedVoiceCorrections();
+  const queuedVoiceToastsRef = useRef(new Map<string | number, { chatId: string; ownerId: string }>());
+  const offerVoiceDictionaryCorrectionRef = useRef<(word: string, ownerId: string, chatId?: string) => void>(() => {});
   const [voiceStopSignal, setVoiceStopSignal] = useState(0);
   const [voiceCancelSignal, setVoiceCancelSignal] = useState(0);
   const voiceWaveformRef = useRef<HTMLDivElement>(null);
@@ -1926,6 +1950,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     setInputState(next);
   }, []);
   const setInputGuarded = useCallback((value: string, reason?: "submitted" | "queued") => {
+    if (reason) voiceInsertionRef.current = null;
     const apply = () => {
       setInput((prev) => {
         if (prev && !value && !reason) {
@@ -1968,6 +1993,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const { results: referenceResults, loading: referenceLoading, indexing: referenceIndexing, notice: referenceNotice, error: referenceError, retry: retryReferenceSearch } = useReferenceSearch<ReferenceItem>({
     enabled: Boolean(referenceMenu && !referenceCategoriesVisible),
     chatId: activeChatId, projectId: draftProjectId, kind: referenceSearchKind, query: referenceSearchQuery,
+    workspaceDirectory: referenceSearchKind === "file" && workspaceOpen && workspaceTab === "files" ? remoteFileCwd : undefined,
+    workspaceFile: referenceSearchKind === "file" && workspaceOpen && workspaceTab === "files" ? workspaceOpenFile : undefined,
   });
   const [referenceIndex, setReferenceIndex] = useState(0);
   const [slashMenu, setSlashMenu] = useState<{ trigger: SlashTrigger | null; path: string[]; query: string } | null>(null);
@@ -1982,6 +2009,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [selectionAction, setSelectionAction] = useState<{ text: string; x: number; y: number } | null>(null);
   const [composerHeight, setComposerHeight] = useState(0);
   const [composerFocused, setComposerFocused] = useState(false);
+  const [composerOverflowing, setComposerOverflowing] = useState(false);
+  const [composerFullscreen, setComposerFullscreen] = useState(false);
   const [mobileKeyboardInset, setMobileKeyboardInset] = useState(0);
   const mobileKeyboardBaselineRef = useRef(0);
   const [busy, setBusy] = useState(false);
@@ -2055,6 +2084,22 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [accountView, setAccountView] = useState<AccountView | null>(null);
   const [onboardingReplayOwner, setOnboardingReplayOwner] = useState<string | null>(null);
   const authenticatedOwner = authed ? status?.userId : undefined;
+  const voiceDictionaryOwnerRef = useRef(authenticatedOwner);
+  voiceDictionaryOwnerRef.current = authenticatedOwner;
+  useEffect(() => {
+    voiceInsertionRef.current = null;
+  }, [activeChatId, authenticatedOwner, incognito, draftProjectId]);
+  useEffect(() => {
+    queuedVoiceCorrectionsRef.current?.clear();
+  }, [authenticatedOwner]);
+  useEffect(() => {
+    for (const [id, scope] of queuedVoiceToastsRef.current) {
+      if (incognito || scope.ownerId !== authenticatedOwner || scope.chatId !== activeChatId) {
+        queuedVoiceToastsRef.current.delete(id);
+        toast.dismiss(id);
+      }
+    }
+  }, [activeChatId, authenticatedOwner, incognito]);
   useEffect(() => {
     setOnboardingReplayOwner(owner => owner === authenticatedOwner ? owner : null);
   }, [authenticatedOwner]);
@@ -2208,13 +2253,18 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [deleteTarget, setDeleteTarget] = useState<Pick<ChatIndexEntry, "id" | "title"> | null>(null);
   const [deletingChat, setDeletingChat] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [shareData, setShareData] = useState<ChatIndexEntry["share"] | null>(null);
+  const [shareData, setShareData] = useState<ChatShareSettings | null>(null);
+  const [shareDraft, setShareDraft] = useState<(ChatShareDraft & { chatId: string }) | null>(null);
+  const [excludedDraftNotes, setExcludedDraftNotes] = useState<string[]>([]);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareError, setShareError] = useState("");
   const [sharePanelTab, setSharePanelTab] = useState<"link" | "content">("link");
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const quoteHighlightCleanup = useRef<(() => void) | null>(null);
+  const forkInFlight = useRef(false);
+  const sideQuestionRequest = useRef<{ chatId: string; question: string; requestId: string; pending: boolean } | null>(null);
   const stickToBottomRef = useRef(true);
   const programmaticScrollRef = useRef(false);
   const programmaticUntilRef = useRef(0);
@@ -3635,7 +3685,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     setRemoteTerminalCwd(nextTabs.find((tab) => tab.id === (nextActiveId || nextTabs[0].id))?.cwd || workspaceDefaultCwd);
   }
 
-  useAccountNotifications(Boolean(authed), (record, prefs) => {
+  const { sleepMode, sleepModeSaving, setSleepMode } = useAccountNotifications(authenticatedOwner, (record, prefs) => {
     const open = () => {
       window.focus();
       if (record.chatId) void loadChat(record.chatId);
@@ -3649,6 +3699,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       }
     }
   });
+
+  const sleepModeRef = useRef(sleepMode);
+  sleepModeRef.current = sleepMode;
 
   function playFinishSound() {
     if (!soundCuesEnabled || typeof window === "undefined") return;
@@ -4151,6 +4204,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     updateVoiceInputSettings({ connectionId: body.connectionId });
   }
 
+  const observeQueuedVoiceCorrections = useCallback((chatId: string, messages: ReadonlyArray<{ id: string; role: string }>, isPrivate?: boolean) => {
+    const ownerId = voiceDictionaryOwnerRef.current;
+    if (!ownerId || isPrivate || activeChatIdRef.current !== chatId) return;
+    for (const word of queuedVoiceCorrectionsRef.current!.accept(chatId, ownerId, messages, removedQueueIdsRef.current.get(chatId))) {
+      offerVoiceDictionaryCorrectionRef.current(word, ownerId, chatId);
+    }
+  }, []);
+
   const applySnapshot = useCallback((id: string, snap: ChatSnapshot, source: "cache" | "server" = "server") => {
     if (!acceptServerSnapshot(id, snap.updatedAt)) return;
     loadedChatIdsRef.current.add(id);
@@ -4234,6 +4295,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     setMessageOffset(snap.messageOffset);
     setHasEarlierMessages(snap.hasEarlierMessages);
     for (const messageId of snap.removedQueuedMessageIds ?? []) removedIdsFor(id).add(messageId);
+    if (source === "server") observeQueuedVoiceCorrections(id, snap.messages, snap.incognito);
     // Cached history can render immediately; its queue must wait for the server.
     setQueuedState(source === "cache" ? { chatId: null, messages: [] } : { chatId: id, messages:
       mergeQueuedFollowUps(
@@ -4272,10 +4334,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     setQuestionError(null);
     setQuestionFieldErrors({});
     setPaneKey((k) => k + 1);
-  }, [acceptServerSnapshot, clearUnread, setBusySynced, setInput, setReferences, workspaceDefaultCwd]);
+  }, [acceptServerSnapshot, clearUnread, observeQueuedVoiceCorrections, setBusySynced, setInput, setReferences, workspaceDefaultCwd]);
 
   const openDraft = useCallback(
     (opts?: { skipNav?: boolean; projectId?: string | null }) => {
+      voiceInsertionRef.current = null;
       if (!opts?.skipNav) setAccountView(null);
       suppressNotesRouteRef.current = true;
       setNotesOpen(false);
@@ -4575,6 +4638,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             const data = (await res.json()) as ChatPage;
             if (activeChatIdRef.current !== id || chatLoadRequestRef.current !== requestId) return;
             if (!acceptServerSnapshot(id, data.chat.updatedAt)) return;
+            applyContextUsage(id, data);
             const mid =
               data.chat.modelId ||
               localStorage.getItem(MODEL_STORAGE_KEY) ||
@@ -4630,6 +4694,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             // replacing it with the older durable snapshot.
             setMessages(() => messages);
             applyServerQueuedMessagesRef.current(id, next.queuedMessages, next.removedQueuedMessageIds);
+            observeQueuedVoiceCorrections(id, serverMessages, next.incognito);
             setWorkspaces(next.workspaces);
             setBrowserTabs(next.browserContext.tabs);
             setActiveBrowserTabId(next.browserContext.activeTabId);
@@ -4721,6 +4786,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         const data = (await res.json()) as ChatPage;
         if (chatLoadRequestRef.current !== requestId) return false;
         if (!acceptServerSnapshot(id, data.chat.updatedAt)) return false;
+        applyContextUsage(id, data);
       const mid =
         data.chat.modelId ||
         localStorage.getItem(MODEL_STORAGE_KEY) ||
@@ -4763,7 +4829,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         }
       }
     },
-    [acceptServerSnapshot, activeChatIncognito, applySnapshot, chatCacheScope, clearUnread, navigateChat, persistActiveSnapshot, saveNewChatDraft, setBusySynced, setInput, setReferences, workspaceDefaultCwd],
+    [acceptServerSnapshot, activeChatIncognito, applyContextUsage, applySnapshot, chatCacheScope, clearUnread, navigateChat, observeQueuedVoiceCorrections, persistActiveSnapshot, saveNewChatDraft, setBusySynced, setInput, setReferences, workspaceDefaultCwd],
   );
 
   // Prefetch on explicit sidebar hover/focus only. Startup prefetches compete
@@ -5156,7 +5222,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           { cache: "no-store", headers: previousEtag ? { "If-None-Match": previousEtag } : undefined },
         );
         if (!res.ok || !isCurrent()) return;
-        const data = (await res.json()) as { chat: Chat };
+        const data = (await res.json()) as ChatPage;
         if (!isCurrent()) return;
         const etag = res.headers.get("etag");
         const activityChanged = chatProgramEventsChanged(stateRef.current.messages, data.chat.messages);
@@ -5164,6 +5230,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         // A new ETag still represents a new durable snapshot of those fields.
         const metadataChanged = Boolean(etag && etag !== previousEtag);
         if (!acceptServerSnapshot(chatId, data.chat.updatedAt, !activityChanged && !metadataChanged)) return;
+        applyContextUsage(chatId, data);
         const liveRun = runtimeRef.current.has(chatId);
         const modelSnapshotAccepted = !liveRun && settings.acceptsSnapshot(chatId, modelReadRevision);
         if (data.chat.modelId && modelSnapshotAccepted) {
@@ -5185,6 +5252,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         setChatTitle(data.chat.title);
         setMessages((current) => mergeMessages(current, mapApiMessages(data.chat.messages, data.chat.runStatus)));
         applyServerQueuedMessagesRef.current(chatId, Array.isArray(data.chat.queuedMessages) ? data.chat.queuedMessages : [], data.chat.removedQueuedMessageIds);
+        observeQueuedVoiceCorrections(chatId, data.chat.messages, data.chat.incognito);
         const serverModeId = data.chat.sessionState?.modeId || "agent";
         setChatGoal(data.chat.sessionState?.goal || "");
         setChatGoalReferences(data.chat.sessionState?.goalReferences || []);
@@ -5243,7 +5311,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         /* EventSource replay or the disconnected fallback will retry. */
       }
     });
-  }, [acceptServerSnapshot, setBusySynced]);
+  }, [acceptServerSnapshot, applyContextUsage, observeQueuedVoiceCorrections, setBusySynced]);
 
   useEffect(() => {
     if (!authed) return;
@@ -5514,7 +5582,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       const detail = (event as CustomEvent<WorkspaceFileRequest>).detail;
       if (!detail || typeof detail.path !== "string") return;
       const diff = detail.diff?.file?.path === detail.path ? detail.diff : undefined;
-      const location = diff ? { path: detail.path } : parseWorkspaceFileLink(workspaceFileHref(detail));
+      const location = diff || detail.path === "/" ? { path: detail.path } : parseWorkspaceFileLink(workspaceFileHref(detail));
       if (!location) return;
       setWorkspaceFileRequest((previous) => ({ ...location, diff, changes: parseFileChangeRanges(detail.changes), id: (previous?.id || 0) + 1 }));
       setWorkspaceTab("files");
@@ -6089,6 +6157,45 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     return () => window.cancelAnimationFrame(frame);
   }, [highlightedMessageId, messages.length]);
 
+  useEffect(() => () => quoteHighlightCleanup.current?.(), [activeChatId]);
+
+  const canForkCurrentChat = Boolean(activeChatId && !incognito && status?.userId &&
+    chats.some(chat => chat.id === activeChatId && chat.ownerId === status.userId));
+
+  async function forkMessage(message: Msg) {
+    const chatId = activeChatId;
+    if (!chatId || !canForkCurrentChat || forkInFlight.current) return;
+    forkInFlight.current = true;
+    try {
+      const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}/fork`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: message.transcriptSourceId || message.id }),
+      });
+      const result = await response.json() as { chatId?: string; error?: string };
+      if (!response.ok || !result.chatId) throw new Error(result.error || "Could not fork the conversation");
+      await loadChats();
+      if (activeChatIdRef.current === chatId) await loadChat(result.chatId);
+      toast.success("Chat fork created");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not fork the conversation");
+    } finally {
+      forkInFlight.current = false;
+    }
+  }
+
+  function jumpToChatQuote(button: HTMLElement, text: string) {
+    const scroller = messagesScrollRef.current;
+    const quotingMessage = button.closest<HTMLElement>("[data-message-id]");
+    quoteHighlightCleanup.current?.();
+    quoteHighlightCleanup.current = null;
+    const found = scroller && quotingMessage && locateChatQuote(scroller, quotingMessage, text);
+    if (!scroller || !found) {
+      toast.info("The quoted text is not loaded or has more than one matching reply.");
+      return;
+    }
+    quoteHighlightCleanup.current = markChatQuote(scroller, found);
+  }
+
   useEffect(() => {
     if (!findOpen || !findQuery.trim()) {
       setFindMatchCount(0);
@@ -6162,8 +6269,13 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   }
 
   useEffect(() => {
+    setComposerFullscreen(false);
+  }, [activeChatId, paneKey, accountView, calendarOpen, notesOpen, automationsOpen, projectHomeId, loadingChatId, workspaceFullscreen]);
+
+  useEffect(() => {
     const el = composerContainerRef.current;
-    if (!el) return;
+    // Keep the collapsed transcript spacer while the editor fills the chat pane.
+    if (!el || composerFullscreen) return;
 
     const updateComposerSpace = () => {
       const height = Math.ceil(el.getBoundingClientRect().height);
@@ -6174,7 +6286,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     const observer = new ResizeObserver(updateComposerSpace);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isEmpty, queuedMessages.length, liveStatus, referenceText, pendingFiles.length]);
+  }, [isEmpty, queuedMessages.length, liveStatus, referenceText, pendingFiles.length, composerFullscreen]);
 
 
 
@@ -6219,6 +6331,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     setReferences([]);
     setChats([]);
     chatCacheRef.current.clear();
+    setDurableContext(undefined);
     void clearClientChatSnapshots();
     setUnreadChatIds([]);
     saveUnreadChatIds([]);
@@ -6442,16 +6555,21 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
 
   async function openShareDialog() {
     if (!activeChatId) return;
+    const chatId = activeChatId;
     setShareData(null);
+    setShareDraft(null);
+    setExcludedDraftNotes([]);
     setShareError("");
     setSharePanelTab("link");
     setShareOpen(true);
     setShareBusy(true);
     try {
-      const res = await fetch(`/api/chats/${activeChatId}/share`, { cache: "no-store" });
-      const data = (await res.json().catch(() => ({}))) as { share?: ChatIndexEntry["share"] | null; error?: string };
-      if (!res.ok) throw new Error(data.error || "Unable to load sharing settings");
+      const res = await fetch(`/api/chats/${chatId}/share`, { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as { share?: ChatShareSettings | null; draft?: ChatShareDraft; error?: string };
+      if (!res.ok || (!data.share && !data.draft)) throw new Error(data.error || "Unable to load sharing settings");
+      if (activeChatIdRef.current !== chatId) return;
       setShareData(data.share || null);
+      if (!data.share && data.draft) setShareDraft({ ...data.draft, chatId });
     } catch (error) {
       setShareError(error instanceof Error ? error.message : "Unable to load sharing settings");
     } finally {
@@ -6462,9 +6580,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   async function updateShare(patch: {
     active?: boolean;
     password?: string | null;
-    content?: NonNullable<ChatIndexEntry["share"]>["content"];
+    content?: ChatShareSettings["content"];
+    preview?: SharePreview | null;
+    noteArtifact?: ChatShareNoteChange;
+    initialNotes?: ChatShareNoteSelection[];
   }) {
-    if (!activeChatId) return false;
+    if (!activeChatId || shareBusy) return false;
     setShareBusy(true);
     setShareError("");
     try {
@@ -6473,7 +6594,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
-      const data = (await res.json().catch(() => ({}))) as { share?: ChatIndexEntry["share"]; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { share?: ChatShareSettings; error?: string };
       if (!res.ok || !data.share) throw new Error(data.error || "Unable to update share");
       setShareData(data.share);
       void loadChats();
@@ -6924,7 +7045,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     addPendingFiles(imageFiles);
   }
 
-  async function submitQuestionAnswers(result: QuestionAnswers | { cancelled: true }) {
+  async function submitQuestionAnswers(result: (QuestionAnswers & { uploadIds?: string[] }) | { cancelled: true }) {
     if (!pendingQuestion || answeringQuestion) return;
     const submittingQuestion = pendingQuestion;
     const submittingChatId = activeChatIdRef.current;
@@ -6934,7 +7055,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     try {
       const res = await fetch("/api/chat/answer", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ questionId: submittingQuestion.questionId, ...("cancelled" in result ? { cancelled: true } : { values: result.values }), version: submittingQuestion.version }),
+        body: JSON.stringify({ questionId: submittingQuestion.questionId, ...("cancelled" in result ? { cancelled: true } : { values: result.values, uploadIds: result.uploadIds }), version: submittingQuestion.version }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; fieldErrors?: Record<string, string>; summary?: string; message?: Chat["messages"][number] };
       if (!res.ok) {
@@ -6942,7 +7063,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       window.dispatchEvent(new Event("metis:notifications-changed"));
-      if (data.summary && submittingChatId === activeChatIdRef.current) {
+      if ((data.message || data.summary) && submittingChatId === activeChatIdRef.current) {
         const messageId = `question-answer-${submittingQuestion.questionId}`;
         const answerMessage = data.message ? mapApiMessages([data.message])[0] : { id: messageId, role: "user" as const, content: data.summary!, createdAt: new Date().toISOString() };
         setMessages(current => current.some(message => message.id === messageId) ? current : [...current, answerMessage]);
@@ -7064,7 +7185,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     });
   }
 
-  function queueCurrentMessage(text: string, files: PendingFile[]) {
+  function queueCurrentMessage(text: string, files: PendingFile[], correction?: { ownerId: string; word: string }) {
     if (activeChatIdRef.current !== activeChatId || loadingChatId || queuedState.chatId !== activeChatId ||
       stateRef.current.chatId !== activeChatId || stateRef.current.queueChatId !== activeChatId || stateRef.current.loadingChatId) return;
     const uploadIds: string[] = [];
@@ -7082,10 +7203,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     }
     const current = stateRef.current.queuedMessages.filter((item) => !activeChatId || !removedIdsFor(activeChatId).has(item.id));
     if (!files.length && !restoredAttachments.length && text && current.some((item) => item.text === text && !item.files.length && !item.storedAttachments?.length && !item.uploadIds?.length)) return;
+    const id = `q-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if (activeChatId && correction) queuedVoiceCorrectionsRef.current!.remember(activeChatId, correction.ownerId, id, correction.word);
     const next = [
       ...current,
       {
-        id: `q-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        id,
         text,
         files: queuedFiles,
         ...(uploadIds.length ? { uploadIds } : {}),
@@ -7099,6 +7222,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     stateRef.current.queuedMessages = next;
     setQueuedMessages(next);
     persistQueuedFollowUps(activeChatId, next);
+    setComposerFullscreen(false);
     setInputGuarded("", "queued");
     setComposerSyncNonce((current) => current + 1);
     setReferenceText("");
@@ -7412,6 +7536,46 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     }
   }
 
+  function offerVoiceDictionaryCorrection(word: string, ownerId: string, chatId?: string) {
+    const inScope = () => voiceDictionaryOwnerRef.current === ownerId && !stateRef.current.incognito &&
+      (!chatId || activeChatIdRef.current === chatId);
+    if (!inScope()) return;
+    let clicked = false;
+    const removeToast = () => { queuedVoiceToastsRef.current.delete(id); };
+    const id = toast.info("Add transcription correction?", {
+      description: word,
+      ...(chatId ? { onDismiss: removeToast, onAutoClose: removeToast } : {}),
+      action: { label: "Add to dictionary", onClick: async () => {
+        removeToast();
+        if (clicked || !inScope()) return;
+        clicked = true;
+        try {
+          const response = await fetch("/api/voice/dictionary", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ word, expectedOwnerId: ownerId }),
+          });
+          const result = await response.json().catch(() => null) as { added?: boolean; error?: string } | null;
+          if (!response.ok || typeof result?.added !== "boolean") throw new Error(result?.error || "Could not save dictionary entry.");
+          if (!inScope()) return;
+          window.dispatchEvent(new Event("metis:voice-dictionary-changed"));
+          toast.success(result.added ? "Added to dictionary" : "Already in dictionary", {
+            action: { label: "View dictionary", onClick: () => {
+              if (!inScope()) return;
+              setSettingsTab("general");
+              setSettingsSectionRequest("settings-dictionary");
+              setSettingsOpen(true);
+            } },
+          });
+        } catch (error) {
+          if (inScope()) toast.error(error instanceof Error ? error.message : "Could not save dictionary entry.");
+        }
+      } },
+    });
+    if (chatId) queuedVoiceToastsRef.current.set(id, { chatId, ownerId });
+  }
+  offerVoiceDictionaryCorrectionRef.current = offerVoiceDictionaryCorrection;
+
   async function send(
     e?: FormEvent | KeyboardEvent,
     textOverride?: string,
@@ -7451,6 +7615,53 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     const live = textOverride ?? composerLiveText(textareaRef.current ? composerPlainText(textareaRef.current, "Message Metis…") : "", input);
     let text = live.trim();
     const slashCommand = !isOverride ? matchSlashCommand(text) : null;
+    if (slashCommand?.id === "btw") {
+      setSlashMenu(null);
+      if (!slashCommand.argument) {
+        toast.info("Type /btw followed by a side question.");
+        return;
+      }
+      if (!activeChatId || incognito || pendingFilesRef.current.length || restoredAttachments.length ||
+          references.length || referenceText.trim()) {
+        toast.error("Ask a text-only side question in an active private chat.");
+        return;
+      }
+      const previous = sideQuestionRequest.current;
+      if (previous?.pending) return;
+      const question = slashCommand.argument;
+      const submission = {
+        chatId: activeChatId, question,
+        requestId: previous?.chatId === activeChatId && previous.question === question
+          ? previous.requestId : crypto.randomUUID(),
+        pending: true,
+      };
+      sideQuestionRequest.current = submission;
+      try {
+        const response = await fetch(`/api/chats/${encodeURIComponent(activeChatId)}/side-question`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, requestId: submission.requestId }),
+        });
+        const result = await response.json().catch(() => ({})) as { chatId?: string; error?: string };
+        if (!response.ok || !result.chatId) throw new Error(result.error || "Could not send the side question.");
+        sideQuestionRequest.current = null;
+        if (activeChatIdRef.current === activeChatId &&
+            textareaRef.current && composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {
+          setInputGuarded("", "submitted");
+          setComposerSyncNonce(value => value + 1);
+        }
+        const sideChatId = result.chatId;
+        void loadChats();
+        toast.success("Side question queued", {
+          description: "The original run continues.",
+          action: { label: "Open side chat", onClick: () => { void loadChat(sideChatId); } },
+        });
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not send the side question.");
+      } finally {
+        submission.pending = false;
+      }
+      return;
+    }
     // An explicitly typed standalone /goal with text keeps the existing
     // set-and-send shortcut. The menu action, including inline use, never sends.
     const explicitGoal = slashCommand?.id === "goal" && slashCommand.argument ? slashCommand : null;
@@ -7478,6 +7689,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       setReferenceMenu(null);
       setSlashMenu(null);
       if (!goal) {
+        setComposerFullscreen(false);
         setInputGuarded("", "submitted");
         setReferences([]);
         setComposerSyncNonce((current) => current + 1);
@@ -7520,8 +7732,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       });
     }
     if (text) lastSendFingerprintRef.current = { text, at: Date.now() };
+    const correctionOwner = authenticatedOwner;
+    const correction = !isOverride && !explicitGoal ? voiceDictionaryCorrection({
+      insertion: voiceInsertionRef.current, text, ownerId: correctionOwner, chatId: activeChatIdRef.current, incognito,
+    }) : null;
     if (action === "queue") {
-      queueCurrentMessage(text, filesToSend);
+      queueCurrentMessage(text, filesToSend, correction && correctionOwner ? { ownerId: correctionOwner, word: correction } : undefined);
       return;
     }
     setBusySynced(true);
@@ -7549,6 +7765,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           // runtimeRef/busy, but do not hold a global composer lock for the
           // entire SSE stream: that incorrectly queues messages in other chats.
           releaseSubmitLock();
+          if (correction && correctionOwner) offerVoiceDictionaryCorrection(correction, correctionOwner);
           onAccepted?.();
         },
         storedAttachmentsOverride,
@@ -7651,6 +7868,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
 
     if (!isOverride) clearPendingFiles(pendingByChatRef.current.has(chatId) ? chatId : uploadOriginKey, filesToSend);
     if (!isOverride && activeChatIdRef.current === chatId) {
+      setComposerFullscreen(false);
       setInputGuarded("", "submitted");
       draftInputRef.current = "";
       setComposerSyncNonce((current) => current + 1);
@@ -7923,7 +8141,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           // The server remains the source of truth for background chats, but
           // their stream must never mutate the message list currently shown.
           // Questions still pass through so the user gets an attention badge.
-          if (event === "error" && typeof payload.message === "string") {
+          if (!sleepModeRef.current && event === "error" && typeof payload.message === "string") {
             notifyClientError(payload.message, {
               title: "Run failed",
               key: `run-error:${chatId}`,
@@ -8241,6 +8459,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   responseTemplate: typeof payload.responseTemplate === "string" ? payload.responseTemplate : undefined,
                   columns: payload.columns === 2 ? 2 : 1,
                   questionId: payload.questionId,
+                  ordinaryUploads: payload.ordinaryUploads === true ? true : undefined,
                   secureBrowserInput: payload.secureBrowserInput && typeof payload.secureBrowserInput === "object" ? payload.secureBrowserInput as PendingQuestion["secureBrowserInput"] : undefined,
                   runId: typeof payload.runId === "string" ? payload.runId : undefined,
                   jobId: typeof payload.jobId === "string" ? payload.jobId : undefined,
@@ -8436,7 +8655,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             );
           } else if (event === "done") {
             textBatcher.flush();
-            playFinishSound();
+            if (!sleepModeRef.current) playFinishSound();
             // A completed run may have consumed provider quota. Refresh once here
             // instead of waiting for the background poll so the footer reflects
             // the selected provider's new usage promptly.
@@ -8595,56 +8814,27 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     })();
   const selectedAccountLabel = modelAccountLabel(selectedModel, availableProviders);
   const selectedModelLabel = (!projectModel && chatModelChain.chain ? chatModelChain.chain.name + " · " : "") + modelDisplayName(selectedModel) + (selectedAccountLabel ? " · " + selectedAccountLabel : "");
-  const measuredRuns = [...messages]
-    .reverse()
-    .filter((message) =>
-      message.role === "assistant" &&
-      (typeof message.runMetadata?.contextUsedTokens === "number" ||
-        typeof message.runMetadata?.totalProcessedTokens === "number" ||
-        typeof message.runMetadata?.inputTokens === "number"),
-    )
-    .map((message) => message.runMetadata!);
   const selectedContextWindow = contextWindowForSelection(selectedModel, modelParams);
-  const selectedRunUsage = measuredRuns.find((run) =>
-    runMatchesModel(run, { ...selectedKey, contextWindow: selectedContextWindow }),
-  );
-  // Never display telemetry from another model or context tier after a switch.
-  // Its input count can be millions of tokens even though the newly selected
-  // model has a much smaller context window.
-  const latestUsage = selectedRunUsage;
-  const estimatedContextTokens = useMemo(() => messages.reduce(
-    (total, message) =>
-      total + deriveMessageTokens(message, [message.role, message.content, message.tools, message.contextTokenEstimate, message.streaming], () => !message.streaming && typeof message.contextTokenEstimate === "number" ? message.contextTokenEstimate : estimateContextTokens({
-        role: message.role,
-        content: message.content,
-        tools: message.tools || [],
-      })),
+  const contextUsage = durableContext?.chatId === activeChatId ? durableContext.usage : undefined;
+  const latestUsage = selectContextSample(contextUsage, {
+    ...selectedKey,
+    connectionId: selectedKey.connectionId ?? selectedModel.connectionId,
+    contextWindow: selectedContextWindow,
+  });
+  const draftContextTokens = useMemo(() => activeChatId ? 0 : messages.reduce(
+    (total, message) => total + deriveMessageTokens(message, [message.role, message.content, message.tools], () =>
+      estimateContextTokens({ role: message.role, content: message.content, tools: message.tools || [] })),
     0,
-  ), [messages]);
-  const contextUsed = lastMeasuredInputTokens({
-    messages: messages
-      .filter((message) =>
-        (message.runMetadata &&
-          runMatchesModel(message.runMetadata, { ...selectedKey, contextWindow: selectedContextWindow })) ||
-        message.parts?.some((part) =>
-          part.type === "compaction" ||
-          (part.type === "tool" && (part.kind === "compaction" || part.name === "context_compaction")),
-        ),
-      )
-      .map((message) => ({
-        parts: message.parts,
-        runMetadata: message.runMetadata,
-      })),
-  }) ?? latestUsage?.contextUsedTokens ?? estimatedContextTokens;
+  ), [activeChatId, messages]);
+  const contextReady = !activeChatId || contextUsage !== undefined;
+  const contextUsed = latestUsage?.used ?? contextUsage?.estimatedTokens ?? draftContextTokens;
   const contextTotal = resolveContextTotal(
     latestUsage?.contextWindowSource === "runtime"
       ? latestUsage.contextWindow
       : selectedContextWindow ?? latestUsage?.contextWindow,
     contextUsed,
   );
-  const contextEstimated = latestUsage?.contextUsedTokens === undefined
-    && latestUsage?.totalProcessedTokens === undefined
-    && (latestUsage?.inputTokensEstimated ?? latestUsage?.inputTokens === undefined);
+  const contextEstimated = latestUsage?.estimated ?? true;
   const contextModelMaximum = contextWindowForModel(selectedModel);
   const contextSelection = contextSelectionLabel(selectedModel, modelParams);
   const contextCompacting = busy && contextTotal > 0 && contextPressure(contextUsed, contextTotal).compactRecommended;
@@ -9514,10 +9704,22 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     );
   }
 
+  function toggleComposerFullscreen() {
+    setComposerFullscreen((expanded) => !expanded);
+    textareaRef.current?.focus({ preventScroll: true });
+  }
+
+  const resumableComposerScope = authenticatedOwner && activeChatId && !loadingChatId && !incognito && !activeChatIncognito &&
+    !settingsOpen && !accountView && !calendarOpen && !notesOpen && !automationsOpen && !projectHomeId &&
+    !workspaceFullscreen && !pendingQuestion && !providerSetupRequired && !reverting
+    ? JSON.stringify([authenticatedOwner, activeChatId]) : null;
+  const rememberComposerCaret = useComposerResume(textareaRef, authenticatedOwner ?? null, resumableComposerScope);
+
+  const activeComposerPickerClass = cn(composerPickerSurfaceClass, composerFullscreen && "bottom-3 mb-0");
   const composer = providerSetupRequired ? (
     <ProviderSetupPrompt onClick={() => setProviderSetupOpen(true)} />
   ) : (
-    <div className="w-full space-y-2">
+    <div className={cn("w-full space-y-2", composerFullscreen && "flex min-h-0 flex-1 flex-col overflow-hidden")}>
       {queuedList && <QueuedMessagesDisclosure key={activeChatId ?? "draft"} count={queuedMessages.length}>{queuedList}</QueuedMessagesDisclosure>}
       {chatGoal ? <ChatGoalBanner goal={chatGoal} references={chatGoalReferences} /> : null}
       {referenceText ? (
@@ -9534,17 +9736,25 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       <ChatAttachmentPreviews attachments={restoredAttachments} chatId={activeChatId} label="Restored attachments" className="px-1"
         onRemove={(id) => setRestoredAttachments((current) => current.filter((item) => item.id !== id))} />
       <ComposerReferenceChips references={references} onRemove={removeReference} />
-      <div className="flex flex-col gap-1">
+      <div className={cn("flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1")}>
       <form
         ref={composerFormRef}
+        aria-label={composerFullscreen ? "Full-screen composer" : undefined}
+        onKeyDown={(event) => {
+          if (!composerFullscreen || event.defaultPrevented || event.key !== "Escape" || composerIsComposing(event.nativeEvent)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          toggleComposerFullscreen();
+        }}
         onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismissSlashMenu(); }}
         onSubmit={(e) => void send(e)}
         className={cn(
           "relative flex w-full flex-col justify-center gap-1.5 rounded-[1.25rem] bg-muted/20 p-1.5 ring-1 ring-inset ring-border/30 transition-[background-color,box-shadow] focus-within:bg-muted/25 focus-within:ring-border/45",
+          composerFullscreen && "min-h-0 flex-1",
         )}
       >
         {slashMenu ? (
-          <div data-composer-picker="commands" className={composerPickerSurfaceClass}>
+          <div data-composer-picker="commands" className={activeComposerPickerClass}>
             <ComposerCommandPicker inputRef={slashSearchInputRef} scope={slashScope} query={slashMenu.query} rows={slashRows} index={selectedSlashIndex}
               onIndex={setSlashIndex} onSelect={selectSlashCommand}
               onQuery={query => { setSlashIndex(0); setSlashMenu(current => current ? { ...current, query } : current); }}
@@ -9553,7 +9763,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           </div>
         ) : null}
         {referenceMenu ? (
-          <div id="composer-reference-popover" data-composer-picker="references" className={composerPickerSurfaceClass}>
+          <div id="composer-reference-popover" data-composer-picker="references" className={activeComposerPickerClass}>
             <ReferencePicker id="composer-reference-list" optionIdPrefix="composer-reference" inputRef={referenceSearchInputRef}
               kind={referenceSearchKind} query={referenceSearchQuery} results={referenceResults}
               loading={referenceLoading} indexing={referenceIndexing} notice={referenceNotice} error={referenceError} retry={retryReferenceSearch}
@@ -9628,7 +9838,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             ))}
           </div>
         ) : null}
-        <div className="flex w-full items-end gap-1">
+        <div className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
           {voiceRecording || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? (
             <Button type="button" variant="ghost" size="icon" aria-label="Cancel voice input" className="size-11 shrink-0 self-end rounded-full sm:size-9" onClick={resetVoiceComposer}>
               <X className="size-4" />
@@ -9646,14 +9856,26 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   window.requestAnimationFrame(() => textareaRef.current?.focus());
                 }} />
           )}
-          <div data-onboarding-target="chat" className="composer-input-area relative min-w-0 flex-1">
+          <div data-onboarding-target="chat" className={cn("composer-input-area relative min-h-0 min-w-0 flex-1",
+            composerFullscreen && "col-span-4 col-start-1 row-start-1 self-stretch")}>
           <RichComposerInput
             ref={textareaRef}
             value={input}
             syncNonce={composerSyncNonce}
+            fillHeight={composerFullscreen}
+            onOverflowChange={setComposerOverflowing}
             mentionLabels={references.map((reference) => reference.label)}
-            onChange={handleComposerInputChange}
-            onSelectionChange={(value, start, end) => { if (value === draftInputRef.current) updateComposerReferenceMenu(value, start, end); }}
+            onChange={(value, cursor) => {
+              const insertion = voiceInsertionRef.current;
+              if (insertion && (!value.trim() || !value.startsWith(insertion.prefix))) voiceInsertionRef.current = null;
+              else if (insertion?.finalizedAt !== undefined) insertion.userEdited = true;
+              handleComposerInputChange(value, cursor);
+            }}
+            onSelectionChange={(value, start, end) => {
+              if (value !== draftInputRef.current) return;
+              if (activeChatIdRef.current === activeChatId) rememberComposerCaret(value);
+              updateComposerReferenceMenu(value, start, end);
+            }}
             aria-controls={slashMenu ? COMMAND_LIST_ID : referenceMenu ? "composer-reference-list" : undefined}
             aria-expanded={slashMenu || referenceMenu ? true : undefined}
             aria-activedescendant={slashMenu && slashRows.length ? pickerOptionId(COMMAND_OPTION_PREFIX, selectedSlashIndex)
@@ -9706,9 +9928,25 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             }
             }}
             placeholder="Message Metis…"
-            className={cn("max-sm:min-h-9 max-sm:px-3 max-sm:py-1.5 max-sm:text-[15px]", voiceRecording && voiceState === "recording" ? voiceLiveTranscript ? "hidden" : "opacity-0" : "dark:bg-transparent")}
+            className={cn("max-sm:min-h-9 max-sm:px-3 max-sm:py-1.5 max-sm:text-[15px]", voiceRecording && voiceState === "recording" ? voiceLiveTranscript ? "hidden" : "opacity-0" : "dark:bg-transparent",
+              (composerOverflowing || composerFullscreen) && "pr-11 max-sm:pr-12")}
             aria-label="Message"
           />
+          {(composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
+              title={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
+              aria-pressed={composerFullscreen}
+              className="absolute top-0 right-0 z-20 size-10 text-muted-foreground sm:size-8"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleComposerFullscreen}
+            >
+              {composerFullscreen ? <Minimize2 className="size-4" /> : <Fullscreen className="size-4" />}
+            </Button>
+          ) : null}
           {voiceRecording && voiceState === "recording" && voiceLiveTranscript ? (
             <VoiceTranscriptPreview text={voiceLiveTranscript} />
           ) : voiceRecording && voiceState === "recording" ? (
@@ -9727,6 +9965,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             </div>
           ) : null}
         </div>
+          <div className={cn("contents", composerFullscreen && "col-start-3 row-start-2 block")}>
           <VoiceInput
             chatId={activeChatId}
             enabled={voiceInputEnabled}
@@ -9747,9 +9986,25 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             onWaveformLevelChange={handleVoiceWaveformLevelChange}
             stopSignal={voiceStopSignal}
             cancelSignal={voiceCancelSignal}
+            onStart={() => { voiceInsertionRef.current = null; }}
+            onTranscriptFinalized={(transcript) => {
+              const insertion = voiceInsertionRef.current;
+              // Do not promote an interim transcript the final recognizer changed unless
+              // the existing finalizer actually replaced it in the same untouched draft.
+              if (insertion && insertion.chatId === activeChatIdRef.current &&
+                  insertion.ownerId === voiceDictionaryOwnerRef.current && insertion.transcript === transcript.trim()) {
+                insertion.finalizedAt = Date.now();
+              }
+            }}
             onTranscript={(transcript) => {
               const live = composerLiveText(textareaRef.current ? composerPlainText(textareaRef.current, "Message Metis…") : "", input);
               const next = composerTranscriptInsert(live, transcript);
+              const spoken = transcript.trim();
+              const insertion: ComposerVoiceInsertion | null = spoken && authenticatedOwner && !incognito ? {
+                prefix: next.slice(0, next.length - spoken.length), transcript: spoken,
+                ownerId: authenticatedOwner, chatId: activeChatIdRef.current,
+              } : null;
+              voiceInsertionRef.current = insertion;
               handleComposerInputChange(next, next.length);
               if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
               inputCommitTimerRef.current = 0;
@@ -9760,6 +10015,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                 text: draftInputRef.current, chatId: activeChatIdRef.current,
                 epoch: inputEpochRef.current, editedAt: inputUpdatedAtRef.current,
               }), (finalText) => {
+                if (insertion && voiceInsertionRef.current === insertion && finalText.startsWith(insertion.prefix)) {
+                  insertion.transcript = finalText.slice(insertion.prefix.length);
+                }
                 handleComposerInputChange(finalText, finalText.length);
                 if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
                 inputCommitTimerRef.current = 0;
@@ -9768,13 +10026,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
               });
             }}
           />
+          </div>
           <Button
             type={voiceRecording || (busy && !canSend) || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "button" : "submit"}
             size="icon"
             disabled={voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? true : !voiceRecording && (attachmentSendBlocked || (!canSend && !busy))}
             aria-label={voiceRecording ? "Stop recording" : attachmentSendBlocked ? "Waiting for attachments" : voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "Transcribing voice input" : busy && !canSend ? "Stop agent" : busy ? "Queue message" : "Send"}
             title={attachmentSendBlocked ? "Finish uploading or remove the unfinished attachment before sending" : undefined}
-            className="size-11 shrink-0 self-end rounded-full sm:size-9"
+            className={cn("size-11 shrink-0 self-end rounded-full sm:size-9", composerFullscreen && "col-start-4 row-start-2")}
             onClick={
               voiceRecording
                 ? () => setVoiceStopSignal((current) => current + 1)
@@ -9921,12 +10180,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             <div className="order-1 flex min-w-0 shrink-0 items-center gap-1 md:order-none md:ml-auto md:mr-1.5 md:gap-0.5">
               <div className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground/45 md:hidden">
                 <span className="shrink-0">Context</span>
-                <ContextUsageText
+                {contextReady ? <ContextUsageText
                   used={contextUsed}
                   total={contextTotal}
                   modelMaximum={contextModelMaximum}
                   estimated={contextEstimated}
-                  measuredAt={latestUsage?.completedAt}
+                  measuredAt={contextEstimated ? undefined : latestUsage?.completedAt}
                   source={contextEstimated
                     ? "current chat estimate"
                     : latestUsage?.contextWindowSource === "runtime"
@@ -9935,7 +10194,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   selectionLabel={contextSelection}
                   compacting={contextCompacting}
                   className="h-8 px-0.5 text-[10px] text-muted-foreground/70 hover:text-foreground"
-                />
+                /> : <span aria-label="Context count unavailable">—</span>}
                 <span aria-hidden="true" className="mx-0.5 h-3 w-px shrink-0 bg-border/55" />
                 <span className="shrink-0">Usage</span>
                 <PlanUsageGauge
@@ -9944,12 +10203,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   className="h-8 px-0.5 text-[10px]"
                 />
               </div>
-              <ContextUsageText
+              {contextReady ? <ContextUsageText
                 used={contextUsed}
                 total={contextTotal}
                 modelMaximum={contextModelMaximum}
                 estimated={contextEstimated}
-                measuredAt={latestUsage?.completedAt}
+                measuredAt={contextEstimated ? undefined : latestUsage?.completedAt}
                 source={contextEstimated
                   ? "current chat estimate"
                   : latestUsage?.contextWindowSource === "runtime"
@@ -9958,7 +10217,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                 selectionLabel={contextSelection}
                 compacting={contextCompacting}
                 className="hidden h-7 px-0.5 text-[11px] text-muted-foreground/50 hover:text-foreground md:inline-flex"
-              />
+              /> : <span className="hidden md:inline" aria-label="Context count unavailable">—</span>}
               <PlanUsageGauge
                 provider={selectedUsage}
                 providerName={selectedUsageProviderName}
@@ -10058,6 +10317,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           <Plus className="size-3.5 shrink-0 opacity-60" />
           <span className="min-w-0 truncate">{sidebarProjectId && sidebarProjects.find(p => p.id === sidebarProjectId)?.mode === "agents" ? "New agent" : "New chat"}</span>
         </button>
+        <ChatTranscriptImport onImported={id => { void loadChats(); void loadChat(id); }} />
         <button
           type="button"
           className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-white/[0.03] hover:text-foreground"
@@ -10142,6 +10402,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             </div>
           ) : (
             <ProjectNav
+              projectActivity={projectActivity}
               chats={chats.map(chat => ({ ...chat, unread: unreadChatIds.includes(chat.id), ...(chat.id === activeChatId && busy ? { runStatus: pendingQuestion || pendingApproval ? "waiting_input" : "running", pendingQuestion: pendingQuestion ?? chat.pendingQuestion, pendingApproval: pendingApproval ?? chat.pendingApproval } : {}) }))}
               activeChatId={documentVisible && !calendarOpen && !notesOpen && !automationsOpen && !projectHomeId ? activeChatId : null}
               activeProjectId={sidebarProjectId}
@@ -10229,6 +10490,25 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                     {c.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
                     {c.pinned ? "Unpin" : "Pin"}
                   </DropdownMenuItem>
+                  {authenticatedOwner && c.ownerId === authenticatedOwner && !c.archived && !(c.id === activeChatId && activeChatIncognito) && (
+                    <DropdownMenuItem onSelect={() => {
+                      persistActiveSnapshot();
+                      setActiveChatId(null);
+                      activeChatIdRef.current = null;
+                      setProjectHomeId(null);
+                      setAccountView(null);
+                      setFocusedAutomationId(null);
+                      setNotesOpen(false);
+                      setWorkspaceOpen(false);
+                      setMobileNavOpen(false);
+                      setAutomationSourceChat({ chatId: c.id, projectId: c.projectId });
+                      setAutomationsOpen(true);
+                      navigateChat("automations");
+                    }}>
+                      <CalendarClock className="size-3.5" />
+                      Create automation
+                    </DropdownMenuItem>
+                  )}
                   {c.id === activeChatId && activeChatIncognito ? null : (
                     <DropdownMenuSub>
                       <DropdownMenuSubTrigger>
@@ -10342,6 +10622,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
 
       <div className="shrink-0 p-2" data-onboarding-target="settings">
         <AccountMenu profile={accountProfile} username={username} updateAvailable={settingsUpdateAvailable} unreadCount={unreadNotifications} onNotifications={() => openAccountPage("notifications")}
+          sleepMode={sleepMode} sleepModeSaving={sleepModeSaving}
+          onSleepModeChange={async enabled => {
+            if (!await setSleepMode(enabled)) toast.error("Could not save sleep mode. Try again.");
+          }}
           onSettings={() => openAccountPage("settings")}
           mobile={isMobileSettings}
           onReplayOnboarding={replayOnboarding ? () => { setMobileNavOpen(false); replayOnboarding(); } : undefined}
@@ -10875,6 +11159,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
               onToggleFavoriteModel={toggleFavoriteModel}
               onOpenChat={(chatId) => void loadChat(chatId)}
               highlightId={focusedAutomationId}
+              createFromChat={automationSourceChat}
+              onCreateFromChatHandled={clearAutomationSourceChat}
             />
           </div>
         ) : notesOpen ? (
@@ -10905,6 +11191,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           <>
             <div
               ref={messagesScrollRef}
+              inert={composerFullscreen || undefined}
               className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
               onMouseUp={() => {
                 const selection = window.getSelection();
@@ -10982,7 +11269,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   >
                     <MessageHistoryControl<Msg> url={m.eventsUrl} label={`Load earlier activity (${m.eventOffset || 0})`} onLoad={older => {if(activeChatIdRef.current!==activeChatId)return;setMessages(current=>current.map(message=>message.id!==(m.transcriptSourceId || m.id)?message:{...message,eventsUrl:older.eventsUrl,eventOffset:older.eventOffset,tools:[...(older.tools || []),...(message.tools || [])],parts:[...(older.parts || []),...(message.parts || [])]}));}}/>
                     <MessageHistoryControl<Partial<Msg>> url={m.contentUrl} label="Read full message" onLoad={full => {if(activeChatIdRef.current!==activeChatId)return;setMessages(current=>current.map(message=>message.id!==(m.transcriptSourceId || m.id)?message:{...message,content:full.content ?? message.content,thinking:full.thinking ?? message.thinking,parts:full.parts,tools:full.tools ?? message.tools,eventsUrl:undefined,eventOffset:0,contentUrl:undefined}));}}/>
-                    {m.role === "user" ? (
+                    {m.importedTextEncoding === IMPORTED_CHAT_TEXT_ENCODING ? (
+                      <div data-imported-text className="my-2 min-w-0 rounded-lg border border-border/50 p-3">
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">{m.role === "user" ? "Imported user message" : "Imported assistant message"}</p>
+                        <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed">{decodeImportedChatText(m.content)}</pre>
+                      </div>
+                    ) : m.role === "user" ? (
                       <div className="flex flex-col items-end gap-1">
                         {m.references?.length ? (
                           <div className="flex max-w-[85%] flex-wrap justify-end gap-1">
@@ -11001,10 +11293,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                           </div>
                         ) : null}
                         {m.referenceText ? (
-                          <div className="flex max-w-[85%] items-start gap-2 rounded-xl border border-primary/20 bg-primary/[0.06] px-3 py-2 text-xs text-muted-foreground">
-                            <Reply className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                            <span className="whitespace-pre-wrap break-words text-left">{m.referenceText}</span>
-                          </div>
+                          <button type="button" title="Jump to quoted text"
+                            className="group flex max-w-[85%] items-start gap-2 rounded-xl border border-primary/20 bg-primary/[0.06] px-3 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                            onClick={(event) => jumpToChatQuote(event.currentTarget, m.referenceText!)}>
+                            <Reply className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                            <span className="line-clamp-3 whitespace-pre-wrap break-words text-left underline decoration-transparent underline-offset-2 transition-[text-decoration-color] group-hover:decoration-current group-focus-visible:decoration-current">{m.referenceText}</span>
+                          </button>
                         ) : null}
                         {editingMessageId === m.id ? (
                           <div className="w-full min-w-0 max-w-[92%] space-y-2 rounded-xl border border-border/60 bg-secondary/45 p-3 sm:max-w-[85%]">
@@ -11116,7 +11410,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                           const viewBlocks = layoutAssistantParts(messageParts);
                           const hasNativeThinking = messageParts.some((part) => part.type === "thinking");
                           const imageBlocks = viewBlocks.map((block) => block.type === "text"
-                            ? extractAssistantImages(stripAssistantControlBlocks(
+                            ? prepareAssistantMarkdown(stripAssistantControlBlocks(
                                 hasNativeThinking ? stripInlineThinkingBlocks(block.content) : block.content,
                               ))
                             : null);
@@ -11132,14 +11426,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                               : href.split("/").pop() || "";
                             return mimeTypeFromFileName(name).startsWith("image/");
                           }).map((src) => ({ src, alt: "Image" }));
-                          const responseImages = uniqueAssistantImages([
-                            ...imageBlocks.flatMap((block) => block?.images || []),
-                            ...attachmentImages,
-                            ...sharedImageLinks,
-                          ]);
+                          const inlineImageSources = new Set(imageBlocks.flatMap((block) => block?.images.map(({ src }) => src) || []));
+                          const responseImages = assistantGalleryImages([...attachmentImages, ...sharedImageLinks], inlineImageSources);
                           const lastBlockIndex = viewBlocks.length - 1;
                           const fileLinks = detectedFileLinks(m.content).filter(
-                            (href) => !responseImages.some((image) => image.src === href) && !m.attachments?.some(
+                            (href) => !inlineImageSources.has(href) && !responseImages.some((image) => image.src === href) && !m.attachments?.some(
                               (attachment) =>
                                 attachment.storedName &&
                                 href.includes(encodeURIComponent(attachment.storedName)),
@@ -11248,7 +11539,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                                 }}
                                 onOpenSubagent={(tool) => setActiveSubagent({ ...tool })}
                                 onOpenRaw={(tool) => setActiveRawTool({ ...tool })}
-                                onOpenWorkspace={(tool) => {
+                                onOpenWorkspace={(tool, savedWorkspaceId) => {
+                                  if (activeChatId !== activeChatIdRef.current) return;
                                   if (tool.kind === "browser") {
                                     if (!browserEnabled) return;
                                     setWorkspaceTab("browser");
@@ -11257,10 +11549,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                                     return;
                                   }
                                   if (tool.kind !== "plan" && tool.kind !== "canvas") return;
-                                  const preview = tool.kind === "canvas"
-                                    ? canvasFromToolPayload(tool.input, tool.result, tool.detail)
-                                    : planFromToolPayload(tool.input, tool.result, tool.detail);
-                                  const previewId = workspaceIdFromLink(preview?.workspaceLink, tool.kind);
+                                  const previewId = savedWorkspaceId ?? workspaceIdFromLink(
+                                    (tool.kind === "canvas"
+                                      ? canvasFromToolPayload(tool.input, tool.result, tool.detail)
+                                      : planFromToolPayload(tool.input, tool.result, tool.detail))?.workspaceLink,
+                                    tool.kind,
+                                  );
                                   if (!previewId) {
                                     toast.error("This workspace has no saved link.");
                                     return;
@@ -11285,13 +11579,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                           return (
                             <div
                               key={`text-${blocks.slice(0, bi).filter((item) => item.type === "text").length}`}
+                              data-agent-quote-text
                               className={cn(
                                 "block w-full",
                                 hasLaterActivity && "text-[14px] leading-6 text-foreground/75",
                                 bi > 0 && blocks[bi - 1]?.type === "text" && "mt-3",
                               )}
                             >
-                              <StreamingMarkdown content={displayContent} streaming={Boolean(m.streaming)} initialBornAt={liveMessageMotion.messageBirths.get(m.id)} thinkingDurationMs={m.thinkingDurationMs} />
+                              <StreamingMarkdown content={displayContent} streaming={Boolean(m.streaming)} initialBornAt={liveMessageMotion.messageBirths.get(m.id)} thinkingDurationMs={m.thinkingDurationMs} inlineAssistantImages />
                             </div>
                           );
                         })}
@@ -11349,6 +11644,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                           Copy
                         </Button>
                       </div>
+                    ) : null}
+                    {m.role === "assistant" && !m.streaming && canForkCurrentChat ? (
+                      <Button type="button" size="xs" variant="ghost" className="mt-1 h-8 gap-1 text-xs text-muted-foreground sm:h-6"
+                        title="Fork chat from here" onClick={() => void forkMessage(m)}>
+                        <GitFork className="size-3" /> Fork
+                      </Button>
                     ) : null}
                     {m.role === "assistant" && m.suggestions?.length ? (
                       <div className="mt-3 flex flex-col items-start gap-1" aria-label="Suggested next steps">
@@ -11432,6 +11733,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         <Copy className="size-3" />
                         Copy
                       </Button>
+                      {canForkCurrentChat ? <Button type="button" size="xs" variant="ghost"
+                        className="h-9 gap-1 text-[11px] text-muted-foreground sm:h-6"
+                        title="Fork chat from here" onClick={() => void forkMessage(m)}>
+                        <GitFork className="size-3" /> Fork
+                      </Button> : null}
                       {canRevert ? <Button
                         type="button"
                         variant="ghost"
@@ -11475,7 +11781,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                 {pendingQuestion ? (
                   <QuestionForm
                     key={pendingQuestion.questionId}
-                    form={pendingQuestion} answers={questionAnswers}
+                    form={pendingQuestion} chatId={activeChatId ?? undefined} answers={questionAnswers}
                     custom={questionCustom} customActive={questionCustomActive}
                     disabled={answeringQuestion} error={questionError} fieldErrors={questionFieldErrors}
                     onAnswersChange={(next) => { setQuestionAnswers(next); setQuestionError(null); setQuestionFieldErrors({}); }}
@@ -11489,7 +11795,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
               </div>
             </div>
 
-            {selectionAction ? (
+            {selectionAction && !composerFullscreen ? (
               <Button
                 type="button"
                 size="icon-sm"
@@ -11515,16 +11821,19 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             <div
               key="chat-composer"
               ref={composerContainerRef}
+              data-composer-fullscreen={composerFullscreen || undefined}
               className={cn(
-                "pointer-events-none z-20 w-full",
-                isEmpty ? "relative mx-auto max-w-2xl px-4" : "absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/95 to-transparent pt-5",
-                composerFocused && "max-md:fixed max-md:inset-x-0 max-md:z-30",
+                composerFullscreen
+                  ? "absolute inset-0 z-30 flex min-h-0 flex-col bg-background px-2 pt-2 max-md:fixed max-md:z-40 sm:px-4"
+                  : "pointer-events-none z-20 w-full",
+                !composerFullscreen && (isEmpty ? "relative mx-auto max-w-2xl px-4" : "absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/95 to-transparent pt-5"),
+                !composerFullscreen && composerFocused && "max-md:fixed max-md:inset-x-0 max-md:z-30",
               )}
               style={composerFocused ? { bottom: mobileKeyboardInset } : undefined}
             >
-              <div className={cn("pointer-events-none", !isEmpty && "pt-2 sm:pt-3")} style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))" }}>
-                <div className={cn("pointer-events-auto relative mx-auto w-full max-w-2xl", !isEmpty && "px-3 sm:px-6")}>
-                  {!isEmpty && (showScrollDown || hasCurrentAttention) ? (
+              <div className={cn("pointer-events-none", composerFullscreen ? "flex min-h-0 flex-1 flex-col" : !isEmpty && "pt-2 sm:pt-3")} style={{ paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))" }}>
+                <div className={cn("pointer-events-auto relative mx-auto w-full", composerFullscreen ? "flex min-h-0 flex-1 flex-col" : "max-w-2xl", !composerFullscreen && !isEmpty && "px-3 sm:px-6")}>
+                  {!composerFullscreen && !isEmpty && (showScrollDown || hasCurrentAttention) ? (
                     <Button
                       type="button"
                       size="icon"
@@ -12046,7 +12355,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                 })()}
               </>
             ) : workspaceTab === "files" ? (
-              <RemoteFileEditor cwd={remoteFileCwd} onCwdChange={setRemoteFileCwd} fileRequest={workspaceFileRequest} />
+              <RemoteFileEditor cwd={remoteFileCwd} onCwdChange={setRemoteFileCwd} fileRequest={workspaceFileRequest} onOpenPathChange={setWorkspaceOpenFile} />
             ) : !activeWorkspace ? (
               <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center">
                 <div className="max-w-64 space-y-1.5">
@@ -12413,14 +12722,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       />
 
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Share2 className="size-4 text-primary" />
               Share chat
             </DialogTitle>
           </DialogHeader>
-          <div className="grid grid-cols-2 rounded-lg bg-muted/60 p-1">
+          {shareData ? <div className="grid grid-cols-2 rounded-lg bg-muted/60 p-1">
             {([
               ["link", "Link"],
               ["content", "Shared content"],
@@ -12437,20 +12746,13 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                 {label}
               </button>
             ))}
-          </div>
+          </div> : null}
           {shareData ? (
             <div className="space-y-4">
               {sharePanelTab === "content" ? (
                 <div className="space-y-2">
                   <p className="text-xs text-muted-foreground">User and agent messages are always shared. Choose which additional features visitors can see.</p>
-                  {([
-                    ["attachments", "Attachments", "Allow visitors to open shared files and images."],
-                    ["thinking", "Agent thinking", "Show the agent’s thinking blocks."],
-                    ["tools", "Agent tool calls", "Show tool calls and their details."],
-                    ["suggestions", "Suggested next steps", "Show suggestions below agent messages."],
-                    ["sources", "Sources", "Show source links included in agent messages."],
-                    ["workspaces", "Plans & canvas", "Share read-only plans and canvas documents."],
-                  ] as const).map(([key, title, description]) => {
+                  {SHARE_CONTENT_OPTIONS.map(([key, title, description]) => {
                     const enabled = shareData.content?.[key] ?? (key === "attachments");
                     return (
                       <button
@@ -12470,24 +12772,92 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                       </button>
                     );
                   })}
+                  {shareData.noteArtifacts ? (
+                    <section aria-label="Notes in this share" className="space-y-2 border-t border-border/60 pt-3">
+                      <h3 className="text-sm font-medium">Shared notes</h3>
+                      <p className="text-xs text-muted-foreground">Choose pinned personal notes to share as text. Edits stay private until you share the new version. Use Remove to stop sharing a note. Files and subpages are never included.</p>
+                      {shareData.noteArtifacts.length === 0
+                        ? <p className="text-xs text-muted-foreground">Pin a personal text note to this chat to choose it here.</p>
+                        : shareData.noteArtifacts.map(note => (
+                          <div key={note.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 p-3">
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-medium">{note.title}</p>
+                              <p className="text-xs text-muted-foreground">{note.state === "shared" ? "Included when the link is active" : note.state === "changed" ? "Hidden after a change" : note.state === "unavailable" ? "Unavailable and not visible to visitors" : "Not shared"}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(note.state === "not-shared" || note.state === "changed") && (
+                                <Button type="button" variant="outline" size="sm" disabled={shareBusy}
+                                  aria-label={note.state === "changed" ? "Share current version of " + note.title : "Share " + note.title}
+                                  onClick={() => void updateShare({ noteArtifact: { shareId: shareData.id, id: note.id, publish: true, expectedRevision: note.revision } })}>
+                                  {note.state === "changed" ? "Share current version" : "Share note"}
+                                </Button>
+                              )}
+                              {note.state !== "not-shared" && (
+                                <Button type="button" variant="outline" size="sm" disabled={shareBusy} aria-label={"Remove " + note.title + " from share"}
+                                  onClick={() => void updateShare({ noteArtifact: { shareId: shareData.id, id: note.id, publish: false } })}>Remove</Button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </section>
+                  ) : null}
                 </div>
               ) : (
-                <ShareLinkControls
-                  url={chatShareUrl(publicBaseUrl, shareData.id)}
-                  active={shareData.active}
-                  passwordProtected={shareData.passwordProtected}
-                  busy={shareBusy}
-                  onUpdate={updateShare}
-                />
+                <>
+                  <ShareLinkControls
+                    url={chatShareUrl(publicBaseUrl, shareData.id)}
+                    active={shareData.active}
+                    passwordProtected={shareData.passwordProtected}
+                    busy={shareBusy}
+                    onUpdate={updateShare}
+                  />
+                  <SocialPreviewFields key={shareData.id} defaultTitle="Shared chat" preview={shareData.preview}
+                    busy={shareBusy} active={shareData.active} passwordProtected={shareData.passwordProtected}
+                    onSave={preview => updateShare({ preview })} />
+                </>
               )}
             </div>
           ) : shareBusy ? (
             <p role="status" className="flex items-center gap-2 py-5 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Loading sharing settings…</p>
-          ) : !shareError ? (
+          ) : !shareError && shareDraft && shareDraft.chatId === activeChatId ? (
             <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">Create a read-only link to share this chat.</p>
+              <p className="text-sm text-muted-foreground">Anyone with the link can see the messages and the checked items. Nothing is shared until you create the link.</p>
+              <fieldset className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <legend className="mb-2 text-sm font-medium">Include in this link</legend>
+                {SHARE_CONTENT_OPTIONS.map(([key, title]) => (
+                  <label key={key} className="flex min-h-9 items-center gap-2 rounded-md border border-border/60 px-2.5 text-sm">
+                    <input type="checkbox" checked={shareDraft.content[key]} onChange={event => {
+                      const checked = event.target.checked;
+                      setShareDraft(current => current && { ...current, content: { ...current.content, [key]: checked } });
+                    }} />
+                    <span>{title}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {shareDraft.notes.length > 0 ? (
+                <fieldset className="space-y-2">
+                  <legend className="mb-2 text-sm font-medium">Pinned notes</legend>
+                  <p className="text-xs text-muted-foreground">Shares the listed versions as text only. Later edits, files and subpages stay private.</p>
+                  {shareDraft.notes.map(note => (
+                    <label key={note.id} className="flex min-h-9 items-center gap-2 rounded-md border border-border/60 px-2.5 text-sm">
+                      <input type="checkbox" checked={!excludedDraftNotes.includes(note.id)} onChange={event => {
+                        const checked = event.target.checked;
+                        setExcludedDraftNotes(current => checked ? current.filter(id => id !== note.id) : [...current, note.id]);
+                      }} />
+                      <span className="min-w-0 break-words">{note.title}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
               {publicBaseUrl.state !== "configured" ? <PublicShareUrlHint /> : null}
-              <Button className="w-full" onClick={() => void updateShare({ active: true })}>Create share link</Button>
+              <Button className="w-full" onClick={() => {
+                if (shareDraft.chatId !== activeChatIdRef.current) return;
+                void updateShare({
+                  active: true,
+                  content: shareDraft.content,
+                  initialNotes: shareDraft.notes.filter(note => !excludedDraftNotes.includes(note.id)).map(({ id, revision }) => ({ id, revision })),
+                });
+              }}>Create share link</Button>
             </div>
           ) : null}
           {shareError ? <div role="alert" className="space-y-2 text-sm text-destructive"><p>{shareError}</p>{!shareData ? <Button variant="outline" size="sm" disabled={shareBusy} onClick={() => void openShareDialog()}>Retry</Button> : null}</div> : null}
@@ -12523,6 +12893,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           key={selectedSubagent.id}
           tool={selectedSubagent}
           onBack={() => setActiveSubagent(null)}
+          viewerId={authed && !incognito && !activeChatIncognito ? status?.userId : undefined}
+          onOpenChat={chatId => {
+            if (!activeChatIncognito && !stateRef.current.incognito) void loadChat(chatId);
+          }}
           onCancel={selectedSubagent.subagent?.chatId ? () => void cancelSubagent() : undefined}
           cancelling={cancellingSubagent}
           sidebarWidth={desktopSidebarOpen ? sidebarWidth : 0}

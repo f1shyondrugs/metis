@@ -27,6 +27,7 @@ import { getProjectAgentForChat, projectTeamContextBlock } from "@/lib/project-t
 import { getProject, projectContextBlock } from "@/lib/projects";
 import { projectSkillSettings } from "@/lib/skills";
 import { buildSkillContext } from "@/lib/skill-context";
+import { sleepModeRunInstruction } from "@/lib/sleep-mode-policy";
 import { getUserAgentCwd, getMcpServers } from "@/lib/mcp";
 import { withEditedFileTracking } from "@/lib/file-edit-snapshot";
 import { appendRunEvent, enqueueJob, getJob, touchJob, updateJob } from "@/lib/db-jobs";
@@ -923,8 +924,9 @@ async function runQueuedJobAttempt(job: AgentJob) {
     }),
       `Current agent mode: ${activeMode.name}\n${activeMode.instructions}`,
       `Current runtime permissions: ${runtimeModeForChat(chat)}. Agent mode and runtime permissions are independent.`,
-      formatChatGoal(chat.sessionState, job.userId, chat.id, Boolean(job.incognito || chat.incognito)),
+      formatChatGoal(chat.sessionState, job.userId, chat.id, Boolean(job.incognito || chat.incognito), job),
       "Working style: precise, technically fluent, proactive. Act with your tools instead of describing steps. Reply in the user's language — German in, German out. No filler phrases. On clear orders decide and act yourself; ask back only when genuinely ambiguous or destructive.",
+      sleepModeRunInstruction(job.userId),
       "Execution efficiency: batch related read-only inspection instead of issuing many tiny calls; reuse the known project/repository cwd instead of rediscovering it; run targeted checks while iterating and the expensive full test/build pass only once after the working tree has stopped changing. Parallelize independent lightweight reads when safe, but do not run competing heavyweight builds. Keep progress narration to short milestone updates rather than one message per tool call.",
       !job.incognito && !chat.incognito ? agentRulesPrompt(globalModelSettings) : "",
       runToolContract,

@@ -1,3 +1,4 @@
+import { questionAgentAttachments } from "@/lib/question-uploads";
 import { waitForJobUserInput } from "@/lib/user-question-wait";
 import { appendRunEvent, getJob, updateJob } from "@/lib/db-jobs";
 import { internalRunContextAuthorized } from "@/lib/internal-run-lease";
@@ -20,6 +21,7 @@ import { protectedLoginFailure } from "@/lib/protected-login-errors";
 import { assertOrdinaryQuestionSafe, CredentialQuestionError } from "@/lib/mcp-core/credential-question-policy.mjs";
 
 import { getHostToolPolicy } from "@/lib/host-tool-policy-store";
+import { sleepModeActive } from "@/lib/sleep-mode-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +43,7 @@ export async function POST(req: Request) {
   if (!chat || !jobId) return Response.json({ error: "Invalid chat context" }, { status: 400 });
 
   let input: AskUserInput;
+  let ordinaryUploads = false;
   let runtimeModeChange: { previous: RuntimeMode; target: RuntimeMode } | undefined;
   let secureBrowserInput: {requestId:string;origin:string;expiresAt:string;kind?:"console"|"mcp";envFields?:string[];sessionId?:string;fields?:Array<"password"|"username"|"email">}|undefined;
   try {
@@ -98,13 +101,22 @@ export async function POST(req: Request) {
       if(automation)return Response.json({error:"User questions are unavailable during automation runs."},{status:403});
       assertOrdinaryQuestionSafe(raw);
       input=normalizeAskUserInput(raw);
+      // This gate is for discretionary ask_user forms, not typed control,
+      // approval, or protected credential flows. No wait state is created.
+      if (req.headers.get("x-ai-chat-control-tool") !== "request_mode_change" && sleepModeActive(userId)) {
+        return Response.json({
+          code: "sleep_mode",
+          error: "Sleep Mode is active. Continue independent work and report any remaining blocker without opening an ordinary question.",
+        }, { status: 409 });
+      }
+      ordinaryUploads = !req.headers.has("x-ai-chat-control-tool");
     }
   }
   catch (error) {
     if (error instanceof CredentialQuestionError) return Response.json({ error: error.message, code: error.code }, { status: 400 });
     return Response.json({ error: error instanceof QuestionValidationError ? error.message : "Invalid form" }, { status: 400 });
   }
-  const pending = createPendingQuestion(input, chatId, userId, { jobId, runId: jobId, secureBrowserInput });
+  const pending = createPendingQuestion(input, chatId, userId, { jobId, runId: jobId, secureBrowserInput, ordinaryUploads });
   const { questions: _questions, ...form } = input;
   void _questions;
   updateJob(jobId, { status: "waiting_input", runId: jobId });
@@ -117,6 +129,7 @@ export async function POST(req: Request) {
       runId: jobId,
       version: pending.version,
       status: "waiting_for_user",
+      ...(ordinaryUploads && userId ? { ordinaryUploads: true } : {}),
       ...(secureBrowserInput?{secureBrowserInput}:{}),
       questions: pending.questions,
     },
@@ -128,6 +141,7 @@ export async function POST(req: Request) {
     runId: jobId,
     version: pending.version,
     questions: pending.questions,
+    ...(ordinaryUploads && userId ? { ordinaryUploads: true } : {}),
     ...(secureBrowserInput?{secureBrowserInput}:{}),
   });
 
@@ -190,7 +204,7 @@ export async function POST(req: Request) {
     appendRunEvent(jobId, chatId, userId, "runtime_mode_changed", { runtimeMode: runtimeModeChange.target, previousRuntimeMode: current, questionId: pending.questionId });
     return Response.json({ questionId: pending.questionId, switched: true, runtimeMode: runtimeModeChange.target, previousRuntimeMode: current, currentRun: true, instruction: "Continue the original task using Metis tools. The gateway applies the confirmed permission level now; native provider sandbox settings refresh on the next run. Other security policies remain in force." });
   }
-  return Response.json({ questionId: pending.questionId, answers, values: resolved.values, summary: resolved.summary, ...(resolved.cancelled ? { status: "cancelled", cancelled: true } : {}) });
+  return Response.json({ questionId: pending.questionId, answers, values: resolved.values, summary: resolved.summary, attachments: questionAgentAttachments(chatId, userId, resolved.attachments), ...(resolved.cancelled ? { status: "cancelled", cancelled: true } : {}) });
 }
 
 // Other MCP calls use this gate before executing, including after a disconnect.

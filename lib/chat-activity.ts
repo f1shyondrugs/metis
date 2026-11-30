@@ -1,6 +1,7 @@
 export type ChatActivity = { activityRevision?: number; readRevision?: number; unread?: boolean };
 export type ChatAttention = ChatActivity & { badge?: "blue" | "red"; pendingQuestion?: unknown; pendingApproval?: unknown; runStatus?: string; archived?: boolean };
 export type ActivityIndicator = "question" | "error" | "running" | "unread" | null;
+export type ProjectActivityIndicators = Record<string, ActivityIndicator>;
 
 export function chatActivityIndicator(chat: ChatAttention, unread = chat.unread ?? chat.badge === "blue"): ActivityIndicator {
   if (chat.pendingQuestion || chat.pendingApproval || ["waiting_input", "waiting_for_user"].includes(chat.runStatus || "")) return "question";

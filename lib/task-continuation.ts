@@ -2,6 +2,7 @@ import { appendRunEvent, cancelAgentJob, getJob, isJobLeaseActive, parkEndedUser
 import { getChat, updateChat } from "@/lib/db-store";
 import { getDatabase, transaction } from "@/lib/sqlite";
 import { decideGoalContinuation } from "@/lib/goal-continuation";
+import { goalChecklistScope, readGoalChecklistCheckpoint } from "@/lib/goal-completion";
 import { providerContinuationPrompt } from "@/lib/provider-continuation";
 import type { ChatMessage } from "@/lib/store";
 import { isJobWaitingForUser } from "@/lib/user-input-resume";
@@ -84,6 +85,7 @@ export function requestTaskContinuation(input: {
     let kind: "goal" | "research";
     let prompt: string;
     let nextCount: number;
+    let goalChecklistCheckpoint: typeof current.goalChecklistCheckpoint;
     let exhausted = false;
     if (input.research?.required) {
       if (!input.research.prompt?.trim()) return false;
@@ -98,6 +100,9 @@ export function requestTaskContinuation(input: {
         goal: chat.sessionState?.goal,
         currentAssistantMessageId: input.assistantMessage.id,
         messages: [input.assistantMessage],
+        carriedChecklist: readGoalChecklistCheckpoint(
+          chat.sessionState, current, id => chat.messages.find(message => message.id === id),
+        ),
         jobStatus: current.status,
         outcome: input.outcome,
         continuationCount: current.taskContinuationCount,
@@ -108,6 +113,10 @@ export function requestTaskContinuation(input: {
       exhausted = !decision.shouldContinue;
       nextCount = decision.shouldContinue ? decision.nextContinuationCount : current.taskContinuationCount ?? 0;
       prompt = decision.shouldContinue ? decision.prompt : "";
+      const scope = goalChecklistScope(chat.sessionState);
+      if (scope && decision.shouldContinue) {
+        goalChecklistCheckpoint = { scope, messageId: decision.checklistMessageId };
+      }
     }
 
     if (exhausted) {
@@ -136,7 +145,7 @@ export function requestTaskContinuation(input: {
       ...(input.agentId ? { agentId: input.agentId } : {}),
       resumePrompt: providerContinuationPrompt(current, prompt),
       resumeRequestedAt: timestamp,
-      ...(kind === "goal" ? { taskContinuationCount: nextCount } : {
+      ...(kind === "goal" ? { taskContinuationCount: nextCount, goalChecklistCheckpoint } : {
         researchContinuationState: { count: nextCount, ...(input.research?.signature ? { signature: input.research.signature } : {}) },
       }),
     }, { expectedRevision: current.revision ?? 0 });

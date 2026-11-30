@@ -11,6 +11,7 @@ import {
   failAutomationClaim,
   finalizeAutomationRunForJob,
   queueAutomationRun,
+  reconcileTerminalAutomationRuns,
 } from "@/lib/automations";
 import { parseWorkerConcurrency, waitForSchedulerTick } from "@/lib/worker-scheduler";
 import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission } from "@/lib/worker-memory";
@@ -387,6 +388,7 @@ async function main() {
     }
     if (Date.now() - lastHandoffExpiry > 5_000) {
       lastHandoffExpiry = Date.now();
+      reconcileTerminalAutomationRuns((id, error) => console.error(`[ai-chat-worker] automation finalization ${id} failed`, error));
       expireProjectHandoffs();
 
     }
@@ -423,7 +425,11 @@ async function main() {
           if (current?.status === "switching") {
             requeueSwitchingJob(job.id);
           } else if (current && ["completed", "cancelled", "error", "interrupted"].includes(current.status)) {
-            finalizeAutomationRunForJob(job.id);
+            try {
+              finalizeAutomationRunForJob(job.id);
+            } catch (error) {
+              console.error(`[ai-chat-worker] automation finalization ${job.id} failed; will retry`, error);
+            }
             reconcileJobLifecycle(job.id);
             // Explicit cancellation pauses the user's queued follow-ups. Normal
             // completion or failure advances the FIFO so one broken run cannot

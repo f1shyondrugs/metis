@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createMessageDerivationCache } from "../lib/message-derivation-cache";
 import { scheduleUiBackgroundTask, shouldApplySnapshotVersion } from "../lib/ui-work-scheduling";
 import { layoutAssistantParts } from "../lib/tool-call-display";
-import { extractAssistantImages } from "../lib/assistant-images";
+import { prepareAssistantMarkdown } from "../lib/assistant-images";
 import { estimateContextTokens } from "../lib/context-window";
 
 test("10000 unrelated UI updates reuse prepared large tool transcripts", () => {
@@ -17,7 +17,7 @@ test("10000 unrelated UI updates reuse prepared large tool transcripts", () => {
   const prepare = () => {
     preparations++;
     const blocks = layoutAssistantParts(parts);
-    return blocks.map((block) => block.type === "text" ? extractAssistantImages(block.content) : block);
+    return blocks.map((block) => block.type === "text" ? prepareAssistantMarkdown(block.content) : block);
   };
   const expected = derive(message, [parts, "chat-a"], prepare);
   for (let index = 0; index < 10000; index++) assert.equal(derive(message, [parts, "chat-a"], prepare), expected);
@@ -118,8 +118,8 @@ test("background work yields, is cancellable before and after idle registration,
 test("active view integration deduplicates refreshes and memoizes tool transcript preparation", () => {
   const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
   assert.ok(shell.includes("acceptServerSnapshot(chatId, data.chat.updatedAt, !activityChanged && !metadataChanged)"));
-  assert.ok(shell.includes("chatRefreshInFlightRef.current.has(chatId)"));
-  assert.ok(shell.includes("chatRefreshInFlightRef.current.delete(chatId)"));
+  // Queue behavior (including replay after an in-flight read) is tested in chat-model-settings-api.test.ts.
+  assert.ok(shell.includes("await chatRefreshQueueRef.current(chatId, async () => {"));
   assert.ok(shell.includes("deriveAssistantView("));
   assert.ok(shell.includes("deriveMessageSources(m, [m.content]"));
   const chips = readFileSync(new URL("../components/tool-call-chip.tsx", import.meta.url), "utf8");

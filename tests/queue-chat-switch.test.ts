@@ -98,6 +98,8 @@ test("an outgoing disk-cache read cannot resume loading over a newer chat select
 
 test("fresh ETag applies persisted queue and model even when activity and updatedAt are unchanged", async () => {
   const selected: string[] = [], queues: unknown[] = [], checks: boolean[] = [];
+  const refreshSteps: Array<[string, string]> = [];
+  const goal = "Restore the saved goal";
   const etags = { current: new Map([["chat", "old-etag"]]) };
   const context: Record<string, unknown> = {
     document: { visibilityState: "visible" },
@@ -107,13 +109,17 @@ test("fresh ETag applies persisted queue and model even when activity and update
     fetchReadWithRetry: async () => ({
       status: 200, ok: true, headers: { get: () => "new-etag" },
       json: async () => ({ chat: { updatedAt: "unchanged", modelId: "saved-model", modelParams: [],
-        messages: [], queuedMessages: [{ id: "saved-follow-up", text: "Durable queue" }] } }),
+        messages: [], queuedMessages: [{ id: "saved-follow-up", text: "Durable queue" }],
+        sessionState: { goal } } }),
     }),
     stateRef: { current: { messages: [] } },
     chatProgramEventsChanged: () => false,
     acceptServerSnapshot: (_id: string, _version: string, skipUnchanged: boolean) => {
       checks.push(skipUnchanged); return !skipUnchanged;
     },
+    applyContextUsage: (id: string) => refreshSteps.push(["context", id]),
+    observeQueuedVoiceCorrections: (id: string) => refreshSteps.push(["voice", id]),
+    setChatGoal: (savedGoal: string) => refreshSteps.push(["goal", savedGoal]),
     runtimeRef: { current: new Map() }, modelParamsByModel: {},
     setModelId: (id: string) => selected.push(id),
     setModelParams: () => {},
@@ -134,4 +140,6 @@ test("fresh ETag applies persisted queue and model even when activity and update
   assert.deepEqual(selected, ["saved-model"]);
   assert.deepEqual(JSON.parse(JSON.stringify(queues)), [[{ id: "saved-follow-up", text: "Durable queue" }]]);
   assert.equal(etags.current.get("chat"), "new-etag");
+  assert.deepEqual(refreshSteps, [["context", "chat"], ["voice", "chat"], ["goal", goal]],
+    "Refresh must reach the saved goal after both observers; an exception caught earlier must fail the fixture");
 });

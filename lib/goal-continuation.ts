@@ -1,4 +1,4 @@
-import { currentChatTodos, type ChatTodo } from "@/lib/chat-todos";
+import { currentChatTodos, type ChatTodo, type ChatTodoState } from "@/lib/chat-todos";
 import type { JobStatus } from "@/lib/jobs";
 import { isJobWaitingForUser } from "@/lib/user-input-resume";
 
@@ -9,6 +9,8 @@ export type GoalContinuationInput = {
   goal?: string | null;
   currentAssistantMessageId: string;
   messages: Parameters<typeof currentChatTodos>[0];
+  /** Only the caller's exact, same-job and same-Goal durable checkpoint. */
+  carriedChecklist?: ChatTodoState | null;
   jobStatus: JobStatus | undefined;
   outcome: "success" | "error" | "cancelled";
   continuationCount?: number;
@@ -28,12 +30,11 @@ export type GoalContinuationReason =
 
 export type GoalContinuationDecision =
   | { shouldContinue: false; reason: Exclude<GoalContinuationReason, "unfinished_tasks"> }
-  | { shouldContinue: true; reason: "unfinished_tasks"; nextContinuationCount: number; remaining: ChatTodo[]; prompt: string };
+  | { shouldContinue: true; reason: "unfinished_tasks"; nextContinuationCount: number; checklistMessageId: string; remaining: ChatTodo[]; prompt: string };
 
 /**
- * Only a successful exit with confirmed unfinished work from THIS attempt is
- * eligible. Historic task lists and natural-language guesses are not evidence
- * that a newly requested task should be resumed.
+ * Only a successful exit with confirmed unfinished work in this logical Goal
+ * run is eligible. Ignore unrelated chat history and natural-language guesses.
  */
 export function decideGoalContinuation(input: GoalContinuationInput): GoalContinuationDecision {
   if (!input.goal?.trim()) return { shouldContinue: false, reason: "no_goal" };
@@ -49,10 +50,9 @@ export function decideGoalContinuation(input: GoalContinuationInput): GoalContin
       return { shouldContinue: false, reason: "runtime_limit" };
     }
   }
-  const tasks = currentChatTodos(input.messages);
-  if (!tasks || tasks.messageId !== input.currentAssistantMessageId) {
-    return { shouldContinue: false, reason: "no_current_tasks" };
-  }
+  const latest = currentChatTodos(input.messages);
+  const tasks = latest?.messageId === input.currentAssistantMessageId ? latest : input.carriedChecklist;
+  if (!tasks) return { shouldContinue: false, reason: "no_current_tasks" };
   const remaining = tasks.items.filter(todo =>
     !/^(?:completed|complete|success|succeeded|done|cancelled|canceled|skipped|blocked)$/i.test(todo.status?.trim() || "")
   );
@@ -69,6 +69,7 @@ export function decideGoalContinuation(input: GoalContinuationInput): GoalContin
     shouldContinue: true,
     reason: "unfinished_tasks",
     nextContinuationCount: count + 1,
+    checklistMessageId: tasks.messageId,
     remaining,
     prompt: [
       "Continue the same authorized Goal task from the saved state. The provider ended while the current confirmed checklist still contains unfinished work.",

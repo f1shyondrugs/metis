@@ -1,5 +1,9 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { zip, type Zippable } from "fflate";
+import { importNoteArchive, MAX_NOTE_ARCHIVE_BYTES } from "@/lib/note-archive";
+import { isImageMime, MAX_ATTACHMENTS, sanitizeFileName } from "@/lib/uploads";
 import { parseImageFraming, withImageFraming } from "@/lib/image-framing";
+import { parseSharePreview, type SharePreview } from "@/lib/share-preview-metadata";
 import { signShareCredential, verifyShareCredential } from "@/lib/share-credential";
 import { hashSharePassword, verifySharePassword } from "@/lib/share-password";
 import { archiveMarkdownUrls } from "@/lib/note-archive-content";
@@ -12,7 +16,7 @@ import { config } from "@/lib/config";
 import { noteDescendantIds, noteDisplayTitle } from "@/lib/notes-tree";
 import {boundedPreviewText,documentPreviewSummary} from "@/lib/document-preview";
 import type { NoteShareLink, PublicNoteShare, PublicSharedAsset, PublicSharedNote } from "@/lib/note-share-types";
-import { getNote, listNotes, normalizeNoteTodos } from "@/lib/shared-context";
+import { getIdempotentResponse, getNote, listNotes, normalizeNoteTodos, NoteValidationError } from "@/lib/shared-context";
 import { getDatabase, transaction } from "@/lib/sqlite";
 import type { SharedNote } from "@/lib/store";
 
@@ -26,6 +30,7 @@ type ShareRow = {
   active: number;
   password_hash: string | null;
   access_key: string | null;
+  preview_json: string | null;
 };
 
 export class NoteShareUnavailableError extends Error {
@@ -58,13 +63,23 @@ function sharedRoot(share: ShareRow): SharedNote | null {
   return root;
 }
 
+function storedPreview(value: string | null): SharePreview | undefined {
+  if (!value) return undefined;
+  try {
+    const preview = parseSharePreview(JSON.parse(value));
+    return preview && Object.keys(preview).length ? preview : undefined;
+  } catch { return undefined; }
+}
+
 function link(share: ShareRow): NoteShareLink {
+  const preview = storedPreview(share.preview_json);
   return {
     active: Boolean(share.active),
     passwordProtected: Boolean(share.password_hash),
     token: share.token,
     url: "/share/notes/" + share.token,
     createdAt: share.created_at,
+    ...(preview ? { preview } : {}),
   };
 }
 
@@ -97,19 +112,20 @@ export function createNoteShare(noteId: string, userId: string, rotate = false):
       active: 1,
       password_hash: current?.password_hash ?? null,
       access_key: randomBytes(32).toString("hex"),
+      preview_json: current?.preview_json ?? null,
     };
-    getDatabase().prepare(`INSERT INTO note_shares(note_id,token,creator_id,root_project_id,root_owner_id,created_at,active,password_hash,access_key)
-      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(note_id) DO UPDATE SET
+    getDatabase().prepare(`INSERT INTO note_shares(note_id,token,creator_id,root_project_id,root_owner_id,created_at,active,password_hash,access_key,preview_json)
+      VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(note_id) DO UPDATE SET
       token=excluded.token,creator_id=excluded.creator_id,root_project_id=excluded.root_project_id,
       root_owner_id=excluded.root_owner_id,created_at=excluded.created_at,active=excluded.active,
-      password_hash=excluded.password_hash,access_key=excluded.access_key`)
+      password_hash=excluded.password_hash,access_key=excluded.access_key,preview_json=excluded.preview_json`)
       .run(share.note_id, share.token, share.creator_id, share.root_project_id, share.root_owner_id, share.created_at,
-        share.active, share.password_hash, share.access_key);
+        share.active, share.password_hash, share.access_key, share.preview_json);
     return link(share);
   });
 }
 
-export function updateNoteShare(noteId: string, userId: string, patch: { active?: boolean; password?: string | null }): NoteShareLink {
+export function updateNoteShare(noteId: string, userId: string, patch: { active?: boolean; password?: string | null; preview?: SharePreview | null }): NoteShareLink {
   return transaction(() => {
     manageablePage(noteId, userId);
     const current = shareRow(noteId);
@@ -118,9 +134,12 @@ export function updateNoteShare(noteId: string, userId: string, patch: { active?
       patch.password?.trim() ? hashSharePassword(patch.password.trim()) : null;
     const active = patch.active === undefined ? current.active : Number(patch.active);
     const key = patch.password !== undefined || active !== current.active ? randomBytes(32).toString("hex") : current.access_key;
-    getDatabase().prepare("UPDATE note_shares SET active=?,password_hash=?,access_key=? WHERE note_id=?")
-      .run(active, passwordHash, key, noteId);
-    return link({ ...current, active, password_hash: passwordHash, access_key: key });
+    const preview = patch.preview == null ? patch.preview : parseSharePreview(patch.preview);
+    if (patch.preview && !preview) throw new NoteValidationError("Invalid social preview settings.");
+    const previewJson = preview === undefined ? current.preview_json : preview && Object.keys(preview).length ? JSON.stringify(preview) : null;
+    getDatabase().prepare("UPDATE note_shares SET active=?,password_hash=?,access_key=?,preview_json=? WHERE note_id=?")
+      .run(active, passwordHash, key, previewJson, noteId);
+    return link({ ...current, active, password_hash: passwordHash, access_key: key, preview_json: previewJson });
   });
 }
 
@@ -168,6 +187,12 @@ function sharedScope(token: string): SharedScope | null {
     const ids = noteDescendantIds(candidates, root.id);
     return { share, root, notes: candidates.filter(note => ids.has(note.id)) };
   });
+}
+
+/** Social crawlers never inherit a signed-in account or a share password cookie. */
+export function getPublicNoteShareSocialPreview(token: string): SharePreview | undefined {
+  const scope = sharedScope(token);
+  return scope && !scope.share.password_hash ? storedPreview(scope.share.preview_json) : undefined;
 }
 
 export function noteShareCookieName(token: string) {
@@ -281,6 +306,118 @@ export function getSharedNote(token: string, credential?: string): PublicNoteSha
   return { rootId: scope.root.id, notes, assets: { ...assets } };
 }
 
+async function resolveSharedAsset(source: AssetSource): Promise<{ file: string; meta: { name: string; mimeType: string } } | null> {
+  if (source.kind === "note") {
+    const resolved = await resolveNoteFile(source.noteId, source.attachmentId, source.ownerId);
+    if (!resolved || typeof resolved.meta?.name !== "string" || typeof resolved.meta?.mimeType !== "string") return null;
+    return { file: resolved.path, meta: { name: resolved.meta.name, mimeType: resolved.meta.mimeType } };
+  }
+  try { return { file: completedUploadPath(source.ownerId, source.uploadId), meta: source.meta }; }
+  catch { return null; }
+}
+
+function sharedPage(token: string, credential?: string, noteId?: string) {
+  const scope = sharedScope(token);
+  if (!scope) return { access: "not_found" as const };
+  if (!canView(scope.share, credential)) return { access: "password_required" as const };
+  const note = scope.notes.find(page => page.id === (noteId ?? scope.root.id));
+  return note ? { access: "ok" as const, scope, note } : { access: "not_found" as const };
+}
+
+export function getSharedNoteMarkdown(token: string, credential?: string, noteId?: string) {
+  const selection = sharedPage(token, credential, noteId);
+  if (selection.access !== "ok") return selection;
+  return { access: "ok" as const, title: selection.note.title, content: selection.note.content };
+}
+
+/** Copy only the selected page and its explicitly published assets into the caller's private root. */
+export async function cloneSharedNotePage(input: { token: string; credential?: string; noteId?: string; ownerId: string; idempotencyKey?: string }) {
+  const { token, credential, noteId, ownerId, idempotencyKey } = input;
+  if (!ownerId) throw new NoteValidationError("Sign in to clone this page.", 401);
+  const selection = sharedPage(token, credential, noteId);
+  if (selection.access !== "ok") return selection;
+  const { note, scope } = selection;
+  const idempotencyScope = "note:shared-clone:" + token + ":" + note.id;
+  // Recheck the current grant above, but replay a committed copy without rereading its source files.
+  const previous = idempotencyKey ? getIdempotentResponse<{ rootIds: string[] }>(idempotencyScope, idempotencyKey, ownerId) : null;
+  if (previous) return { access: "ok" as const, noteId: previous.rootIds[0] };
+  const sources = assetSources(scope);
+  const urls = archiveMarkdownUrls(note.content);
+  if (note.cover) urls.add(note.cover);
+  const ownAsset = note.asset ? "/api/file-uploads/" + note.asset.id + "/file" : undefined;
+  if (ownAsset) urls.add(ownAsset);
+  const references = [...urls].flatMap(url => {
+    const source = sources.get(url);
+    return source ? [{ url, source }] : [];
+  });
+  if (references.length > MAX_ATTACHMENTS) throw new NoteValidationError("This page has too many attachments to clone.", 413);
+
+  const files: Zippable = Object.create(null);
+  const attachments: Array<{ id: string; path: string; name: string; mimeType: string; kind: "file" | "image"; sourceUrl: string }> = [];
+  const byUrl = new Map<string, (typeof attachments)[number]>();
+  let content = note.content;
+  let remaining = MAX_NOTE_ARCHIVE_BYTES - 512 * 1024 - Buffer.byteLength(content);
+  for (const { url, source } of references) {
+    const base = parseImageFraming(url).source;
+    const existing = byUrl.get(base);
+    if (existing) continue;
+    const asset = await resolveSharedAsset(source);
+    if (!asset) throw new NoteValidationError("A shared attachment is no longer available.", 409);
+    const response = fileResponse(asset.file, asset.meta);
+    const byteLength = Number(response.headers.get("content-length"));
+    if (!response.ok || !Number.isSafeInteger(byteLength) || byteLength <= 0) {
+      await response.body?.cancel();
+      throw new NoteValidationError("A shared attachment is no longer available.", 409);
+    }
+    if (byteLength > remaining) {
+      await response.body?.cancel();
+      throw new NoteValidationError("This page exceeds the attachment limit for cloning.", 413);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength !== byteLength) throw new NoteValidationError("A shared attachment changed while cloning.", 409);
+    remaining -= bytes.byteLength;
+    const id = randomUUID();
+    const name = sanitizeFileName(asset.meta.name);
+    const mimeType = asset.meta.mimeType.slice(0, 200);
+    const attachment = { id, path: "files/" + id + "/" + name, name, mimeType,
+      kind: isImageMime(mimeType) ? "image" as const : "file" as const, sourceUrl: base };
+    attachments.push(attachment);
+    byUrl.set(base, attachment);
+    files[attachment.path] = bytes;
+  }
+  if (ownAsset && !content.includes(ownAsset)) {
+    const attachment = byUrl.get(ownAsset);
+    if (attachment) {
+      const label = attachment.name.replace(/[\[\]\\]/g, "\\$&");
+      content += (content ? "\n\n" : "") + (attachment.kind === "image" ? "!" : "") + "[" + label + "](" + ownAsset + ")";
+    }
+  }
+  const cover = note.cover && (/^#[0-9a-f]{3,8}$/i.test(note.cover) || byUrl.has(parseImageFraming(note.cover).source)) ? note.cover : undefined;
+  files["page.md"] = new TextEncoder().encode(content);
+  files[".metis/pages.json"] = new TextEncoder().encode(JSON.stringify({ format: "metis-pages", formatVersion: 1, pages: [{
+    id: note.id, parentId: null, path: "page.md", title: note.title.slice(0, 200).replace(/[\uD800-\uDBFF]$/, ""), icon: note.icon, cover,
+    fullWidth: note.fullWidth, todos: publicPage(note, scope.root.id).todos, attachments,
+  }] }));
+  const bytes = await new Promise<Uint8Array>((resolve, reject) => zip(files, { level: 0 }, (error, archive) => error ? reject(error) : resolve(archive)));
+  const assertSourceCurrent = () => {
+    const current = sharedPage(token, credential, note.id);
+    if (current.access !== "ok" || scope.share.access_key !== current.scope.share.access_key) {
+      throw new NoteValidationError("This share link is no longer available.", 404);
+    }
+    const activeSources = references.length ? assetSources(current.scope) : undefined;
+    if (note.version !== current.note.version || references.some(({ url, source }) => JSON.stringify(activeSources?.get(url)) !== JSON.stringify(source))) {
+      throw new NoteValidationError("The shared page changed. Try cloning it again.", 409);
+    }
+  };
+  assertSourceCurrent();
+  const result = await importNoteArchive({
+    ownerId, projectId: null, parentId: null,
+    idempotencyKey, idempotencyScope,
+    file: new File([new Uint8Array(bytes)], "clone.zip"), assertSourceCurrent,
+  });
+  return { access: "ok" as const, noteId: result.rootIds[0] };
+}
+
 /** Every file request repeats grant, current membership, subtree and exact-reference checks. */
 export async function getSharedNoteAsset(token: string, original: string, req: Request): Promise<Response | null> {
   const scope = sharedScope(token);
@@ -288,18 +425,9 @@ export async function getSharedNoteAsset(token: string, original: string, req: R
   if (!scope || !canView(scope.share, credential)) return null;
   const source = assetSources(scope).get(original);
   if (!source) return null;
-  let file: string;
-  let meta: { name: string; mimeType: string };
-  if (source.kind === "note") {
-    const resolved = await resolveNoteFile(source.noteId, source.attachmentId, source.ownerId);
-    if (!resolved || typeof resolved.meta?.name !== "string" || typeof resolved.meta?.mimeType !== "string") return null;
-    file = resolved.path;
-    meta = { name: resolved.meta.name, mimeType: resolved.meta.mimeType };
-  } else {
-    try { file = completedUploadPath(source.ownerId, source.uploadId); }
-    catch { return null; }
-    meta = source.meta;
-  }
+  const asset = await resolveSharedAsset(source);
+  if (!asset) return null;
+  const { file, meta } = asset;
   // File metadata resolution can await I/O. Recheck after it so a revoked grant or moved
   // page cannot complete an authorization check against an earlier subtree.
   const current = sharedScope(token);

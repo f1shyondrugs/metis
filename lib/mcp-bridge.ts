@@ -278,6 +278,7 @@ export const CORE_MCP_TOOL_ALLOWLIST = [
   "ledger_review",
   "audio_fingerprint",
   "write_todos",
+  "complete_goal",
   "update_chat_title",
   "update_chat_keywords",
   "list_projects",

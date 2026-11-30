@@ -9,6 +9,7 @@ export type UploadTask = {
 type InternalTask = {
   state: UploadTask; file: File; serverId?: string; xhr?: XMLHttpRequest; startedAt: number;
   resolve: (result: UploadedFile) => void; reject: (error: Error) => void; promise: Promise<UploadedFile>;
+  question?: { chatId: string; questionId: string };
   dismissed?: boolean; initialOffset?: number;
   onComplete?: (file: UploadedFile) => Promise<void>; result?: UploadedFile;
 };
@@ -61,7 +62,7 @@ async function run(task: InternalTask) {
   task.state.status = "uploading"; task.state.error = undefined; publish();
   try {
     if (!task.serverId) {
-      const created = await json("/api/file-uploads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: task.file.name, mimeType: task.file.type, size: task.file.size }) });
+      const created = await json("/api/file-uploads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: task.file.name, mimeType: task.file.type, size: task.file.size, question: task.question }) });
       task.serverId = created.id;
     }
     if ((task.state.status as string) === "cancelled") throw new Error("Upload cancelled");
@@ -106,13 +107,13 @@ function pump() {
     running++; void run(task);
   }
 }
-export function startUpload(file: File, options: { label: string; onComplete?: (file: UploadedFile) => Promise<void> }) {
+export function startUpload(file: File, options: { label: string; question?: InternalTask["question"]; onComplete?: (file: UploadedFile) => Promise<void> }) {
   if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new Error("Choose a non-empty file.");
   const id = createClientId();
   let resolve!: InternalTask["resolve"], reject!: InternalTask["reject"];
   const promise = new Promise<UploadedFile>((yes, no) => { resolve = yes; reject = no; });
   void promise.catch(() => {});
-  tasks.set(id, { state: { id, name: file.name, size: file.size, loaded: 0, status: "queued", label: options.label }, file, startedAt: 0, resolve, reject, promise, onComplete: options.onComplete });
+  tasks.set(id, { state: { id, name: file.name, size: file.size, loaded: 0, status: "queued", label: options.label }, file, startedAt: 0, resolve, reject, promise, question: options.question, onComplete: options.onComplete });
   publish(); pump(); return id;
 }
 export function waitForUpload(id: string): Promise<UploadedFile> {

@@ -20,9 +20,12 @@ const changes: string[] = [];
 const keys: string[] = [];
 const queries: Array<ComposerMentionQuery | null> = [];
 const selections: Array<[number, number]> = [];
-function render(value: string, syncNonce = 0) {
+const overflow: boolean[] = [];
+const onOverflowChange = (next: boolean) => overflow.push(next);
+function render(value: string, syncNonce = 0, fillHeight = false) {
   flushSync(() => root.render(
     <RichComposerInput ref={editorRef} value={value} syncNonce={syncNonce}
+      fillHeight={fillHeight} onOverflowChange={onOverflowChange}
       mentionLabels={["Old note"]} placeholder="Message Metis…" aria-label="Fixture composer"
       onChange={(value) => changes.push(value)}
       onKeyDown={(event) => keys.push(event.key)}
@@ -80,6 +83,21 @@ async function run() {
     "literal placeholder text is a valid message");
   render("a\u00a0b\n**bold**", 4);
   check(composerPlainText(editor) === "a\u00a0b\n**bold**", "native text preserves NBSP and rich-text source");
+  const longDraft = Array.from({ length: 30 }, (_, index) => `Draft line ${index + 1}`).join("\n");
+  render(longDraft, 5);
+  editor.setSelectionRange(4, 9);
+  const beforeToggle = changes.length;
+  check(overflow.at(-1) === true && editor.style.height === "180px", "long draft overflows compact composer");
+  render(longDraft, 5, true);
+  check(editor.style.height === "" && document.activeElement === editor, "expanded height uses existing focused textarea");
+  check(editor.selectionStart === 4 && editor.selectionEnd === 9 && editor.value === longDraft,
+    "expanded editor keeps the selected text and exact draft");
+  render(longDraft, 5);
+  check(editor.style.height === "180px" && editor.selectionStart === 4 && editor.selectionEnd === 9,
+    "leaving fullscreen restores compact height, not the selection");
+  check(changes.length === beforeToggle, "switching layouts does not write or send the draft");
+  render("Short draft", 6);
+  check(overflow.at(-1) === false, "replacing draft with short text removes overflow");
   check(host.querySelector("textarea") === editor, "editor remains mounted across all transitions");
 }
 void run().then(async () => {

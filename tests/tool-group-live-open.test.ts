@@ -23,7 +23,7 @@ test("chat canvas cards hydrate live markdown instead of empty edit payloads", (
   assert.match(card, /<WorkspaceCard kind="canvas"/);
   const workspaceCard = readFileSync(new URL("../components/workspace-card.tsx", import.meta.url), "utf8");
   assert.match(workspaceCard, /workspace-card-preview max-h-72 overflow-auto/);
-  assert.match(toolGroup, /loadToolPayload\(url\)\.then\(payload => onOpenWorkspace\?\.\(\{ \.\.\.tool, \.\.\.payload \}\)\)/);
-  assert.match(shell, /workspaceIdFromLink\(preview\?\.workspaceLink, tool\.kind\)/);
+  assert.match(toolGroup, /resolveWorkspaceToolOpen\(tool\)/);
+  assert.match(shell, /savedWorkspaceId \?\? workspaceIdFromLink\(/);
   assert.match(shell, /workspaces=\{workspaces\}/);
 });

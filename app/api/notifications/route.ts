@@ -2,6 +2,7 @@ import { getAuthenticatedUserId } from "@/lib/auth";
 import { createNotification, getNotificationFeed, setNotificationPrefs, notificationDeliverySummary } from "@/lib/notification-store";
 import { listRemoteClients } from "@/lib/remote-clients";
 import { notificationCapability } from "@/lib/notification-remote";
+import { requestOriginAllowed } from "@/lib/request-network";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const response = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -16,8 +17,14 @@ export async function GET(req: Request) {
 export async function PATCH(req: Request) {
   const ownerId = await getAuthenticatedUserId(req);
   if (!ownerId) return response({ error: "Unauthorized" },401);
-  try { return response({prefs:setNotificationPrefs(ownerId,await req.json())}); }
-  catch { return response({error:"Invalid preferences or unavailable remote client"},400); }
+  try {
+    const input: unknown = await req.json();
+    if (input && typeof input === "object" && Object.hasOwn(input, "sleepMode") &&
+        (!requestOriginAllowed(req) || req.headers.get("sec-fetch-site") === "cross-site")) {
+      return response({error:"Invalid origin"},403);
+    }
+    return response({prefs:setNotificationPrefs(ownerId,input)});
+  } catch { return response({error:"Invalid preferences or unavailable remote client"},400); }
 }
 export async function POST(req: Request) {
   const ownerId = await getAuthenticatedUserId(req);

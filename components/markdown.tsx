@@ -338,6 +338,7 @@ export const Markdown = memo(function Markdown({
   thinkingDurationMs,
   editableFiles = false,
   publicShare: suppliedShare,
+  inlineAssistantImages = false,
   animateText = streaming,
   initialBornAt,
 }: {
@@ -347,6 +348,7 @@ export const Markdown = memo(function Markdown({
   thinkingDurationMs?: number;
   editableFiles?: boolean;
   publicShare?: PublicMarkdownShare;
+  inlineAssistantImages?: boolean;
   animateText?: boolean;
   initialBornAt?: number;
 }) {
@@ -372,14 +374,19 @@ export const Markdown = memo(function Markdown({
         const src = typeof props.src === "string" ? publicMarkdownImageUrl(props.src, publicShare) : undefined;
         return src ? <img src={src} alt={props.alt || "Image"} title={props.title} loading="lazy" referrerPolicy="no-referrer" /> : <span>{props.alt || "Image unavailable"}</span>;
       }
+      if (inlineAssistantImages) {
+        return typeof props.src === "string" && props.src
+          ? <img src={props.src} alt={props.alt ?? "Image"} title={props.title} loading="lazy" referrerPolicy="no-referrer" className="inline-block h-auto max-h-[70dvh] max-w-full rounded-md object-contain" />
+          : <span>{props.alt || "Image unavailable"}</span>;
+      }
       return typeof props.src === "string" && isFileUrl(props.src) ? <FileEmbed file={{url:props.src,name:props.alt || "Image",mimeType:mimeTypeFromFileName(props.alt || "image.png")}} className="my-2 max-h-96"/> : <img {...props} alt={props.alt || "Image"}/>;
     },
-    p: ({children}: HTMLAttributes<HTMLParagraphElement>) => Children.toArray(children).some(child => isValidElement<{href?:string;src?:string}>(child) && isFileUrl(child.props.src || "")) ? <div className="my-2">{children}</div> : <p>{children}</p>,
+    p: ({children}: HTMLAttributes<HTMLParagraphElement>) => !inlineAssistantImages && Children.toArray(children).some(child => isValidElement<{href?:string;src?:string}>(child) && isFileUrl(child.props.src || "")) ? <div className="my-2">{children}</div> : <p>{children}</p>,
     table: (props: HTMLAttributes<HTMLTableElement>) => <div className="max-w-full overflow-x-auto"><table {...props}/></div>,
     input: (props: InputHTMLAttributes<HTMLInputElement>) => (
       <TaskCheckbox {...props} interactive={interactiveTasks && !publicShare} />
     ),
-  }), [editableFiles, interactiveTasks, noteHeadings, publicShare, streaming]);
+  }), [editableFiles, inlineAssistantImages, interactiveTasks, noteHeadings, publicShare, streaming]);
   const [arrivalState, setArrivalState] = useState(() => initialStreamingArrival(source, Date.now(), initialBornAt));
   const arrival = appendStreamingArrival(arrivalState, source, Date.now());
   if (arrival !== arrivalState) setArrivalState(arrival);
@@ -410,6 +417,7 @@ export const Markdown = memo(function Markdown({
               interactiveTasks={interactiveTasks}
               editableFiles={editableFiles}
               publicShare={publicShare}
+              inlineAssistantImages={inlineAssistantImages}
               thinkingDurationMs={thinkingDurationMs}
             />
           ) : null,
@@ -423,7 +431,7 @@ export const Markdown = memo(function Markdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, [remarkMathTablePipes, {marker:protectedMath.marker}], remarkChatIcons]}
         rehypePlugins={rehypePlugins}
-        urlTransform={publicShare ? (url, key) => (key === "src" ? publicMarkdownImageUrl(url, publicShare) : publicMarkdownLinkTarget(url, publicShare) ? url : undefined) || "" : transformMarkdownUrl}
+        urlTransform={publicShare ? (url, key) => (key === "src" ? publicMarkdownImageUrl(url, publicShare) : publicMarkdownLinkTarget(url, publicShare) ? url : undefined) || "" : (url, key) => inlineAssistantImages && key === "src" ? defaultUrlTransform(url) : transformMarkdownUrl(url)}
         components={markdownComponentsWithCode}
       >
         {source}
@@ -440,11 +448,13 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
   thinkingDurationMs,
   streaming = true,
   initialBornAt,
+  inlineAssistantImages,
 }: {
   content: string;
   thinkingDurationMs?: number;
   streaming?: boolean;
   initialBornAt?: number;
+  inlineAssistantImages?: boolean;
 }) {
   const [shown, setShown] = useState(content);
   const latestRef = useRef(content);
@@ -476,5 +486,5 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
     if (timerRef.current != null) window.clearTimeout(timerRef.current);
   }, []);
 
-  return <Markdown content={streaming ? shown : content} streaming={streaming} animateText initialBornAt={initialBornAt} thinkingDurationMs={thinkingDurationMs} />;
+  return <Markdown content={streaming ? shown : content} streaming={streaming} animateText initialBornAt={initialBornAt} thinkingDurationMs={thinkingDurationMs} inlineAssistantImages={inlineAssistantImages} />;
 });

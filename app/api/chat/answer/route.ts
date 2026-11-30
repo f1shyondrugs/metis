@@ -9,6 +9,8 @@ import { userInputProgress } from "@/lib/user-input-progress";
 import { transaction } from "@/lib/sqlite";
 import { browserLoginRequest, browserLoginSameOrigin } from "@/lib/browser-login-client";
 import { requiresProtectedCredentials } from "@/lib/mcp-core/credential-question-policy.mjs";
+import { resolveQuestionUploads, questionAgentAttachments, parseQuestionUploadIds } from "@/lib/question-uploads";
+import type { StoredAttachment } from "@/lib/uploads";
 import {mcpInputStatus} from "@/lib/mcp-protected-input";
 
 export const runtime = "nodejs";
@@ -18,7 +20,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: { questionId?: unknown; answers?: unknown; values?: unknown; version?: unknown; cancelled?: unknown };
+  let body: { questionId?: unknown; answers?: unknown; values?: unknown; version?: unknown; cancelled?: unknown; uploadIds?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -34,6 +36,15 @@ export async function POST(req: Request) {
   if (!pending) return Response.json({ error: "Question not found" }, { status: 404 });
   if (body.cancelled !== undefined && typeof body.cancelled !== "boolean") return Response.json({ error: "Invalid cancellation" }, { status: 400 });
   const cancelled = body.cancelled === true;
+  if (body.uploadIds !== undefined && (!userId || cancelled || !pending.ordinaryUploads || pending.secureBrowserInput)) {
+    return Response.json({ error: "Question uploads are not available" }, { status: 400 });
+  }
+  if (body.uploadIds !== undefined && pending.status === "answered") {
+    try {
+      const ids = parseQuestionUploadIds(body.uploadIds);
+      if (JSON.stringify(ids) !== JSON.stringify((pending.attachments ?? []).map(file => file.id))) throw new Error();
+    } catch { return Response.json({ error: "Invalid or unavailable question uploads." }, { status: 400 }); }
+  }
   if (pending.status !== "waiting_for_user" && !(cancelled ? pending.cancelled : pending.status === "answered")) {
     return Response.json({ error: "This form is no longer available. Refresh the chat." }, { status: 409 });
   }
@@ -60,20 +71,30 @@ export async function POST(req: Request) {
     }
   }
   return transaction(() => {
-    const firstAnswer = getPendingQuestion(questionId, userId)?.status === "waiting_for_user";
+    const current = getPendingQuestion(questionId, userId);
+    const firstAnswer = current?.status === "waiting_for_user";
+    let attachments: StoredAttachment[] | undefined;
+    if (body.uploadIds !== undefined && firstAnswer) {
+      if (version !== current?.version || !getChatMetadata(pending.chatId, userId)) {
+        return Response.json({ error: "This form is no longer available. Refresh the chat." }, { status: 409 });
+      }
+      try { attachments = resolveQuestionUploads(userId!, { questionId, chatId: pending.chatId }, body.uploadIds); }
+      catch { return Response.json({ error: "Invalid or unavailable question uploads." }, { status: 400 }); }
+    }
     const beforeChat = firstAnswer ? getChat(pending.chatId, userId) : null;
     const progress = userInputProgress(beforeChat?.messages ?? []);
-    const resolved = cancelled ? cancelQuestionAsResponse(questionId, userId, version) : resolveQuestion(questionId, input, userId, version);
+    const resolved = cancelled ? cancelQuestionAsResponse(questionId, userId, version) : resolveQuestion(questionId, input, userId, version, attachments);
     if (!resolved) return Response.json({ error: "This form is no longer available. Refresh the chat." }, { status: 409 });
     const answerId = `question-answer-${questionId}`;
     let answerMessage = getChatMessage(resolved.chatId, answerId, userId);
-    if (resolved.summary && !answerMessage) {
+    if ((resolved.summary || resolved.attachments?.length) && !answerMessage) {
       answerMessage = appendIndexedMessageInTransaction(resolved.chatId, {
-        id: answerId, role: "user", content: resolved.summary,
+        id: answerId, role: "user", content: resolved.summary ?? "",
+        ...(resolved.attachments?.length ? { attachments: resolved.attachments } : {}),
         questionAnswer: {
           questionId,
           ...questionAnswerAnchor((beforeChat ?? getChat(resolved.chatId, userId))?.messages ?? [], questionId, { cursorFallback: true }),
-          ...(!resolved.cancelled && resolved.values ? { display: questionAnswerDisplay(pending.questions, resolved.values, resolved.summary) } : {}),
+          ...(!resolved.cancelled && resolved.values ? { display: questionAnswerDisplay(pending.questions, resolved.values, resolved.summary ?? "") } : {}),
         },
       }, userId);
     }
@@ -83,7 +104,7 @@ export async function POST(req: Request) {
         heartbeatAt: resolved.heartbeatAt,
         questionId,
         progress,
-        resumePrompt: resolved.cancelled ? "The user cancelled the pending question (User cancelled). Acknowledge the cancellation. Do not infer answers, approval, or permission; stop work that depends on the cancelled input." : `The user answered the pending question with: ${JSON.stringify({ values: resolved.values, answers: resolved.answers, summary: resolved.summary })}`,
+        resumePrompt: resolved.cancelled ? "The user cancelled the pending question (User cancelled). Acknowledge the cancellation. Do not infer answers, approval, or permission; stop work that depends on the cancelled input." : `The user answered the pending question with: ${JSON.stringify({ values: resolved.values, answers: resolved.answers, summary: resolved.summary, attachments: questionAgentAttachments(resolved.chatId, userId, resolved.attachments) })}`,
       });
       releaseUserInputWait(resolved.jobId);
     }

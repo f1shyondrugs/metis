@@ -5,6 +5,7 @@ import { SettingsApplicationLogs } from "@/components/settings-application-logs"
 import { PublicShareUrlHint, usePublicBaseUrl } from "@/components/public-base-url";
 import { chatShareUrl } from "@/lib/public-base-url";
 import { DesktopDeviceSettings, RemoteClientInstallActions } from "@/components/desktop-device-settings";
+import { DESKTOP_APP_DOWNLOAD_URL } from "@/lib/desktop-bridge";
 import { RecentlyDeletedChats } from "@/components/recently-deleted-chats";
 import { AdminToolPolicyPanel } from "@/components/admin-tool-policy-panel";
 import { NamedVaultEntriesPanel } from "@/components/named-vault-entries";
@@ -427,7 +428,7 @@ function SettingsExternalLinks() {
                     </a>
                   </Button>
                   <Button asChild variant="outline" className="col-span-2 h-11 w-full justify-between px-3">
-                    <a href="https://github.com/f1shyondrugs/Metis-Apps/releases/latest" target="_blank" rel="noopener noreferrer">
+                    <a href={DESKTOP_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
                       <span className="flex items-center gap-2">
                         <Download className="size-4" aria-hidden="true" /> Desktop app download
                       </span>
@@ -2439,7 +2440,7 @@ export function SettingsPanel({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-start gap-2">
-                    <DesktopDeviceSettings />
+                    <DesktopDeviceSettings downloadInBrowser />
                     <Button type="button" size="action" onClick={() => setRemotePairStep("os")} disabled={remoteBusy}>
                       <Plus data-icon="inline-start" />
                       Add client

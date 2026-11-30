@@ -10,6 +10,7 @@ import path from "node:path";
 import { hashSharePassword, verifySharePassword } from "@/lib/share-password";
 import { createChatShareAccess, validChatShareAccess } from "@/lib/chat-share-access";
 import { chatShareAssets } from "@/lib/chat-share-assets";
+import { parseSharePreview, type SharePreview } from "@/lib/share-preview-metadata";
 import { getDatabase, parseData, transaction } from "@/lib/sqlite";
 import { config } from "@/lib/config";
 import { recordChatTitleChange } from "@/lib/chat-title-revert";
@@ -38,8 +39,10 @@ import { BoundedSnapshotCache } from "@/lib/snapshot-cache";
 import { readChatVersion } from "@/lib/chat-version-index";
 import { RUNTIME_MODES } from "@/lib/runtime-mode";
 import { applyChatCheckpoints } from "@/lib/chat-checkpoints";
-import { pageIsReady, pageState, readChatPage, rebuildChatPage, syncChatPage, syncChatCheckpointPage, syncChatAppendedPage } from "@/lib/chat-page-store";
+import { pageIsReady, pageState, readChatPage, rebuildChatPage, syncChatPage, syncChatCheckpointPage, syncChatAppendedPage, advanceChatContextRevision } from "@/lib/chat-page-store";
 import { recordChatSyncEvent, type ChatSyncEventKind } from "@/lib/chat-sync";
+import { changeChatShareNote, publicChatNoteArtifacts, validateInitialChatShareNotes, type ChatShareNoteChange, type ChatShareNoteSelection } from "@/lib/chat-share-note-artifacts";
+import { DEFAULT_CHAT_SHARE_CONTENT } from "@/lib/chat-share-defaults";
 
 const now = () => new Date().toISOString();
 
@@ -72,7 +75,7 @@ export function clearStoreCaches() {
 }
 let chatIndexCache: { key: string; expiresAt: number; chats: ChatIndexEntry[] } | null = null;
 
-export type PublicChatShare = Omit<ChatShare, "passwordHash" | "accessKey"> & { passwordProtected: boolean };
+export type PublicChatShare = Omit<ChatShare, "passwordHash" | "accessKey" | "preview" | "noteArtifacts"> & { passwordProtected: boolean };
 
 function publicShare(share?: ChatShare): PublicChatShare | undefined {
   if (!share) return undefined;
@@ -93,39 +96,50 @@ function publicShare(share?: ChatShare): PublicChatShare | undefined {
   };
 }
 
-function publicChat(chat: Chat): Omit<Chat, "ownerId"> & { share?: PublicChatShare; assets: Record<string,string> } {
-  const { ownerId: _ownerId, share, ...rest } = chat;
-  const content = {
-    attachments: share?.content?.attachments ?? true,
-    thinking: share?.content?.thinking ?? false,
-    tools: share?.content?.tools ?? false,
-    suggestions: share?.content?.suggestions ?? false,
-    sources: share?.content?.sources ?? false,
-    workspaces: share?.content?.workspaces ?? false,
-  };
-  const messages = rest.messages.map((message) => ({
-    ...message,
+/** View and clone share a positive projection, never the source chat's mutable runtime state. */
+function publicChat(chat: Chat) {
+  const share = publicShare(chat.share);
+  const content = share?.content;
+  const toolsForShare = (tools: ChatMessage["tools"]) => tools?.filter((tool) => {
+    if (tool.kind === "plan" || tool.kind === "canvas" || tool.kind === "todo") return Boolean(content?.workspaces);
+    return Boolean(content?.tools);
+  });
+  const messages = chat.messages.map((message): ChatMessage => ({
+    id: message.id,
+    role: message.role,
+    createdAt: message.createdAt,
     content:
-      !content.sources && message.role === "assistant"
+      !content?.sources && message.role === "assistant"
         ? message.content.replace(/```sources\s*[\s\S]*?```/gi, "").replace(/\n{3,}/g, "\n\n").trim()
         : message.content,
-    ...(content.attachments ? {} : { attachments: undefined }),
-    ...(content.thinking ? {} : { thinking: undefined }),
-    ...(content.tools
-      ? {}
-      : {
-          tools: content.workspaces
-            ? message.tools?.filter((tool) => tool.kind === "plan" || tool.kind === "canvas" || tool.kind === "todo")
-            : undefined,
-        }),
-    ...(content.suggestions ? {} : { suggestions: undefined }),
+    errorMessage: message.errorMessage,
+    referenceText: message.referenceText,
+    references: message.references?.map(({ kind, id, label }) => ({ kind, id, label })),
+    ...(content?.attachments ? { attachments: message.attachments } : {}),
+    ...(content?.thinking ? { thinking: message.thinking } : {}),
+    ...(content?.suggestions ? { suggestions: message.suggestions } : {}),
+    tools: toolsForShare(message.tools),
+    ...(message.runMetadata ? {
+      runMetadata: {
+        modelId: message.runMetadata.modelId,
+        outputTokens: message.runMetadata.outputTokens,
+        completedAt: message.runMetadata.completedAt,
+      },
+    } : {}),
   }));
   return {
-    ...rest,
+    id: chat.id,
+    title: chat.title,
+    createdAt: chat.createdAt,
+    updatedAt: chat.updatedAt,
     messages,
-    assets: content.attachments && share ? chatShareAssets(chat.id,share.id,messages) : {},
-    ...(content.workspaces ? {} : { workspaces: undefined, canvas: undefined }),
-    ...(publicShare(share) ? { share: publicShare(share) } : {}),
+    assets: content?.attachments && share ? chatShareAssets(chat.id,share.id,messages) : {},
+    ...(content?.workspaces ? {
+      workspaces: chat.workspaces?.map(({ id, type, name, content, createdAt, updatedAt, version }) =>
+        ({ id, type, name, content, createdAt, updatedAt, version })),
+      canvas: chat.canvas,
+    } : {}),
+    ...(share ? { share } : {}),
   };
 }
 
@@ -470,7 +484,7 @@ export function getChatPage(
     if(!size || size.bytes>64*1024)return null;
     rebuildChatPage(db,id);
   }
-  const page=readChatPage(db,id,messageLimit,messageOffset,before);
+  const page=readChatPage(db,id,messageLimit,messageOffset,before,ownerId);
   if(!page)return null;
   if(page.chat.incognito && page.chat.expiresAt && Date.parse(page.chat.expiresAt)<=Date.now())return null;
   return {...page,chat:chatForUser({...page.chat,...getChatActivity(id)},ownerId)};
@@ -548,6 +562,7 @@ function saveChatInternal(chat: Chat, options?: { touchUpdatedAt?: boolean; sync
     if (state?.metadata && state.ready_revision === state.revision) {
       db.prepare("UPDATE chat_page_state SET metadata=?,ready_revision=revision WHERE chat_id=?")
         .run(JSON.stringify(metadata), updated.id);
+      advanceChatContextRevision(db,updated.id,state.revision,state.revision+1);
     }
   } else getDatabase()
     .prepare(
@@ -890,6 +905,14 @@ export function updateChat(
         if (references.length) merged.goalReferences = references;
         else delete merged.goalReferences;
       }
+      // Ignore client-provided epochs, even on generic session patches.
+      delete merged.goalRevision;
+      if (merged.goal) {
+        const goalEdited = "goal" in patch.sessionState || "goalReferences" in patch.sessionState
+          || "goalOriginChatId" in patch.sessionState;
+        if (goalEdited) merged.goalRevision = randomUUID();
+        else if (previous.goalRevision) merged.goalRevision = previous.goalRevision;
+      }
       next.sessionState = merged;
     }
     const projectModel = projectModelOverride(next.projectId, next.ownerId);
@@ -993,6 +1016,9 @@ export function updateChatShare(
     active?: boolean;
     password?: string | null;
     content?: ChatShare["content"];
+    preview?: SharePreview | null;
+    noteArtifact?: ChatShareNoteChange;
+    initialNotes?: ChatShareNoteSelection[];
   },
   ownerId?: string,
 ) {
@@ -1001,6 +1027,15 @@ export function updateChatShare(
     if (!chat || (chat.projectId && ownerId && projectRole(chat.projectId,ownerId)!=="owner")) return null;
     const timestamp = now();
     const current = chat.share;
+    // A metadata edit must never create a public link as a side effect.
+    if (!current && patch.preview !== undefined) return null;
+    const preview = patch.preview === undefined ? current?.preview
+      : patch.preview === null ? undefined : parseSharePreview(patch.preview);
+    if (preview === null) return null;
+    const noteArtifacts = patch.initialNotes !== undefined
+      ? (patch.active === true && !patch.noteArtifact ? validateInitialChatShareNotes(chat, ownerId, patch.initialNotes) : null)
+      : patch.noteArtifact ? changeChatShareNote(chat, ownerId, patch.noteArtifact) : current?.noteArtifacts;
+    if (noteArtifacts === null) return null;
     const share: ChatShare = {
       id: current?.id || randomUUID(),
       accessKey: randomUUID(),
@@ -1008,7 +1043,9 @@ export function updateChatShare(
       createdAt: current?.createdAt || timestamp,
       updatedAt: timestamp,
       ...(current?.passwordHash ? { passwordHash: current.passwordHash } : {}),
-      ...(!current ? { content: { attachments: true, thinking: true, tools: true, suggestions: true, sources: true, workspaces: true } }
+      ...(preview && Object.keys(preview).length ? { preview } : {}),
+      ...(noteArtifacts?.length ? { noteArtifacts } : {}),
+      ...(!current ? { content: { ...DEFAULT_CHAT_SHARE_CONTENT } }
         : current.content ? { content: { ...current.content } } : {}),
     };
     if (patch.password !== undefined) {
@@ -1052,14 +1089,16 @@ function findChatByShareId(shareId: string) {
   return chat?.share?.id === trimmed && chat.share.active ? chat : null;
 }
 
-export function getChatByShareId(shareId: string, password?: string, credential?: string) {
+export function getChatByShareId(shareId: string, password?: string, credential?: string, options?: { includeNoteArtifacts?: boolean }) {
   if (!shareId.trim()) return { status: "not_found" as const };
   const chat = findChatByShareId(shareId);
   if (!chat?.share || !chat.share.active) return { status: "not_found" as const };
   if (chat.share.passwordHash && (!password || !verifySharePassword(password, chat.share.passwordHash)) && !validChatShareAccess(chat.share,credential)) {
     return { status: "password_required" as const, share: publicShare(chat.share) };
   }
-  return { status: "ok" as const, chat: publicChat(chat), ownerId: chat.ownerId };
+  const noteArtifacts = options?.includeNoteArtifacts ? publicChatNoteArtifacts(chat) : undefined;
+  return { status: "ok" as const, chat: publicChat(chat), ownerId: chat.ownerId,
+    ...(noteArtifacts?.length ? { noteArtifacts } : {}) };
 }
 
 export function unlockChatShare(shareId: string, password: string) {
@@ -1078,20 +1117,19 @@ export function cloneChatByShareId(shareId: string, password: string | undefined
 
     const timestamp = now();
     const clonedId = randomUUID();
+    const visible = publicChat(source);
     const cloned: Chat = {
-      ...source,
       id: clonedId,
       ownerId,
+      title: visible.title,
+      messages: visible.messages,
+      ...(visible.workspaces ? { workspaces: visible.workspaces } : {}),
+      ...(visible.canvas ? { canvas: visible.canvas } : {}),
+      lastMessageSent: visible.messages.at(-1)?.createdAt,
       createdAt: timestamp,
       updatedAt: timestamp,
       runStatus: "idle",
     };
-    delete cloned.share;
-    delete cloned.agentId;
-    delete cloned.runUpdatedAt;
-    delete cloned.pendingQuestion;
-    delete cloned.pendingApproval;
-    delete cloned.approvedPatterns;
 
     const attachments = cloned.messages.flatMap((message) => message.attachments || []);
     if (attachments.length) {

@@ -1,9 +1,10 @@
 "use client";
 import type{ReferenceResult}from"@/lib/reference-search";
+import {Folder} from "lucide-react";
 import{LinkIcon}from"./link-icon";import{NoteIcon}from"./notes/note-icon";import{NotebookProjectIcon}from"./notes/notebook-project-icon";import{AutomationIcon}from"./automation-icon";
 export function ReferenceResultIcon({item}:{item:ReferenceResult}){
  return <span data-reference-result-icon={item.kind} className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-  {item.kind==="note"?<NoteIcon value={item.icon} className="size-4"/>:item.kind==="automation"?<AutomationIcon value={item.icon}/>:<LinkIcon kind={item.kind} className="!mr-0 !size-4"/>}
+  {item.kind==="note"?<NoteIcon value={item.icon} className="size-4"/>:item.kind==="automation"?<AutomationIcon value={item.icon}/>:item.kind==="file"&&item.path?.endsWith("/")?<Folder className="size-4" aria-hidden/>:<LinkIcon kind={item.kind} className="!mr-0 !size-4"/>}
  </span>;
 }
 export function ReferenceResultMetadata({item}:{item:ReferenceResult}){

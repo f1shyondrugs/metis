@@ -1,23 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Monitor } from "lucide-react";
+import { useState } from "react";
+import { Download, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-import { desktopBridge } from "@/lib/desktop-bridge";
+import { DESKTOP_APP_DOWNLOAD_URL, desktopBridge, useDesktopAvailable } from "@/lib/desktop-bridge";
 
 export function DesktopDeviceSettings({
   buttonLabel = "Open Remote Client Device Settings",
   buttonClassName,
+  downloadInBrowser = false,
 }: {
   buttonLabel?: string;
   buttonClassName?: string;
+  downloadInBrowser?: boolean;
 }) {
-  const [available, setAvailable] = useState(false);
+  const available = useDesktopAvailable();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { setAvailable(Boolean(desktopBridge())); }, []);
-  if (!available) return null;
+  if (available === null) return null;
+  if (!available) {
+    return downloadInBrowser ? (
+      <Button asChild variant="outline" size="action" className={buttonClassName}>
+        <a href={DESKTOP_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+          <Download data-icon="inline-start" aria-hidden="true" />
+          Download the desktop app
+        </a>
+      </Button>
+    ) : null;
+  }
 
   async function open() {
     const bridge = desktopBridge();

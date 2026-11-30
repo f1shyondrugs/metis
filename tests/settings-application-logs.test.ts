@@ -142,20 +142,32 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     seedAudit.run("remote-member-error", member.id, "error", iso(now + 5));
     seedAudit.run("remote-member-denied", member.id, "denied", iso(now + 6));
     seedAudit.run("remote-member-completed", member.id, "completed", iso(now + 7));
-    seedAudit.run("remote-member-old", member.id, "unknown", iso(now - 8 * 86_400_000));
+    seedAudit.run("remote-member-running", member.id, "running", iso(now + 8));
+    seedAudit.run("remote-member-invalid", member.id, "Completed", iso(now + 9));
+    seedAudit.run("remote-member-old", member.id, "completed", iso(now - 8 * 86_400_000));
+    seedAudit.run("remote-member-future", member.id, "completed", iso(Date.now() + 60_000));
     seedAudit.run("remote-admin-error", admin.id, "error", iso(now + 7));
-    const memberRemote = [
-      { ts: now + 6, source: "remote-audit", level: "warn" },
-      { ts: now + 5, source: "remote-audit", level: "error" },
-    ];
-    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit")).json(), { logs: memberRemote });
-    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=warn")).json(), { logs: memberRemote.slice(0, 1) });
-    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=info")).json(), { logs: [] });
+    seedAudit.run("remote-admin-completed", admin.id, "completed", iso(now + 8));
+    const memberInfo = { ts: now + 7, source: "remote-audit", level: "info" };
+    const memberWarning = { ts: now + 6, source: "remote-audit", level: "warn" };
+    const memberError = { ts: now + 5, source: "remote-audit", level: "error" };
+    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit")).json(), {
+      logs: [memberInfo, memberWarning, memberError],
+    });
+    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=warn")).json(), { logs: [memberWarning] });
+    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=error")).json(), { logs: [memberError] });
+    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=info&userId=" + admin.id)).json(), {
+      logs: [memberInfo],
+    });
+    assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=info&since=" + (now + 8))).json(), {
+      logs: [],
+    });
+    assert.deepEqual(await (await read(memberCookie, "?level=info&limit=1")).json(), { logs: [memberInfo] });
     assert.deepEqual(await (await read(adminCookie, "?source=remote-audit")).json(), {
-      logs: [{ ts: now + 7, source: "remote-audit", level: "error" }],
+      logs: [{ ts: now + 8, source: "remote-audit", level: "info" }, { ts: now + 7, source: "remote-audit", level: "error" }],
     });
     assert.deepEqual(await (await read(memberCookie, "?level=warn&limit=2")).json(), {
-      logs: [memberRemote[0], { ts: now + 3, source: "system", level: "warn" }],
+      logs: [memberWarning, { ts: now + 3, source: "system", level: "warn" }],
     });
 
     await upsertUpdateHistoryEntry({

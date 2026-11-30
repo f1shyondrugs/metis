@@ -33,7 +33,7 @@ test("notification backend: owner boundaries, durable replay, ACK and API authen
   const event = (owner:string,kind:string,data:unknown={}) => db.prepare("INSERT INTO run_events(job_id,chat_id,user_id,event,data,created_at) VALUES (?,?,?,?,?,?)")
     .run(owner+"-job",owner+"-chat",owner,kind,JSON.stringify(data),now);
   await t.test("preferences reject foreign and revoked clients and default safely", () => {
-    assert.deepEqual(store.getNotificationPrefs("alice"),{toastEnabled:true,browserEnabled:false,remoteEnabled:true,agentFinishedEnabled:true,showChatTitle:false,showServerDomain:false,remoteClientIds:["alice-pc"]});
+    assert.deepEqual(store.getNotificationPrefs("alice"),{sleepMode:false,toastEnabled:true,browserEnabled:false,remoteEnabled:true,agentFinishedEnabled:true,showChatTitle:false,showServerDomain:false,remoteClientIds:["alice-pc"]});
     assert.throws(()=>store.setNotificationPrefs("alice",{remoteClientIds:["bob-pc"]}));
     assert.throws(()=>store.setNotificationPrefs("alice",{toastEnabled:"yes"}));
     assert.throws(()=>store.setNotificationPrefs("alice",{execute_command:"anything"}));
@@ -133,6 +133,40 @@ test("notification backend: owner boundaries, durable replay, ACK and API authen
     assert.equal(remote.notificationCapability("alice-pc","alice"),false);
     db.prepare("UPDATE remote_clients SET revoked_at=NULL WHERE id='alice-pc'").run();
     fresh.emit("close");
+  });
+  await t.test("sleep mode mutes alerts only for its owner without replay or lost inbox history", async () => {
+    const original = store.getNotificationPrefs("alice");
+    const pending = store.createNotification("alice", { title: "Pending before sleep" });
+    assert.equal(store.notificationDeliverySummary("alice", pending.id).status, "queued");
+    assert.throws(() => store.setNotificationPrefs("alice", { sleepMode: "true" }));
+
+    const sleep = store.setNotificationPrefs("alice", { sleepMode: true });
+    assert.deepEqual(sleep, { ...original, sleepMode: true });
+    assert.equal(store.getNotificationPrefs("alice").sleepMode, true);
+    assert.equal(store.getNotificationPrefs("bob").sleepMode, false);
+    const silent = store.createNotification("alice", { title: "Recorded during sleep" });
+    assert.equal(store.notificationDeliverySummary("alice", silent.id).status, "disabled");
+    const feed = store.getNotificationFeed("alice", pending.sequence);
+    assert.equal(feed.cursor, silent.sequence);
+    assert.deepEqual(feed.notifications, []);
+
+    const socket = new FakeSocket();
+    remote.bindNotificationSession(socket, "alice-pc", "alice");
+    socket.message({ type: "heartbeat", nativeNotifications: true });
+    assert.equal(await remote.sendRemoteNotification("alice-pc", "alice", pending, 20), false);
+    assert.deepEqual(socket.sent, []);
+    const other = store.createNotification("bob", { title: "Still delivered to other accounts" });
+    assert.equal(store.notificationDeliverySummary("bob", other.id).status, "queued");
+
+    assert.deepEqual(store.setNotificationPrefs("alice", { sleepMode: false }), original);
+    assert.equal(store.notificationDeliverySummary("alice", pending.id).status, "not_queued");
+    assert.equal(store.notificationDeliverySummary("alice", silent.id).status, "not_queued");
+    const awake = store.createNotification("alice", { title: "After waking" });
+    assert.equal(store.notificationDeliverySummary("alice", awake.id).status, "queued");
+    assert.deepEqual(store.getNotificationFeed("alice", pending.sequence).notifications.map(record => record.id), [awake.id]);
+    const { notificationInbox } = await import("../lib/project-sharing");
+    assert.ok(notificationInbox("alice").notifications.some(record => (record as {id:string}).id === silent.id));
+    socket.emit("close");
   });
   await t.test("1,200 older offline, removed or revoked deliveries do not delay the next dispatch", async () => {
     const owner = "backlog-owner";

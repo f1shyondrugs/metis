@@ -9,7 +9,8 @@ import { chatUploadDir, isImageMime, sanitizeFileName, type StoredAttachment } f
 import { MAX_ATTACHMENTS, UPLOAD_CHUNK_BYTES, validateAttachmentSize, type UploadedFile } from "@/lib/upload-limits";
 import { validateOwnerAttachmentSize } from "@/lib/attachment-settings";
 
-type UploadSession = UploadedFile & { offset: number; complete: boolean; createdAt: number };
+export type QuestionUploadScope = { chatId: string; questionId: string };
+type UploadSession = UploadedFile & { offset: number; complete: boolean; createdAt: number; questionScope?: QuestionUploadScope };
 const locks = new Set<string>();
 function directory(ownerId: string, id: string) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error("Upload not found");
@@ -22,12 +23,12 @@ function save(ownerId: string, upload: UploadSession) {
   writeFileSync(tmp, JSON.stringify(upload));
   renameSync(tmp, path.join(dir, "metadata.json"));
 }
-export function createUpload(ownerId: string, input: { name: string; mimeType: string; size: number }, limits?: { maxBytes: number }): UploadSession {
+export function createUpload(ownerId: string, input: { name: string; mimeType: string; size: number }, limits?: { maxBytes: number; questionScope?: never } | { questionScope: QuestionUploadScope; maxBytes?: never }): UploadSession {
   if (!input.name) throw new Error("File name is required");
-  if (limits) validateAttachmentSize(input.size, limits.maxBytes, input.name);
+  if (limits?.maxBytes !== undefined) validateAttachmentSize(input.size, limits.maxBytes, input.name);
   else validateOwnerAttachmentSize(input.size, input.name, ownerId);
   const mimeType = input.mimeType?.split(";")[0].trim().toLowerCase().replace(/[\r\n]/g, "").slice(0, 200) || "application/octet-stream";
-  const upload: UploadSession = { id: randomUUID(), name: input.name.replace(/[\r\n]/g, "").slice(0, 255), mimeType, size: input.size, kind: isImageMime(mimeType) ? "image" : "file", offset: 0, complete: false, createdAt: Date.now() };
+  const upload: UploadSession = { id: randomUUID(), name: input.name.replace(/[\r\n]/g, "").slice(0, 255), mimeType, size: input.size, kind: isImageMime(mimeType) ? "image" : "file", offset: 0, complete: false, createdAt: Date.now(), ...(limits?.questionScope ? { questionScope: limits.questionScope } : {}) };
   const dir = directory(ownerId, upload.id);
   ensureSafeDirectory(dir);
   closeSync(openSync(path.join(dir, "file"), "wx"));
@@ -38,11 +39,23 @@ export function getUpload(ownerId: string, id: string): UploadSession {
   try { return JSON.parse(readFileSync(path.join(directory(ownerId, id), "metadata.json"), "utf8")); }
   catch { throw new Error("Upload not found"); }
 }
-export function getCompletedUpload(ownerId: string, id: string): UploadedFile {
-  const upload = getUpload(ownerId, id);
+function completedMetadata(upload: UploadSession): UploadedFile {
   if (!upload.complete || upload.offset !== upload.size) throw new Error("Upload is not complete");
   return { id: upload.id, name: upload.name, mimeType: upload.mimeType, size: upload.size, kind: upload.kind };
 }
+export function getCompletedUpload(ownerId: string, id: string): UploadedFile {
+  const upload = getUpload(ownerId, id);
+  if (upload.questionScope) throw new Error("Upload not found");
+  return completedMetadata(upload);
+}
+
+export function getCompletedQuestionUpload(ownerId: string, id: string, scope: QuestionUploadScope): UploadedFile {
+  const upload = getUpload(ownerId, id);
+  if (upload.id !== id || upload.questionScope?.chatId !== scope.chatId ||
+      upload.questionScope?.questionId !== scope.questionId) throw new Error("Upload not found");
+  return completedMetadata(upload);
+}
+
 export async function appendUpload(ownerId: string, id: string, offset: number, body: ReadableStream<Uint8Array> | null) {
   const key = directory(ownerId, id);
   if (locks.has(key)) throw new Error("Upload is busy");
@@ -89,7 +102,7 @@ export function completeUpload(ownerId: string, id: string): UploadedFile {
   if (upload.offset !== upload.size || statSync(path.join(dir, "file")).size !== upload.size) throw new Error("Upload is not complete");
   upload.complete = true;
   save(ownerId, upload);
-  return getCompletedUpload(ownerId, id);
+  return completedMetadata(upload);
 }
 export async function deleteUpload(ownerId: string, id: string) {
   const dir = directory(ownerId, id);
@@ -101,6 +114,15 @@ export function materializeUploads(chatId: string, ids: string[], ownerId: strin
   if (!chatId || chatId.includes("..") || /[/\\]/.test(chatId)) throw new Error("Invalid chat id");
   if (ids.length > MAX_ATTACHMENTS || new Set(ids).size !== ids.length) throw new Error("Invalid upload count");
   const uploads = ids.map((id) => getCompletedUpload(ownerId, id));
+  return materializeCompletedUploads(chatId, uploads, ownerId);
+}
+
+export function materializeQuestionUploads(ownerId: string, scope: QuestionUploadScope, ids: string[]): StoredAttachment[] {
+  return materializeCompletedUploads(scope.chatId, ids.map(id => getCompletedQuestionUpload(ownerId, id, scope)), ownerId);
+}
+
+function materializeCompletedUploads(chatId: string, uploads: UploadedFile[], ownerId: string): StoredAttachment[] {
+  if (!chatId || chatId.includes("..") || /[/\\]/.test(chatId)) throw new Error("Invalid chat id");
   const dir = chatUploadDir(chatId, ownerId);
   ensureSafeDirectory(dir,{mode:0o755});
   return uploads.map((upload) => {

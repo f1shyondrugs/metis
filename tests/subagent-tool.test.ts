@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { subagentMetadataFromTool } from "../lib/subagent-tool";
+import { subagentContinuationId, subagentMetadataFromTool } from "../lib/subagent-tool";
+
+test("continuation is only offered after reading an owned, matching, non-incognito durable chat", () => {
+  const child = { id: "child", ownerId: "owner", runStatus: "completed" as const };
+  assert.equal(subagentContinuationId("child","owner",child),"child");
+  assert.equal(subagentContinuationId("child","other",child),null);
+  assert.equal(subagentContinuationId("other","owner",child),null);
+  assert.equal(subagentContinuationId("child",undefined,child),null);
+  assert.equal(subagentContinuationId("child","owner"),null);
+  assert.equal(subagentContinuationId("child","owner",{...child,runStatus:"running"}),null);
+  assert.equal(subagentContinuationId("child","owner",{...child,runStatus:"waiting_input"}),null);
+  assert.equal(subagentContinuationId("child","owner",{...child,incognito:true}),null);
+  assert.equal(subagentContinuationId("child","owner",{...child,archived:true}),null);
+});
 
 test("provider-neutral delegate result becomes durable subagent metadata", () => {
   const result = {

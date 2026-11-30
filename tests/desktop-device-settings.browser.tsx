@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { DesktopDeviceSettings, RemoteClientInstallActions } from "../components/desktop-device-settings";
 import { Button } from "../components/ui/button";
+import { DESKTOP_APP_DOWNLOAD_URL } from "../lib/desktop-bridge";
 const params = new URLSearchParams(location.search);
 const mode = params.get("mode") || "browser";
 const install = params.get("placement") === "install";
@@ -12,7 +13,9 @@ const installers = params.get("os") === "macos"
   ? [{ url: "/mac-arm64", label: "macOS Apple Silicon" }, { url: "/mac-x64", label: "macOS Intel" }]
   : [{ url: "/windows", label: "Windows" }];
 let calls = 0;
-if (mode !== "browser") {
+const native = mode === "desktop" || mode === "error";
+if (mode === "incomplete") Object.defineProperty(window, "metisApp", { value: Object.freeze({}) });
+if (native) {
   Object.defineProperty(window, "metisApp", { value: Object.freeze({
     openDeviceSettings: async () => {
       calls++;
@@ -46,7 +49,7 @@ function Fixture() {
     <section className="flex flex-col gap-5" aria-label="Remote clients">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-sm font-medium">Remote Clients</h1><p className="mt-1 max-w-2xl text-xs text-muted-foreground">Clients use an outbound encrypted connection. New clients start in user access; administrative capabilities are never implicit.</p></div>
-        <div className="flex flex-wrap items-start gap-2"><DesktopDeviceSettings/><Button size="action">Add client</Button></div>
+        <div className="flex flex-wrap items-start gap-2"><DesktopDeviceSettings downloadInBrowser/><Button size="action">Add client</Button></div>
       </div>
       <p className="text-xs text-muted-foreground">No devices in this isolated preview.</p>
     </section>
@@ -58,7 +61,13 @@ void (async () => {
   await pause(350);
   const expectedLabel = install ? "Open Remote Client Settings" : "Open Remote Client Device Settings";
   const button = () => Array.from(document.querySelectorAll("button")).find(item => item.textContent?.trim() === expectedLabel || item.textContent?.trim() === "Opening…");
-  check(Boolean(button()) === (mode !== "browser"), "desktop action appears only when the native bridge exists");
+  check(Boolean(button()) === native, "desktop action appears only when the native bridge exists");
+  const browserDownload = Array.from(document.querySelectorAll("a")).find(link => link.textContent?.trim() === "Download the desktop app");
+  check(Boolean(browserDownload) === (!native && !install), "only the browser overview offers the generic download");
+  if (browserDownload) {
+    check(browserDownload.getAttribute("href") === DESKTOP_APP_DOWNLOAD_URL && browserDownload.target === "_blank" &&
+      browserDownload.relList.contains("noopener") && browserDownload.relList.contains("noreferrer"), "download opens the official release securely");
+  }
   if (install) {
     const downloads = Array.from(document.querySelectorAll<HTMLAnchorElement>('[aria-label="Install step"] a'));
     check(downloads.length === installers.length && downloads.every((link, index) =>
@@ -82,7 +91,7 @@ void (async () => {
       "button stays within the group and wraps only when needed");
     }
   }
-  if (mode !== "browser") {
+  if (native) {
     button()!.click(); await pause(40);
     check(button()!.disabled, "opening state prevents repeated actions");
     await pause(180);

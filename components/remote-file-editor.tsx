@@ -29,6 +29,7 @@ import { useDocumentFindTarget } from "@/components/document-find";
 type RemoteFileEditorProps = {
   cwd: string;
   onCwdChange: (cwd: string) => void;
+  onOpenPathChange?: (path: string) => void;
   fileRequest?: WorkspaceFileRequest | null;
 };
 
@@ -42,11 +43,13 @@ function languageForPath(path: string): string {
   return (extension && languages[extension]) || "plaintext";
 }
 
-export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEditorProps) {
+export function RemoteFileEditor({ cwd, onCwdChange, onOpenPathChange, fileRequest }: RemoteFileEditorProps) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [selectedPath, setSelectedPath] = useState("");
   const [diffReview, setDiffReview] = useState<(EditedFileDiffRequest & { id: number }) | null>(null);
   const displayPath = diffReview?.file.path || selectedPath;
+  useEffect(() => { onOpenPathChange?.(displayPath); }, [displayPath, onOpenPathChange]);
+  useEffect(() => () => { onOpenPathChange?.(""); }, [onOpenPathChange]);
   const [fileView, setFileView] = useState<"code" | "preview">("code");
   const [fileTextError, setFileTextError] = useState("");
   const previewKind = filePreviewKind(selectedPath);
@@ -246,6 +249,10 @@ export function RemoteFileEditor({ cwd, onCwdChange, fileRequest }: RemoteFileEd
         loadSnapshot("", { content: "", revision: "" });
         setDiffReview({ ...fileRequest.diff!, id: fileRequest.id }); setExplorerOpen(false);
       });
+      return;
+    }
+    if (fileRequest.path.endsWith("/")) {
+      runAfterUnsavedCheck(() => void loadDirectory(fileRequest.path));
       return;
     }
     if (fileRequest.path === selectedPath) { setExplorerOpen(false); if (canEditFile) setFileView("code"); setFileLocation({ ...fileRequest }); return; }

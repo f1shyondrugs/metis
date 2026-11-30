@@ -221,8 +221,39 @@ export function queryErrorLogs(query: ErrorLogQuery = {}): ErrorLogRow[] {
  * Account-facing snapshot. Free text and identifiers are deliberately not
  * selected: even the message can contain credentials or provider output.
  */
-export type AccountLogSource = ErrorLogSource | "remote-audit";
+export type AccountLogSource = ErrorLogSource | "remote-audit" | "agent-runs";
+export function isAccountLogSource(value: unknown): value is AccountLogSource {
+  return value === "remote-audit" || value === "agent-runs" || isErrorLogSource(value);
+}
 type AccountLog = { ts: number; level: ErrorLogLevel; source: AccountLogSource };
+const remoteAuditEventLevels = new Map<string, ErrorLogLevel>([
+  ["completed", "info"],
+  ["denied", "warn"],
+  ["unknown", "warn"],
+  ["error", "error"],
+]);
+
+const agentRunLevels = new Map<string, ErrorLogLevel>([
+  ["completed", "info"], ["cancelled", "info"], ["interrupted", "warn"], ["error", "error"],
+]);
+
+function ownAgentRunLogSummary(userId: string, since: number, now: number, limit: number, level?: ErrorLogLevel): AccountLog[] {
+  const statuses = [...agentRunLevels].filter(([, value]) => !level || value === level).map(([status]) => status);
+  if (!statuses.length || since > now) return [];
+  // Both the run and the personal non-incognito chat must belong to this account.
+  // Select terminal state metadata only; never select the job or chat payload.
+  const rows = withSqliteRetry(() => getDatabase().prepare(`
+    SELECT j.updated_at, j.status FROM jobs j JOIN chat_list c ON c.id = j.chat_id
+    WHERE j.user_id = ? AND c.owner_id = ? AND c.project_id IS NULL AND c.incognito = 0
+      AND j.updated_at BETWEEN ? AND ? AND j.status IN (${statuses.map(() => "?").join(", ")})
+    ORDER BY j.updated_at DESC, j.id DESC LIMIT ?
+  `).all(userId, userId, new Date(Math.ceil(since)).toISOString(), new Date(now).toISOString(), ...statuses, limit));
+  return rows.flatMap(({ updated_at, status }): AccountLog[] => {
+    const ts = typeof updated_at === "string" ? Date.parse(updated_at) : NaN;
+    const severity = typeof status === "string" ? agentRunLevels.get(status) : undefined;
+    return severity && ts >= since && ts <= now ? [{ ts, level: severity, source: "agent-runs" }] : [];
+  });
+}
 
 export function queryAccountErrorLogSummary(
   userId: string,
@@ -243,7 +274,7 @@ export function queryAccountErrorLogSummary(
     conditions.push("level = ?");
     params.push(filters.level);
   }
-  const appLogs = filters.source === "remote-audit" ? [] : withSqliteRetry(() =>
+  const appLogs = filters.source && !isErrorLogSource(filters.source) ? [] : withSqliteRetry(() =>
     getDatabase().prepare(`
       SELECT ts, level, source FROM error_logs
       WHERE ${conditions.join(" AND ")}
@@ -251,11 +282,15 @@ export function queryAccountErrorLogSummary(
     `).all(...params, limit),
   ) as AccountLog[];
 
+  const runs = !filters.source || filters.source === "agent-runs"
+    ? ownAgentRunLogSummary(userId, since, now, limit, filters.level) : [];
+  const merge = (remote: AccountLog[] = []) => [...appLogs, ...runs, ...remote].sort((a, b) => b.ts - a.ts).slice(0, limit);
+
   // Remote gateway operations already have an account-owned audit record in
   // SQLite. Do not select the action, device ID, request, response or error text.
-  if (since > now || (filters.source && filters.source !== "remote-audit") || filters.level === "info") return appLogs;
-  const statuses = filters.level === "error" ? ["error"]
-    : filters.level === "warn" ? ["denied", "unknown"] : ["error", "denied", "unknown"];
+  if (since > now || (filters.source && filters.source !== "remote-audit")) return merge();
+  const statuses = [...remoteAuditEventLevels].filter(([, level]) => !filters.level || level === filters.level).map(([status]) => status);
+  if (statuses.length === 0) return merge();
   const audit = withSqliteRetry(() =>
     getDatabase().prepare(`
       SELECT created_at, status FROM remote_audit
@@ -266,10 +301,11 @@ export function queryAccountErrorLogSummary(
   );
   const remoteLogs = audit.flatMap(({ created_at, status }): AccountLog[] => {
     const ts = typeof created_at === "string" ? Date.parse(created_at) : NaN;
-    if (!(ts >= since && ts <= now)) return [];
-    return [{ ts, source: "remote-audit", level: status === "error" ? "error" : "warn" }];
+    const level = typeof status === "string" ? remoteAuditEventLevels.get(status) : undefined;
+    if (!level || !(ts >= since && ts <= now)) return [];
+    return [{ ts, source: "remote-audit", level }];
   });
-  return [...appLogs, ...remoteLogs].sort((a, b) => b.ts - a.ts).slice(0, limit);
+  return merge(remoteLogs);
 }
 
 /** Get one full log entry (stack + context included). */

@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { SharedNotePasswordGate } from "@/components/notes/shared-note-password-gate";
-import { getSharedNote, getSharedNoteAccess, noteShareCookieName } from "@/lib/note-sharing";
+import { getPublicNoteShareSocialPreview, getSharedNote, getSharedNoteAccess, noteShareCookieName } from "@/lib/note-sharing";
+import { socialShareMetadata } from "@/lib/share-preview-metadata";
 import { SharedNoteTree } from "@/components/notes/shared-note-tree";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Shared notes",
-  robots: {index:false,follow:false,noarchive:true},
-  referrer: "no-referrer",
-};
+export async function generateMetadata({params}: {params:Promise<{token:string}>}): Promise<Metadata> {
+  const {token} = await params;
+  return socialShareMetadata("Shared notes", getPublicNoteShareSocialPreview(token));
+}
 
 export default async function SharedNotePage({params}:{params:Promise<{token:string}>}) {
   const {token}=await params;

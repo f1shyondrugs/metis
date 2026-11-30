@@ -74,6 +74,45 @@ test("cursor survives insertion/deletion above the boundary; API input and authe
   }
 });
 
+test("sidebar reports activity of all visible projects without returning their chats or leaking other projects", async () => {
+  const [, store, sqlite, route] = await modules, owner = await user(), peer = await user(), outsider = await user();
+  const projects = await import("../lib/projects"), sharing = await import("../lib/project-sharing");
+  const here = projects.createProject({ ownerId: owner.id, name: "Selected project" });
+  const hidden = projects.createProject({ ownerId: owner.id, name: "Hidden from All" });
+  const memberProject = projects.createProject({ ownerId: peer.id, name: "Joined project" });
+  const secret = projects.createProject({ ownerId: outsider.id, name: "Private project" });
+  projects.updateProject(hidden.id, { hideChatsFromAll: true }, owner.id);
+  const invitation = sharing.inviteProjectMember(memberProject.id, peer.id, owner.username);
+  sharing.respondProjectInvitation(invitation.id, owner.id, "accept");
+  const create = (projectId: string, ownerId: string) => store.createChat("Fixture chat", undefined, ownerId, undefined, { projectId });
+  const selected = create(here.id, owner.id);
+  const running = create(hidden.id, owner.id);
+  const failure = create(hidden.id, owner.id);
+  const waiting = create(memberProject.id, peer.id);
+  const ignored = create(memberProject.id, peer.id);
+  const forbidden = create(secret.id, outsider.id);
+  const db = sqlite.getDatabase();
+  db.prepare("UPDATE chat_list SET run_status='running' WHERE id=?").run(running.id);
+  db.prepare("UPDATE chat_list SET run_status='error', badge='red' WHERE id=?").run(failure.id);
+  db.prepare("UPDATE chat_list SET run_status='waiting_input' WHERE id IN (?,?)").run(waiting.id, forbidden.id);
+  db.prepare("UPDATE chat_list SET archived=1, run_status='waiting_input' WHERE id=?").run(ignored.id);
+  const params = new URLSearchParams({ sidebar:"true", projectId:here.id, limit:"1" });
+  const get = async () => (await route.GET(req(owner.token, params))).json();
+  const result = await get();
+  assert.deepEqual(result.chats.map((chat: {id:string}) => chat.id), [selected.id]);
+  assert.deepEqual(result.projectActivity, { [hidden.id]:"error", [memberProject.id]:"question" });
+  assert.ok(!JSON.stringify(result.projectActivity).includes(secret.id));
+  db.prepare("UPDATE chat_list SET archived=1 WHERE id=?").run(failure.id);
+  db.prepare("DELETE FROM project_members WHERE project_id=? AND user_id=?").run(memberProject.id, owner.id);
+  assert.deepEqual((await get()).projectActivity, { [hidden.id]:"running" });
+  db.prepare("UPDATE chat_list SET run_status='completed' WHERE id=?").run(running.id);
+  db.prepare("INSERT INTO chat_activity (chat_id,revision,read_revision) VALUES (?,2,1) ON CONFLICT(chat_id) DO UPDATE SET revision=2,read_revision=1").run(running.id);
+  assert.deepEqual((await get()).projectActivity, { [hidden.id]:"unread" });
+  db.prepare("UPDATE chat_activity SET read_revision=revision WHERE chat_id=?").run(running.id);
+  assert.deepEqual((await get()).projectActivity, {});
+  assert.equal((await (await route.GET(req(owner.token))).json()).projectActivity, undefined);
+});
+
 test("project filtering happens before pagination, honors hidden projects and revoked membership", async () => {
   const [, store,, route] = await modules, owner = await user(), member = await user(), other = await user();
   const projects = await import("../lib/projects"), sharing = await import("../lib/project-sharing");

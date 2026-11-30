@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import type { DesktopShortcuts } from "@/lib/desktop-assistant";
 
+export const DESKTOP_APP_DOWNLOAD_URL = "https://github.com/f1shyondrugs/Metis-Apps/releases/latest";
+
 export type LocalDeviceState = {
   paired?: boolean; clientId?: string; connection?: string; permissionMode?: string;
   platform?: string; version?: string; desktopAvailable?: boolean; desktopReason?: string; hideOverlayFromCapture?: boolean; autostartEnabled?: boolean;
@@ -29,7 +31,7 @@ export function desktopBridge(): DesktopBridge | undefined {
   return typeof bridge?.openDeviceSettings === "function" ? bridge : undefined;
 }
 export function useDesktopAvailable() {
-  const [available, setAvailable] = useState(false);
+  const [available, setAvailable] = useState<boolean | null>(null);
   useEffect(() => { setAvailable(Boolean(desktopBridge())); }, []);
   return available;
 }

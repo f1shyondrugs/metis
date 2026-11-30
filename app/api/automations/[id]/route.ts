@@ -8,6 +8,7 @@ import {
   updateAutomation,
   modelParamsPatchFromBody,
   extendedModelParamsPatchFromBody,
+  deleteAfterCompletionPatchFromBody,
   type AutomationSchedule,
 } from "@/lib/automations";
 
@@ -71,6 +72,7 @@ export async function PATCH(req: Request, { params }: Params) {
       ? setAutomationStatus(id, ownerId, action === "resume" ? "active" : "paused")
       : updateAutomation(id, ownerId, {
           ...automationIconPatch(body),
+          ...deleteAfterCompletionPatchFromBody(body),
           ...(typeof body.name === "string" ? { name: body.name } : {}),
           ...(typeof body.prompt === "string" ? { prompt: body.prompt } : {}),
           ...(typeof body.modeId === "string" ? { modeId: body.modeId } : {}),

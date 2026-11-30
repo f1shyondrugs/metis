@@ -1,24 +1,73 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
-import { extractAssistantImages, uniqueAssistantImages } from "../lib/assistant-images";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { assistantGalleryImages, prepareAssistantMarkdown } from "../lib/assistant-images";
 
-test("collects inline and reference images while preserving surrounding prose and links", () => {
-  const result = extractAssistantImages('Before ![One](https://example.com/a.png "Title") after.\n\n![Two][photo]\n\n[photo]: /api/uploads/chat/two.png\n\n[Download](/file.pdf)');
-  assert.deepEqual(result.images, [
-    { src: "https://example.com/a.png", alt: "One" },
-    { src: "/api/uploads/chat/two.png", alt: "Two" },
-  ]);
-  assert.ok(result.content.includes("Before  after."));
-  assert.ok(result.content.includes("[Download](/file.pdf)"));
-  assert.ok(!result.content.includes("!["));
+Object.assign(globalThis, { React });
+createRequire(import.meta.url).extensions[".css"] = () => {};
+
+const generated = "/api/file-uploads/11111111-1111-1111-1111-111111111111/file";
+const uploaded = "/api/uploads/chat/figure.png";
+const external = "https://example.com/a.png";
+
+test("collects inline and reference images without moving them out of the original response", () => {
+  const content = 'Before ![One](' + external + ' "Title") after.\n\n![Two][photo]\n\n[photo]: ' + uploaded + '\n[photo]: /ignored.png\n\n[Download](/file.pdf)';
+  assert.deepEqual(prepareAssistantMarkdown(content), {
+    content,
+    images: [{ src: external, alt: "One" }, { src: uploaded, alt: "Two" }],
+  });
 });
-test("does not extract code examples, escaped syntax or incomplete streaming images", () => {
-  const content = '\`![Example](/example.png)\`\n\n\`\`\`md\n![Code](/code.png)\n\`\`\`\n\n\\![Escaped](/escaped.png)\n\n![Pending](https://example.com/';
-  assert.deepEqual(extractAssistantImages(content), { content, images: [] });
+
+test("code examples, escaped Markdown and unfinished streaming images do not suppress gallery entries", () => {
+  const content = [
+    "`![Example](/example.png)`",
+    "```md\n![Code](/code.png)\n```",
+    "\\![Escaped](/escaped.png)",
+    "![Pending](https://example.com/",
+  ].join("\n\n");
+  assert.deepEqual(prepareAssistantMarkdown(content), { content, images: [] });
 });
-test("ignores unsafe URLs and deduplicates images across attachments and text", () => {
-  assert.equal(extractAssistantImages("![Bad](javascript:alert)").images.length, 0);
-  assert.deepEqual(uniqueAssistantImages([
-    { src: "/one.png", alt: "First" }, { src: "/one.png", alt: "Again" }, { src: "/two.png", alt: "Second" },
-  ]), [{ src: "/one.png", alt: "First" }, { src: "/two.png", alt: "Second" }]);
+
+test("only actual inline image sources are excluded from the bare attachment gallery", () => {
+  const content = "![Chart](" + generated + ")\n[Download](" + uploaded + ")\n![Unavailable](javascript:alert)";
+  const inline = new Set(prepareAssistantMarkdown(content).images.map(image => image.src));
+  assert.deepEqual([...inline], [generated]);
+  assert.deepEqual(assistantGalleryImages([
+    { src: generated, alt: "Chart attachment" },
+    { src: uploaded, alt: "First" },
+    { src: uploaded, alt: "Duplicate" },
+    { src: "/two.png", alt: "Second" },
+  ], inline), [{ src: uploaded, alt: "First" }, { src: "/two.png", alt: "Second" }]);
+});
+
+test("assistant Markdown renders generated, uploaded and external images in text order", async () => {
+  const { StreamingMarkdown } = await import("../components/markdown");
+  const content = [
+    'Before ![Generated chart](' + generated + ' "Chart title") after.',
+    '[![Linked upload][asset]](https://example.com/report)',
+    '[asset]: ' + uploaded,
+    '![](' + external + ')',
+    '![Unavailable](javascript:alert)',
+  ].join("\n\n");
+  const html = renderToStaticMarkup(React.createElement(StreamingMarkdown, { content, streaming: false, inlineAssistantImages: true }));
+  assert.match(html, /<p>Before <img[^>]*src="\/api\/file-uploads\/[^"]+\/file"[^>]*alt="Generated chart"[^>]*title="Chart title"[^>]*> after\.<\/p>/);
+  assert.match(html, /<a[^>]*href="https:\/\/example\.com\/report"[^>]*>[\s\S]*?<img[^>]*src="\/api\/uploads\/chat\/figure\.png"[^>]*alt="Linked upload"[^>]*><\/a>/);
+  assert.match(html, /<img[^>]*src="https:\/\/example\.com\/a\.png"[^>]*alt=""[^>]*loading="lazy"[^>]*referrerPolicy="no-referrer"/);
+  assert.match(html, /<span>Unavailable<\/span>/);
+  assert.doesNotMatch(html, /src="javascript:|<button|data-file-embed=/);
+});
+
+test("assistant flag never widens a public Markdown asset projection", async () => {
+  const { Markdown } = await import("../components/markdown");
+  const projected = "/api/share/attachment?id=shared&name=figure.png";
+  const html = renderToStaticMarkup(React.createElement(Markdown, {
+    inlineAssistantImages: true,
+    publicShare: { chatShareId: "shared", noteIds: [], assets: { [uploaded]: projected } },
+    content: "![Visible](" + uploaded + ")\n\n![Private](" + generated + ")",
+  }));
+  assert.match(html, /src="\/api\/share\/attachment\?id=shared(?:&amp;|&)name=figure\.png"/);
+  assert.doesNotMatch(html, /src="\/api\/(?:file-uploads|uploads)\//);
+  assert.match(html, /<span>Private<\/span>/);
 });

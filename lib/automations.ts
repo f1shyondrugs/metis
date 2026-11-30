@@ -1,7 +1,7 @@
 import {normalizeAutomationIcon} from "@/lib/automation-icon";
 import { randomUUID } from "node:crypto";
 import { getDatabase, transaction } from "@/lib/sqlite";
-import { appendMessage, createChat, deleteChat, getChat, getGlobalModelSettings, saveChat } from "@/lib/db-store";
+import { appendIndexedMessageInTransaction, appendMessage, createChat, deleteChat, getChat, getGlobalModelSettings, saveChat } from "@/lib/db-store";
 import { enqueueJob, getActiveJob, getJob } from "@/lib/db-jobs";
 import { getProject } from "@/lib/projects";
 import { getProjectAgentForChat } from "@/lib/project-team";
@@ -59,6 +59,7 @@ export type Automation = {
   maxRunMinutes: number;
   graph: AutomationGraph;
   schedule: AutomationSchedule;
+  deleteAfterCompletion: boolean;
   timezone: string;
   status: AutomationStatus;
   nextRunAt?: string;
@@ -103,6 +104,7 @@ type AutomationRow = {
   graph_json?: string | null;
   schedule_kind: "once" | "interval";
   schedule_value: string;
+  delete_after_completion: number;
   timezone: string;
   status: AutomationStatus;
   next_run_at: string | null;
@@ -289,6 +291,7 @@ function rowToAutomation(row: AutomationRow): Automation {
     maxRunMinutes,
     graph: normalizeGraph(parsedGraph, fallbackGraph),
     schedule,
+    deleteAfterCompletion: schedule.kind === "once" && row.delete_after_completion === 1,
     timezone: row.timezone,
     status: row.status,
     ...(row.next_run_at ? { nextRunAt: row.next_run_at } : {}),
@@ -390,10 +393,17 @@ function resolveAutomationTarget(ownerId: string, chatId: string | undefined, pr
   if (project?.mode === "agents" && (!agent || agent.projectId !== id || agent.archivedAt)) {
     throw new Error("Select an active agent in this project.");
   }
+  if (chat && !agent && chat.ownerId !== ownerId) throw new Error("Select a context chat you own.");
   if (agent && (!project || project.mode !== "agents" || agent.archivedAt)) {
     throw new Error("Select an available project agent.");
   }
   return { chat, projectId: id, agent };
+}
+
+export function deleteAfterCompletionPatchFromBody(body: Record<string, unknown>) {
+  if (!Object.hasOwn(body, "deleteAfterCompletion")) return {};
+  if (typeof body.deleteAfterCompletion !== "boolean") throw new Error("Delete after completion must be true or false.");
+  return { deleteAfterCompletion: body.deleteAfterCompletion };
 }
 
 export function createAutomation(input: {
@@ -411,6 +421,7 @@ export function createAutomation(input: {
   maxRunMinutes?: number;
   graph?: AutomationGraph;
   schedule: AutomationSchedule;
+  deleteAfterCompletion?: boolean;
   timezone?: string;
   projectId?: string | null;
 }) {
@@ -419,6 +430,7 @@ export function createAutomation(input: {
   const prompt = input.prompt.trim().slice(0, 100_000);
   if (!name || !prompt) throw new Error("Automation name and prompt are required.");
   const schedule = validateSchedule(input.schedule);
+  if (input.deleteAfterCompletion === true && schedule.kind !== "once") throw new Error("Only one-time automations can be deleted after completion.");
   if (activeCount(input.ownerId) >= MAX_ACTIVE_AUTOMATIONS) {
     throw new Error(`Maximum ${MAX_ACTIVE_AUTOMATIONS} active automations reached.`);
   }
@@ -449,8 +461,8 @@ export function createAutomation(input: {
   getDatabase().prepare(
     `INSERT INTO automations
       (id, owner_id, chat_id, project_id, name, icon, prompt, creator, mode_id, model_id, extended_model_id,
-       max_run_minutes, graph_json, model_params_json, extended_model_params_json, schedule_kind, schedule_value, timezone, status, next_run_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+       max_run_minutes, graph_json, model_params_json, extended_model_params_json, schedule_kind, schedule_value, timezone, delete_after_completion, status, next_run_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
   ).run(
     id,
     input.ownerId,
@@ -470,6 +482,7 @@ export function createAutomation(input: {
     storedSchedule.kind,
     storedSchedule.value,
     input.timezone?.trim().slice(0, 80) || "UTC",
+    input.deleteAfterCompletion === true ? 1 : 0,
     schedule.kind === "once" ? schedule.at : nextRunFor(schedule),
     now,
     now,
@@ -507,7 +520,7 @@ export function listAutomations(ownerId: string,includeRuns=true) {
 export function updateAutomation(
   id: string,
   ownerId: string,
-  patch: Partial<Pick<Automation, "name" | "icon" | "prompt" | "schedule" | "timezone" | "chatId" | "modeId" | "modelId" | "extendedModelId" | "modelParams" | "extendedModelParams" | "maxRunMinutes" | "graph" | "projectId">>,
+  patch: Partial<Pick<Automation, "name" | "icon" | "prompt" | "schedule" | "deleteAfterCompletion" | "timezone" | "chatId" | "modeId" | "modelId" | "extendedModelId" | "modelParams" | "extendedModelParams" | "maxRunMinutes" | "graph" | "projectId">>,
 ) {
   const current = getAutomation(id, ownerId, false);
   if (!current) return null;
@@ -517,6 +530,13 @@ export function updateAutomation(
     return getAutomation(id,ownerId);
   }
   const schedule = patch.schedule ? validateSchedule(patch.schedule) : current.schedule;
+  if (patch.deleteAfterCompletion === true && schedule.kind !== "once") throw new Error("Only one-time automations can be deleted after completion.");
+  const deleteAfterCompletion = schedule.kind === "once" && (patch.deleteAfterCompletion ?? current.deleteAfterCompletion) === true;
+  if (Object.keys(patch).length === 1 && Object.hasOwn(patch, "deleteAfterCompletion")) {
+    getDatabase().prepare("UPDATE automations SET delete_after_completion = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
+      .run(deleteAfterCompletion ? 1 : 0, iso(), id, ownerId);
+    return getAutomation(id, ownerId);
+  }
   const target = resolveAutomationTarget(ownerId, patch.chatId !== undefined ? patch.chatId : current.chatId, patch.projectId !== undefined ? patch.projectId : current.projectId);
   const now = iso();
   const storedSchedule = scheduleStorage(schedule);
@@ -550,7 +570,7 @@ export function updateAutomation(
   const chat = target.chat || createChat(`Automation · ${name}`, undefined, ownerId, undefined, { projectId: target.projectId });
   getDatabase().prepare(
     `UPDATE automations SET chat_id = ?, project_id = ?, name = ?, icon = ?, prompt = ?, mode_id = ?, model_id = ?, extended_model_id = ?,
-       max_run_minutes = ?, graph_json = ?, model_params_json = ?, extended_model_params_json = ?, schedule_kind = ?, schedule_value = ?, timezone = ?, next_run_at = ?,
+       max_run_minutes = ?, graph_json = ?, model_params_json = ?, extended_model_params_json = ?, schedule_kind = ?, schedule_value = ?, timezone = ?, delete_after_completion = ?, next_run_at = ?,
        status = CASE WHEN status IN ('completed', 'error') THEN 'active' ELSE status END,
        last_error = NULL, updated_at = ? WHERE id = ? AND owner_id = ?`,
   ).run(
@@ -569,6 +589,7 @@ export function updateAutomation(
     storedSchedule.kind,
     storedSchedule.value,
     patch.timezone?.trim().slice(0, 80) || current.timezone,
+    deleteAfterCompletion ? 1 : 0,
     nextRunAt,
     now,
     id,
@@ -674,9 +695,11 @@ export function startAutomationRun(automation: Automation, trigger: AutomationRu
     content: automation.prompt,
   }, automation.ownerId);
   getDatabase().prepare(
-    `INSERT INTO automation_runs (id, automation_id, chat_id, trigger_type, status, created_at, manual)
-     VALUES (?, ?, ?, ?, 'queued', ?, ?)`,
-  ).run(id, automation.id, runChat.id, trigger, now, trigger === "manual" ? 1 : 0);
+    `INSERT INTO automation_runs (id, automation_id, chat_id, context_chat_id, delete_after_schedule, trigger_type, status, created_at, manual)
+     VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+  ).run(id, automation.id, runChat.id, sourceChat.id,
+    automation.deleteAfterCompletion && automation.schedule.kind === "once" ? automation.schedule.at : null,
+    trigger, now, trigger === "manual" ? 1 : 0);
   return { id, chatId: runChat.id, messageId };
 }
 
@@ -781,55 +804,111 @@ export function failAutomationClaim(id: string, ownerId: string, error: string) 
   );
 }
 
-function resultPreviewForChat(chatId: string, ownerId: string) {
-  const chat = getChat(chatId, ownerId);
-  const message = [...(chat?.messages || [])].reverse().find((item) => item.role === "assistant");
-  const text = message?.content?.trim() || message?.errorMessage?.trim() || "";
-  return text ? text.replace(/\s+/g, " ").slice(0, 320) : undefined;
+// A worker may exit after saving the terminal job but before finalizing its run.
+export function reconcileTerminalAutomationRuns(onError: (jobId: string, error: unknown) => void) {
+  const rows = getDatabase().prepare(
+    `SELECT j.id FROM automation_runs r JOIN jobs j ON j.id = r.job_id
+     WHERE r.status IN ('queued', 'running') AND j.status IN ('completed', 'cancelled', 'error', 'interrupted')`,
+  ).all() as Array<{ id: string }>;
+  for (const { id } of rows) {
+    try {
+      finalizeAutomationRunForJob(id);
+    } catch (error) {
+      onError(id, error);
+    }
+  }
 }
 
 export function finalizeAutomationRunForJob(jobId: string) {
+  transaction(() => finalizeAutomationRunInTransaction(jobId));
+}
+
+function finalizeAutomationRunInTransaction(jobId: string) {
   const job = getJob(jobId);
   if (!job?.automationId || !job.automationRunId) return;
   if (!["completed", "cancelled", "error", "interrupted"].includes(job.status)) return;
   const row = getDatabase().prepare(
     `SELECT r.id, r.automation_id as automationId, r.chat_id as chatId, r.trigger_type as triggerType,
-            a.chat_id as contextChatId, a.owner_id as ownerId, a.status as automationStatus, a.schedule_kind as scheduleKind,
-            a.schedule_value as scheduleValue, a.next_run_at as nextRunAt
+            r.context_chat_id as contextChatId, a.owner_id as ownerId, a.status as automationStatus, a.schedule_kind as scheduleKind,
+            a.schedule_value as scheduleValue, a.next_run_at as nextRunAt,
+            r.delete_after_schedule as deleteAfterSchedule
      FROM automation_runs r JOIN automations a ON a.id = r.automation_id
-     WHERE r.id = ? AND r.job_id = ?`,
+     WHERE r.id = ? AND r.job_id = ? AND r.status IN ('queued', 'running')`,
   ).get(job.automationRunId, jobId) as {
     id: string;
     automationId: string;
     chatId: string;
     triggerType: "scheduled" | "manual";
-    contextChatId: string;
+    contextChatId: string | null;
+    deleteAfterSchedule: string | null;
     ownerId: string;
     automationStatus: AutomationStatus;
     scheduleKind: "once" | "interval";
     scheduleValue: string;
     nextRunAt: string | null;
   } | undefined;
-  if (!row) return;
+  if (!row || row.ownerId !== job.userId || row.chatId !== job.chatId || row.automationId !== job.automationId) return;
   const completed = job.status === "completed";
   const runStatus = completed ? "completed" : job.status === "cancelled" ? "cancelled" : "error";
   const now = iso();
   const error = job.error?.slice(0, 2_000);
   const runChat = getChat(row.chatId, row.ownerId);
-  const preview = completed ? resultPreviewForChat(row.chatId, row.ownerId) || "Automation run completed." : undefined;
-  // Carry the shared browser session/tabs forward without merging run messages into
-  // the context chat. The next isolated run therefore continues the same durable
-  // browser session while run transcripts remain completely separate.
-  if (runChat?.browserContext && row.chatId !== row.contextChatId) {
-    const contextChat = getChat(row.contextChatId, row.ownerId);
-    if (contextChat) {
+  const reply = runChat?.messages.findLast((message) => message.role === "assistant");
+  const result = completed ? reply?.content?.trim() || "Automation run completed." : undefined;
+  const preview = result?.replace(/\s+/g, " ").slice(0, 320);
+  // Runs queued before context snapshots existed cannot safely infer a destination.
+  // Agent runs already write their result directly to the target chat.
+  const contextChat = row.contextChatId && row.chatId !== row.contextChatId
+    ? getChat(row.contextChatId, row.ownerId) : null;
+  const project = runChat?.projectId ? getProject(runChat.projectId, row.ownerId) : null;
+  let resultStored = false;
+  if (runChat?.ownerId === row.ownerId && runChat.automationRunId === row.id
+    && contextChat?.ownerId === row.ownerId && !contextChat.incognito && !contextChat.archived
+    && !contextChat.automationRunId && contextChat.projectId === runChat.projectId
+    && (!runChat.projectId || (project && project.mode !== "agents"))
+    && !getProjectAgentForChat(contextChat.id, row.ownerId)) {
+    if (runChat.browserContext) {
       contextChat.browserContext = { ...runChat.browserContext, updatedAt: now };
       saveChat(contextChat);
+    }
+    if (result) {
+      const published = appendIndexedMessageInTransaction(contextChat.id, {
+        id: `automation-result-${row.id}`,
+        role: "assistant",
+        content: result,
+      }, row.ownerId);
+      if (!published) throw new Error("Could not persist the automation result.");
+      resultStored = published.role === "assistant" && published.content === result;
+    }
+  } else if (completed && row.deleteAfterSchedule && row.contextChatId === row.chatId
+    && runChat?.ownerId === row.ownerId && !runChat.incognito && !runChat.archived
+    && !runChat.automationRunId && project?.mode === "agents") {
+    const agent = getProjectAgentForChat(row.chatId, row.ownerId);
+    if (agent && !agent.archivedAt && agent.projectId === project.id) {
+      // Only the assistant message emitted by this job counts, not an older reply in the shared transcript.
+      const event = getDatabase().prepare(
+        `SELECT json_extract(data, '$.messageId') AS messageId FROM run_events
+         WHERE chat_id = ? AND job_id = ? AND user_id = ? AND event = 'assistantId' ORDER BY id DESC LIMIT 1`,
+      ).get(row.chatId, jobId, row.ownerId) as { messageId: string } | undefined;
+      const reply = runChat.messages.find((message) => message.id === event?.messageId);
+      resultStored = reply?.role === "assistant" && Boolean(reply.content.trim());
     }
   }
   getDatabase().prepare(
     "UPDATE automation_runs SET status = ?, completed_at = ?, error = ?, result_preview = ? WHERE id = ?",
   ).run(runStatus, now, error || null, preview || null, row.id);
+
+  // Result and deletion commit together: a rollback leaves the run eligible for reconciliation.
+  // Do not delete chats or jobs; worker lifecycle handlers still use their durable data.
+  if (completed && resultStored && row.deleteAfterSchedule && row.contextChatId) {
+    const deleted = getDatabase().prepare(
+      `DELETE FROM automations
+       WHERE id = ? AND owner_id = ? AND chat_id = ? AND status = 'active'
+         AND schedule_kind = 'once' AND schedule_value = ? AND delete_after_completion = 1
+         AND NOT EXISTS (SELECT 1 FROM automation_runs WHERE automation_id = ? AND status IN ('queued', 'running'))`,
+    ).run(row.automationId, row.ownerId, row.contextChatId, row.deleteAfterSchedule, row.automationId);
+    if (deleted.changes) return;
+  }
 
   const storedSchedule = scheduleFromStorage(row.scheduleKind, row.scheduleValue);
   const recurring = storedSchedule.kind !== "once";

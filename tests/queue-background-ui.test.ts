@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
+import { createQueuedVoiceCorrections } from "../lib/voice-dictionary-correction";
 import ts from "typescript";
 import { mergeQueuedFollowUps } from "../lib/composer-send";
 import * as queueClient from "../lib/queue-client";
@@ -78,6 +79,8 @@ function fixture(failures = 0) {
     // No render, timer, effect or updater runs during the simulated click.
     setQueuedMessages: (update: Update) => { deferred.push(update); },
     setInputGuarded: () => { cleared++; },
+    setComposerFullscreen: () => {},
+    queuedVoiceCorrectionsRef: { current: createQueuedVoiceCorrections() },
     setComposerSyncNonce: () => {},
     setReferenceText: () => {},
     setReferences: () => {},
@@ -100,7 +103,7 @@ function fixture(failures = 0) {
     mergeQueuedFollowUps,
   };
   const methods = vm.runInNewContext(js + "; ({ queueCurrentMessage, persistQueuedFollowUps, installLifecycle })", context) as {
-    queueCurrentMessage: (text: string, files: unknown[]) => void;
+    queueCurrentMessage: (text: string, files: unknown[], correction?: { ownerId: string; word: string }) => void;
     persistQueuedFollowUps: (chatId: string | null, items: Item[], keepalive?: boolean) => void;
     installLifecycle: () => (() => void);
   };
@@ -126,6 +129,19 @@ function fixture(failures = 0) {
     },
   };
 }
+
+test("the queue event keeps the correction out of queued state and the PATCH body", () => {
+  const f = fixture();
+  f.queueCurrentMessage("Please open Metis", [], { ownerId: "owner", word: "Metis" });
+  const item = f.requests[0].body.queuedMessages[0];
+  assert.deepEqual(Object.keys(item).sort(), ["id", "text"]);
+  assert.equal(item.text, "Please open Metis");
+  f.flushReact();
+  assert.deepEqual(Object.keys(f.queue()[0]).sort(), ["files", "id", "text"]);
+  const pending = f.context.queuedVoiceCorrectionsRef.current;
+  assert.deepEqual(pending.accept("chat", "owner", []), []);
+  assert.deepEqual(pending.accept("chat", "owner", [{ id: item.id, role: "user" }]), ["Metis"]);
+});
 
 test("queue click starts persistence before React evaluates a deferred state updater", () => {
   const f = fixture();

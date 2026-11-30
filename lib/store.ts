@@ -11,6 +11,7 @@ import {
 import path from "node:path";
 import { config } from "@/lib/config";
 import { RUNTIME_MODES } from "@/lib/runtime-mode";
+import type { SharePreview } from "@/lib/share-preview-metadata";
 
 export type ToolPart = {
   id: string;
@@ -58,6 +59,7 @@ export type ToolPart = {
 };
 
 export type ChatMessage = {
+  importedTextEncoding?: "uri-component-v1";
   authorId?: string;
   authorName?: string;
   /** UI-only estimate from the full transcript before deferring raw outputs. */
@@ -372,6 +374,8 @@ export type ChatShare = {
   active: boolean;
   passwordHash?: string;
   accessKey?: string;
+  preview?: SharePreview;
+  noteArtifacts?: import("./chat-share-note-artifacts").ChatShareNoteSelection[];
   content?: {
     attachments?: boolean;
     thinking?: boolean;
@@ -436,6 +440,8 @@ export type ChatSessionState = {
   modeId?: string;
   /** Goal set by the built-in /goal command for this chat. */
   goal?: string | null;
+  /** Server-generated epoch, including when the user reaffirms identical goal text. */
+  goalRevision?: string;
   goalReferences?: ChatMessage["references"];
   /** Original chat scope for goal references inherited by a subagent. */
   goalOriginChatId?: string;

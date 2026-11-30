@@ -1,5 +1,5 @@
 import { getAuthenticatedUserId } from "@/lib/auth";
-import { isErrorLogLevel, isErrorLogSource, queryAccountErrorLogSummary } from "@/lib/error-logs";
+import { isErrorLogLevel, isAccountLogSource, queryAccountErrorLogSummary } from "@/lib/error-logs";
 import { queryHostLogSummary } from "@/lib/settings-host-logs";
 import { isHostAdmin } from "@/lib/user-access";
 
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   if (scope === "host" && (params.has("source") || params.has("level"))) {
     return Response.json({ error: "Source and severity filters apply to account events only" }, { status: 400, headers });
   }
-  if (source && source !== "remote-audit" && !isErrorLogSource(source)) {
+  if (source && !isAccountLogSource(source)) {
     return Response.json({ error: "Invalid source" }, { status: 400, headers });
   }
   if (level && !isErrorLogLevel(level)) {
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     }
     const logs = queryAccountErrorLogSummary(userId, {
       since: Number.isFinite(sinceParam) ? sinceParam : undefined,
-      source: source === "remote-audit" || isErrorLogSource(source) ? source : undefined,
+      source: isAccountLogSource(source) ? source : undefined,
       level: isErrorLogLevel(level) ? level : undefined,
       limit: Number.isFinite(limitParam) ? limitParam : undefined,
     });

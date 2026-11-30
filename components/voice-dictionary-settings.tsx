@@ -18,6 +18,12 @@ export function VoiceDictionarySettings() {
   const [live, setLive] = useState(false);
 
   useEffect(() => {
+    const reloadDictionary = () => setReload(value => value + 1);
+    window.addEventListener("metis:voice-dictionary-changed", reloadDictionary);
+    return () => window.removeEventListener("metis:voice-dictionary-changed", reloadDictionary);
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     setLoaded(false);
     setError("");

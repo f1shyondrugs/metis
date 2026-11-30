@@ -118,6 +118,171 @@ test("automation runs are isolated, durable, tool-capable jobs with long runtime
   assert.ok(getChat(contextChat.id, user.id), "the user-selected context chat is preserved");
 });
 
+test("result publication rolls back with finalization and recovers once to the queued destination", () => {
+  const { createUser } = modules[0];
+  const { appendMessage, createChat, getChat } = modules[1];
+  const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun, reconcileTerminalAutomationRuns, updateAutomation } = modules[2];
+  const { updateJob } = modules[3];
+  const db = modules[4].getDatabase();
+  const owner = createUser("automation-publish-owner", "test-password").id;
+  const source = createChat("Original destination", undefined, owner);
+  const replacement = createChat("New destination", undefined, owner);
+  const automation = createAutomation({
+    ownerId: owner, chatId: source.id, name: "One-off", prompt: "Summarize.",
+    schedule: { kind: "once", at: new Date(Date.now() + 60_000).toISOString() },
+  });
+  const queued = queueAutomationRun(automation);
+  updateAutomation(automation.id, owner, { chatId: replacement.id });
+  const result = "# Result\n\n" + "long result ".repeat(50).trimEnd();
+  appendMessage(queued.run.chatId, { role: "assistant", content: result }, owner);
+  updateJob(queued.job.id, { status: "completed" });
+
+  db.exec(`CREATE TEMP TRIGGER block_automation_completion BEFORE UPDATE OF completed_at ON automation_runs
+    BEGIN SELECT RAISE(ABORT, 'injected completion failure'); END;`);
+  try {
+    assert.throws(() => finalizeAutomationRunForJob(queued.job.id), /injected completion failure/);
+    assert.equal(getChat(source.id, owner)?.messages.length, 0);
+    assert.equal(getAutomation(automation.id, owner)?.runs?.[0]?.status, "running");
+  } finally {
+    db.exec("DROP TRIGGER block_automation_completion");
+  }
+  reconcileTerminalAutomationRuns((_id, error) => { throw error; });
+  finalizeAutomationRunForJob(queued.job.id);
+  reconcileTerminalAutomationRuns((_id, error) => { throw error; });
+
+  assert.deepEqual(getChat(source.id, owner)?.messages.map(({ role, content }) => ({ role, content })), [{ role: "assistant", content: result }]);
+  assert.equal(getChat(replacement.id, owner)?.messages.length, 0);
+  const completed = getAutomation(automation.id, owner);
+  assert.equal(completed?.status, "completed", "a completed one-off remains in the list");
+  assert.equal(completed?.runs?.[0]?.status, "completed");
+  assert.equal(completed?.runs?.[0]?.resultPreview?.length, 320);
+});
+
+test("completed results are not sent to archived, moved, foreign, or unknown destinations", async () => {
+  const { createUser } = modules[0];
+  const { appendMessage, createChat, getChat, updateChat } = modules[1];
+  const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun } = modules[2];
+  const { updateJob } = modules[3];
+  const db = modules[4].getDatabase();
+  const { createProject } = await import("../lib/projects");
+  const owner = createUser("automation-publish-guard", "test-password").id;
+  const other = createUser("automation-publish-other", "test-password").id;
+  const project = createProject({ ownerId: owner, name: "Shared destination" });
+  db.prepare("INSERT INTO project_members VALUES (?, ?, ?)").run(project.id, other, new Date().toISOString());
+  const foreign = createChat("Other member's chat", undefined, other, undefined, { projectId: project.id });
+  assert.ok(getChat(foreign.id, owner), "the project owner can normally access the member's chat");
+  const base = { ownerId: owner, name: "Guarded", prompt: "Summarize.", schedule: { kind: "interval" as const, everyMinutes: 60 } };
+  assert.throws(() => createAutomation({ ...base, chatId: foreign.id, projectId: project.id }), /chat you own/);
+
+  for (const reason of ["archived", "moved", "foreign", "legacy", "cancelled"]) {
+    const source = createChat(reason, undefined, owner, undefined, { projectId: project.id });
+    const automation = createAutomation({ ...base, chatId: source.id, projectId: project.id });
+    const run = queueAutomationRun(automation);
+    if (reason === "archived") updateChat(source.id, { archived: true }, owner);
+    if (reason === "moved") updateChat(source.id, { projectId: null }, owner);
+    if (reason === "foreign" || reason === "legacy") {
+      db.prepare("UPDATE automation_runs SET context_chat_id = ? WHERE id = ?").run(reason === "foreign" ? foreign.id : null, run.run.id);
+    }
+    appendMessage(run.run.chatId, { role: "assistant", content: "Isolated result" }, owner);
+    updateJob(run.job.id, { status: reason === "cancelled" ? "cancelled" : "completed" });
+    finalizeAutomationRunForJob(run.job.id);
+    assert.equal(getChat(source.id, owner)?.messages.length, 0, reason);
+    assert.equal(getAutomation(automation.id, owner)?.runs?.[0]?.status, reason === "cancelled" ? "cancelled" : "completed");
+  }
+  assert.equal(getChat(foreign.id, other)?.messages.length, 0);
+});
+
+test("opted-in one-off deletion and publishing commit together and retry once", () => {
+  const { createUser } = modules[0];
+  const { appendMessage, createChat, getChat } = modules[1];
+  const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun, reconcileTerminalAutomationRuns } = modules[2];
+  const { getJob, updateJob } = modules[3];
+  const db = modules[4].getDatabase();
+  const owner = createUser("automation-remove-owner", "test-password").id;
+  const source = createChat("Keep result", undefined, owner);
+  const automation = createAutomation({
+    ownerId: owner, chatId: source.id, name: "Remove only after result", prompt: "Report.",
+    schedule: { kind: "once", at: new Date(Date.now() + 60_000).toISOString() }, deleteAfterCompletion: true,
+  });
+  const queued = queueAutomationRun(automation);
+  appendMessage(queued.run.chatId, { role: "assistant", content: "Saved completion" }, owner);
+  updateJob(queued.job.id, { status: "completed" });
+  db.exec(`CREATE TEMP TRIGGER block_automation_delete BEFORE DELETE ON automations BEGIN
+    SELECT CASE WHEN NOT EXISTS (
+      SELECT 1 FROM chats, json_each(chats.data, '$.messages')
+      WHERE chats.id = OLD.chat_id AND json_extract(json_each.value, '$.content') = 'Saved completion'
+    ) THEN RAISE(ABORT, 'delete attempted before result') END;
+    SELECT RAISE(ABORT, 'injected delete failure');
+  END;`);
+  try {
+    assert.throws(() => finalizeAutomationRunForJob(queued.job.id), /injected delete failure/);
+    assert.equal(getChat(source.id, owner)?.messages.length, 0);
+    assert.equal(getAutomation(automation.id, owner)?.runs?.[0]?.status, "running");
+  } finally {
+    db.exec("DROP TRIGGER block_automation_delete");
+  }
+  reconcileTerminalAutomationRuns((_id, error) => { throw error; });
+  finalizeAutomationRunForJob(queued.job.id);
+  assert.equal(getAutomation(automation.id, owner), null);
+  assert.equal(getJob(queued.job.id)?.status, "completed");
+  assert.deepEqual(getChat(source.id, owner)?.messages.map((message) => message.content), ["Saved completion"]);
+});
+
+test("auto-delete retains failed, undeliverable, retargeted, rescheduled and opted-out runs", () => {
+  const { createUser } = modules[0];
+  const { appendMessage, createChat, getChat, updateChat } = modules[1];
+  const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun, updateAutomation } = modules[2];
+  const { updateJob } = modules[3];
+  const owner = createUser("automation-remove-guards", "test-password").id;
+  const at = new Date(Date.now() + 60_000).toISOString();
+  for (const reason of ["failed", "archived", "retargeted", "rescheduled", "opted-out", "late-opt-in"]) {
+    const source = createChat(reason, undefined, owner);
+    const automation = createAutomation({
+      ownerId: owner, chatId: source.id, name: reason, prompt: "Report.",
+      schedule: { kind: "once", at }, deleteAfterCompletion: reason !== "late-opt-in",
+    });
+    const queued = queueAutomationRun(automation);
+    if (reason === "archived") updateChat(source.id, { archived: true }, owner);
+    if (reason === "retargeted") updateAutomation(automation.id, owner, { chatId: createChat("New chat", undefined, owner).id });
+    if (reason === "rescheduled") updateAutomation(automation.id, owner, { schedule: { kind: "once", at: new Date(Date.now() + 120_000).toISOString() } });
+    if (reason === "opted-out" || reason === "late-opt-in") updateAutomation(automation.id, owner, { deleteAfterCompletion: reason === "late-opt-in" });
+    appendMessage(queued.run.chatId, { role: "assistant", content: "Final reply" }, owner);
+    updateJob(queued.job.id, { status: reason === "failed" ? "error" : "completed" });
+    finalizeAutomationRunForJob(queued.job.id);
+    assert.ok(getAutomation(automation.id, owner), reason);
+    assert.equal(getChat(source.id, owner)?.messages.length, reason === "failed" || reason === "archived" ? 0 : 1, reason);
+  }
+});
+
+test("agent auto-delete requires an assistant message linked to that job", async () => {
+  const { createUser } = modules[0];
+  const { appendMessage, getChat } = modules[1];
+  const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun } = modules[2];
+  const { appendRunEvent, updateJob } = modules[3];
+  const { createProject } = await import("../lib/projects");
+  const { createProjectAgent } = await import("../lib/project-team");
+  const owner = createUser("automation-agent-remove", "test-password").id;
+  const project = createProject({ ownerId: owner, name: "Team", mode: "agents" });
+  const agent = createProjectAgent({ ownerId: owner, projectId: project.id, name: "Reporter", role: "Reports" });
+  appendMessage(agent.chatId, { role: "assistant", content: "Old reply" }, owner);
+  for (const linked of [false, true]) {
+    const automation = createAutomation({
+      ownerId: owner, chatId: agent.chatId, projectId: project.id, name: "Agent report", prompt: "Report.",
+      schedule: { kind: "once", at: new Date(Date.now() + 60_000).toISOString() }, deleteAfterCompletion: true,
+    });
+    const queued = queueAutomationRun(automation);
+    if (linked) {
+      const messageId = randomUUID();
+      appendRunEvent(queued.job.id, agent.chatId, owner, "assistantId", { messageId });
+      appendMessage(agent.chatId, { id: messageId, role: "assistant", content: "New reply" }, owner);
+    }
+    updateJob(queued.job.id, { status: "completed" });
+    finalizeAutomationRunForJob(queued.job.id);
+    assert.equal(getAutomation(automation.id, owner) === null, linked);
+  }
+  assert.deepEqual(getChat(agent.chatId, owner)?.messages.filter((m) => m.role === "assistant").map((m) => m.content), ["Old reply", "New reply"]);
+});
+
 test("automation model params persist and are copied onto isolated runs", () => {
   const { createUser } = modules[0];
   const { createChat, getChat } = modules[1];
@@ -261,7 +426,7 @@ test("destinations enforce ownership, project scope and mandatory active project
 
 test("project automation runs retain context and team identity, reject busy agents atomically, and preserve the agent on deletion", async () => {
   const { createUser } = modules[0];
-  const { createChat, getChat, updateChat } = modules[1];
+  const { appendMessage, createChat, getChat, updateChat } = modules[1];
   const { createAutomation, deleteAutomation, queueAutomationRun, finalizeAutomationRunForJob } = modules[2];
   const { enqueueJob, updateJob } = modules[3];
   const { getDatabase } = modules[4];
@@ -277,6 +442,10 @@ test("project automation runs retain context and team identity, reject busy agen
   const isolated = queueAutomationRun(ordinary);
   assert.notEqual(isolated.run.chatId, chat.id);
   assert.equal(getChat(isolated.run.chatId, owner)?.projectId, regular.id);
+  appendMessage(isolated.run.chatId, { role: "assistant", content: "Project result" }, owner);
+  updateJob(isolated.job.id, { status: "completed" });
+  finalizeAutomationRunForJob(isolated.job.id);
+  assert.deepEqual(getChat(chat.id, owner)?.messages.map((message) => message.content), ["Project result"]);
   updateChat(agent.chatId, { runtimeMode: "approval-required" }, owner);
   const automation = createAutomation({ ...base, projectId: team.id, chatId: agent.chatId });
   const busy = enqueueJob({ chatId: agent.chatId, userId: owner, message: "Other work" });
@@ -292,8 +461,11 @@ test("project automation runs retain context and team identity, reject busy agen
   assert.match(projectTeamContextBlock(run.job.chatId, owner), /Researcher/);
   assert.match(projectTeamContextBlock(run.job.chatId, owner), /Cite sources/);
   assert.equal(getChat(agent.chatId, owner)?.automationId, undefined, "agent chat is not a disposable automation transcript");
+  appendMessage(agent.chatId, { role: "assistant", content: "Team result" }, owner);
   updateJob(run.job.id, { status: "completed" });
   finalizeAutomationRunForJob(run.job.id);
+  finalizeAutomationRunForJob(run.job.id);
+  assert.deepEqual(getChat(agent.chatId, owner)?.messages.filter((message) => message.role === "assistant").map((message) => message.content), ["Team result"]);
   assert.equal(deleteAutomation(automation.id, owner), true);
   assert.ok(getChat(agent.chatId, owner));
   assert.ok(getProjectAgent(team.id, agent.id, owner));
@@ -314,6 +486,8 @@ test("destination API lists only owned chats in the chosen scope and active agen
   const team = createProject({ ownerId: owner, name: "Team", mode: "agents" });
   const loose = createChat("General", undefined, owner);
   const scoped = createChat("Scoped", undefined, owner, undefined, { projectId: project.id });
+  modules[4].getDatabase().prepare("INSERT INTO project_members VALUES (?, ?, ?)").run(project.id, other, new Date().toISOString());
+  createChat("Same project, other owner", undefined, other, undefined, { projectId: project.id });
   createChat("Foreign chat", undefined, other);
   createChat("Incognito", undefined, owner, undefined, { incognito: true });
   const agent = createProjectAgent({ ownerId: owner, projectId: team.id, name: "Writer", role: "Writes" });
@@ -344,6 +518,17 @@ test("public create and edit APIs enforce the same destination rules and honor a
   const body = { name: "API automation", prompt: "Summarize", schedule: { kind: "interval", everyMinutes: 60 } };
   function request(method: string, value: unknown) { return new Request("http://test/api/automations", { method, headers, body: JSON.stringify(value) }); }
   assert.equal((await POST(request("POST", { ...body, projectId: team.id, chatId: "" }))).status, 400);
+  assert.equal((await POST(request("POST", { ...body, deleteAfterCompletion: true }))).status, 400);
+  const once = { ...body, schedule: { kind: "once", at: new Date(Date.now() + 60_000).toISOString() } };
+  assert.equal((await POST(request("POST", { ...once, deleteAfterCompletion: "true" }))).status, 400);
+  const enabled = await POST(request("POST", { ...once, deleteAfterCompletion: true }));
+  assert.equal(enabled.status, 201);
+  const { automation: oneOff } = await enabled.json();
+  assert.equal(oneOff.deleteAfterCompletion, true);
+  const oneOffParams = { params: Promise.resolve({ id: oneOff.id }) };
+  const recurring = await PATCH(request("PATCH", { schedule: body.schedule }), oneOffParams);
+  assert.equal(recurring.status, 200);
+  assert.equal((await recurring.json()).automation.deleteAfterCompletion, false);
   const response = await POST(request("POST", { ...body, projectId: project.id, chatId: chat.id }));
   assert.equal(response.status, 201);
   const { automation } = await response.json();

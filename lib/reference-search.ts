@@ -46,7 +46,8 @@ export function createReferenceLookup<T>(fetcher: typeof fetch = fetch, options:
   const cancel = () => { revision++; controller?.abort(); };
   return {
     cancel,
-    async load(input: { chatId?: string | null; projectId?: string | null; kind?: ReferenceKind | null; kinds?: readonly ReferenceKind[]; query: string; key: string },
+    async load(input: { chatId?: string | null; projectId?: string | null; kind?: ReferenceKind | null; kinds?: readonly ReferenceKind[]; query: string; key: string;
+      workspaceDirectory?: string; workspaceFile?: string },
       publish: (state: ReferenceSearchState<T>) => void) {
       cancel();
       const request = revision, current = controller = new AbortController();
@@ -57,13 +58,23 @@ export function createReferenceLookup<T>(fetcher: typeof fetch = fetch, options:
       if (input.projectId && !input.chatId) params.set("projectId", input.projectId);
       if (input.kind) params.set("kind", input.kind);
       if (input.kinds?.length) params.set("kinds", input.kinds.join(","));
+      const headers = new Headers();
+      if (input.kind === "file") for (const [name, value] of [
+        ["x-metis-reference-directory", input.workspaceDirectory],
+        ["x-metis-reference-file", input.workspaceFile],
+      ] as const) {
+        // Hints are ephemeral and should not appear in URL/access logs.
+        if (value && value.length <= 4096) {
+          try { headers.set(name, encodeURIComponent(value)); } catch { /* invalid path */ }
+        }
+      }
       const deadline = Date.now() + 10_000;
       try {
         for (let poll = 0; active(); poll++) {
           let timer: ReturnType<typeof setTimeout> | undefined;
           let abort: (() => void) | undefined;
           const operation = async () => {
-            const response = await fetcher("/api/references?" + params, { cache: "no-store", signal: current.signal });
+            const response = await fetcher("/api/references?" + params, { cache: "no-store", signal: current.signal, ...(headers.keys().next().done ? {} : { headers }) });
             if (!response.ok) throw new Error(response.status === 401 ? "Sign in again to search your context." : "Could not load context. Try again.");
             const body = await response.json() as { results?: T[]; indexing?: boolean };
             if (!Array.isArray(body.results)) throw new Error("Could not load context. Try again.");

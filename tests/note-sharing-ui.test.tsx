@@ -29,6 +29,9 @@ test("public tree shows only read-only note navigation and no editor actions",as
  assert.match(html,/Child/);
  assert.match(html,/Public text/);
  assert.match(html,/Read only/);
+ assert.match(html,/aria-label="Download Markdown"/);
+ assert.match(html,/href="\/api\/shared-notes\/[a-z]+\/page\?noteId=root"/);
+ assert.match(html,/aria-label="Clone to my Notebooks"/);
  assert.doesNotMatch(html,/contenteditable|<textarea|New file|File options|Save changes|Actions for/);
 });
 test("checklist-only shared notes retain visible read-only tasks",async()=>{

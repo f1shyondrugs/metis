@@ -4,6 +4,7 @@ import { compactChatPageMessages } from "@/lib/chat-page-payload";
 import { currentChatTodos } from "@/lib/chat-todos";
 import { syncChatSearch } from "@/lib/chat-search-store";
 import { applyChatCheckpoints } from "@/lib/chat-checkpoints";
+import { contextSample, contextSampleBinding, type ChatContextUsage, type ContextSample } from "@/lib/chat-context-usage";
 
 export const CHAT_EVENT_PAGE_SIZE = 24;
 export const CHAT_PAGE_BYTE_BUDGET = 256 * 1024;
@@ -27,6 +28,13 @@ export const CHAT_PAGE_SCHEMA = `
   PRIMARY KEY(chat_id,position), UNIQUE(chat_id,message_id)
  );
  CREATE INDEX IF NOT EXISTS chat_page_todos ON chat_page_messages(chat_id,position DESC) WHERE todo IS NOT NULL;
+ -- Position -1 records the revision covered by the compact context index.
+ CREATE TABLE IF NOT EXISTS chat_page_context (
+  chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, tokens INTEGER NOT NULL, sample TEXT,
+  PRIMARY KEY(chat_id,position)
+ );
+ CREATE INDEX IF NOT EXISTS chat_page_context_samples ON chat_page_context(chat_id,position DESC) WHERE sample IS NOT NULL;
  CREATE TABLE IF NOT EXISTS chat_page_tools (
   chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
   message_id TEXT NOT NULL, tool_id TEXT NOT NULL, data TEXT NOT NULL,
@@ -47,14 +55,18 @@ export const CHAT_PAGE_SCHEMA = `
  END;
 `;
 
-export type PageState = { revision: number; ready_revision: number; metadata: string | null; total: number };
+export type PageState = { revision: number; ready_revision: number; metadata: string | null; total: number; context_revision: number | null };
 export function pageState(db: DatabaseSync, id: string): PageState | undefined {
- return db.prepare("SELECT revision,ready_revision,metadata,total FROM chat_page_state WHERE chat_id=?").get(id) as PageState | undefined;
+ return db.prepare("SELECT revision,ready_revision,metadata,total,(SELECT tokens FROM chat_page_context c WHERE c.chat_id=s.chat_id AND position=-1) AS context_revision FROM chat_page_state s WHERE chat_id=?").get(id) as PageState | undefined;
 }
 export function pageIsReady(db: DatabaseSync, id: string) {
  const state=pageState(db,id);
- return !!state && state.revision===state.ready_revision && !!state.metadata;
+ return !!state && state.revision===state.ready_revision && state.context_revision===state.revision && !!state.metadata;
 }
+export function advanceChatContextRevision(db: DatabaseSync, id: string, from: number, to: number) {
+ db.prepare("UPDATE chat_page_context SET tokens=? WHERE chat_id=? AND position=-1 AND tokens=?").run(to,id,from);
+}
+
 function urls(chatId: string,messageId: string) {
  return `/api/chats/${encodeURIComponent(chatId)}/message?messageId=${encodeURIComponent(messageId)}`;
 }
@@ -91,6 +103,9 @@ function messageRows(db: DatabaseSync, chatId: string, message: ChatMessage, pos
   if(compact.tools)preview.tools=compact.tools.filter(tool=>kept.has(tool.id));
   Object.assign(preview,{eventOffset:nextOffset,eventsUrl:detailUrl+"&before="+nextOffset});
  }
+ const sample=contextSample(message);
+ db.prepare("INSERT OR REPLACE INTO chat_page_context VALUES(?,?,?,?)")
+  .run(chatId,position,base.contextTokenEstimate ?? 0,sample ? JSON.stringify(sample) : null);
  const todo=currentChatTodos([message]);
  db.prepare("INSERT INTO chat_page_messages VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,position) DO UPDATE SET message_id=excluded.message_id,data=excluded.data,preview=excluded.preview,todo=excluded.todo")
   .run(chatId,position,message.id,JSON.stringify(message),JSON.stringify(preview),todo?JSON.stringify(todo):null);
@@ -114,6 +129,7 @@ export function syncChatCheckpointPage(db: DatabaseSync, chat: Chat, message: Ch
  db.prepare("UPDATE chat_page_state SET revision=revision+1 WHERE chat_id=?").run(chat.id);
  messageRows(db,chat.id,message,position);
  syncChatSearch(db,chat,state.revision+1,{message,position});
+ advanceChatContextRevision(db,chat.id,state.revision,state.revision+1);
  const {messages: _messages,...metadata}=chat;
  db.prepare("UPDATE chat_page_state SET metadata=?,ready_revision=revision WHERE chat_id=?").run(JSON.stringify(metadata),chat.id);
 }
@@ -125,6 +141,7 @@ export function syncChatAppendedPage(db: DatabaseSync, chat: Chat, message: Chat
  if(state.ready_revision!==state.revision-1) throw new Error("Append index changed before submission");
  messageRows(db,chat.id,message,position);
  syncChatSearch(db,chat,state.revision,{message,position});
+ advanceChatContextRevision(db,chat.id,state.ready_revision,state.revision);
  const {messages:_messages,...metadata}=chat;
  db.prepare("UPDATE chat_page_state SET metadata=?,total=?,ready_revision=revision WHERE chat_id=?")
   .run(JSON.stringify(metadata),position+1,chat.id);
@@ -134,8 +151,9 @@ export function syncChatAppendedPage(db: DatabaseSync, chat: Chat, message: Chat
 export function syncChatPage(db: DatabaseSync, chat: Chat, change?: { message?: ChatMessage; position?: number; metadataOnly?: boolean }) {
  const state=pageState(db,chat.id);
  syncChatSearch(db,chat,state?.revision ?? 1,change);
- const incremental=!!change && !!state?.metadata && state.ready_revision===state.revision-1;
+ const incremental=!!change && !!state?.metadata && state.ready_revision===state.revision-1 && state.context_revision===state.ready_revision;
  if(!incremental) {
+  db.prepare("DELETE FROM chat_page_context WHERE chat_id=?").run(chat.id);
   db.prepare("DELETE FROM chat_page_messages WHERE chat_id=?").run(chat.id);
   db.prepare("DELETE FROM chat_page_tools WHERE chat_id=?").run(chat.id);
   db.prepare("DELETE FROM chat_page_events WHERE chat_id=?").run(chat.id);
@@ -143,6 +161,7 @@ export function syncChatPage(db: DatabaseSync, chat: Chat, change?: { message?: 
  } else if(change?.message && change.position!==undefined) {
   messageRows(db,chat.id,change.message,change.position);
  }
+ db.prepare("INSERT OR REPLACE INTO chat_page_context VALUES(?,-1,?,NULL)").run(chat.id,state?.revision ?? 1);
  const {messages: _messages,...metadata}=chat;
  db.prepare("UPDATE chat_page_state SET metadata=?,total=?,ready_revision=revision WHERE chat_id=?")
   .run(JSON.stringify(metadata),chat.messages.length,chat.id);
@@ -166,9 +185,35 @@ export function rebuildChatPage(db: DatabaseSync,id: string) {
  } catch(error){db.exec("ROLLBACK");throw error;}
 }
 
-export function readChatPage(db: DatabaseSync,id: string,limit: number,offset: number,before?: number) {
+function readContextUsage(db: DatabaseSync, chat: Chat, ownerId?: string): ChatContextUsage {
+ const {tokens}=db.prepare("SELECT COALESCE(SUM(tokens),0) AS tokens FROM chat_page_context WHERE chat_id=? AND position>=0").get(chat.id) as {tokens:number};
+ const owned=chat.projectId && ownerId ? new Set(db.prepare("SELECT id FROM provider_connections WHERE owner_id=?")
+  .all(ownerId).map(row=>row.id)) : undefined;
+ const latest=new Map<string,ContextSample>();
+ for(const row of db.prepare("SELECT sample FROM chat_page_context WHERE chat_id=? AND sample IS NOT NULL ORDER BY position DESC").iterate(chat.id)) {
+  const sample=JSON.parse(row.sample as string) as ContextSample;
+  // Shared chat members must not gain another account's historical connection telemetry.
+  if(owned && (!sample.connectionId || !owned.has(sample.connectionId)))continue;
+  const binding=contextSampleBinding(sample);
+  if(!latest.has(binding))latest.set(binding,sample);
+ }
+ return {estimatedTokens:tokens,samples:[...latest.values()]};
+}
+
+export function readChatPage(db: DatabaseSync,id: string,limit: number,offset: number,before?: number,ownerId?: string) {
+ // All rows, including the context summary, must describe the same SQLite snapshot.
+ if(db.isTransaction)return readChatPageSnapshot(db,id,limit,offset,before,ownerId);
+ db.exec("BEGIN");
+ try {
+  return readChatPageSnapshot(db,id,limit,offset,before,ownerId);
+ } finally {
+  db.exec("ROLLBACK");
+ }
+}
+
+function readChatPageSnapshot(db: DatabaseSync,id: string,limit: number,offset: number,before?: number,ownerId?: string) {
  const state=pageState(db,id);
- if(!state || state.revision!==state.ready_revision || !state.metadata)return null;
+ if(!state || state.revision!==state.ready_revision || state.context_revision!==state.revision || !state.metadata)return null;
  const total=state.total;
  const end=before===undefined?Math.max(0,total-offset):Math.min(total,Math.max(0,before));
  const rows=db.prepare("SELECT position,preview FROM chat_page_messages WHERE chat_id=? AND position<? ORDER BY position DESC LIMIT ?")
@@ -182,7 +227,7 @@ export function readChatPage(db: DatabaseSync,id: string,limit: number,offset: n
  const start=chosen.at(-1)?.position ?? end;
  const currentTodos=readChatTodos(db,id);
  const chat={...JSON.parse(state.metadata),messages:chosen.reverse().map(row=>({...JSON.parse(row.preview),historyPosition:row.position}))} as Chat;
- return {chat,currentTodos,messageOffset:total-end,hasEarlierMessages:start>0,totalMessages:total,
+ return {chat,currentTodos,contextUsage:readContextUsage(db,chat,ownerId),messageOffset:total-end,hasEarlierMessages:start>0,totalMessages:total,
   nextMessageBefore:start,pageRevision:state.revision};
 }
 export function readChatTodos(db:DatabaseSync,id:string) {

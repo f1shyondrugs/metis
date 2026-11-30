@@ -1,3 +1,4 @@
+import type { StoredAttachment } from "@/lib/uploads";
 import { randomUUID } from "node:crypto";
 import { assertOrdinaryQuestionSafe, requiresProtectedCredentials } from "@/lib/mcp-core/credential-question-policy.mjs";
 import { getDatabase, transaction } from "@/lib/sqlite";
@@ -7,6 +8,7 @@ type QuestionStatus = "waiting_for_user" | "answered" | "cancelled" | "expired";
 
 type StoredQuestion = QuestionForm & {
   secureBrowserInput?: {requestId:string;origin:string;expiresAt:string;kind?:"console"|"mcp";envFields?:string[];sessionId?:string;fields?:Array<"password"|"username"|"email">};
+  ordinaryUploads?: true;
   questionId: string;
   runId?: string;
   jobId?: string;
@@ -17,6 +19,7 @@ type StoredQuestion = QuestionForm & {
   answers?: string[];
   values?: Record<string, QuestionValue>;
   summary?: string;
+  attachments?: StoredAttachment[];
   /** Explicit form dismissal is a response; cancelling the run is not. */
   cancelled?: true;
 };
@@ -49,7 +52,7 @@ export function createPendingQuestion(
   input: QuestionInput[] | AskUserInput,
   chatId: string,
   userId?: string,
-  context: { jobId?: string; runId?: string; secureBrowserInput?: StoredQuestion["secureBrowserInput"] } = {},
+  context: { jobId?: string; runId?: string; secureBrowserInput?: StoredQuestion["secureBrowserInput"]; ordinaryUploads?: boolean } = {},
 ) {
   if (!context.secureBrowserInput) assertOrdinaryQuestionSafe(input);
   const normalized = normalizeAskUserInput(Array.isArray(input) ? { questions: input } : input);
@@ -60,6 +63,7 @@ export function createPendingQuestion(
   const stored: StoredQuestion = {
     ...form,
     questionId,
+    ...(context.ordinaryUploads && userId && !context.secureBrowserInput ? { ordinaryUploads: true } : {}),
     ...(context.secureBrowserInput ? {secureBrowserInput:context.secureBrowserInput} : {}),
     ...(context.jobId ? { jobId: context.jobId } : {}),
     ...(context.runId ? { runId: context.runId } : {}),
@@ -125,6 +129,7 @@ export type ResolvedQuestion = {
   status: QuestionStatus;
   answers: string[];
   values?: Record<string, QuestionValue>;
+  attachments?: StoredAttachment[];
   summary?: string;
   heartbeatAt?: string;
   cancelled?: true;
@@ -135,6 +140,7 @@ export function resolveQuestion(
   answers: unknown,
   userId?: string,
   expectedVersion?: number,
+  attachments?: StoredAttachment[],
 ): ResolvedQuestion | false {
   return transaction(() => {
     const db = getDatabase();
@@ -154,7 +160,7 @@ export function resolveQuestion(
     if (!data || !row.chatId) return false;
     if (!data.secureBrowserInput && requiresProtectedCredentials(data)) return false;
     if (data.status === "answered" && data.answers) {
-      return { questionId, chatId: row.chatId, ...(data.jobId ? { jobId: data.jobId } : {}), ...(data.runId ? { runId: data.runId } : {}), version: data.version, status: data.status, answers: data.answers, values: data.values, summary: data.summary, heartbeatAt: row.heartbeatAt };
+      return { questionId, chatId: row.chatId, ...(data.jobId ? { jobId: data.jobId } : {}), ...(data.runId ? { runId: data.runId } : {}), version: data.version, status: data.status, answers: data.answers, values: data.values, summary: data.summary, attachments: data.attachments, heartbeatAt: row.heartbeatAt };
     }
     if (expectedVersion !== undefined && expectedVersion !== (row.version || data.version)) return false;
     if (data.status !== "waiting_for_user") return false;
@@ -162,7 +168,7 @@ export function resolveQuestion(
     try { result = normalizeQuestionAnswers(data.questions, answers); } catch { return false; }
     const normalized = result.answers;
     const summary = questionSummary(data, data.questions, result.values);
-    const updated: StoredQuestion = { ...data, answers: normalized, values: result.values, summary, status: "answered", version: data.version + 1 };
+    const updated: StoredQuestion = { ...data, answers: normalized, values: result.values, summary, ...(attachments?.length ? { attachments } : {}), status: "answered", version: data.version + 1 };
     const changed = db.prepare(
       `UPDATE pending_questions
        SET data = ?, version = ?, status = ?, heartbeat_at = ?
@@ -179,6 +185,7 @@ export function resolveQuestion(
       answers: normalized,
       values: result.values,
       summary,
+      attachments: updated.attachments,
       heartbeatAt: row.heartbeatAt,
     };
   });

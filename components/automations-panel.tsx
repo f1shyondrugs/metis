@@ -66,6 +66,7 @@ type Automation = {
   modelParams?: ModelParamSelection[];
   extendedModelParams?: ModelParamSelection[];
   maxRunMinutes?: number;
+  deleteAfterCompletion?: boolean;
   schedule:
     | { kind: "once"; at: string }
     | { kind: "interval"; everyMinutes: number }
@@ -92,6 +93,8 @@ type AutomationsPanelProps = {
   favoriteModelKeys?: string[];
   onToggleFavoriteModel?: (modelKey: string) => void;
   highlightId?: string | null;
+  createFromChat?: { chatId: string; projectId?: string } | null;
+  onCreateFromChatHandled?: () => void;
 };
 
 type ScheduleKind = Automation["schedule"]["kind"];
@@ -101,6 +104,7 @@ type EditDraft = {
   icon:string|null;
   prompt: string;
   scheduleKind: ScheduleKind;
+  deleteAfterCompletion: boolean;
   onceAt: string;
   everyMinutes: string;
   everyDays: string;
@@ -256,6 +260,7 @@ function draftFromAutomation(automation: Automation, fallbackModeId: string, mod
     icon:automation.icon??null,
     prompt: automation.prompt,
     scheduleKind,
+    deleteAfterCompletion: scheduleKind === "once" && automation.deleteAfterCompletion === true,
     onceAt: scheduleKind === "once" ? toDatetimeLocal(automation.schedule.at) : "",
     everyMinutes: scheduleKind === "interval" ? String(automation.schedule.everyMinutes) : "60",
     everyDays: scheduleKind === "days" ? String(automation.schedule.everyDays) : "1",
@@ -285,6 +290,7 @@ function newAutomationDraft(fallbackModeId: string): EditDraft {
     icon:null,
     prompt: "",
     scheduleKind: "interval",
+    deleteAfterCompletion: false,
     onceAt: toDatetimeLocal(new Date(Date.now() + 60 * 60 * 1_000).toISOString()),
     everyMinutes: "60",
     everyDays: "1",
@@ -369,6 +375,8 @@ export function AutomationsPanel({
   favoriteModelKeys = [],
   onToggleFavoriteModel,
   highlightId,
+  createFromChat,
+  onCreateFromChatHandled,
 }: AutomationsPanelProps) {
   const [automations, setAutomations] = useState<Automation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -611,16 +619,22 @@ export function AutomationsPanel({
   const currentDetail = creatingDetail || (detailAutomation?.id === selectedId ? detailAutomation : selectedSummary);
   const projectNameById = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
 
-  const beginCreate = useCallback(() => {
+  const beginCreate = useCallback((source?: NonNullable<AutomationsPanelProps["createFromChat"]>) => {
     setSelectedId(null);
     setDetailAutomation(null);
-    setDraft(newAutomationDraft(fallbackModeId));
+    setDraft({ ...newAutomationDraft(fallbackModeId), ...(source ? { chatId: source.chatId, projectId: source.projectId || "" } : {}) });
     setEditorStep(0);
     setTargetRetry((value) => value + 1);
     setEditorError("");
     setCreating(true);
     setEditing(true);
   }, [fallbackModeId]);
+
+  useEffect(() => {
+    if (!createFromChat) return;
+    beginCreate(createFromChat);
+    onCreateFromChatHandled?.();
+  }, [beginCreate, createFromChat, onCreateFromChatHandled]);
 
   const beginEdit = useCallback((automation: Automation) => {
     setCreating(false);
@@ -679,12 +693,13 @@ export function AutomationsPanel({
     try {
       const automationId = creating ? null : currentDetail!.id;
       const iconOnly=!creating&&originalDraftRef.current&&JSON.stringify({...draft,icon:undefined})===JSON.stringify({...originalDraftRef.current,icon:undefined});
+      const deletionOnly = !creating && originalDraftRef.current && JSON.stringify({ ...draft, deleteAfterCompletion: undefined }) === JSON.stringify({ ...originalDraftRef.current, deleteAfterCompletion: undefined });
       const response = await fetch(
         creating ? "/api/automations" : `/api/automations/${encodeURIComponent(automationId!)}`,
         {
           method: creating ? "POST" : "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(iconOnly?{icon:draft.icon}:{
+          body: JSON.stringify(iconOnly ? { icon: draft.icon } : deletionOnly ? { deleteAfterCompletion: draft.deleteAfterCompletion } : {
             name: draft.name.trim(),
             icon:draft.icon,
             prompt: draft.prompt.trim(),
@@ -698,6 +713,7 @@ export function AutomationsPanel({
             projectId: draft.projectId || null,
             chatId: draft.chatId,
             schedule: scheduleFromDraft(draft),
+            deleteAfterCompletion: draft.scheduleKind === "once" && draft.deleteAfterCompletion,
           }),
         },
       );
@@ -781,7 +797,7 @@ export function AutomationsPanel({
               aria-label="Create automation"
               title="Create automation"
               disabled={pendingAction !== null}
-              onClick={beginCreate}
+              onClick={() => beginCreate()}
             >
               <Plus aria-hidden="true" />
             </button>
@@ -914,7 +930,7 @@ export function AutomationsPanel({
                           {targetChats.map((chat) => <option key={chat.id} value={chat.id}>{chat.title || "Untitled chat"}</option>)}
                         </select>
                       </label>
-                      <p className="automation-editor-hint">{draft.chatId ? "Uses this conversation as context. Each run keeps its own transcript." : "Creates a dedicated context chat. Each run keeps its own transcript."}{targetChats.length === 0 ? " No existing chats in this scope." : ""}</p>
+                      <p className="automation-editor-hint">{draft.chatId ? "Uses this conversation as context and posts completed results here. Each run keeps its own transcript." : "Creates a dedicated chat for context and completed results. Each run keeps its own transcript."}{targetChats.length === 0 ? " No existing chats in this scope." : ""}</p>
                     </>}
                 </fieldset>
                 <fieldset data-step="2" hidden={creating && editorStep !== 2} disabled={creating && editorStep !== 2}>
@@ -924,7 +940,10 @@ export function AutomationsPanel({
                     Schedule
                     <select
                       value={draft.scheduleKind}
-                      onChange={(event) => setDraft({ ...draft, scheduleKind: event.target.value as ScheduleKind })}
+                      onChange={(event) => {
+                        const scheduleKind = event.target.value as ScheduleKind;
+                        setDraft({ ...draft, scheduleKind, deleteAfterCompletion: scheduleKind === "once" && draft.deleteAfterCompletion });
+                      }}
                     >
                       <option value="interval">Every X minutes</option>
                       <option value="days">Every X days</option>
@@ -954,6 +973,12 @@ export function AutomationsPanel({
                     </label>
                   )}
                 </div>
+                {draft.scheduleKind === "once" && (
+                  <label>
+                    <span><input type="checkbox" checked={draft.deleteAfterCompletion} onChange={(event) => setDraft({ ...draft, deleteAfterCompletion: event.target.checked })} /> Delete after completion</span>
+                    <span className="automation-editor-hint">Removes the automation after its result is saved. The result stays in the chat.</span>
+                  </label>
+                )}
                 <div className="automation-edit-row">
                   <label>
                     Mode

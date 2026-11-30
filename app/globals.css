@@ -8,6 +8,26 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.metis-shell [data-sleep-sky] {
+  /* Static artwork fades into the theme; it never changes chat text colors. */
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='100' viewBox='0 0 144 100' fill='none'%3E%3Cpath d='M109 25a17 17 0 1 0 17 23 18 18 0 0 1-17-23Z' fill='%2395a7c5' fill-opacity='.42'/%3E%3Cg fill='%2395a7c5' fill-opacity='.36'%3E%3Ccircle cx='54' cy='36' r='1'/%3E%3Ccircle cx='76' cy='71' r='1.4'/%3E%3Ccircle cx='131' cy='17' r='1'/%3E%3Ccircle cx='28' cy='63' r='1'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(ellipse at top right, color-mix(in srgb, #182238 24%, var(--background)), transparent 72%);
+  background-position: right center;
+  background-repeat: no-repeat;
+  background-size: 6rem auto, 100% 100%;
+}
+
+::highlight(metis-chat-quote) {
+  background-color: #facc15;
+  color: #272002;
+}
+
+[data-agent-quote-marker="true"] {
+  background-color: color-mix(in srgb, #facc15 28%, transparent);
+  outline: 1px solid #facc15;
+}
+
 :root {
   --radius: 0.625rem;
   --background: oklch(0.985 0 0);

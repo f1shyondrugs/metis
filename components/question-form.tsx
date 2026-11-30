@@ -1,7 +1,9 @@
 "use client";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { DictationInput, DictationTextarea } from "@/components/field-dictation";
+import { cancelUpload, dismissUpload, getCompletedUploadResult, getServerUploadSnapshot, getUploadSnapshot, retryUpload, startUpload, subscribeUploads } from "@/lib/background-uploads";
+import { MAX_ATTACHMENTS } from "@/lib/upload-limits";
 import { Switch } from "@/components/ui/switch";
 import { ChatIcon } from "@/components/chat-icon";
 import { TaskListInput } from "@/components/task-list-input";
@@ -16,12 +18,12 @@ import {
 } from "@/lib/question-contract";
 
 type Props = {
-  form: PendingChatQuestion; answers: string[]; custom: string[]; customActive: boolean[];
+  form: PendingChatQuestion; chatId?: string; answers: string[]; custom: string[]; customActive: boolean[];
   disabled?: boolean; error?: string | null; fieldErrors?: Record<string, string>;
   onAnswersChange: (answers: string[]) => void;
   onCustomChange: (custom: string[]) => void;
   onCustomActiveChange: (active: boolean[]) => void;
-  onSubmit: (result: QuestionAnswers) => void;
+  onSubmit: (result: QuestionAnswers & { uploadIds?: string[] }) => void;
   onCancel: () => void;
 };
 function selections(answer: string) {
@@ -29,10 +31,22 @@ function selections(answer: string) {
   catch { return []; }
 }
 export function QuestionForm({
-  form, answers, custom, customActive, disabled, error, fieldErrors = {},
+  form, chatId, answers, custom, customActive, disabled, error, fieldErrors = {},
   onAnswersChange, onCustomChange, onCustomActiveChange, onSubmit, onCancel,
 }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [files, setFiles] = useState<Array<{ id: string; name: string }>>([]);
+  const [fileError, setFileError] = useState("");
+  const tasks = useSyncExternalStore(subscribeUploads, getUploadSnapshot, getServerUploadSnapshot);
+  const canAttach = form.ordinaryUploads && chatId;
+  const uploadIds = files.map(({ id }) => getCompletedUploadResult(id)?.id);
+  const uploadsPending = uploadIds.some(id => !id);
+  function removeFile(id: string) {
+    cancelUpload(id);
+    dismissUpload(id);
+    setFiles(current => current.filter(file => file.id !== id));
+    setFileError("");
+  }
   if(form.secureBrowserInput)return <SecureBrowserLoginForm form={form} disabled={disabled} error={error} onSubmit={onSubmit} onCancel={onCancel}/>;
   if(requiresProtectedCredentials(form))return <div role="alert" className="my-4 rounded-xl border border-border bg-background p-4 text-sm">
     <p>Enter credentials only in the protected login form. This older request is blocked. Start the login again.</p>
@@ -48,10 +62,11 @@ export function QuestionForm({
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled) return;
+    if (disabled || uploadsPending) return;
     try {
       const result = normalizeQuestionAnswers(form.questions, actual);
-      setErrors({}); onSubmit(result);
+      setErrors({});
+      onSubmit({ ...result, ...(canAttach && files.length ? { uploadIds: uploadIds.filter((id): id is string => !!id) } : {}) });
     } catch (failure) {
       if (failure instanceof QuestionValidationError) {
         setErrors(failure.fieldErrors);
@@ -62,7 +77,10 @@ export function QuestionForm({
     }
   }
   return (
-    <QuestionFormFrame title={form.title} description={form.description} submitLabel={form.submitLabel} disabled={disabled} error={error} onSubmit={submit} onCancel={onCancel}>
+    <QuestionFormFrame title={form.title} description={form.description} submitLabel={form.submitLabel} disabled={disabled} submitBlocked={uploadsPending} error={error} onSubmit={submit} onCancel={() => {
+      files.forEach(({ id }) => removeFile(id));
+      onCancel();
+    }}>
       <div className={cn("grid min-w-0 grid-cols-1 gap-x-5 gap-y-5", form.columns === 2 && "sm:grid-cols-2")}>
         {form.questions.map((question, index) => {
           if (!isQuestionVisible(question, values)) return null;
@@ -145,6 +163,39 @@ export function QuestionForm({
           </Fragment>;
         })}
       </div>
+      {canAttach && <div className="mt-5 space-y-2 border-t border-border pt-4 text-sm">
+        <label className="block">
+          <span className="mb-2 block font-medium">Attachments (optional)</span>
+          <input type="file" multiple disabled={disabled || files.length >= MAX_ATTACHMENTS} className="block w-full text-xs"
+            onChange={event => {
+              const selected = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              if (files.length + selected.length > MAX_ATTACHMENTS || selected.some(file => !file.size)) {
+                setFileError(`Choose up to ${MAX_ATTACHMENTS} non-empty files.`);
+                return;
+              }
+              setFileError("");
+              const added = selected.map(file => ({ name: file.name, id: startUpload(file, {
+                label: "Question attachment", question: { chatId: canAttach, questionId: form.questionId },
+              }) }));
+              setFiles(current => [...current, ...added]);
+            }} />
+        </label>
+        {fileError && <p role="alert" className="text-xs text-destructive">{fileError}</p>}
+        {files.length > 0 && <ul className="space-y-2">
+          {files.map(({ id, name }) => {
+            const task = tasks.find(task => task.id === id);
+            const ready = !!getCompletedUploadResult(id);
+            const failed = task?.status === "error";
+            return <li key={id} className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs">
+              <span className="min-w-0 break-all">{name}</span>
+              <span role="status" className="text-muted-foreground">{ready ? "Ready" : failed ? task.error : task?.status === "cancelled" ? "Cancelled" : "Uploading…"}</span>
+              {failed && <button type="button" className="min-h-9 underline" disabled={disabled} onClick={() => retryUpload(id)}>Retry<span className="sr-only"> {name}</span></button>}
+              <button type="button" className="min-h-9 underline" disabled={disabled} onClick={() => removeFile(id)}>Remove<span className="sr-only"> {name}</span></button>
+            </li>;
+          })}
+        </ul>}
+      </div>}
       {form.responseTemplate && previewReady ? <p className="mt-5 whitespace-pre-wrap border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground" aria-label="Your response preview">{questionSummary(form, form.questions, values)}</p> : null}
     </QuestionFormFrame>
   );

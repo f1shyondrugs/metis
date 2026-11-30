@@ -5,14 +5,15 @@ import vm from "node:vm";
 import ts from "typescript";
 import { createChatModelSettingsQueue } from "../lib/chat-model-settings";
 import { readClientChatSnapshot, writeClientChatSnapshot } from "../lib/client-chat-cache";
-import { mergeQueuedFollowUps } from "../lib/composer-send";
+import { mergeQueuedFollowUps, shouldAcceptRemoteComposerInput } from "../lib/composer-send";
+import { createQueuedVoiceCorrections } from "../lib/voice-dictionary-correction";
 import { removeQueuedFollowUp, saveQueuedFollowUps } from "../lib/queue-client";
 
 const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const callbacks: string[] = [];
 const setters = new Set<string>();
 function visit(node: ts.Node) {
-  if (ts.isVariableDeclaration(node) && ["loadChat", "applySnapshot"].includes(node.name.getText(source)) && node.initializer && ts.isCallExpression(node.initializer)) {
+  if (ts.isVariableDeclaration(node) && ["loadChat", "applySnapshot", "observeQueuedVoiceCorrections"].includes(node.name.getText(source)) && node.initializer && ts.isCallExpression(node.initializer)) {
     callbacks.push(`const ${node.name.getText(source)} = ${node.initializer.arguments[0].getText(source)};`);
   }
   if (ts.isFunctionDeclaration(node) && ["applyServerQueuedMessages", "persistQueuedFollowUps", "removeMessageFromQueue"].includes(node.name?.text ?? "")) callbacks.push(node.getText(source));
@@ -20,7 +21,7 @@ function visit(node: ts.Node) {
   ts.forEachChild(node, visit);
 }
 visit(source);
-assert.equal(callbacks.length, 5);
+assert.equal(callbacks.length, 6);
 const js = ts.transpileModule(callbacks.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 const queued = (id: string) => ({ id, text: id, files: [] });
 const snap = (queue = [queued("stale")]) => ({
@@ -33,6 +34,8 @@ function fixture() {
   const state = { active: "old", queue: { chatId: "old" as string | null, messages: [queued("old")] }, loading: null as string | null };
   const saved: any[] = [];
   const removed = new Map<string, Set<string>>();
+  const correctionOffers: Array<{ word: string; ownerId: string; chatId: string }> = [];
+  const corrections = createQueuedVoiceCorrections();
   const c: any = Object.fromEntries([...setters].map(name => [name, () => {}]));
   Object.assign(c, {
     window: { matchMedia: () => ({ matches: false }), setTimeout },
@@ -41,13 +44,17 @@ function fixture() {
     activeChatIncognito: false, activeChatIdRef: { current: "old" },
     composerPersistChatRef: { current: "old" }, composerDirtyUntilRef: { current: 0 }, inputUpdatedAtRef: { current: "" },
     chatLoadAbortRef: { current: null }, chatLoadRequestRef: { current: 0 },
+    chatRefreshEtagRef: { current: new Map() }, liveModelSnapshotRef: { current: 0 },
+    draftInputRef: { current: "" },
     stickToBottomRef: {}, userDetachedFromBottomRef: {}, enteringChatRef: {},
     loadedChatIdsRef: { current: new Set() }, renderedActivityRef: { current: new Map() }, seenChatUpdatedAtRef: { current: new Map() },
     browserInputDirtyRef: {}, runtimeRef: { current: new Map() }, pendingQuestionIdRef: { current: null },
     removedQueueIdsRef: { current: removed }, queuedSendRef: { current: new Set() },
+    queuedVoiceCorrectionsRef: { current: corrections }, voiceDictionaryOwnerRef: { current: "owner" },
+    offerVoiceDictionaryCorrectionRef: { current: (word: string, ownerId: string, chatId: string) => correctionOffers.push({ word, ownerId, chatId }) },
     stateRef: { current: { chatId: "old", queueChatId: "old", messages: [], loadingChatId: null } },
     removedIdsFor: (id: string) => { if (!removed.has(id)) removed.set(id, new Set()); return removed.get(id); },
-    mergeQueuedFollowUps, saveQueuedFollowUps, removeQueuedFollowUp: (options: Parameters<typeof removeQueuedFollowUp>[0]) => removeQueuedFollowUp({ ...options, request: c.fetch }), toast: { error: (message: string) => { throw new Error(message); } },
+    mergeQueuedFollowUps, shouldAcceptRemoteComposerInput, saveQueuedFollowUps, removeQueuedFollowUp: (options: Parameters<typeof removeQueuedFollowUp>[0]) => removeQueuedFollowUp({ ...options, request: c.fetch }), toast: { error: (message: string) => { throw new Error(message); } },
     deleteClientChatSnapshot: async () => {},
     acceptServerSnapshot: () => true, clearUnread: () => {},
     normalizeBrowserContext: () => ({ tabs: [], activeTabId: "" }), normalizeRuntimeMode: () => "agent",
@@ -69,8 +76,30 @@ function fixture() {
     setMessages: (messages: any) => { if (Array.isArray(messages)) c.stateRef.current.messages = messages; },
   });
   const methods = vm.runInNewContext(js + "; ({loadChat, applySnapshot, applyServerQueuedMessages, persistQueuedFollowUps, removeMessageFromQueue})", c);
-  return { c, state, saved, ...methods };
+  return { c, state, saved, correctionOffers, corrections, ...methods };
 }
+
+test("only a current non-private server transcript can suggest a queued correction", () => {
+  const f = fixture();
+  f.corrections.remember("target", "owner", "sent", "Metis");
+  const accepted = { ...snap([]), messages: [{ id: "sent", role: "user" }] };
+  f.applySnapshot("target", accepted, "cache");
+  f.applySnapshot("other", accepted, "server");
+  f.applySnapshot("target", { ...accepted, incognito: true }, "server");
+  assert.deepEqual(f.correctionOffers, []);
+  f.applySnapshot("target", accepted, "server");
+  f.applySnapshot("target", accepted, "server");
+  assert.deepEqual(f.correctionOffers, [{ word: "Metis", ownerId: "owner", chatId: "target" }]);
+});
+
+test("a removed queued draft never suggests a correction even if a message shares its id", () => {
+  const f = fixture();
+  f.corrections.remember("target", "owner", "removed", "Metis");
+  const accepted = { ...snap([]), messages: [{ id: "removed", role: "user" }] };
+  f.applySnapshot("target", { ...accepted, removedQueuedMessageIds: ["removed"] }, "server");
+  f.applySnapshot("target", accepted, "server");
+  assert.deepEqual(f.correctionOffers, []);
+});
 
 test("navigation clears the outgoing queue before awaiting IndexedDB", async () => {
   const f = fixture();

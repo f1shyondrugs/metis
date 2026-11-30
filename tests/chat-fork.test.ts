@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
+
+const root = mkdtempSync(path.join(os.tmpdir(), "metis-fork-test-"));
+Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH:path.join(root,"chat.sqlite"), AGENT_CWD:root, CHAT_PASSWORD:"", METIS_AI_BOOTSTRAP_PASSWORD:"" });
+const fixtures = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"), import("../lib/uploads"), import("../app/api/chats/[id]/fork/route")]);
+after(async () => { (await fixtures)[2].getDatabase().close(); rmSync(root, { recursive:true, force:true }); });
+const timestamp = "2026-11-29T16:00:00.000Z";
+const msg = (id:string, role:"user"|"assistant", content:string) => ({id,role,content,createdAt:timestamp});
+function request(token:string|undefined, messageId:unknown, headers:Record<string,string>={}) {
+  return new Request("http://localhost/api/chats/source/fork", {
+    method:"POST",headers:{"Content-Type":"application/json",...(token?{cookie:"ai_chat_auth="+token}:{}),...headers},
+    body:JSON.stringify({messageId}),
+  });
+}
+
+test("forks through the chosen message into separate durable history with its own files and no run state", async () => {
+  const [auth, store,, uploads, route] = await fixtures;
+  const user = auth.createUser("fork-user", "fixture-password");
+  const token = auth.authenticateUser("fork-user", "fixture-password")!.token;
+  const chat = store.createChat("Original", undefined, user.id);
+  const originalDirectory = uploads.chatUploadDir(chat.id, user.id);
+  mkdirSync(originalDirectory, {recursive:true});
+  const attachment = {id:"old-file",name:"source.txt",mimeType:"text/plain",kind:"file" as const,storedName:"fixture-source.txt",size:7};
+  writeFileSync(path.join(originalDirectory,attachment.storedName), "example");
+  const source = store.saveChat({...chat, agentId:"incumbent-session", runStatus:"running", queueMessage:"await draft",
+    messages:[{...msg("initial","user","question"),attachments:[attachment]},msg("selected","assistant","answer"),msg("later","user","not copied")]});
+  const response = await route.POST(request(token,"selected"), {params:Promise.resolve({id:chat.id})});
+  assert.equal(response.status,201);
+  const {chatId} = await response.json();
+  assert.notEqual(chatId,chat.id);
+  const fork = store.getChat(chatId,user.id)!;
+  assert.deepEqual(fork.messages.map(x=>x.content),["question","answer"]);
+  assert.ok(fork.messages.every(x=>!source.messages.some(y=>y.id===x.id)));
+  assert.equal(fork.title,"Original (fork)");
+  assert.equal(fork.agentId,undefined);
+  assert.equal(fork.runStatus,undefined);
+  assert.equal(fork.queueMessage,undefined);
+  const copy = fork.messages[0].attachments?.[0];
+  assert.ok(copy && copy.id!==attachment.id && copy.storedName!==attachment.storedName);
+  assert.equal(readFileSync(uploads.resolveUploadPath(fork.id,copy.storedName,user.id)!,"utf8"),"example");
+  assert.deepEqual(store.getChat(source.id,user.id)!.messages.map(x=>x.id),["initial","selected","later"]);
+  assert.equal(store.getChat(source.id,user.id)!.agentId,"incumbent-session");
+});
+
+test("foreign, incognito, unknown boundaries and cross-site requests never copy a chat", async () => {
+  const [auth,store,,,route] = await fixtures;
+  const owner = auth.createUser("fork-source", "fixture-password"), other = auth.createUser("fork-other", "fixture-password");
+  const ownerToken = auth.authenticateUser("fork-source","fixture-password")!.token;
+  const otherToken = auth.authenticateUser("fork-other","fixture-password")!.token;
+  const chat = store.createChat("Protected",undefined,owner.id);
+  store.saveChat({...chat,messages:[msg("first","user","Private text")]});
+  const privateChat = store.createChat("Incognito",undefined,owner.id,undefined,{incognito:true});
+  store.saveChat({...privateChat,messages:[msg("first","user","Private text")]});
+  const call = (id:string,r:Request) => route.POST(r,{params:Promise.resolve({id})});
+  assert.equal((await call(chat.id,request(otherToken,"first"))).status,404);
+  assert.equal((await call(chat.id,request(ownerToken,"missing"))).status,404);
+  assert.equal((await call(privateChat.id,request(ownerToken,"first"))).status,404);
+  assert.equal((await call(chat.id,request(ownerToken,"first",{"sec-fetch-site":"cross-site"}))).status,403);
+  assert.equal((await call(chat.id,request(undefined,"first"))).status,401);
+  assert.equal(store.listChatsForUser(other.id).length,0);
+  assert.equal(store.listChatsForUser(owner.id).length,1);
+});

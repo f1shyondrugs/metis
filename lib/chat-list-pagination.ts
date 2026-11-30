@@ -1,9 +1,10 @@
 import type { ChatIndexEntry } from "@/lib/store";
+import type { ProjectActivityIndicators } from "@/lib/chat-activity";
 
 export const CHAT_LIST_PAGE_SIZE = 30;
 export const CHAT_LIST_MAX_PAGE_SIZE = 100;
 export type ChatListCursor = { pinned: number; sentAt: string; id: string };
-export type ChatListPage = { chats: ChatIndexEntry[]; nextCursor: string | null };
+export type ChatListPage = { chats: ChatIndexEntry[]; nextCursor: string | null; projectActivity?: ProjectActivityIndicators };
 
 export function isNearChatListEnd({ scrollTop, scrollHeight, clientHeight }: { scrollTop: number; scrollHeight: number; clientHeight: number }) {
   return scrollTop > 0 && clientHeight > 0 && scrollHeight > clientHeight

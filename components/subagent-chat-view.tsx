@@ -4,9 +4,10 @@ import { RunStatus } from "@/components/run-status";
 import { loadToolPayload } from "@/lib/tool-result-client";
 import { MessageHistoryControl } from "@/components/message-history-control";
 
-import { ArrowLeft, CircleStop, Clock3, LoaderCircle } from "lucide-react";
+import { ArrowLeft, CircleStop, Clock3, LoaderCircle, MessageSquare } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { ToolPart, ChatMessage } from "@/lib/store";
+import type { Chat, ToolPart, ChatMessage } from "@/lib/store";
+import { subagentContinuationId } from "@/lib/subagent-tool";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/components/markdown";
@@ -17,6 +18,8 @@ import { stripTranscriptDump, transcriptFromToolPart } from "@/lib/agent-transcr
 type Props = {
   tool: ToolPart;
   onBack: () => void;
+  viewerId?: string;
+  onOpenChat?: (chatId: string) => void;
   onCancel?: () => void;
   cancelling?: boolean;
   sidebarWidth?: number;
@@ -29,8 +32,9 @@ function promptText(tool: ToolPart): string {
   return stripTranscriptDump(typeof raw === "string" ? raw : "");
 }
 
-export function SubagentChatView({ tool, onBack, onCancel, cancelling = false, sidebarWidth = 0 }: Props) {
+export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel, cancelling = false, sidebarWidth = 0 }: Props) {
   const [liveTool, setLiveTool] = useState<ToolPart | null>(null);
+  const [continuation, setContinuation] = useState<{ id: string; ownerId: string } | null>(null);
   const [historyLimit,setHistoryLimit]=useState(24);
   const [childHistory,setChildHistory]=useState<ChatMessage[]>([]);
   const [childBefore,setChildBefore]=useState<number|null>(null);
@@ -64,6 +68,7 @@ export function SubagentChatView({ tool, onBack, onCancel, cancelling = false, s
 
   useEffect(() => {
     const childChatId = tool.subagent?.chatId;
+    setContinuation(null);
     if (!childChatId) {
       if(!(toolRef.current.inputUrl || toolRef.current.resultUrl)){setLiveTool(null);setReady(true);}
       return;
@@ -86,11 +91,13 @@ export function SubagentChatView({ tool, onBack, onCancel, cancelling = false, s
         if(!response.ok)throw new Error("Child history unavailable");
         etag=response.headers.get("etag") || "";
         const data = await response.json() as {
-          chat?: { runStatus?: string; messages?: ChatMessage[] };
+          chat?: Pick<Chat, "id" | "ownerId" | "runStatus" | "incognito" | "archived"> & { messages?: ChatMessage[] };
           hasEarlierMessages?:boolean; nextMessageBefore?:number;
         };
         const chat = data.chat;
         if (!chat || cancelled) return;
+        const verifiedId = subagentContinuationId(childChatId, viewerId, chat);
+        setContinuation(verifiedId && viewerId ? { id: verifiedId, ownerId: viewerId } : null);
         setReady(true);
         setChildHistory(previous=>[...new Map([...previous,...(chat.messages || [])].map(message=>[message.id,message])).values()].sort((a,b)=>(a.historyPosition ?? 0)-(b.historyPosition ?? 0)));
         if(!childCursorInitialized.current){childCursorInitialized.current=true;setChildBefore(data.hasEarlierMessages?data.nextMessageBefore ?? null:null);}
@@ -114,7 +121,10 @@ export function SubagentChatView({ tool, onBack, onCancel, cancelling = false, s
         });
         if (active) timer = window.setTimeout(() => void poll(), 800);
       } catch {
-        if (!cancelled) timer = window.setTimeout(() => void poll(), 1600);
+        if (!cancelled) {
+          setContinuation(null);
+          timer = window.setTimeout(() => void poll(), 1600);
+        }
       }
     };
     void poll();
@@ -123,8 +133,9 @@ export function SubagentChatView({ tool, onBack, onCancel, cancelling = false, s
       controller.abort();
       if (timer) window.clearTimeout(timer);
     };
-  }, [tool.subagent?.chatId]);
+  }, [tool.subagent?.chatId, viewerId]);
 
+  const continuationId = continuation && continuation.ownerId === viewerId && continuation.id === tool.subagent?.chatId ? continuation.id : null;
   const baseTool=liveTool || tool;
   const displayedTool = childHistory.length ? {...baseTool,subagent:{...baseTool.subagent,messages:childHistory.filter(message=>message.content).map(message=>({role:message.role,text:message.content,timestamp:message.createdAt})),tools:childHistory.flatMap(message=>message.tools || [])}} : baseTool;
   const title = displayedTool.subagent?.title || displayedTool.subagent?.prompt || "Subagent chat";
@@ -168,6 +179,13 @@ export function SubagentChatView({ tool, onBack, onCancel, cancelling = false, s
         </Button>
         <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground" title={title}>{title}</p>
         <RunStatus status={displayedTool.status} label={status} className="shrink-0 text-xs text-muted-foreground" />
+        {continuationId && onOpenChat ? (
+          <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={leaving}
+            onClick={() => onOpenChat(continuationId)}>
+            <MessageSquare aria-hidden="true" className="size-3.5" />
+            Open chat
+          </Button>
+        ) : null}
         {displayedTool.status === "running" && onCancel ? (
           <Button type="button" variant="destructive" size="sm" onClick={onCancel} disabled={cancelling}>
             <CircleStop className="mr-1.5 size-3.5" />

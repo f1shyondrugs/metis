@@ -10,12 +10,11 @@ interface Node {
   alt?: string;
   identifier?: string;
   children?: Node[];
-  position?: { start: { offset?: number }; end: { offset?: number } };
 }
 const parser = unified().use(remarkParse).use(remarkGfm);
 
-/** Parse Markdown so code examples and reference images retain their meaning. */
-export function extractAssistantImages(content: string) {
+/** Collect actual Markdown images without moving them out of the response text. */
+export function prepareAssistantMarkdown(content: string) {
   const tree = parser.parse(content) as Node;
   const definitions = new Map<string, string>();
   const walk = (node: Node, visit: (node: Node) => void) => {
@@ -23,26 +22,28 @@ export function extractAssistantImages(content: string) {
     node.children?.forEach((child) => walk(child, visit));
   };
   walk(tree, (node) => {
-    if (node.type === "definition" && node.identifier && node.url)
-      definitions.set(node.identifier.toUpperCase(), node.url);
+    if (node.type === "definition" && node.identifier && node.url) {
+      const identifier = node.identifier.toUpperCase();
+      if (!definitions.has(identifier)) definitions.set(identifier, node.url);
+    }
   });
   const images: AssistantImage[] = [];
-  const ranges: [number, number][] = [];
   walk(tree, (node) => {
     if (node.type !== "image" && node.type !== "imageReference") return;
     const url = node.url ?? definitions.get(node.identifier?.toUpperCase() ?? "");
     const src = url ? defaultUrlTransform(url) : "";
     if (!src) return;
     images.push({ src, alt: node.alt || "Image" });
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (start !== undefined && end !== undefined) ranges.push([start, end]);
   });
-  let text = content;
-  for (const [start, end] of ranges.reverse()) text = text.slice(0, start) + text.slice(end);
-  return { content: text, images };
+  return { content, images };
 }
 
-export function uniqueAssistantImages(images: AssistantImage[]) {
-  return images.filter((image, index) => images.findIndex((item) => item.src === image.src) === index);
+/** Explicit Markdown embeds take precedence over gallery copies of the same source. */
+export function assistantGalleryImages(images: AssistantImage[], inline: ReadonlySet<string>) {
+  const seen = new Set(inline);
+  return images.filter(({ src }) => {
+    if (seen.has(src)) return false;
+    seen.add(src);
+    return true;
+  });
 }

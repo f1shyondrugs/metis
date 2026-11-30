@@ -31,7 +31,7 @@ export type ComposerCommand = CommandBase & (
   | { children: ComposerCommand[]; number?: { parameter: ModelParameter; value: string; apply: (value: string) => void }; empty?: string }
   | { run: (context?: { cursor?: number }) => void; restoreFocus?: boolean }
 );
-export type CommandScope = Extract<ComposerCommand, { children: ComposerCommand[] }>;
+export type CommandScope = Extract<ComposerCommand, { children: ComposerCommand[] }> & { scopePath?: readonly string[] };
 
 type Choice = { id: string; label: string; detail?: string; current?: boolean; icon?: ReactNode; run: () => void };
 type WorkspaceTab = typeof WORKSPACE_COMMAND_TABS[number];
@@ -118,13 +118,15 @@ export function composerCommands(input: CatalogInput): ComposerCommand[] {
 export function commandScope(commands: readonly ComposerCommand[], path: readonly string[]): CommandScope | undefined {
   let items = commands;
   let scope: CommandScope | undefined;
+  const scopePath: string[] = [];
   for (const id of path) {
     const item = items.find(entry => entry.id === id);
     if (!item || !("children" in item) || item.disabled) return undefined;
     scope = item;
+    scopePath.push(item.label);
     items = item.children;
   }
-  return scope;
+  return scope ? { ...scope, scopePath } : undefined;
 }
 
 export function commandResults(commands: readonly ComposerCommand[], path: readonly string[], rawQuery: string): ComposerCommand[] {
@@ -169,19 +171,19 @@ export function ComposerCommandPicker({ scope, query, rows, index, inputRef, onQ
   const number = scope?.number?.parameter.customNumber;
   const numericHelp = number ? "Enter a whole number from " + number.min.toLocaleString("en-US") + " to " + number.max.toLocaleString("en-US") : undefined;
   return <PickerFrame id={COMMAND_LIST_ID} optionIdPrefix={COMMAND_OPTION_PREFIX} inputRef={inputRef}
-    index={index} count={rows.length} query={query} scope={scope?.label} label="Slash commands"
+    index={index} count={rows.length} query={query} scope={scope?.label} scopePath={scope?.scopePath} trigger="/" heading="Commands" label="Slash commands"
     title={number ? "Enter " + (scope?.label || "value").toLowerCase() : scope ? "Search " + scope.label.toLowerCase() : "Search commands"}
     numeric={Boolean(number && !number.allowMagnitudeSuffix)} onQuery={onQuery} onKeyDown={onKeyDown} onBack={onBack} backLabel="Back"
+    status={!rows.length ? <p role="status" className="px-2.5 py-4 text-center text-xs text-muted-foreground">
+      {number ? (query ? "Enter a supported value." : "Type a value to change this option.") : query ? "No matching commands." : scope?.empty || "No commands available."}
+    </p> : undefined}
     footer={numericHelp ? <p className="px-2.5 py-2 text-xs text-muted-foreground">{numericHelp}{number?.allowMagnitudeSuffix ? <> (e.g. <code>500k</code> or <code>1.05m</code>).</> : "."}</p> : undefined}>
     {rows.map((item, position) => {
       const detail = [item.context, item.detail].filter(Boolean).join(" · ");
       return <PickerRow key={item.id} id={pickerOptionId(COMMAND_OPTION_PREFIX, position)} highlighted={position === index}
-        label={item.label} icon={item.icon} shortcut={item.shortcut} checked={item.current} disabled={item.disabled}
+        label={item.label} icon={item.icon} shortcut={item.shortcut} checked={item.current} disabled={item.disabled} drilldown={"children" in item && !item.disabled}
         detail={detail ? <span className="block truncate text-[11px] text-muted-foreground" title={detail}>{detail}</span> : undefined}
         onHighlight={() => onIndex(position)} onSelect={() => onSelect(item)} />;
     })}
-    {!rows.length ? <p role="status" className="px-2.5 py-4 text-center text-xs text-muted-foreground">
-      {number ? (query ? "Enter a supported value." : "Type a value to change this option.") : query ? "No matching commands." : scope?.empty || "No commands available."}
-    </p> : null}
   </PickerFrame>;
 }

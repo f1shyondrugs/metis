@@ -3,8 +3,8 @@ import { findNotesSection, scrollNotesSection } from "@/lib/notes-section-naviga
 import { BannerHeader } from "@/components/banner-image";
 import { SharedBrandMark } from "@/components/shared-brand-mark";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, FileText, ListTodo, LockKeyhole, Menu, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, FileText, ListTodo, Loader2, LockKeyhole, Menu, X } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { FileEmbed } from "@/components/file-embed";
 import { SharedNotePasswordGate } from "@/components/notes/shared-note-password-gate";
@@ -30,6 +30,55 @@ export function sharedNoteBreadcrumbs(share: PublicNoteShare, id: string): Publi
     note=note.parentId?byId.get(note.parentId):undefined;
   }
   return result;
+}
+
+function SharedPageActions({ token, noteId }: { token: string; noteId: string }) {
+  const endpoint = "/api/shared-notes/" + encodeURIComponent(token) + "/page?noteId=" + encodeURIComponent(noteId);
+  const attempt = useRef<string | null>(null);
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [signInRequired, setSignInRequired] = useState(false);
+  const [copyId, setCopyId] = useState<string | null>(null);
+  async function clone() {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true); setError(""); setSignInRequired(false);
+    try {
+      attempt.current ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+      const response = await fetch(endpoint, { method: "POST", credentials: "same-origin", headers: { "Idempotency-Key": attempt.current } });
+      const body = await response.json();
+      if (!response.ok || typeof body.noteId !== "string") {
+        setSignInRequired(response.status === 401 && body.signInRequired === true);
+        throw new Error(typeof body.error === "string" ? body.error : "Could not clone this page.");
+      }
+      setCopyId(body.noteId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not clone this page.");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-1">
+    <Button asChild size="action" variant="ghost" className="max-sm:w-11 max-sm:px-0">
+      <a href={endpoint} download aria-label="Download Markdown" title="Download Markdown">
+        <Download className="size-4"/><span className="hidden sm:inline">Download</span>
+      </a>
+    </Button>
+    {copyId ? <Button asChild size="action" variant="ghost" className="max-sm:w-11 max-sm:px-0">
+      <a href={"/?c=notes#note-" + encodeURIComponent(copyId)} aria-label="Open cloned page in Notebooks" title="Open cloned page in Notebooks">
+        <Check className="size-4"/><span className="hidden sm:inline">Open copy</span>
+      </a>
+    </Button> : <Button type="button" size="action" variant="ghost" className="max-sm:w-11 max-sm:px-0"
+      disabled={busy} aria-busy={busy} aria-label="Clone to my Notebooks" title="Clone to my Notebooks" onClick={() => void clone()}>
+      {busy ? <Loader2 className="size-4 animate-spin"/> : <Copy className="size-4"/>}<span className="hidden sm:inline">{busy ? "Cloning…" : "Clone page"}</span>
+    </Button>}
+    {copyId ? <span role="status" className="sr-only">Page cloned into your private notebook.</span> : null}
+    {error ? <p role="alert" className="absolute right-0 top-full z-10 mt-2 w-60 rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-md">
+      {error}{signInRequired ? <a className="ml-1 font-medium underline underline-offset-2" href="/" target="_blank" rel="noopener noreferrer">Sign in</a> : null}
+    </p> : null}
+  </div>;
 }
 
 export function SharedNoteTree({ token, initialShare }: {token:string;initialShare:PublicNoteShare}) {
@@ -138,7 +187,8 @@ export function SharedNoteTree({ token, initialShare }: {token:string;initialSha
       <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5">
         <Button variant="ghost" size="icon" className="size-8 lg:hidden" aria-label="Open shared page browser" onClick={()=>setSidebar(true)}><Menu className="size-4"/></Button>
         <div className="min-w-0 flex-1 overflow-hidden text-sm text-muted-foreground">{crumbs.map((item,index)=><span key={item.id}>{index>0?<ChevronRight className="mx-1 inline size-3"/>:null}<button className={cn("max-w-40 truncate align-middle hover:text-foreground",item.id===note.id&&"text-foreground")} onClick={()=>openNote(item.id)}>{title(item)}</button></span>)}</div>
-        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><LockKeyhole className="size-3"/>Read only</span>
+        <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex"><LockKeyhole className="size-3"/>Read only</span>
+        <SharedPageActions key={note.id} token={token} noteId={note.id}/>
       </header>
       {error?<div role="alert" className="flex items-center gap-3 border-b border-border px-4 py-2 text-xs text-muted-foreground"><span className="min-w-0 flex-1">{error}</span><Button variant="ghost" size="sm" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div>:null}
       <div data-note-page-scroll className="min-h-0 flex-1 overflow-y-auto">

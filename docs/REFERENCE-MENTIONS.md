@@ -110,6 +110,8 @@ preview metadata with the text (per chat, or per account for a new chat).
 Unsent file and terminal snapshots are not part of draft autosave. Incognito
 does not persist draft references.
 
+In the chat composer, `@files` shows the currently open Files editor entry and directory first when they match the query. Workspace matches show their full path. Type an absolute directory or name prefix such as `@files /opt/project/` (within the account’s configured workspace) to complete paths. A prefix never searches another account’s workspace or follows links outside the permitted root; text/name search can still include authorized chat history.
+
 Owners: `lib/reference-query.ts`, `components/reference-picker.tsx`,
 `components/reference-link.tsx`, `components/rich-user-text.tsx`.
 Focused regression: `tests/reference-mentions.test.tsx` (in `test:shared`).

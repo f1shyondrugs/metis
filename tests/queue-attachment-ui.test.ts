@@ -32,7 +32,7 @@ function fixture() {
     fetch: async (_url: string, request: RequestInit) => { saved.push(JSON.parse(String(request.body))); return Response.json({}); },
     setQueuedMessages: (update: Item[] | ((current: Item[]) => Item[])) => { queue = typeof update === "function" ? update(queue) : update; context.queuedMessages = queue; context.queuedState.messages = queue; },
     setQueuedState: (updater: any) => { context.queuedState = updater(context.queuedState); queue = context.queuedState.messages; context.queuedMessages = queue; context.stateRef.current.queuedMessages = queue; },
-    setInputGuarded: () => { cleared++; }, setComposerSyncNonce: () => {}, setReferenceText: () => {},
+    setInputGuarded: () => { cleared++; }, setComposerFullscreen: () => {}, setComposerSyncNonce: () => {}, setReferenceText: () => {},
     setReferences: () => {}, setRestoredAttachments: () => {},
     fileInputRef: { current: null }, toast: { error: (s: string) => errors.push(s) },
     mergeQueuedFollowUps, saveQueuedFollowUps, updateChatQueue,

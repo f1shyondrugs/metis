@@ -86,6 +86,35 @@ test("real alternative runner hands off unfinished Goal work after cleanup, with
   assert.equal(events.filter(event => "event" in event && event.event === "done").length, 1);
 });
 
+test("a resumed provider reply without a Tasks update continues the same durable Goal checklist", async t => {
+  const f = await fixture();
+  const [{ codexAdapter }, { runAlternativeProviderJob }] = await Promise.all([
+    import("../lib/providers/adapters/codex"), import("../lib/providers/runner"),
+  ]);
+  let calls = 0;
+  t.mock.method(codexAdapter, "runTurn", async (context: ProviderContext) => {
+    calls++;
+    context.onText(calls === 1 ? "Verification remains." : "Still working.");
+    if (calls === 1) context.onTool(todo("in_progress"));
+    else assert.match(context.job.resumePrompt!, /Verify the export/);
+    return { agentId: "codex:fixture-thread" };
+  });
+  await runAlternativeProviderJob(f.job, f.chat);
+  const first = f.jobs.getJob(f.job.id)!;
+  assert.equal(first.taskContinuationCount, 1);
+  assert.ok(first.goalChecklistCheckpoint);
+  f.jobs.requeueSwitchingJob(first.id);
+  const resumed = f.jobs.claimNextJob()!;
+  await runAlternativeProviderJob(resumed, f.store.getChat(f.chat.id)!);
+  const second = f.jobs.getJob(first.id)!;
+  assert.equal(second.status, "switching");
+  assert.equal(second.taskContinuationCount, 2);
+  assert.deepEqual(second.goalChecklistCheckpoint, first.goalChecklistCheckpoint);
+  assert.match(second.resumePrompt!, /Verify the export/);
+  assert.equal(second.agentRuntimeDeadlineAt, f.deadline);
+  assert.equal(calls, 2);
+});
+
 test("real Cursor success exit uses the same bounded Goal handoff and preserves its session", async t => {
   const f = await fixture(undefined, "cursor");
   const require = createRequire(import.meta.url);
