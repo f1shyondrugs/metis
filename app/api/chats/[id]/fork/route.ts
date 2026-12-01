@@ -23,6 +23,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const result = forkChat((await params).id, body.messageId, userId);
     if (result.status === "not_found") return Response.json({ error: "Message not found" }, { status: 404 });
     if (result.status === "too_large") return Response.json({ error: "The conversation is too large to fork" }, { status: 413 });
+    if (result.status === "attachments_too_large") {
+      return Response.json({ error: "This fork exceeds the attachment limit of 100 files or 64 MiB. Select an earlier message." }, { status: 413 });
+    }
     return Response.json({ chatId: result.chatId }, { status: 201 });
   } catch (error) {
     captureApiError("/api/chats/[id]/fork", error, req);

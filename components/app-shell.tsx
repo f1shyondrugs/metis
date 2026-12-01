@@ -307,6 +307,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -2262,6 +2263,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const messagesScrollRef = useRef<HTMLDivElement>(null);
   const quoteHighlightCleanup = useRef<(() => void) | null>(null);
   const forkInFlight = useRef(false);
+  const forkTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [forkTarget, setForkTarget] = useState<{ chatId: string; messageId: string } | null>(null);
+  const [forking, setForking] = useState(false);
+  const [forkError, setForkError] = useState("");
   const sideQuestionRequest = useRef<{ chatId: string; question: string; requestId: string; pending: boolean } | null>(null);
   const stickToBottomRef = useRef(true);
   const programmaticScrollRef = useRef(false);
@@ -6160,24 +6165,55 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const canForkCurrentChat = Boolean(activeChatId && !incognito && status?.userId &&
     chats.some(chat => chat.id === activeChatId && chat.ownerId === status.userId));
 
-  async function forkMessage(message: Msg) {
-    const chatId = activeChatId;
-    if (!chatId || !canForkCurrentChat || forkInFlight.current) return;
+  useEffect(() => {
+    setForkTarget(current => current?.chatId === activeChatId ? current : null);
+  }, [activeChatId]);
+
+  function requestFork(message: Msg, trigger: HTMLButtonElement) {
+    if (!activeChatId || !canForkCurrentChat || forkInFlight.current) return;
+    forkTriggerRef.current = trigger;
+    setForkError("");
+    setForkTarget({ chatId: activeChatId, messageId: message.transcriptSourceId || message.id });
+  }
+
+  async function confirmFork() {
+    const target = forkTarget;
+    if (!target || target.chatId !== activeChatIdRef.current || !canForkCurrentChat || forkInFlight.current) return;
     forkInFlight.current = true;
+    setForking(true);
+    setForkError("");
+    let forkId: string;
     try {
-      const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}/fork`, {
+      const response = await fetch(`/api/chats/${encodeURIComponent(target.chatId)}/fork`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: message.transcriptSourceId || message.id }),
+        body: JSON.stringify({ messageId: target.messageId }),
       });
-      const result = await response.json() as { chatId?: string; error?: string };
-      if (!response.ok || !result.chatId) throw new Error(result.error || "Could not fork the conversation");
-      await loadChats();
-      if (activeChatIdRef.current === chatId) await loadChat(result.chatId);
-      toast.success("Chat fork created");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not fork the conversation");
+      const result = await response.json().catch(() => null) as { chatId?: unknown; error?: unknown } | null;
+      if (!response.ok) {
+        setForkError(response.status < 500 && typeof result?.error === "string" && result.error
+          ? result.error : `Could not fork the conversation (HTTP ${response.status}).`);
+        return;
+      }
+      if (typeof result?.chatId !== "string" || !result.chatId) {
+        setForkError("Could not confirm the fork. Check the chat list before trying again.");
+        return;
+      }
+      forkId = result.chatId;
+    } catch {
+      setForkError("Could not confirm the fork. Check the chat list before trying again.");
+      return;
     } finally {
       forkInFlight.current = false;
+      setForking(false);
+    }
+    setForkTarget(null);
+    toast.success("Chat fork created");
+    try {
+      await loadChats();
+      if (activeChatIdRef.current === target.chatId) await loadChat(forkId);
+    } catch {
+      // The server already created the fork. Do not retry the POST from this dialog.
+      toast.info("The fork was saved. You can reopen it from the chat list.");
     }
   }
 
@@ -11643,7 +11679,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                           </Button>
                           {canForkCurrentChat ? (
                             <Button type="button" size="xs" variant="ghost" className={messageActionButtonClassName}
-                              title="Fork chat from here" onClick={() => void forkMessage(m)}>
+                              title="Fork chat from here" onClick={(event) => requestFork(m, event.currentTarget)}>
                               <GitFork className="size-3" /> Fork
                             </Button>
                           ) : null}
@@ -11734,7 +11770,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                       </Button>
                       {canForkCurrentChat ? <Button type="button" size="xs" variant="ghost"
                         className={messageActionButtonClassName}
-                        title="Fork chat from here" onClick={() => void forkMessage(m)}>
+                        title="Fork chat from here" onClick={(event) => requestFork(m, event.currentTarget)}>
                         <GitFork className="size-3" /> Fork
                       </Button> : null}
                       {canRevert ? <Button
@@ -12956,6 +12992,35 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           <DialogFooter>
             <Button variant="outline" onClick={() => setManualCleanupTools([])}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(forkTarget && forkTarget.chatId === activeChatId)}
+        onOpenChange={(open) => {
+          if (!open && !forkInFlight.current) setForkTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" closeButtonDisabled={forking}
+          onCloseAutoFocus={(event) => {
+            const trigger = forkTriggerRef.current;
+            forkTriggerRef.current = null;
+            if (trigger?.isConnected) {
+              event.preventDefault();
+              trigger.focus();
+            }
+          }}>
+          <DialogHeader>
+            <DialogTitle>Fork this conversation?</DialogTitle>
+            <DialogDescription>A new chat will include this message and everything before it. The original conversation stays unchanged.</DialogDescription>
+          </DialogHeader>
+          {forkError ? <p role="alert" className="text-sm text-destructive">{forkError}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={forking} onClick={() => setForkTarget(null)}>Cancel</Button>
+            <Button type="button" disabled={forking || !canForkCurrentChat} onClick={() => void confirmFork()}>
+              {forking ? "Forking…" : "Fork chat"}
             </Button>
           </DialogFooter>
         </DialogContent>

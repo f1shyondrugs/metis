@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -44,6 +44,28 @@ test("forks through the chosen message into separate durable history with its ow
   assert.equal(readFileSync(uploads.resolveUploadPath(fork.id,copy.storedName,user.id)!,"utf8"),"example");
   assert.deepEqual(store.getChat(source.id,user.id)!.messages.map(x=>x.id),["initial","selected","later"]);
   assert.equal(store.getChat(source.id,user.id)!.agentId,"incumbent-session");
+});
+
+test("oversized attachments return a specific 413 and roll back the target and files", async () => {
+  const [auth, store,, uploads, route] = await fixtures;
+  const { id } = auth.createUser("fork-limit", "fixture-password");
+  const token = auth.createUserSession(id).token;
+  const source = store.createChat("With attachments", undefined, id);
+  const dir = uploads.chatUploadDir(source.id, id);
+  mkdirSync(dir, { recursive: true });
+  const first = { id:"small", name:"small.txt", mimeType:"text/plain", kind:"file" as const, storedName:"small.txt", size:6 };
+  const last = { ...first, id:"large", name:"large.bin", storedName:"large.bin", size:64 * 1024 * 1024 };
+  writeFileSync(path.join(dir, first.storedName), "sample");
+  writeFileSync(path.join(dir, last.storedName), "");
+  truncateSync(path.join(dir, last.storedName), last.size);
+  store.saveChat({ ...source, messages:[{ ...msg("first","user","files"), attachments:[first,last] }] });
+  const before = readdirSync(path.dirname(dir)).sort();
+  const response = await route.POST(request(token, "first"), { params:Promise.resolve({id:source.id}) });
+  assert.equal(response.status, 413);
+  assert.match((await response.json()).error, /attachment limit of 100 files or 64 MiB/);
+  assert.equal(store.listChatsForUser(id).length, 1);
+  assert.deepEqual(readdirSync(path.dirname(dir)).sort(), before);
+  assert.equal(readFileSync(path.join(dir, first.storedName),"utf8"), "sample");
 });
 
 test("foreign, incognito, unknown boundaries and cross-site requests never copy a chat", async () => {
