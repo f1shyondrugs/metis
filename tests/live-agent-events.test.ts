@@ -104,7 +104,8 @@ test("completed runs hand the durable queue back to the server scheduler", () =>
 test("live snapshots keep the optimistic model and merge queue tombstones", () => {
   const shell = readFileSync(path.join(root, "components", "app-shell.tsx"), "utf8");
   assert.match(shell, /if \(!runtimeRef\.current\.has\(id\)\) \{[\s\S]*?setModelId\(next\.modelId\)/);
-  assert.match(shell, /const liveRun = runtimeRef\.current\.has\(chatId\);\s*if \(data\.chat\.modelId && !liveRun\)/);
+  assert.match(shell, /const liveRun = runtimeRef\.current\.has\(chatId\);\s*const modelSnapshotAccepted = !liveRun && settings\.acceptsSnapshot\(chatId, modelReadRevision\)/);
+  assert.match(shell, /if \(data\.chat\.modelId && modelSnapshotAccepted\) \{[\s\S]*?setModelId\(data\.chat\.modelId\)/);
   assert.doesNotMatch(shell, /if \(data\.chat\.modelId\) setModelId\(data\.chat\.modelId\)/);
 });
 
