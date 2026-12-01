@@ -42,7 +42,8 @@ test("forks through the chosen message into separate durable history with its ow
   const fork = store.getChat(chatId,user.id)!;
   assert.deepEqual(fork.messages.map(x=>x.content),["question","answer"]);
   assert.ok(fork.messages.every(x=>!source.messages.some(y=>y.id===x.id)));
-  assert.equal(fork.title,"Original (fork)");
+  assert.equal(fork.title,"Fork: Original");
+  assert.equal(store.getChat(source.id,user.id)!.title,"Original");
   assert.equal(fork.agentId,undefined);
   assert.equal(fork.runStatus,undefined);
   assert.equal(fork.queueMessage,undefined);
@@ -86,6 +87,8 @@ test("oversized attachment forks roll back, then an explicit text-only fork save
   const {chatId} = await textOnly.json();
   const copy = store.getChat(chatId,id)!;
   assert.notEqual(copy.id, source.id);
+  assert.equal(copy.title, "Fork: With attachments");
+  assert.equal(store.getChat(source.id,id)?.title, "With attachments");
   assert.deepEqual(copy.messages.map(x=>x.content), ["files","copy this answer"]);
   assert.ok(copy.messages.every(x=>!x.attachments?.length));
   assert.equal(store.listChatsForUser(id).length,2);

@@ -21,7 +21,7 @@ export function forkChat(chatId: string, messageId: string, userId: string, { in
       if (boundary < 0) return { status: "not_found" as const };
       const prefix = source.messages.slice(0, boundary + 1);
       if (prefix.length > 1000) return { status: "too_large" as const };
-      const target = createChat(`${source.title.slice(0, 150)} (fork)`, undefined, userId, undefined,
+      const target = createChat(`Fork: ${source.title.slice(0, 150)}`, undefined, userId, undefined,
         source.projectId ? { projectId: source.projectId } : undefined);
       const copies = new Map<string, string>();
       let bytes = 0;
