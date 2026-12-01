@@ -2699,7 +2699,7 @@ export function SettingsPanel({
   <SettingsTile id="settings-notifications" title="Notifications" meta={notificationSettings.error ? "Unavailable · open to retry" : !notificationSettings.prefs ? "Loading…" : `Sounds ${soundCuesEnabled ? "on" : "off"} · ${notificationSettings.prefs.remoteClientIds.length} delivery devices`} icon={Bell} onOpen={() => openSettingsPane("notifications")} />
   <SettingsTile id="settings-voice-input" title="Voice & dictionary" meta={voiceInputEnabled ? `On · ${voiceModelId || "Transcription settings"}` : "Voice input off"} icon={Mic} onOpen={() => openSettingsPane("voice")} />
   <SettingsTile id="settings-browser" title="Browser" meta={browserEnabled ? `On · ${browserViewportWidth} × ${browserViewportHeight}` : "Browser workspace off"} icon={Globe2} onOpen={() => openSettingsPane("browser")} />
-  <SettingsTile id="settings-application-logs" title="Application logs" meta="Recent events reported for your account" icon={ListFilter} onOpen={() => openSettingsPane("application-logs")} />
+  <SettingsTile id="settings-application-logs" title="Application logs" meta="View recent errors, warnings, and info" icon={ListFilter} onOpen={() => openSettingsPane("application-logs")} />
   {!mobile ? <SettingsExternalLinks /> : null}
  </SettingsOverview>
 </TabsContent>

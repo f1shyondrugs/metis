@@ -51,6 +51,14 @@ test("account logs expose only safe outcomes of the owner's personal non-incogni
   assert.match(response.headers.get("cache-control")!,/private.*no-store/);
   assert.deepEqual(await response.json(),{logs:expected});
   assert.deepEqual(await (await read("source=agent-runs&level=warn")).json(),{logs:[expected[2]]});
+  assert.deepEqual(await (await read("source=agent-runs&details=1")).json(), {
+    logs: expected.map((event, index) => ({ ...event, detail: { message: [
+      "The agent run completed.",
+      "The agent run was cancelled.",
+      "The agent run was interrupted before it finished.",
+      "The agent run failed. This event only reports the outcome.",
+    ][index] } })),
+  });
   assert.deepEqual(await (await read("source=agent-runs&level=info&limit=1")).json(),{logs:[expected[0]]});
   assert.deepEqual(await (await read("source=agent-runs&since="+(now+1))).json(),{logs:[]});
   const all=await (await read("")).json();
