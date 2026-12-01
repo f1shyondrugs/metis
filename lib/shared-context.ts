@@ -531,10 +531,17 @@ export function moveNote(id: string, input: Pick<NoteWriteInput, "parentId" | "p
   });
 }
 
-export function deleteNote(id: string, ownerId?: string) {
+export function deleteNote(id: string, ownerId?: string, options?: { trashVersion: number }) {
   return transaction(() => {
     const current = getNote(id, ownerId);
     if (!current) return false;
+    if (options) {
+      // The confirmed trash action must not survive a restore, edit, or lost access.
+      if (!ownerId || current.scope !== "global" || current.kind === "learned_fact" ||
+          (current.ownerId !== ownerId && projectRole(current.projectId, ownerId) !== "owner")) return false;
+      if (!current.archived || current.version !== options.trashVersion)
+        throw new NoteValidationError("This file changed. Refresh Trash before deleting it.", 409);
+    }
     if (current.issueId) throw new NoteValidationError("Delete the issue from its issue details, or move this file to trash.");
     if (noteSubtree(id).some(note => note.id !== id && (note.issueId || note.kind === "issuebook"))) throw new NoteValidationError("Move this tree to trash. Remove its issues before permanently deleting the issuebook.");
     // Keep surviving children reachable when the existing single-note delete API is used.

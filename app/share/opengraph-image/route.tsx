@@ -1,13 +1,8 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import sharp from "sharp";
+import { shareImageResponse } from "@/lib/share-og-image";
 import { CHAT_SHARE_DESCRIPTION, publicChatShareTitle } from "@/lib/chat-share-metadata";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
-const titleWidth = 680;
-const titleHeight = 204;
 const background = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
   <defs>
     <linearGradient id="fade" x2="0" y2="100%"><stop stop-color="#111" stop-opacity="0"/><stop offset="1" stop-color="#111"/></linearGradient>
@@ -52,38 +47,7 @@ const background = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1
   <rect x="907" y="447" width="115" height="6" rx="3" fill="#292929"/>
   <rect x="52" y="492" width="1096" height="138" fill="url(#fade)"/>
 </svg>`);
-const markupEscape = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!);
-
-let wordmark: Promise<Buffer> | undefined;
-function renderWordmark() {
-  return wordmark ??= readFile(path.join(process.cwd(), "public", "metis-wordmark.svg"), "utf8")
-    .then(svg => sharp(Buffer.from(svg.replaceAll("currentColor", "#f3f2ef"))).resize({ width: 154 }).png().toBuffer());
-}
-
-async function renderTitle(title: string) {
-  // Avoid invisible-only titles; keep grapheme joiners in normal text for shaping.
-  const text = markupEscape(/[\p{L}\p{N}\p{P}\p{S}]/u.test(title) ? title : "Shared chat");
-  const render = (size: number) => sharp({ text: {
-    text: `<span foreground="#f3f2ef">${text}</span>`,
-    font: `sans bold ${size}`, width: titleWidth, wrap: "word-char", rgba: true,
-  } }).png().toBuffer({ resolveWithObject: true });
-  const pointSize = Array.from(title).length > 65 ? 48 : 64;
-  let layer = await render(pointSize);
-  if (layer.info.height > titleHeight) layer = await render(42);
-  if (layer.info.height > titleHeight) {
-    layer = await sharp(layer.data).resize({ height: titleHeight }).png().toBuffer({ resolveWithObject: true });
-  }
-  return layer;
-}
-
 export async function GET(req: Request) {
   const title = publicChatShareTitle(new URL(req.url).searchParams.get("id"));
-  if (!title) return new Response(null, { status: 404, headers });
-  // Only the already-public title is read. The surrounding UI is an illustration, not a chat capture.
-  const [logo, glyphs] = await Promise.all([renderWordmark(), renderTitle(title)]);
-  const image = await sharp(background).composite([
-    { input: logo, left: 52, top: 43 },
-    { input: glyphs.data, left: 105, top: 320 - Math.floor(glyphs.info.height / 2) },
-  ]).png().toBuffer();
-  return new Response(new Uint8Array(image), { headers: { ...headers, "Content-Type": "image/png" } });
+  return shareImageResponse(title, background, { fallbackTitle: "Shared chat", left: 105, centerY: 320 });
 }

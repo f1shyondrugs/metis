@@ -7,7 +7,7 @@ import {NotebookPresenceBar,NotebookFollowFrame,ParticipantButton} from "./noteb
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { ChevronDown, ChevronRight, FileText, Plus, Search, MoreHorizontal, ArrowUp, ArrowDown, PanelLeft, Upload, Download, Star, Clock, Trash2, Pin, Copy, Move, Settings2, FilePlus2, ListTodo, Loader2, RotateCcw, Share2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { NotePinDialog } from "@/components/note-pin-dialog";
@@ -27,7 +27,7 @@ import { buildNoteTree, noteAncestors, noteDescendantIds, noteDisplayTitle, note
 import { cn } from "@/lib/utils";
 import { notesNavigationTarget, subscribeNotesHashNavigation, type NotesNavigationTarget } from "@/lib/notes-navigation";
 
-type ProjectOption = Pick<Project, "id" | "name" | "icon" | "color" | "logoStoredName" | "updatedAt">;
+type ProjectOption = Pick<Project, "id" | "name" | "icon" | "color" | "logoStoredName" | "updatedAt" | "ownerId">;
 type WorkspaceProps = { initialProjectId?: string | null; focusNoteId?: string | null; embedded?: boolean; active?: boolean };
 type Mode = "files" | "favorites" | "recent" | "trash";
 type CreatedContentFocus = { noteId: string; serial: number };
@@ -57,6 +57,9 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
   const [recent, setRecent] = useState<string[]>([]);
   const [pinNote, setPinNote] = useState<TreeNote | null>(null);
   const [shareNote, setShareNote] = useState<TreeNote | null>(null);
+  const [deleteCandidate, setDeleteCandidate] = useState<TreeNote | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const deletingRef = useRef(false);
   const [moveNote, setMoveNote] = useState<TreeNote | null>(null);
   const [moveProject, setMoveProject] = useState<string | null>(null);
   const [moveParent, setMoveParent] = useState("");
@@ -304,6 +307,33 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update file."); }
     finally { setWorking(false); }
   }
+  async function permanentlyDelete(note: TreeNote) {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
+    setWorking(true);
+    setDeleteError("");
+    try {
+      await json("/api/notes/" + encodeURIComponent(note.id), {
+        method: "DELETE", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, trashVersion: note.version }),
+      });
+      const key = scopeKey(note.projectId || null);
+      setCache(previous => ({
+        ...previous,
+        [key]: (previous[key] || []).filter(file => file.id !== note.id).map(file =>
+          file.parentId === note.id ? { ...file, parentId: note.parentId ?? null } : file),
+      }));
+      setSelectedId(current => current === note.id ? null : current);
+      setDeleteCandidate(null);
+      void load(note.projectId || null, true);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : "Could not delete the file.");
+    } finally {
+      deletingRef.current = false;
+      setWorking(false);
+    }
+  }
+
   async function duplicate(note: TreeNote) {
     const serial = ++navigationSerial.current;
     if (!(await flush()) || serial !== navigationSerial.current) return;
@@ -447,7 +477,15 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
         {presence.peers.filter(peer=>peer.note.id===note.id).map(peer=><ParticipantButton key={peer.user.id} small peer={peer} following={presence.following} onFollow={presence.follow} onStop={stopFollowing}/>)}
         <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label={"Actions for " + label(note)} className="flex size-7 items-center justify-center text-muted-foreground opacity-70 group-hover:opacity-100"><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {note.archived ? <DropdownMenuItem onClick={() => void archive(note, false)}><RotateCcw className="size-4" />Restore file and subfiles</DropdownMenuItem> : <>
+            {note.archived ? <>
+              <DropdownMenuItem disabled={working} onSelect={() => void archive(note, false)}><RotateCcw className="size-4" />Restore file and subfiles</DropdownMenuItem>
+              {!note.issueId && ownerId && (note.ownerId === ownerId || (note.projectId && containerProject?.ownerId === ownerId)) ? <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" disabled={working} onSelect={() => { setDeleteError(""); setDeleteCandidate(note); }}>
+                  <Trash2 className="size-4" />Delete permanently…
+                </DropdownMenuItem>
+              </> : null}
+            </> : <>
               <DropdownMenuItem onClick={() => { void openNote(note.id).then(() => setCreation({parentId:note.id,kind:"note",title:""})); }}><FilePlus2 className="size-4" />{note.kind==="issuebook"?"Add issue":"Add subfile"}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void duplicate(note)}><Copy className="size-4" />Duplicate tree</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void showMove(note)}><Move className="size-4" />Move…</DropdownMenuItem>
@@ -559,6 +597,21 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
         <DialogFooter><Button type="button" variant="outline" disabled={working} onClick={()=>setCreation(null)}>Cancel</Button><Button type="submit" disabled={working}>{working?<Loader2 className="size-4 animate-spin"/>:null}Create</Button></DialogFooter>
       </form>
     </DialogContent></Dialog>
+    <Dialog open={Boolean(deleteCandidate)} onOpenChange={open => { if (!open && !deletingRef.current) setDeleteCandidate(null); }}>
+      <DialogContent className="sm:max-w-sm" closeButtonDisabled={working}>
+        <DialogHeader>
+          <DialogTitle>Delete this file permanently?</DialogTitle>
+          <DialogDescription>“{deleteCandidate ? label(deleteCandidate) : ""}” cannot be restored. Subfiles are not deleted.</DialogDescription>
+        </DialogHeader>
+        {deleteError ? <p role="alert" className="text-sm text-destructive">{deleteError}</p> : null}
+        <DialogFooter>
+          <Button type="button" variant="outline" autoFocus disabled={working} onClick={() => setDeleteCandidate(null)}>Cancel</Button>
+          <Button type="button" variant="destructive" disabled={working} onClick={() => { if (deleteCandidate) void permanentlyDelete(deleteCandidate); }}>
+            {working ? "Deleting…" : "Delete permanently"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     {shareNote && <NoteShareDialog key={shareNote.id} note={shareNote} onClose={()=>setShareNote(null)}/>}
     <NotePinDialog note={pinNote} open={Boolean(pinNote)} onOpenChange={open => { if (!open) setPinNote(null); }} />
     <Dialog open={Boolean(moveNote)} onOpenChange={open => { if (!open) setMoveNote(null); }}><DialogContent><DialogHeader><DialogTitle>Move file and subfiles</DialogTitle></DialogHeader>

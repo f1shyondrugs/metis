@@ -62,7 +62,7 @@ export function NoteShareDialog({ note, onClose }: { note: { id: string; title: 
       {loading ? <div role="status" className="flex items-center gap-2 py-5 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Loading sharing settings…</div> : share ?
         <>
           <ShareLinkControls url={url} active={share.active} passwordProtected={share.passwordProtected} busy={working} onUpdate={patch => change("PATCH", patch)} />
-          <SocialPreviewFields key={share.token} defaultTitle="Shared notes" preview={share.preview} busy={working} active={share.active} passwordProtected={share.passwordProtected}
+          <SocialPreviewFields key={share.token} defaultTitle={noteDisplayTitle(note.title) || "Shared notes"} preview={share.preview} busy={working} active={share.active} passwordProtected={share.passwordProtected}
             onSave={preview => change("PATCH", { preview })} />
         </> :
         <div className="space-y-3">

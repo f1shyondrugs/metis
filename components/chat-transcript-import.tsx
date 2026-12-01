@@ -1,12 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { FileUp } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { localChatTranscriptMaxBytes, parseLocalChatTranscript, type PortableChatTranscript } from "@/lib/chat-transcript";
 
-export function ChatTranscriptImport({ onImported }: { onImported: (chatId: string) => void }) {
+export function ChatTranscriptImport({ onImported, renderTrigger }: { onImported: (chatId: string) => void; renderTrigger: (open: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const [document, setDocument] = useState<PortableChatTranscript | null>(null);
   const [error, setError] = useState("");
@@ -58,9 +57,7 @@ export function ChatTranscriptImport({ onImported }: { onImported: (chatId: stri
   }
 
   return <>
-    <button type="button" className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground" onClick={() => toggle(true)}>
-      <FileUp aria-hidden="true" className="size-3.5 shrink-0 opacity-60" />Import transcript
-    </button>
+    {renderTrigger(() => toggle(true))}
     <Dialog open={open} onOpenChange={toggle}>
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>

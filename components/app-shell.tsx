@@ -45,7 +45,6 @@ import { isDocumentFindShortcut, requestDocumentFind } from "@/lib/document-find
 import { QuestionForm } from "@/components/question-form";
 import { copyText } from "@/lib/copy-text";
 import { ShareLinkControls } from "@/components/share-link-controls";
-import { ChatTranscriptImport } from "@/components/chat-transcript-import";
 import { decodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING } from "@/lib/chat-transcript";
 import type { ChatShareNoteChange, ChatShareNoteSelection, ChatShareNoteSetting } from "@/lib/chat-share-note-artifacts";
 import type { ChatShareDraft } from "@/lib/chat-share-defaults";
@@ -2010,6 +2009,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [composerFocused, setComposerFocused] = useState(false);
   const [composerOverflowing, setComposerOverflowing] = useState(false);
   const [composerFullscreen, setComposerFullscreen] = useState(false);
+  const [composerMotion, setComposerMotion] = useState<"expand" | "collapse" | null>(null);
   const [mobileKeyboardInset, setMobileKeyboardInset] = useState(0);
   const mobileKeyboardBaselineRef = useRef(0);
   const [busy, setBusy] = useState(false);
@@ -9741,7 +9741,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   }
 
   function toggleComposerFullscreen() {
-    setComposerFullscreen((expanded) => !expanded);
+    setComposerMotion(composerFullscreen ? "collapse" : "expand");
+    setComposerFullscreen(!composerFullscreen);
     textareaRef.current?.focus({ preventScroll: true });
   }
 
@@ -9751,6 +9752,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     ? JSON.stringify([authenticatedOwner, activeChatId]) : null;
   const rememberComposerCaret = useComposerResume(textareaRef, authenticatedOwner ?? null, resumableComposerScope);
 
+  const composerCanExpand = (composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen;
   const activeComposerPickerClass = cn(composerPickerSurfaceClass, composerFullscreen && "bottom-3 mb-0");
   const composer = providerSetupRequired ? (
     <ProviderSetupPrompt onClick={() => setProviderSetupOpen(true)} />
@@ -9772,10 +9774,17 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       <ChatAttachmentPreviews attachments={restoredAttachments} chatId={activeChatId} label="Restored attachments" className="px-1"
         onRemove={(id) => setRestoredAttachments((current) => current.filter((item) => item.id !== id))} />
       <ComposerReferenceChips references={references} onRemove={removeReference} />
-      <div className={cn("flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1")}>
+      <div className={cn("composer-frame flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1")}>
       <form
         ref={composerFormRef}
         aria-label={composerFullscreen ? "Full-screen composer" : undefined}
+        data-composer-expanded={composerFullscreen || undefined}
+        data-composer-rail={composerFullscreen && pendingFiles.length > 0 || undefined}
+        data-composer-motion={composerMotion === (composerFullscreen ? "expand" : "collapse") ? composerMotion : undefined}
+        onAnimationEnd={event => {
+          if (event.target === event.currentTarget && (event.animationName === "composer-expand" || event.animationName === "composer-collapse"))
+            setComposerMotion(null);
+        }}
         onKeyDown={(event) => {
           if (!composerFullscreen || event.defaultPrevented || event.key !== "Escape" || composerIsComposing(event.nativeEvent)) return;
           event.preventDefault();
@@ -9789,6 +9798,21 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           composerFullscreen && "min-h-0 flex-1",
         )}
       >
+          {composerCanExpand ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
+              title={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
+              aria-pressed={composerFullscreen}
+              className="absolute right-2 top-2 z-20 size-11 text-muted-foreground pointer-fine:size-8"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleComposerFullscreen}
+            >
+              {composerFullscreen ? <Minimize2 className="size-4" /> : <Fullscreen className="size-4" />}
+            </Button>
+          ) : null}
         {slashMenu ? (
           <div data-composer-picker="commands" className={activeComposerPickerClass}>
             <ComposerCommandPicker inputRef={slashSearchInputRef} scope={slashScope} query={slashMenu.query} rows={slashRows} index={selectedSlashIndex}
@@ -9824,10 +9848,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             addPendingFiles(Array.from(selectedFiles).slice(0, MAX_PENDING_FILES));
           }}
         />
+        {pendingFiles.length > 0 ? <div data-composer-attachment-rail className={cn("min-w-0", !composerFullscreen && composerCanExpand && "pr-11")} role="group" aria-label="Draft attachments">
+        {composerFullscreen && <p className="mb-1 px-1 text-xs font-medium text-muted-foreground">Attachments <span className="tabular-nums">· {pendingFiles.length}</span></p>}
         <ChatAttachmentPreviews attachments={pendingFiles.filter((pending) => pending.fromQueue).map((pending) => pendingFileAttachment(pending))}
-          label="Attachments from the queue" className="px-1 pt-1" onRemove={removePendingFile} />
+          label="Attachments from the queue" className="px-1 pt-1" onRemove={removePendingFile} stacked={composerFullscreen} />
         {pendingFiles.some((pending) => !pending.fromQueue) ? (
-          <div className="flex max-w-full gap-2 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-1">
+          <div className={cn("flex max-w-full gap-2 px-1 pt-1 pb-1", composerFullscreen ? "flex-col" : "overflow-x-auto overscroll-x-contain")}>
             {pendingFiles.filter((pending) => !pending.fromQueue).map((p) => (
               <div
                 key={p.id}
@@ -9844,7 +9870,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                     event.currentTarget.click();
                   }
                 }}
-                className="group relative flex w-44 shrink-0 items-center gap-2 rounded-xl border border-border/40 bg-background/50 py-1 pr-1 pl-1 hover:bg-background/80"
+                className={cn("group relative flex shrink-0 items-center gap-2 rounded-xl border border-border/40 bg-background/50 p-1 hover:bg-background/80", composerFullscreen ? "w-full" : "w-44")}
               >
                 {p.file.type.startsWith("image/") && p.previewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -9874,7 +9900,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             ))}
           </div>
         ) : null}
-        <div className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
+        </div> : null}
+        <div data-composer-entry className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
           {voiceRecording || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? (
             <Button type="button" variant="ghost" size="icon" aria-label="Cancel voice input" className="size-11 shrink-0 self-end rounded-full sm:size-9" onClick={resetVoiceComposer}>
               <X className="size-4" />
@@ -9965,24 +9992,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             }}
             placeholder="Message Metis…"
             className={cn("max-sm:min-h-9 max-sm:px-3 max-sm:py-1.5 max-sm:text-[15px]", voiceRecording && voiceState === "recording" ? voiceLiveTranscript ? "hidden" : "opacity-0" : "dark:bg-transparent",
-              (composerOverflowing || composerFullscreen) && "pr-11 max-sm:pr-12")}
+              composerCanExpand && !composerFullscreen && "pr-11 max-sm:pr-12")}
             aria-label="Message"
           />
-          {(composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
-              title={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
-              aria-pressed={composerFullscreen}
-              className="absolute top-0 right-0 z-20 size-10 text-muted-foreground sm:size-8"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={toggleComposerFullscreen}
-            >
-              {composerFullscreen ? <Minimize2 className="size-4" /> : <Fullscreen className="size-4" />}
-            </Button>
-          ) : null}
           {voiceRecording && voiceState === "recording" && voiceLiveTranscript ? (
             <VoiceTranscriptPreview text={voiceLiveTranscript} />
           ) : voiceRecording && voiceState === "recording" ? (
@@ -10353,7 +10365,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           <Plus className="size-3.5 shrink-0 opacity-60" />
           <span className="min-w-0 truncate">{sidebarProjectId && sidebarProjects.find(p => p.id === sidebarProjectId)?.mode === "agents" ? "New agent" : "New chat"}</span>
         </button>
-        <ChatTranscriptImport onImported={id => { void loadChats(); void loadChat(id); }} />
         <button
           type="button"
           className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-white/[0.03] hover:text-foreground"
@@ -10820,6 +10831,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         onMemoriesChanged={() => void loadMemories()}
         onMemoryDeleted={(id) => setMemories((current) => current.filter((memory) => memory.id !== id))}
         onChatsChanged={() => void loadChats()}
+        onTranscriptImported={id => { setSettingsOpen(false); void loadChats(); void loadChat(id); }}
         usageSnapshot={planUsageSnapshot}
         onRefreshUsage={() => refreshPlanUsage(true)}
         onModelsChanged={() => void loadModels()}

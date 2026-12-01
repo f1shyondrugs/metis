@@ -195,6 +195,17 @@ export function getPublicNoteShareSocialPreview(token: string): SharePreview | u
   return scope && !scope.share.password_hash ? storedPreview(scope.share.preview_json) : undefined;
 }
 
+/** The card reads the public root title only; no note body, banner, or attachment. */
+export function getPublicNoteShareCard(token: string) {
+  const scope = sharedScope(token);
+  if (!scope || scope.share.password_hash) return null;
+  const preview = storedPreview(scope.share.preview_json);
+  return {
+    title: boundedPreviewText(preview?.title ?? noteDisplayTitle(scope.root.title), 120) || "Shared notes",
+    preview,
+  };
+}
+
 export function noteShareCookieName(token: string) {
   return "metis_note_share_" + token;
 }

@@ -1,4 +1,6 @@
 "use client";
+import { FileUp } from "lucide-react";
+import { ChatTranscriptImport } from "@/components/chat-transcript-import";
 import { CustomSelect, SettingsTile } from "@/components/settings-navigation-controls";
 import { LoadError } from "@/components/load-error";
 import { SettingsApplicationLogs } from "@/components/settings-application-logs";
@@ -304,6 +306,7 @@ type Props = {
   onMemoriesChanged: () => void;
   onMemoryDeleted: (id: string) => void;
   onChatsChanged: () => void;
+  onTranscriptImported?: (chatId: string) => void;
   usageSnapshot: UsageSnapshot | null;
   onRefreshUsage: () => Promise<void>;
   onModelsChanged?: () => void;
@@ -684,6 +687,7 @@ export function SettingsPanel({
   onMemoriesChanged,
   onMemoryDeleted,
   onChatsChanged,
+  onTranscriptImported,
   usageSnapshot,
   onRefreshUsage,
   onModelsChanged,
@@ -2727,6 +2731,9 @@ export function SettingsPanel({
 </TabsContent>
 <TabsContent value="chats" className="mt-0">
  <SettingsOverview title="Chats">
+  {onTranscriptImported && <ChatTranscriptImport onImported={onTranscriptImported} renderTrigger={openImport =>
+    <SettingsTile id="settings-import-transcript" title="Import transcript" meta="Review and import a local chat transcript" icon={FileUp} onOpen={openImport} />
+  } />}
   <SettingsTile id="settings-archived" title="Archived chats" meta={archivedChatsError ? "Unavailable · open to retry" : archivedChatsLoaded ? `${archivedChats.length} archived chat${archivedChats.length === 1 ? "" : "s"}` : "Restore or remove archived chats"} icon={Archive} onOpen={() => openSettingsPane("archived")} />
   <SettingsTile id="settings-deleted" title="Recently deleted" meta="Restore or permanently delete removed chats" icon={Trash2} onOpen={() => openSettingsPane("deleted")} />
   <SettingsTile id="settings-shared" title="Shared chats" meta="Manage read-only chat links" icon={Link2} onOpen={() => openSettingsPane("shared")} />
