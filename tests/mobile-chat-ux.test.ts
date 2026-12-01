@@ -117,9 +117,11 @@ test("mobile chat restore does not auto-open the workspace overlay", () => {
 test("composer input stays in the action row so wrap width does not jump", () => {
   assert.doesNotMatch(shell, /composer-single-line/);
   assert.doesNotMatch(shell, /composerMultiline/);
-  assert.match(shell, /composer-input-area relative min-w-0 flex-1/);
+  const inputAreaClasses = shell.match(/cn\("(composer-input-area [^"]+)"/)?.[1]?.split(/\s+/) ?? [];
+  for (const className of ["relative", "min-w-0", "flex-1"]) assert.ok(inputAreaClasses.includes(className), "Composer input area keeps " + className);
   assert.match(shell, /<RichComposerInput[\s\S]*?ref=\{textareaRef\}/);
   const composer = readFileSync(new URL("../components/rich-composer-input.tsx", import.meta.url), "utf8");
   assert.match(composer, /element\.style\.height = "auto"/);
-  assert.match(composer, /element\.style\.overflowY = fullHeight > MAX_COMPOSER_HEIGHT \? "auto" : "hidden"/);
+  assert.match(composer, /const overflowing = fullHeight > MAX_COMPOSER_HEIGHT;/);
+  assert.match(composer, /element\.style\.overflowY = overflowing \? "auto" : "hidden"/);
 });
