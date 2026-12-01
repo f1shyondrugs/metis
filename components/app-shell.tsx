@@ -12809,7 +12809,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   busy={shareBusy}
                   onUpdate={updateShare}
                 />
-              )
+              )}
             </div>
           ) : shareBusy ? (
             <p role="status" className="flex items-center gap-2 py-5 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Loading sharing settings…</p>
