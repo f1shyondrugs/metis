@@ -91,7 +91,6 @@ import {
   ArrowUp,
   ArrowDown,
   Activity,
-  Repeat2,
   Telescope,
   CalendarClock,
   CalendarDays,
@@ -754,7 +753,6 @@ function ModeIcon({ mode, className }: { mode: AgentMode; className?: string }) 
   if (mode.id === "plan") return <ClipboardList className={className} />;
   if (mode.id === "ask") return <MessageSquare className={className} />;
   if (mode.id === "agent") return <Bot className={className} />;
-  if (mode.id === "gauntlet") return <Repeat2 className={className} />;
   if (mode.icon === "eye") return <Eye className={className} />;
   if (mode.icon === "brain") return <Brain className={className} />;
   if (mode.icon === "terminal") return <Terminal className={className} />;

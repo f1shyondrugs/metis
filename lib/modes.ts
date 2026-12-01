@@ -50,15 +50,6 @@ export const BUILT_IN_MODES: AgentMode[] = [
     allowedCategories: ["read", "browser"],
     builtIn: true,
   },
-  {
-    id: "gauntlet",
-    name: "Gauntlet",
-    description: "Pursue a chat goal through implementation, checks, and iteration.",
-    icon: "activity",
-    instructions: "You are in Gauntlet mode. Use the same tools and permissions as Agent. Work toward the current chat goal when one is set. Break the goal into verifiable steps, execute them, check the result with real evidence, and continue correcting failures until the goal is met or a genuine blocker requires the user. Keep the current task checklist updated. Do not claim success from an untested change.",
-    allowedCategories: [...TOOL_PERMISSION_CATEGORIES],
-    builtIn: true,
-  },
 ];
 
 export function normalizeMode(mode: AgentMode): AgentMode {
@@ -79,8 +70,15 @@ export function normalizeMode(mode: AgentMode): AgentMode {
   };
 }
 
+// Old chats and queued runs retain their saved IDs. A retired ID resolves to
+// Agent, and a custom entry cannot claim it and change old runs' tool policy.
+export function isRetiredModeId(id: string) {
+  return id.trim().toLowerCase() === "gauntlet";
+}
+
 export function allModes(customModes: AgentMode[] = []) {
-  return [...BUILT_IN_MODES, ...customModes.filter((mode) => !BUILT_IN_MODES.some((builtIn) => builtIn.id === mode.id)).map(normalizeMode)];
+  return [...BUILT_IN_MODES, ...customModes.filter((mode) =>
+    !isRetiredModeId(mode.id) && !BUILT_IN_MODES.some((builtIn) => builtIn.id === mode.id)).map(normalizeMode)];
 }
 
 export function modeById(id: string | undefined, customModes: AgentMode[] = []) {
