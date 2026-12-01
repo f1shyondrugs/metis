@@ -1,3 +1,4 @@
+import { resolveDeviceReference } from "./device-reference";
 import {resolveAutomationReference} from "./automation-reference";
 import {resolveCalendarReference} from "./calendar/reference";
 import { projectRole } from "@/lib/project-access";
@@ -60,6 +61,7 @@ export function resolveReferences(
   return references
     .slice(0, 20)
     .map((reference): ContextReference | null => {
+      if (reference.kind === "device") return chat.incognito ? null : resolveDeviceReference(ownerId, reference.id);
       if (reference.kind === "skill") {
         const skill = skillRefs?.get(reference.id);
         return skill ? { ...skill, source: "explicit" } : null;

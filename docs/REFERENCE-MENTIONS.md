@@ -14,6 +14,11 @@ The Composer and the shared Notebooks editor accept category shortcuts:
 - Keep the raw mention text/range separate from the parsed search scope:
   replacing a selection removes the whole `@category query` or `@category:query`, not only the query.
 
+Use `@devices` (or `@geräte`) to select a paired Remote Device by name, hostname or ID.
+Offline devices are included; revoked devices and other accounts' devices are not.
+Selection attaches the device ID, not just its name. Opening the chip shows Remote
+Devices; neither selecting nor opening it connects to or grants control of a device.
+
 Use `@skills` to attach an installed, enabled skill to this turn. Search returns
 the display name and a short description, not package paths or instructions.
 The server checks current account/project settings again on submit and run;

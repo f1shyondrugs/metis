@@ -1,4 +1,4 @@
-export const REFERENCE_KINDS = ["file", "canvas", "plan", "note", "issue", "browser", "terminal", "memory", "chat", "calendar-event", "automation", "skill"] as const;
+export const REFERENCE_KINDS = ["file", "canvas", "plan", "note", "issue", "browser", "terminal", "memory", "chat", "calendar-event", "automation", "skill", "device"] as const;
 export type ReferenceKind = typeof REFERENCE_KINDS[number];
 export type ReferenceResult = {
   icon?:string|null;

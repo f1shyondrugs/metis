@@ -11,6 +11,8 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-mentions-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd(),CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root});
 const [auth,store,notes,references,previews]=await Promise.all(["../lib/auth.ts","../lib/db-store.ts","../lib/shared-context.ts","../app/api/references/route.ts","../app/api/internal-link-preview/route.ts"].map(file=>importWorkerModule(file)));
 const owner=auth.createUser("mention-fixture","SYNTHETIC-LOCAL-ONLY").id,token=auth.authenticateUser("mention-fixture","SYNTHETIC-LOCAL-ONLY").token;
+const devices=await importWorkerModule("../lib/remote-clients.ts");
+devices.registerRemoteClient(devices.createEnrollmentToken(owner).token,{name:"Studio laptop",hostname:"studio-fixture",os:"Linux"});
 const chat=store.createChat("Mathe course",undefined,owner);store.saveChat(chat);
 notes.createNote({ownerId:owner,title:"Exam notes",content:"Exam preparation content",icon:"lucide:calculator"});
 const output=path.resolve("output/mention-links-ui");fs.mkdirSync(output,{recursive:true});

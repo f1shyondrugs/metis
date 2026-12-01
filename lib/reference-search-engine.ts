@@ -17,6 +17,7 @@ import { getDatabase } from "./sqlite";
 import type { ReferenceResult } from "./reference-search";
 import { canAccessChat } from "@/lib/project-access";
 import { runSearch } from "@/lib/chat-search-engine";
+import { searchDeviceReferences } from "./device-reference";
 import { listSkillReferences } from "@/lib/skill-reference";
 
 /** Initialize through the same module graph used by collection; avoid duplicate TS module loads. */
@@ -185,6 +186,15 @@ export async function collectReferences(input: {ownerId:string; query:string; ki
   if(includes("automation")){
     for(const automation of listAutomations(ownerId,false)){
       check();push(automationReference(automation,visibleProjects.get(automation.projectId||"")));
+    }
+  }
+  if (includes("device")) {
+    const chat = currentChatId ? getChatMetadata(currentChatId, ownerId) : null;
+    if ((!currentChatId || (chat && !chat.incognito)) && (!input.projectId || visibleProjects.has(input.projectId))) {
+      for (const { reference, hostname } of searchDeviceReferences(ownerId)) {
+        check();
+        push(reference, hostname, reference.id);
+      }
     }
   }
   if (includes("skill")) {

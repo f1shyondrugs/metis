@@ -1,3 +1,4 @@
+import { resolveDeviceReference } from "./device-reference";
 import {resolveAutomationReference} from "./automation-reference";
 import {resolveCalendarReference} from "./calendar/reference";
 import {
@@ -188,6 +189,7 @@ export function resolveScopeReferences(
   return references
     .slice(0, 20)
     .map((reference): ScopedContextReference | null => {
+      if (reference.kind === "device") return incognito ? null : resolveDeviceReference(ownerId, reference.id);
       if (reference.kind === "skill") {
         const skill = skillRefs?.get(reference.id);
         return skill ? { ...skill, source: "explicit" } : null;

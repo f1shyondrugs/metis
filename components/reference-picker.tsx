@@ -4,17 +4,17 @@ import { ReferenceResultIcon, ReferenceResultMetadata } from "./reference-appear
 import { AutomationIcon } from "./automation-icon";
 import { PickerFrame, PickerRow, pickerOptionId } from "./picker-frame";
 import type { KeyboardEvent, Ref } from "react";
-import { CalendarDays, Brain, ClipboardList, File as FileIcon, MessageSquare, Palette, PanelRight, Puzzle, StickyNote, Terminal } from "lucide-react";
+import { CalendarDays, Brain, ClipboardList, File as FileIcon, MessageSquare, Monitor, Palette, PanelRight, Puzzle, StickyNote, Terminal } from "lucide-react";
 import { REFERENCE_KINDS, type ReferenceKind, type ReferenceResult } from "@/lib/reference-search";
 import { REFERENCE_SHORTCUTS } from "@/lib/reference-query";
 
 export const referenceLabel = (kind: ReferenceKind) => ({
   file: "Files", canvas: "Canvases", plan: "Plans", note: "Notes", issue: "Issues", browser: "Browser",
-  terminal: "Terminals", memory: "Memories", chat: "Chats", "calendar-event": "Calendar events", automation: "Automations", skill: "Skills",
+  terminal: "Terminals", memory: "Memories", chat: "Chats", "calendar-event": "Calendar events", automation: "Automations", skill: "Skills", device: "Devices",
 })[kind];
 export const referenceIcon = (kind: ReferenceKind) => ({
   file: FileIcon, canvas: Palette, plan: ClipboardList, note: StickyNote, issue: ClipboardList, browser: PanelRight,
-  terminal: Terminal, memory: Brain, chat: MessageSquare, "calendar-event": CalendarDays, automation: AutomationIcon, skill: Puzzle,
+  terminal: Terminal, memory: Brain, chat: MessageSquare, "calendar-event": CalendarDays, automation: AutomationIcon, skill: Puzzle, device: Monitor,
 })[kind];
 
 export function ReferencePicker({ id, rootRef, inputRef, kind, query, results, loading, indexing, notice, error, retry,

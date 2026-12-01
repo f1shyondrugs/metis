@@ -34,8 +34,8 @@ function Fixture(){
  const draftLink = document.querySelector<HTMLAnchorElement>("[data-draft-chips] [data-reference-kind=file]")!;
  const draftRemove = document.querySelector<HTMLButtonElement>("[data-draft-chips] [aria-label='Remove reference: SKILL.md']")!;
  draftLink.focus();
- await wait(() => document.querySelector("[role=tooltip] [data-reference-preview=file]")?.textContent?.includes(draftFile.path!) === true, "Draft file preview");
- const draftTooltip = document.querySelector<HTMLElement>("[role=tooltip]")!;
+ await wait(() => document.querySelector("[data-hover-preview] [data-reference-preview=file]")?.textContent?.includes(draftFile.path!) === true, "Draft file preview");
+ const draftTooltip = document.querySelector<HTMLElement>("[data-hover-preview]")!;
  const draftBounds = draftTooltip.getBoundingClientRect();
  check("Composer file tooltip shows name, metadata and path within viewport", draftLink.hasAttribute("aria-describedby") && draftTooltip.textContent?.includes("Workspace file · read_file") === true && draftBounds.left >= 0 && draftBounds.right <= innerWidth + 1);
  draftLink.click();
@@ -81,6 +81,13 @@ function Fixture(){
  noteLink.focus();await wait(()=>document.querySelector("[data-hover-preview]")?.textContent?.includes("Exam preparation content")===true,"Live document preview");
  check("Note tooltip loads authenticated document preview",true);noteLink.click();
  check("Note click routes selected identity",eventLog.current.at(-1)?.kind==="note");
+ type("@devices studio-fixture");
+ await wait(()=>document.querySelector("[data-picker]")?.getAttribute("data-kind")==="device"&&document.querySelector("[data-picker] [role=option]")?.textContent?.includes("Studio laptop")===true,"Device by hostname");
+ input.current!.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+ await wait(()=>input.current?.value==="@Studio laptop "&&Boolean(document.querySelector("[data-sent] [data-reference-kind=device]")),"Device selection");
+ const deviceLink=document.querySelector<HTMLAnchorElement>("[data-sent] [data-reference-kind=device]")!;
+ deviceLink.click();
+ check("Device shortcut attaches and links the selected ID",eventLog.current.at(-1)?.kind==="device"&&deviceLink.href.includes(eventLog.current.at(-1)!.id));
  const editor=document.querySelector<HTMLElement>(".notes-prosemirror")!;editor.focus();document.execCommand("insertText",false,"@chats Mathe");
  await wait(()=>Boolean(document.querySelector(".notes-reference-popover [aria-label='Search chats']"))&&Boolean(document.querySelector(".notes-reference-popover [role=option]")),"Notes category shortcut");
  check("Real Notes editor scopes @chats space query",true);

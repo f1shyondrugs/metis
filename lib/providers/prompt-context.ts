@@ -97,7 +97,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
   const ownerId = job.userId ?? chat.ownerId;
   const incognito = Boolean(job.incognito || chat.incognito);
 
-  const rawReferences = (job.references || []).map((reference) => ({
+  const rawReferences = (job.references || []).filter(reference => reference.kind !== "device" || job.userId).map((reference) => ({
     ...reference,
     source: "explicit" as const,
   }));

@@ -13,6 +13,7 @@ export function normalizeComposerDraftReferences(value: unknown): ReferenceResul
     if (seen.has(key)) continue;
     seen.add(key);
     const reference: ReferenceResult = { kind: item.kind, id: item.id, label: item.label.slice(0, 1_000) };
+    if (item.kind === "device") { result.push(reference); continue; }
     for (const field of ["detail", "chatId", "path", "sessionId", "parentId", "target"] as const) {
       if (typeof item[field] === "string") reference[field] = item[field].slice(0, field === "path" ? 4_096 : 1_000);
     }

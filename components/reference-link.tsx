@@ -11,7 +11,7 @@ import { InternalLinkPreviewContent } from "@/components/internal-link-preview";
 import { usePublicMarkdownShare } from "@/components/public-markdown-context";
 import { cn } from "@/lib/utils";
 
-const labels = {skill:"Skill",automation:"Automation","calendar-event":"Calendar event",file:"File",canvas:"Canvas",plan:"Plan",note:"Note",issue:"Issue",browser:"Browser",terminal:"Terminal",memory:"Memory",chat:"Chat"};
+const labels = {device:"Device",skill:"Skill",automation:"Automation","calendar-event":"Calendar event",file:"File",canvas:"Canvas",plan:"Plan",note:"Note",issue:"Issue",browser:"Browser",terminal:"Terminal",memory:"Memory",chat:"Chat"};
 
 /** Non-document previews use the already selected metadata, never arbitrary URL fetching. */
 export function ReferencePreviewContent({reference}:{reference:ReferenceResult}) {
@@ -25,7 +25,7 @@ export function ReferencePreviewContent({reference}:{reference:ReferenceResult})
     </div>
     <ReferenceResultMetadata item={reference}/>
     {reference.path?<p className="mt-2 line-clamp-2 break-all text-[10px] text-muted-foreground">{reference.path}</p>:null}
-    <p className="mt-2 text-[10px] text-muted-foreground">Open {labels[reference.kind].toLowerCase()}</p>
+    <p className="mt-2 text-[10px] text-muted-foreground">{reference.kind === "device" ? "Open Remote Devices" : "Open " + labels[reference.kind].toLowerCase()}</p>
   </div>;
 }
 

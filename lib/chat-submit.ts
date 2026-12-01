@@ -141,6 +141,10 @@ export async function submitChat(req: Request, constraints?: ChatSubmitConstrain
       ? chat.queuedMessages?.find(item => item.id === requestedMessageId)?.assistantDeviceId ?? body.assistantDeviceId
       : body.assistantDeviceId);
     const resolvedExplicit = resolveReferences(ownerId, chatId, references);
+    const deviceIds = new Set(resolvedExplicit.filter(ref => ref.kind === "device").map(ref => ref.id));
+    if (references.some(ref => ref.kind === "device" && !deviceIds.has(ref.id))) {
+      return Response.json({ error: "A selected device is no longer available. Remove it or select it again." }, { status: 409 });
+    }
     const pinnedReferences = chat.incognito
       ? []
       : getPinnedNotes(ownerId, chatId);

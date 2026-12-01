@@ -5442,6 +5442,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       const reference = (event as CustomEvent<ReferenceItem>).detail;
       if (!reference?.kind || !reference.id) return;
 
+      if (reference.kind === "device") {
+        setSettingsTab("devices");
+        setSettingsSectionRequest("settings-remote-clients");
+        openAccountPage("settings");
+        return;
+      }
       if (reference.kind === "skill") {
         setLinkedSkillId(reference.id);
         setMobileNavOpen(false);
