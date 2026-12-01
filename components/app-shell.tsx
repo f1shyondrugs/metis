@@ -2267,6 +2267,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [forkTarget, setForkTarget] = useState<{ chatId: string; messageId: string } | null>(null);
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState("");
+  const [forkAttachmentLimit, setForkAttachmentLimit] = useState(false);
   const sideQuestionRequest = useRef<{ chatId: string; question: string; requestId: string; pending: boolean } | null>(null);
   const stickToBottomRef = useRef(true);
   const programmaticScrollRef = useRef(false);
@@ -6173,10 +6174,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     if (!activeChatId || !canForkCurrentChat || forkInFlight.current) return;
     forkTriggerRef.current = trigger;
     setForkError("");
+    setForkAttachmentLimit(false);
     setForkTarget({ chatId: activeChatId, messageId: message.transcriptSourceId || message.id });
   }
 
-  async function confirmFork() {
+  async function confirmFork(includeAttachments: boolean) {
     const target = forkTarget;
     if (!target || target.chatId !== activeChatIdRef.current || !canForkCurrentChat || forkInFlight.current) return;
     forkInFlight.current = true;
@@ -6186,10 +6188,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     try {
       const response = await fetch(`/api/chats/${encodeURIComponent(target.chatId)}/fork`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: target.messageId }),
+        body: JSON.stringify({ messageId: target.messageId, includeAttachments }),
       });
-      const result = await response.json().catch(() => null) as { chatId?: unknown; error?: unknown } | null;
+      const result = await response.json().catch(() => null) as { chatId?: unknown; error?: unknown; code?: unknown } | null;
       if (!response.ok) {
+        if (response.status === 413 && result?.code === "FORK_ATTACHMENT_LIMIT") setForkAttachmentLimit(true);
         setForkError(response.status < 500 && typeof result?.error === "string" && result.error
           ? result.error : `Could not fork the conversation (HTTP ${response.status}).`);
         return;
@@ -13014,13 +13017,17 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           }}>
           <DialogHeader>
             <DialogTitle>Fork this conversation?</DialogTitle>
-            <DialogDescription>A new chat will include this message and everything before it. The original conversation stays unchanged.</DialogDescription>
+            <DialogDescription>
+              {forkAttachmentLimit
+                ? "You can copy the messages without attachments, or cancel and choose an earlier message. The original conversation stays unchanged."
+                : "A new chat will include this message and everything before it. The original conversation stays unchanged."}
+            </DialogDescription>
           </DialogHeader>
           {forkError ? <p role="alert" className="text-sm text-destructive">{forkError}</p> : null}
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={forking} onClick={() => setForkTarget(null)}>Cancel</Button>
-            <Button type="button" disabled={forking || !canForkCurrentChat} onClick={() => void confirmFork()}>
-              {forking ? "Forking…" : "Fork chat"}
+            <Button type="button" disabled={forking || !canForkCurrentChat} onClick={() => void confirmFork(!forkAttachmentLimit)}>
+              {forking ? "Forking…" : forkAttachmentLimit ? "Fork without attachments" : "Fork chat"}
             </Button>
           </DialogFooter>
         </DialogContent>

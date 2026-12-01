@@ -10,7 +10,7 @@ import { chatUploadDir, resolveUploadPath } from "@/lib/uploads";
 class ForkAttachmentLimitError extends Error {}
 
 /** Copy the displayed conversation, not the original run, tools, sharing or permissions. */
-export function forkChat(chatId: string, messageId: string, userId: string) {
+export function forkChat(chatId: string, messageId: string, userId: string, { includeAttachments = true } = {}) {
   const written: string[] = [];
   let uploadDirectory: string | undefined;
   try {
@@ -26,7 +26,7 @@ export function forkChat(chatId: string, messageId: string, userId: string) {
       const copies = new Map<string, string>();
       let bytes = 0;
       const messages: ChatMessage[] = prefix.map(message => {
-        const attachments = message.attachments?.map(attachment => {
+        const attachments = (includeAttachments ? message.attachments : undefined)?.map(attachment => {
           let storedName = copies.get(attachment.storedName);
           if (!storedName) {
             const original = resolveUploadPath(source.id, attachment.storedName, userId);

@@ -29,7 +29,7 @@ const diagnosticRules: ReadonlyArray<readonly [RegExp, ApplicationLogDetail]> = 
   [/\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN)\b|^failed to fetch\s*$|^networkerror when attempting to fetch resource\.?\s*$/i,
     { message: "A network connection failed. Check connectivity and try again.", code: "NETWORK_FAILURE" }],
   [/\b(?:status(?: code)?[ :=]+|http[ /]+)429\b|\brate limit exceeded\b/i, { message: "A request was rate-limited. Wait before retrying.", code: "RATE_LIMITED" }],
-  [/\b(?:status(?: code)?[ :=]+|http[ /]+)413\b|^the conversation is too large to fork\s*$/i, { message: "The request exceeded a size limit.", code: "SIZE_LIMIT" }],
+  [/\b(?:status(?: code)?[ :=]+|http[ /]+)413\b|^the conversation is too large to fork\s*$|^fork attachments exceed the copy limit\s*$/i, { message: "The request exceeded a size limit.", code: "SIZE_LIMIT" }],
   [/(?:^|\b)minified react error #185\b|^maximum update depth exceeded\b/i, { message: "The web interface entered a repeated update loop.", code: "REACT_185" }],
 ];
 
