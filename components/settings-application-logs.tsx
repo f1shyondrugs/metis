@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import type { ErrorLogLevel, AccountLogSource, queryAccountErrorLogSummary } from "@/lib/error-logs";
@@ -10,12 +16,68 @@ type Log = ReturnType<typeof queryAccountErrorLogSummary>[number] | Awaited<Retu
 type Snapshot = { state: "loading" } | { state: "error" } | { state: "ready"; logs: Log[] };
 const sourceLabel = {
   frontend: "Web client", api: "Web API", worker: "Runtime worker",
-  ws: "WebSocket", telegram: "Telegram", browser: "Browser tools", system: "System", "remote-audit": "Remote device operations", "agent-runs": "Agent run outcomes",
+  ws: "WebSocket", telegram: "Telegram", browser: "Browser tools", system: "System", "remote-audit": "Remote device operations", "agent-runs": "Agent run outcomes", "automation-runs": "Automation run outcomes",
 } satisfies Record<AccountLogSource, string>;
 const levelLabel = { error: "Error", warn: "Warning", info: "Info" } satisfies Record<ErrorLogLevel, string>;
 const hostLabel = { "update-history": "Update history", "package-updater": "Package updater" };
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "medium" });
-const selectClass = "h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+function LogFilter({ label, value, options, onChange }: {
+  label: string;
+  value: string;
+  options: ReadonlyArray<readonly [string, string]>;
+  onChange: (value: string) => void;
+}) {
+  const name = options.find(([key]) => key === value)?.[1];
+  return (
+    <div className="flex min-w-36 flex-1 flex-col gap-1.5 text-sm font-medium">
+      <span>{label}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" aria-label={label + ": " + name} className="h-11 w-full justify-between px-3 font-normal">
+            <span className="truncate">{name}</span>
+            <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+            {options.map(([key, title]) => (
+              <DropdownMenuRadioItem key={key} value={key} className="min-h-9 pointer-coarse:min-h-11">{title}</DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function LogTime({ ts }: { ts: number }) {
+  return <time className="text-xs tabular-nums text-muted-foreground" dateTime={new Date(ts).toISOString()}>{dateFormat.format(ts)}</time>;
+}
+
+function AccountLogRow({ log }: { log: ReturnType<typeof queryAccountErrorLogSummary>[number] }) {
+  return (
+    <li>
+      <Collapsible>
+        <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              <Badge variant={log.level === "error" ? "destructive" : log.level === "warn" ? "outline" : "secondary"}>{levelLabel[log.level]}</Badge>
+              {log.detail?.operation
+                ? <><span>{log.detail.operation}</span><span className="text-muted-foreground">{sourceLabel[log.source]}</span></>
+                : <span>{sourceLabel[log.source]}</span>}
+            </span>
+            <LogTime ts={log.ts} />
+          </span>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="mx-2 mb-2 border-l border-border py-1 pl-4 text-sm">
+          <p className="text-foreground">{log.detail?.message ?? "No additional details are available for this event."}</p>
+          {log.detail?.code && <p className="mt-1 text-xs text-muted-foreground">Code: <code>{log.detail.code}</code></p>}
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
+  );
+}
 
 export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?: boolean }) {
   const [view, setView] = useState("account");
@@ -38,6 +100,7 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
     }, 10_000);
     const params = new URLSearchParams();
     if (host) params.set("scope", "host");
+    if (!host) params.set("details", "1");
     if (!host && source) params.set("source", source);
     if (!host && level) params.set("level", level);
     void (async () => {
@@ -59,47 +122,40 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
     };
   }, [host, level, revision, source]);
 
+  function changeFilter(current: string, value: string, setValue: (value: string) => void) {
+    if (value === current) return;
+    setSnapshot({ state: "loading" });
+    setValue(value);
+  }
+
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-sm text-muted-foreground">
         {host
           ? "Server update history and package updater diagnostics. This view does not include account events or host service logs."
-          : "Agent run outcomes, remote device operations, and reports from the web client, API, worker, and other sources attributed to your account."}
+          : "Agent and automation run outcomes, remote device operations, and reports from the web client, API, worker, and other sources attributed to your account."}
         {" "}Showing up to 50 events from the last 7 days.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         {isHostAdmin && (
-          <label className="flex w-full flex-col gap-1.5 text-sm font-medium sm:min-w-36 sm:flex-1 sm:w-auto">
-            Scope
-            <select className={selectClass} value={view} onChange={event => { setView(event.target.value); setSnapshot({ state: "loading" }); }}>
-              <option value="account">My account</option>
-              <option value="host">Host maintenance</option>
-            </select>
-          </label>
+          <LogFilter label="Scope" value={view} options={[["account", "My account"], ["host", "Host maintenance"]]}
+            onChange={value => changeFilter(view, value, setView)} />
         )}
         {!host && (
           <>
-            <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-sm font-medium">
-              Source
-              <select className={selectClass} value={source} onChange={event => { setSource(event.target.value); setSnapshot({ state: "loading" }); }}>
-                <option value="">All sources</option>
-                {Object.entries(sourceLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </label>
-            <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-sm font-medium">
-              Severity
-              <select className={selectClass} value={level} onChange={event => { setLevel(event.target.value); setSnapshot({ state: "loading" }); }}>
-                <option value="">All severities</option>
-                {Object.entries(levelLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </label>
+            <LogFilter label="Source" value={source} options={[["", "All sources"], ...Object.entries(sourceLabel)]}
+              onChange={value => changeFilter(source, value, setSource)} />
+            <LogFilter label="Severity" value={level} options={[["", "All severities"], ...Object.entries(levelLabel)]}
+              onChange={value => changeFilter(level, value, setLevel)} />
           </>
         )}
         <Button type="button" variant="outline" size="action" className="h-11" onClick={refresh} disabled={snapshot.state === "loading"}>
           Refresh
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">Raw messages, stacks, service output, and local desktop or remote-client logs are not shown.</p>
+      <p className="text-sm text-muted-foreground">
+        {host ? "Raw service output and local device logs are not shown." : "Open an event to see its details. Raw messages, stack traces, and local device logs are not shown."}
+      </p>
       {snapshot.state === "loading" ? <p role="status" className="text-sm text-muted-foreground">Loading application logs…</p>
         : snapshot.state === "error" ? <LoadError message="Could not load application logs." onRetry={refresh} />
         : snapshot.logs.length === 0
@@ -109,15 +165,13 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
                 : "No account events recorded in the last 7 days."}
             </p>
           : <ul aria-label={host ? "Recent host maintenance events" : "Recent account events"} className="divide-y divide-border border-y border-border">
-            {snapshot.logs.map((log, index) => (
+            {snapshot.logs.map((log, index) => "level" in log ? <AccountLogRow key={index} log={log} /> : (
               <li key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
-                {"level" in log
-                  ? <span>{levelLabel[log.level]} <span className="text-muted-foreground">· {sourceLabel[log.source]}</span></span>
-                  : <span className="min-w-0 [overflow-wrap:anywhere]">
-                      <span className="capitalize">{log.detail.replaceAll("-", " ")}</span>
-                      <span className="text-muted-foreground"> · {hostLabel[log.source]}{"code" in log && log.code ? " · " + log.code : ""}</span>
-                    </span>}
-                <time className="text-muted-foreground" dateTime={new Date(log.ts).toISOString()}>{dateFormat.format(log.ts)}</time>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="capitalize">{log.detail.replaceAll("-", " ")}</span>
+                  <span className="text-muted-foreground"> · {hostLabel[log.source]}{"code" in log && log.code ? " · " + log.code : ""}</span>
+                </span>
+                <LogTime ts={log.ts} />
               </li>
             ))}
           </ul>}

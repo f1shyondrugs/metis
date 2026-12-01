@@ -184,6 +184,35 @@ test("a revoked grant during clone cannot write a note", async () => {
   assert.equal(notes.listNotes({ ownerId: member, projectId: null }).length, count);
 });
 
+test("open note shares have a generated notebook PNG, with explicit overrides and no locked preview", async () => {
+  const [, notes, shares] = modules;
+  const { sharedNoteMetadata } = await import("../lib/note-share-metadata");
+  const { GET } = await import("../app/share/notes/[token]/opengraph-image/route");
+  const root = notes.createNote({ ownerId: owner, title: "Notebooks & Café.md", content: "Body that must not enter the card" });
+  const { token } = shares.createNoteShare(root.id, owner);
+  const generatedUrl = "https://metis.example/share/notes/" + token + "/opengraph-image";
+  const request = new Request(generatedUrl);
+  const original = sharedNoteMetadata(token);
+  assert.deepEqual(original.openGraph, { type:"website", title:"Notebooks & Café", description:"View this notebook on Metis",
+    images:[{ url:generatedUrl, alt:"Notebooks & Café" }] });
+  assert.doesNotMatch(JSON.stringify(original), /Body that must not enter/);
+  const png = await GET(request, tokenContext(token));
+  assert.equal(png.status, 200);
+  assert.equal(png.headers.get("content-type"), "image/png");
+  assert.equal(png.headers.get("cache-control"), "private, no-store");
+  const bytes = Buffer.from(await png.arrayBuffer());
+  assert.equal(bytes.subarray(1,4).toString("ascii"), "PNG");
+  assert.equal(bytes.readUInt32BE(16), 1200);
+  assert.equal(bytes.readUInt32BE(20), 630);
+  shares.updateNoteShare(root.id, owner, { preview: { imageUrl:"https://example.com/override.png" } });
+  assert.match(JSON.stringify(sharedNoteMetadata(token).openGraph), /override\.png/);
+  shares.updateNoteShare(root.id, owner, { password:"fixture-only", preview:null });
+  assert.equal(sharedNoteMetadata(token).openGraph, undefined);
+  assert.equal((await GET(request, tokenContext(token))).status, 404);
+  shares.revokeNoteShare(root.id, owner);
+  assert.equal((await GET(request, tokenContext(token))).status, 404);
+});
+
 test("social preview is an explicit bounded share setting and never leaks on locked or revoked links", async () => {
   const [, notes, shares, api] = modules;
   const { socialShareMetadata } = await import("../lib/share-preview-metadata");

@@ -42,6 +42,49 @@ test("local file preview accepts Codex and Metis, never raw metadata or tools in
   assert.equal(localChatTranscriptMaxBytes("sample.json"), 4 * 1024 * 1024);
 });
 
+const sessionId = "49fa2b17-7c54-49bf-b7e2-1ef4c1307422";
+const sdk = (uuid: string, type: "user" | "assistant" | "system", content: unknown, extras: object = {}) => ({
+  type, uuid, session_id: sessionId, message: { role: type, content }, ...extras,
+});
+
+test("Claude Agent SDK session JSON projects only visible main-thread text", () => {
+  const records = [
+    sdk("1", "user", "Check the results.", { metadata: "SDK_ONLY_META" }),
+    sdk("2", "assistant", [
+      { type: "thinking", thinking: "SDK_ONLY_REASONING" },
+      { type: "text", text: "First paragraph." },
+      { type: "tool_use", name: "example", input: { content: "SDK_ONLY_TOOL" } },
+      { type: "text", text: plain },
+    ]),
+    sdk("3", "assistant", "SDK_ONLY_SUBAGENT", { parent_tool_use_id: "qa-parent" }),
+    sdk("4", "assistant", "SDK_ONLY_NESTED", { parent_agent_id: "qa-agent" }),
+    sdk("5", "user", [{ type: "tool_result", content: [{ type: "text", text: "SDK_ONLY_RESULT" }] }]),
+    sdk("6", "system", "SDK_ONLY_SYSTEM"),
+  ];
+  const parsed = parseLocalChatTranscript("session.JSON", "\uFEFF" + JSON.stringify(records));
+  assert.deepEqual(parsed, {
+    format: "metis-chat-text-v1", title: "Claude Code transcript",
+    messages: [{ role: "user", text: "Check the results." }, { role: "assistant", text: "First paragraph.\n\n" + plain }],
+  });
+  assert.doesNotMatch(JSON.stringify(parsed), /SDK_ONLY|49fa2b17|uuid/);
+  assert.equal(parseLocalChatTranscript("session.jsonl", JSON.stringify(records)), null);
+});
+
+test("Claude SDK import rejects mixed sessions, malformed text and oversized output without a partial chat", () => {
+  const first = sdk("1", "user", "Valid text.");
+  for (const records of [
+    [first, sdk("2", "assistant", "Another chat.", { session_id: "d210dc3e-e9c2-4146-82d1-4697f5d70a42" })],
+    [first, sdk("1", "assistant", "Repeated message")],
+    [first, sdk("2", "assistant", null)],
+    [first, sdk("2", "assistant", "x", { message: { role: "user", content: "Wrong role" } })],
+    [first, sdk("2", "assistant", [{ type: "text", text: 42 }])],
+    [first, sdk("2", "assistant", "é".repeat(16_385))],
+    [first, sdk("2", "assistant", "\uD800")],
+    [sdk("only-tool", "user", [{ type: "tool_result", content: "No visible text" }])],
+    Array.from({ length: 501 }, (_, n) => sdk(String(n), "user", "Text")),
+  ]) assert.equal(parseLocalChatTranscript("session.json", JSON.stringify(records)), null);
+});
+
 test("authenticated, same-origin import creates just a private idle chat with ordered text",async()=>{
   const [auth, store, db, route]=await Promise.all([
     import("../lib/auth"),import("../lib/db-store"),import("../lib/sqlite"),import("../app/api/chats/import/route")

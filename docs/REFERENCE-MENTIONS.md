@@ -4,6 +4,7 @@ The Composer and the shared Notebooks editor accept category shortcuts:
 
 - `@chats` opens Chats; `@chats Mathe` searches only conversations.
   The existing `@chats:Mathe` syntax is also supported.
+- `@fi` is shorthand for `@files`. For example, `@fi /opt/` searches visible file paths within the permitted workspace roots.
 - Other shortcuts: `@files`, `@canvases`, `@plans`, `@notes`, `@issues`,
   `@browser`, `@terminals`, `@memories`, `@events`, `@automations`, `@skills`. Each accepts ` search terms` or `:search terms`.
 - Names are case-insensitive; singular names and German aliases (Dateien,

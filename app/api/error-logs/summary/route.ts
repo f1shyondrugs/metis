@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       source: isAccountLogSource(source) ? source : undefined,
       level: isErrorLogLevel(level) ? level : undefined,
       limit: Number.isFinite(limitParam) ? limitParam : undefined,
+      includeDetails: params.get("details") === "1",
     });
     return Response.json({ logs }, { headers });
   } catch {

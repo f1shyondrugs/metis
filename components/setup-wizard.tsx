@@ -8,6 +8,7 @@ import { OnboardingStage, OnboardingProgress } from "@/components/onboarding-sta
 import { resolveSetupStep } from "@/lib/setup-step";
 import { SetupDisclosure } from "@/components/setup-disclosure";
 import { SetupPublicUrlCheck } from "@/components/setup-public-url-check";
+import { SetupTranscriptImport } from "@/components/setup-transcript-import";
 
 const ACCOUNT_STEPS = [
   { id: "token", label: "Operator setup token", description: "Enter the one-time token from your Metis server." },
@@ -164,6 +165,9 @@ export function SetupWizard({ open, hasUsers, onFinished }: {
         autoComplete="new-password" minLength={8}/>}
       {accountStep.id === "agent-user" && <Input {...inputProps} value={osUsername} onChange={event => setOsUsername(event.target.value)}
         autoComplete="off" autoCapitalize="none" spellCheck={false}/>}
-    </form> : !signInRequired ? <SetupPublicUrlCheck disabled={busy} onCheckingChange={setCheckingUrl} /> : null}
+    </form> : !signInRequired ? <div className="space-y-4">
+      <SetupPublicUrlCheck disabled={busy} onCheckingChange={setCheckingUrl} />
+      <SetupTranscriptImport disabled={busy} />
+    </div> : null}
   </OnboardingStage>;
 }

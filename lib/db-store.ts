@@ -114,7 +114,7 @@ function publicChat(chat: Chat) {
         : message.content,
     errorMessage: message.errorMessage,
     referenceText: message.referenceText,
-    references: message.references?.map(({ kind, id, label }) => ({ kind, id, label })),
+    references: message.references?.filter(({ kind }) => kind !== "device").map(({ kind, id, label }) => ({ kind, id, label })),
     ...(content?.attachments ? { attachments: message.attachments } : {}),
     ...(content?.thinking ? { thinking: message.thinking } : {}),
     ...(content?.suggestions ? { suggestions: message.suggestions } : {}),

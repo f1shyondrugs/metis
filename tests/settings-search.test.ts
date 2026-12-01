@@ -102,7 +102,7 @@ test("overview navigation preserves host-admin boundaries and valid parent desti
     }
   }
   assert.deepEqual(settingsOverviewSections("admin", false), []);
-  assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared"]);
+  assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared", "settings-import-transcript"]);
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-users"));
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-maintenance"));
   assert.deepEqual(settingsOverviewSections("missing-tab", false), []);
@@ -119,6 +119,7 @@ test("search respects host-admin visibility and calls the nonadmin area Chats", 
   assert.equal(regular.find(entry => entry.id === "chats")?.label, "Chats");
   assert.equal(regular.find(entry => entry.id === "settings-archived")?.category, "Chats");
   assert.ok(searchSettings(regular, "archived").some(entry => entry.id === "settings-archived"));
+  assert.ok(searchSettings(regular, "import transcript").some(entry => entry.id === "settings-import-transcript" && entry.category === "Chats"));
 });
 
 test("Passkeys are a searchable Security overview peer for all account roles", () => {

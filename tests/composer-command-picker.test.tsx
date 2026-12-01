@@ -93,7 +93,7 @@ test("Codex shorthand in slash commands applies the canonical value and exposes 
   assert.deepEqual(applied, [[{ id: "context", value: "1050000" }, { id: "effort", value: "low" }]]);
   const markup = renderToStaticMarkup(<ComposerCommandPicker scope={scope} query="1.05m" rows={rows} index={0}
     onIndex={()=>{}} onQuery={()=>{}} onSelect={()=>{}} onKeyDown={()=>{}} />);
-  assert.match(markup, /title="Commands \/ Model options \/ context"/);
+  assert.match(markup, /aria-label="Enter context"/);
   assert.match(markup, /<code>500k<\/code> or <code>1.05m<\/code>/);
   assert.doesNotMatch(markup, /inputMode="numeric"/i);
 });
@@ -109,8 +109,10 @@ test("@ and / render the same accessible picker shell, but only / offers Deep Re
     assert.match(markup, /role="combobox".*aria-activedescendant=/);
     assert.match(markup, /role="listbox"/);
   }
-  assert.match(reference, /title="Context"/);
-  assert.match(slash, /title="Commands"/);
+  assert.doesNotMatch(reference, /title="Context"|>Context</);
+  assert.doesNotMatch(slash, /title="Commands"|>Commands</);
+  assert.match(reference, /aria-label="Search context"/);
+  assert.match(slash, /aria-label="Search commands"/);
   assert.match(reference, /@skills/);
   assert.doesNotMatch(reference, /Deep Research/);
   assert.match(slash, /\/deep-research/);

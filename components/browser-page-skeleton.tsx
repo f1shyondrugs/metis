@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export function BrowserPageSkeleton({
   className,
@@ -42,17 +43,25 @@ export function BrowserPageSkeleton({
 
 export function BrowserPageEmpty({
   className,
+  protectedEnded = false,
+  reopen,
 }: {
   className?: string;
+  protectedEnded?: boolean;
+  reopen?: () => void;
 }) {
   return (
     <div
       className={cn(
-        "absolute inset-0 z-[1] flex items-center justify-center bg-[#0d0e10] px-8 text-center text-xs text-zinc-400",
+        "absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2.5 bg-[#0d0e10] px-4 text-center text-xs text-zinc-300",
         className,
       )}
     >
-      Enter a URL to open it in the server browser.
+      <p role="status">{protectedEnded
+        ? "The private session ended. Open the login page to start again."
+        : reopen ? "The browser session is inactive. Reopen this page to continue."
+        : "Enter a URL to open it in the server browser."}</p>
+      {reopen ? <Button type="button" size="sm" variant="secondary" className="min-h-11" onClick={reopen}>Reopen page</Button> : null}
     </div>
   );
 }

@@ -1,5 +1,13 @@
 import { getAuthenticatedUser, isAuthenticated } from "@/lib/auth";
-import { performSharedBrowserAction } from "@/lib/shared-browser-client";
+import { BrowserRequestUnavailable, performSharedBrowserAction } from "@/lib/shared-browser-client";
+
+function browserFailure(error: unknown) {
+  if (error instanceof BrowserRequestUnavailable) return Response.json(
+    { error: error.message, code: error.code },
+    { status: error.status, ...(error.status === 429 && { headers: { "Retry-After": "2" } }) },
+  );
+  return Response.json({ error: error instanceof Error ? error.message : "Browser request failed" }, { status: 400 });
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,7 +52,7 @@ export async function GET(req: Request) {
     }
     return Response.json(result);
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Browser request failed" }, { status: 400 });
+    return browserFailure(error);
   }
 }
 
@@ -63,6 +71,6 @@ export async function POST(req: Request) {
     const result = await performSharedBrowserAction(owner, chatId, { ...body, action: body.action, source: "user" });
     return Response.json(result);
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Browser action failed" }, { status: 400 });
+    return browserFailure(error);
   }
 }

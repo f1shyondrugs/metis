@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { consumeSlashTrigger, slashTrigger } from "../lib/slash-commands";
+import { retainComposerDraftReferences } from "../lib/composer-references";
 
 const source = ts.createSourceFile("app-shell.tsx", readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function shell<R>(name: string, context: object): R {
@@ -49,7 +50,7 @@ function fixture(active: string | null = "chat-a", fail = false) {
   const updates: string[]=[];
   let created=0;
   const apply=shell<(value:string,expected:string|null,references:GoalCandidate[])=>Promise<string|null>>("saveComposerGoal",{
-    activeChatIdRef:target, chatCacheRef:{current:cache},
+    activeChatIdRef:target, chatCacheRef:{current:cache}, retainComposerDraftReferences,
     ensureChatId:async()=>{created++;target.current="created";return "created";},
     fetch:async (url:string, init:RequestInit)=>{
       requests.push({url,method:init.method!,payload:JSON.parse(String(init.body))});
@@ -62,11 +63,11 @@ function fixture(active: string | null = "chat-a", fail = false) {
 
 test("the goal action patches only the captured chat and never sends or rewrites its composer", async () => {
   const f=fixture();
-  assert.equal(await f.apply("Read @Specs","chat-a",[specs,specs]),"chat-a");
-  assert.deepEqual(f.requests,[{url:"/api/chats/chat-a",method:"PATCH",payload:{sessionState:{goal:"Read @Specs",goalReferences:[specs]}}}]);
+  assert.equal(await f.apply("Read @notes Specs","chat-a",[specs,specs]),"chat-a");
+  assert.deepEqual(f.requests,[{url:"/api/chats/chat-a",method:"PATCH",payload:{sessionState:{goal:"Read @notes Specs",goalReferences:[specs]}}}]);
   assert.equal(f.cache.get("chat-a")?.sessionState.input,"Stay in the composer");
   assert.equal(f.cache.get("chat-a")?.sessionState.browserUrl,"fixture browser");
-  assert.deepEqual(f.updates,["Read @Specs"]);
+  assert.deepEqual(f.updates,["Read @notes Specs"]);
   await f.apply("","chat-a",[specs]);
   assert.deepEqual(f.requests[1].payload,{sessionState:{goal:null,goalReferences:[]}});
   f.target.current="chat-b";

@@ -39,6 +39,7 @@ import { formatChatGoal } from "@/lib/chat-goal";
 import { chatMetadataPrompt } from "@/lib/chat-metadata-prompt";
 import { extractSuggestions, stripSuggestionsFromParts } from "@/lib/response-suggestions";
 import { agentRulesPrompt } from "@/lib/agent-rules";
+import { projectRulesPrompt } from "@/lib/project-rules-prompt";
 import type { AgentJob } from "@/lib/jobs";
 import {
   findActiveConnection,
@@ -929,11 +930,12 @@ async function runQueuedJobAttempt(job: AgentJob) {
       sleepModeRunInstruction(job.userId),
       "Execution efficiency: batch related read-only inspection instead of issuing many tiny calls; reuse the known project/repository cwd instead of rediscovering it; run targeted checks while iterating and the expensive full test/build pass only once after the working tree has stopped changing. Parallelize independent lightweight reads when safe, but do not run competing heavyweight builds. Keep progress narration to short milestone updates rather than one message per tool call.",
       !job.incognito && !chat.incognito ? agentRulesPrompt(globalModelSettings) : "",
+      projectRulesPrompt({ projectId: project?.id, userId: job.userId ?? chat.ownerId, incognito: Boolean(job.incognito || chat.incognito), job, mode: activeMode }),
       runToolContract,
       SECURE_CREDENTIAL_INSTRUCTIONS,
       "Web/browser routing: use web_search for discovery and web_fetch for fast read-only extraction of ordinary public pages (local Scrapling static scraper first, public remote fallback second). For login/authenticated state, forms, uploads/downloads, purchases/checkouts, important state-changing tasks, long interactive page workflows, or any web_fetch result with requiresBrowser=true, ALWAYS use the persistent Metis in-app browser (browser_navigate, browser_form_state, browser_batch, browser_wait_for, browser_fill_form, browser_snapshot). Inspect current browser state first; navigate only when the URL needs to change and never reload/re-login merely to inspect progress. Do not use shell, curl, detached Playwright, or stealth/challenge-bypass tooling as a substitute. If a site blocks static extraction, use the normal persistent browser if appropriate or report the limitation. Request browser_screenshot only when visual reasoning is genuinely required.",
       `Available mode IDs for request_mode_change: ${availableModes || "agent (Agent), plan (Plan), ask (Ask)"}. Use the exact ID before the parentheses; never invent values such as "Code". For implementation or file changes, request modeId "agent".`,
-      ...(!["agent", "gauntlet"].includes(activeMode.id) && !job.automationId
+      ...(activeMode.id !== "agent" && !job.automationId
         ? [
             "Mode transition rule: if the user's request requires a tool category this mode does not allow, you MUST call the request_mode_change MCP tool and ask for confirmation. Do not merely tell the user to switch modes manually. After confirmation, continue the original request in this same run using the newly allowed MCP tools (for example write_file); do not wait for a second user message.",
           ]

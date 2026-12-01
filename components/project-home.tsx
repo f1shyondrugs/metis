@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { Brain, FileText, Folder, ImagePlus, Layers, Paperclip, Plus, Trash2, Upload, X, type LucideIcon } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { Brain, FileText, Folder, ImagePlus, Layers, Paperclip, Plus, ShieldCheck, Trash2, Upload, X, type LucideIcon } from "lucide-react";
 import { ProjectAvatar } from "@/components/project-avatar";
 import { ProjectMembers } from "@/components/project-members";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ProjectMemoryManager } from "@/components/project-memory-manager";
+import { ProjectRulesManager } from "@/components/project-rules-manager";
 import { ProjectSkillsManager } from "@/components/project-skills-manager";
 import { ProjectModelSelect } from "@/components/project-model-select";
 import type { ProjectModelSettings } from "@/lib/project-model";
@@ -28,12 +29,16 @@ import { ProjectNotesPreview } from "@/components/project-notes-preview";
 
 import { fetchProjectHome, type ProjectHomeData } from "@/lib/project-home-client";
 
-type ProjectHomePanel = "instructions" | "memory" | "skills" | "files";
+type ProjectHomePanel = "instructions" | "rules" | "memory" | "skills" | "files";
 
 const PROJECT_HOME_PANELS: Record<ProjectHomePanel, { title: string; description: string }> = {
  instructions: {
   title: "Project instructions",
   description: "Override global custom instructions while a chat is in this project.",
+ },
+ rules: {
+  title: "Agent Rules",
+  description: "Standing rules and confirmed decisions for this project. Agents flag conflicts before acting.",
  },
  memory: {
   title: "Project memory",
@@ -62,6 +67,7 @@ function ProjectHomeTile({
  icon: Icon,
  selected,
  onSelect,
+ buttonRef,
 }: {
  id: ProjectHomePanel;
  title: string;
@@ -69,10 +75,12 @@ function ProjectHomeTile({
  icon: LucideIcon;
  selected: boolean;
  onSelect: (id: ProjectHomePanel) => void;
+ buttonRef?: Ref<HTMLButtonElement>;
 }) {
  return (
   <button
    type="button"
+   ref={buttonRef}
    data-project-home-tile={id}
    aria-pressed={selected}
    aria-controls={selected ? `project-home-panel-${id}` : undefined}
@@ -117,10 +125,7 @@ function ProjectHomeSkeleton() {
  <div className="h-28 animate-pulse rounded-xl border border-border/40 bg-muted/40" />
  <div className="h-20 animate-pulse rounded-xl bg-muted/40" />
  <div className="grid grid-cols-2 gap-2">
-  <div className="h-24 animate-pulse rounded-xl bg-muted/40" />
-  <div className="h-24 animate-pulse rounded-xl bg-muted/40" />
-  <div className="h-24 animate-pulse rounded-xl bg-muted/40" />
-  <div className="h-24 animate-pulse rounded-xl bg-muted/40" />
+  {Object.keys(PROJECT_HOME_PANELS).map(id => <div key={id} className="h-24 animate-pulse rounded-xl bg-muted/40" />)}
  </div>
  <div className="h-16 animate-pulse rounded-xl bg-muted/40" />
  </div>
@@ -172,6 +177,7 @@ export function ProjectHome({
  const togglePanel = (id: ProjectHomePanel) => {
   setActivePanel((current) => (current === id ? null : id));
  };
+ const rulesTileRef = useRef<HTMLButtonElement>(null);
  const logoInputRef = useRef<HTMLInputElement>(null);
  const fileInputRef = useRef<HTMLInputElement>(null);
  const loadGenerationRef = useRef(0);
@@ -549,6 +555,15 @@ export function ProjectHome({
      onSelect={togglePanel}
     />
     <ProjectHomeTile
+     id="rules"
+     title="Agent Rules"
+     meta="Rules & decisions"
+     icon={ShieldCheck}
+     selected={activePanel === "rules"}
+     onSelect={togglePanel}
+     buttonRef={rulesTileRef}
+    />
+    <ProjectHomeTile
      id="memory"
      title="Memories"
      meta={data.project.memories.length ? `${data.project.memories.length} ${data.project.memories.length === 1 ? "fact" : "facts"}` : "No facts yet"}
@@ -578,6 +593,10 @@ export function ProjectHome({
     <Dialog open onOpenChange={(open) => { if (!open) setActivePanel(null); }}>
      <DialogContent
       data-slot="project-home-panel-dialog"
+      onCloseAutoFocus={activePanel === "rules" ? (event) => {
+        event.preventDefault();
+        rulesTileRef.current?.focus();
+      } : undefined}
       className={cn(
        "max-h-[min(85dvh,42rem)] overflow-y-auto",
        activePanel === "skills" ? "sm:max-w-3xl" : "sm:max-w-lg",
@@ -602,6 +621,12 @@ export function ProjectHome({
          rows={6}
          className="min-h-32 rounded-xl"
         />
+       </section>
+      ) : null}
+
+      {activePanel === "rules" ? (
+       <section id="project-home-panel-rules" data-project-home-panel="rules">
+        <ProjectRulesManager key={projectId} projectId={projectId} />
        </section>
       ) : null}
 

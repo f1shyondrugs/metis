@@ -1,3 +1,4 @@
+import { projectApplicationLogDetail, type ApplicationLogDetail } from "@/lib/application-log-detail";
 import { getRequestAuthenticatedUser } from "@/lib/auth";
 import { getDatabase, withSqliteRetry } from "@/lib/sqlite";
 
@@ -218,14 +219,14 @@ export function queryErrorLogs(query: ErrorLogQuery = {}): ErrorLogRow[] {
 }
 
 /**
- * Account-facing snapshot. Free text and identifiers are deliberately not
- * selected: even the message can contain credentials or provider output.
+ * Account-facing snapshot. Opt-in diagnostics never return stored free text
+ * or identifiers. The default remains a metadata-only projection.
  */
-export type AccountLogSource = ErrorLogSource | "remote-audit" | "agent-runs";
+export type AccountLogSource = ErrorLogSource | "remote-audit" | "agent-runs" | "automation-runs";
 export function isAccountLogSource(value: unknown): value is AccountLogSource {
-  return value === "remote-audit" || value === "agent-runs" || isErrorLogSource(value);
+  return value === "remote-audit" || value === "agent-runs" || value === "automation-runs" || isErrorLogSource(value);
 }
-type AccountLog = { ts: number; level: ErrorLogLevel; source: AccountLogSource };
+type AccountLog = { ts: number; level: ErrorLogLevel; source: AccountLogSource; detail?: ApplicationLogDetail };
 const remoteAuditEventLevels = new Map<string, ErrorLogLevel>([
   ["completed", "info"],
   ["denied", "warn"],
@@ -237,7 +238,25 @@ const agentRunLevels = new Map<string, ErrorLogLevel>([
   ["completed", "info"], ["cancelled", "info"], ["interrupted", "warn"], ["error", "error"],
 ]);
 
-function ownAgentRunLogSummary(userId: string, since: number, now: number, limit: number, level?: ErrorLogLevel): AccountLog[] {
+const runMessages = new Map([
+  ["completed", "The agent run completed."],
+  ["cancelled", "The agent run was cancelled."],
+  ["interrupted", "The agent run was interrupted before it finished."],
+  ["error", "The agent run failed. This event only reports the outcome."],
+]);
+const remoteMessages = new Map([
+  ["completed", "The remote device operation completed."],
+  ["denied", "The remote device operation was denied."],
+  ["unknown", "The outcome of the remote device operation could not be confirmed."],
+  ["error", "The remote device operation failed. Raw device output is not shown."],
+]);
+
+function outcomeDetail(messages: ReadonlyMap<string, string>, status: unknown, includeDetails?: boolean) {
+  const message = includeDetails && typeof status === "string" ? messages.get(status) : undefined;
+  return message ? { detail: { message } } : {};
+}
+
+function ownAgentRunLogSummary(userId: string, since: number, now: number, limit: number, level?: ErrorLogLevel, includeDetails?: boolean): AccountLog[] {
   const statuses = [...agentRunLevels].filter(([, value]) => !level || value === level).map(([status]) => status);
   if (!statuses.length || since > now) return [];
   // Both the run and the personal non-incognito chat must belong to this account.
@@ -251,13 +270,39 @@ function ownAgentRunLogSummary(userId: string, since: number, now: number, limit
   return rows.flatMap(({ updated_at, status }): AccountLog[] => {
     const ts = typeof updated_at === "string" ? Date.parse(updated_at) : NaN;
     const severity = typeof status === "string" ? agentRunLevels.get(status) : undefined;
-    return severity && ts >= since && ts <= now ? [{ ts, level: severity, source: "agent-runs" }] : [];
+    return severity && ts >= since && ts <= now ? [{ ts, level: severity, source: "agent-runs", ...outcomeDetail(runMessages, status, includeDetails) }] : [];
+  });
+}
+
+const automationRunLevels = new Map<string, ErrorLogLevel>([
+  ["completed", "info"], ["cancelled", "info"], ["error", "error"],
+]);
+
+function ownAutomationRunLogSummary(userId: string, since: number, now: number, limit: number, level?: ErrorLogLevel): AccountLog[] {
+  const statuses = [...automationRunLevels].filter(([, value]) => !level || value === level).map(([status]) => status);
+  if (!statuses.length || since > now) return [];
+  // The automation and its actual execution chat must both be personal and owned.
+  // Never select the automation prompt, run result, error message or identifiers.
+  const rows = withSqliteRetry(() => getDatabase().prepare(`
+    SELECT r.completed_at, r.status
+    FROM automations a
+    JOIN automation_runs r ON r.automation_id = a.id
+    JOIN chat_list c ON c.id = r.chat_id
+    WHERE a.owner_id = ? AND a.project_id IS NULL
+      AND c.owner_id = ? AND c.project_id IS NULL AND c.incognito = 0
+      AND r.completed_at BETWEEN ? AND ? AND r.status IN (${statuses.map(() => "?").join(", ")})
+    ORDER BY r.completed_at DESC, r.id DESC LIMIT ?
+  `).all(userId, userId, new Date(Math.ceil(since)).toISOString(), new Date(now).toISOString(), ...statuses, limit));
+  return rows.flatMap(({ completed_at, status }): AccountLog[] => {
+    const ts = typeof completed_at === "string" ? Date.parse(completed_at) : NaN;
+    const severity = typeof status === "string" ? automationRunLevels.get(status) : undefined;
+    return severity && ts >= since && ts <= now ? [{ ts, level: severity, source: "automation-runs" }] : [];
   });
 }
 
 export function queryAccountErrorLogSummary(
   userId: string,
-  filters: Omit<ErrorLogQuery, "source" | "chatId"> & { source?: AccountLogSource } = {},
+  filters: Omit<ErrorLogQuery, "source" | "chatId"> & { source?: AccountLogSource; includeDetails?: boolean } = {},
 ): AccountLog[] {
   if (!userId.trim()) throw new Error("Account scope is required.");
   ensureErrorLogsTable();
@@ -274,17 +319,36 @@ export function queryAccountErrorLogSummary(
     conditions.push("level = ?");
     params.push(filters.level);
   }
-  const appLogs = filters.source && !isErrorLogSource(filters.source) ? [] : withSqliteRetry(() =>
+  // Recorded chat links can be stored in either column. Only allow details
+  // if each link is absent or still resolves to this account's private chat.
+  const contextChat = "CASE WHEN json_valid(e.context) THEN json_extract(e.context, '$.chatId') END";
+  const personal = (ref: string) => `(${ref} IS NULL OR EXISTS (
+    SELECT 1 FROM chat_list c WHERE c.id = ${ref} AND c.owner_id = e.user_id
+      AND c.project_id IS NULL AND c.incognito = 0
+  ))`;
+  const hasDetailScope = `${personal("e.chat_id")} AND ${personal(contextChat)}`;
+  const detailProjection = filters.includeDetails ? `,
+    CASE WHEN ${hasDetailScope} THEN e.message END AS diagnostic_message,
+    CASE WHEN e.source = 'api' AND json_valid(e.context) AND ${hasDetailScope}
+      THEN json_extract(e.context, '$.route') END AS diagnostic_route` : "";
+  const rows = filters.source && !isErrorLogSource(filters.source) ? [] : withSqliteRetry(() =>
     getDatabase().prepare(`
-      SELECT ts, level, source FROM error_logs
+      SELECT ts, level, source ${detailProjection} FROM error_logs e
       WHERE ${conditions.join(" AND ")}
       ORDER BY ts DESC, id DESC LIMIT ?
     `).all(...params, limit),
-  ) as AccountLog[];
+  );
+  const appLogs = rows.flatMap(({ ts, level, source, diagnostic_message, diagnostic_route }): AccountLog[] => {
+    if (typeof ts !== "number" || !isErrorLogLevel(level) || !isErrorLogSource(source)) return [];
+    const detail = filters.includeDetails ? projectApplicationLogDetail(diagnostic_message, diagnostic_route) : undefined;
+    return [{ ts, level, source, ...(detail ? { detail } : {}) }];
+  });
 
   const runs = !filters.source || filters.source === "agent-runs"
-    ? ownAgentRunLogSummary(userId, since, now, limit, filters.level) : [];
-  const merge = (remote: AccountLog[] = []) => [...appLogs, ...runs, ...remote].sort((a, b) => b.ts - a.ts).slice(0, limit);
+    ? ownAgentRunLogSummary(userId, since, now, limit, filters.level, filters.includeDetails) : [];
+  const scheduled = !filters.source || filters.source === "automation-runs"
+    ? ownAutomationRunLogSummary(userId, since, now, limit, filters.level) : [];
+  const merge = (remote: AccountLog[] = []) => [...appLogs, ...runs, ...scheduled, ...remote].sort((a, b) => b.ts - a.ts).slice(0, limit);
 
   // Remote gateway operations already have an account-owned audit record in
   // SQLite. Do not select the action, device ID, request, response or error text.
@@ -303,7 +367,7 @@ export function queryAccountErrorLogSummary(
     const ts = typeof created_at === "string" ? Date.parse(created_at) : NaN;
     const level = typeof status === "string" ? remoteAuditEventLevels.get(status) : undefined;
     if (!level || !(ts >= since && ts <= now)) return [];
-    return [{ ts, source: "remote-audit", level }];
+    return [{ ts, source: "remote-audit", level, ...outcomeDetail(remoteMessages, status, filters.includeDetails) }];
   });
   return merge(remoteLogs);
 }

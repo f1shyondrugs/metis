@@ -36,7 +36,8 @@ import { useAccountNotifications } from "@/hooks/use-account-notifications";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { flushNoteEditors } from "@/lib/note-editor-lifecycle";
-import { composerMentionQuery, replaceComposerMention, composerReferenceKeyAction, composerIsComposing, normalizeComposerDraftReferences, removeComposerReferenceMention } from "@/lib/composer-references";
+import { composerMentionQuery, composerReferenceLabel, composerReferenceLabels, replaceComposerMention, replaceComposerMentionCategory,
+  composerReferenceKeyAction, composerIsComposing, normalizeComposerDraftReferences, removeComposerReferenceItemMention, retainComposerDraftReferences } from "@/lib/composer-references";
 import { resolveReferenceQuery } from "@/lib/reference-query";
 import { ReferenceLink } from "@/components/reference-link";
 import { ComposerReferenceChips } from "@/components/composer-reference-chips";
@@ -45,10 +46,7 @@ import { isDocumentFindShortcut, requestDocumentFind } from "@/lib/document-find
 import { QuestionForm } from "@/components/question-form";
 import { copyText } from "@/lib/copy-text";
 import { ShareLinkControls } from "@/components/share-link-controls";
-import { ChatTranscriptImport } from "@/components/chat-transcript-import";
 import { decodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING } from "@/lib/chat-transcript";
-import { SocialPreviewFields } from "@/components/social-preview-fields";
-import type { SharePreview } from "@/lib/share-preview-metadata";
 import type { ChatShareNoteChange, ChatShareNoteSelection, ChatShareNoteSetting } from "@/lib/chat-share-note-artifacts";
 import type { ChatShareDraft } from "@/lib/chat-share-defaults";
 import { PublicShareUrlHint, usePublicBaseUrl } from "@/components/public-base-url";
@@ -91,7 +89,6 @@ import {
   ArrowUp,
   ArrowDown,
   Activity,
-  Repeat2,
   Telescope,
   CalendarClock,
   CalendarDays,
@@ -310,6 +307,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -384,7 +382,7 @@ const SetupWizard = dynamic(() => import("@/components/setup-wizard").then((mod)
 const SubagentChatView = dynamic(() => import("@/components/subagent-chat-view").then((mod) => mod.SubagentChatView));
 
 type Role = "user" | "assistant" | "system";
-type ChatShareSettings = NonNullable<ChatIndexEntry["share"]> & { preview?: SharePreview; noteArtifacts?: ChatShareNoteSetting[] };
+type ChatShareSettings = NonNullable<ChatIndexEntry["share"]> & { noteArtifacts?: ChatShareNoteSetting[] };
 
 const SHARE_CONTENT_OPTIONS = [
   ["attachments", "Attachments", "Allow visitors to open shared files and images."],
@@ -428,6 +426,8 @@ const ServerMonitor = dynamic(() => import("@/components/server-monitor").then(m
 function formatMetricNumber(value: number) {
   return Math.max(0, Math.round(value)).toLocaleString("en");
 }
+
+const messageActionButtonClassName = "h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100";
 
 async function copyRawMessage(raw: string) {
   try {
@@ -752,7 +752,6 @@ function ModeIcon({ mode, className }: { mode: AgentMode; className?: string }) 
   if (mode.id === "plan") return <ClipboardList className={className} />;
   if (mode.id === "ask") return <MessageSquare className={className} />;
   if (mode.id === "agent") return <Bot className={className} />;
-  if (mode.id === "gauntlet") return <Repeat2 className={className} />;
   if (mode.icon === "eye") return <Eye className={className} />;
   if (mode.icon === "brain") return <Brain className={className} />;
   if (mode.icon === "terminal") return <Terminal className={className} />;
@@ -1853,6 +1852,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const browserUrlUpdatedAtRef = useRef("");
   const [browserHistoryOpen, setBrowserHistoryOpen] = useState(false);
   const [browserError, setBrowserError] = useState("");
+  const [browserSessionStatus, setBrowserSessionStatus] = useState<"inactive" | "protected-ended" | null>(null);
   const [browserInstalling, setBrowserInstalling] = useState(false);
   const [browserFileUploading, setBrowserFileUploading] = useState(false);
   const browserFileInputRef = useRef<HTMLInputElement>(null);
@@ -1988,7 +1988,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     end: number;
   } | null>(null);
   const referenceSearchInputRef = useRef<HTMLInputElement>(null);
-  const {kind: referenceSearchKind, query: referenceSearchQuery} = resolveReferenceQuery(referenceMenu?.search ?? referenceMenu?.query ?? "", referenceMenu?.kind);
+  const {kind: referenceSearchKind, query: referenceSearchQuery} = referenceMenu?.kind && referenceMenu.search !== undefined
+    ? { kind: referenceMenu.kind, query: referenceMenu.search }
+    : resolveReferenceQuery(referenceMenu?.search ?? referenceMenu?.query ?? "");
   const referenceCategoriesVisible = Boolean(referenceMenu && !referenceSearchKind && !referenceSearchQuery.trim());
   const { results: referenceResults, loading: referenceLoading, indexing: referenceIndexing, notice: referenceNotice, error: referenceError, retry: retryReferenceSearch } = useReferenceSearch<ReferenceItem>({
     enabled: Boolean(referenceMenu && !referenceCategoriesVisible),
@@ -2011,6 +2013,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const [composerFocused, setComposerFocused] = useState(false);
   const [composerOverflowing, setComposerOverflowing] = useState(false);
   const [composerFullscreen, setComposerFullscreen] = useState(false);
+  const [composerMotion, setComposerMotion] = useState<"expand" | "collapse" | null>(null);
   const [mobileKeyboardInset, setMobileKeyboardInset] = useState(0);
   const mobileKeyboardBaselineRef = useRef(0);
   const [busy, setBusy] = useState(false);
@@ -2264,6 +2267,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const messagesScrollRef = useRef<HTMLDivElement>(null);
   const quoteHighlightCleanup = useRef<(() => void) | null>(null);
   const forkInFlight = useRef(false);
+  const forkTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [forkTarget, setForkTarget] = useState<{ chatId: string; messageId: string } | null>(null);
+  const [forking, setForking] = useState(false);
+  const [forkError, setForkError] = useState("");
+  const [forkAttachmentLimit, setForkAttachmentLimit] = useState(false);
   const sideQuestionRequest = useRef<{ chatId: string; question: string; requestId: string; pending: boolean } | null>(null);
   const stickToBottomRef = useRef(true);
   const programmaticScrollRef = useRef(false);
@@ -3135,6 +3143,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   }, [subagentOutputs]);
 
   function markBrowserFrameVisible() {
+    setBrowserSessionStatus(null);
     if (!browserHasFrameRef.current) {
       browserHasFrameRef.current = true;
       setBrowserHasFrame(true);
@@ -3187,6 +3196,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       const data = await readJsonResponse<{ error?: string; screenshot?: string; url?: string; tabId?: string; tabs?: BrowserTab[]; viewport?: { width: number; height: number } }>(response);
       if (!response.ok) throw new Error(data.error || "Browser action failed");
       if (activeChatIdRef.current !== chatId) return null;
+      if (data.tabId) setBrowserSessionStatus(null);
       if (data.screenshot) showBrowserScreenshot(`data:image/jpeg;base64,${data.screenshot}`);
       if (data.tabs) setBrowserTabs(data.tabs);
       if (data.tabId) setActiveBrowserTabId(data.tabId);
@@ -3414,6 +3424,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const browserStreamVisible = workspaceOpen && workspaceMounted && workspaceTab === "browser" &&
     !accountView && !calendarOpen && !notesOpen && !automationsOpen && !projectHomeId && browserDocumentVisible;
 
+  useEffect(() => { setBrowserSessionStatus(null); }, [activeChatId]);
+
   useEffect(() => {
     if (!browserStreamVisible || !browserEnabled || !activeChatId || loadingChatId) return;
     const screenshotNode = browserScreenshotRef.current;
@@ -3444,10 +3456,24 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         if (disposed || browserSocketRef.current !== socket) return;
         if (typeof event.data === "string") {
           try {
-            const message = JSON.parse(event.data) as { type?: string; sequence?: number; url?: string; tabId?: string; activeTabId?: string; title?: string; viewport?: { width: number; height: number }; tabs?: BrowserTab[]; message?: string };
+            const message = JSON.parse(event.data) as { type?: string; sequence?: number; url?: string; tabId?: string; activeTabId?: string; title?: string; viewport?: { width: number; height: number }; tabs?: BrowserTab[]; message?: string; status?: string };
             if (message.type === "frame") {
               frameSequence = Number.isSafeInteger(message.sequence) && message.sequence! > 0 ? message.sequence : undefined;
+            } else if (message.type === "session" && (message.status === "inactive" || message.status === "protected-ended")) {
+              const protectedEnded = message.status === "protected-ended";
+              setBrowserSessionStatus(current => protectedEnded || current === "protected-ended" ? "protected-ended" : "inactive");
+              clearBrowserFrame();
+              browserLoadingRef.current = false;
+              setBrowserLoading(false);
+              if (protectedEnded) {
+                browserUrlRef.current = "";
+                setBrowserUrl("");
+                setBrowserInput("");
+              }
+              setActiveBrowserTabId("browser-1");
+              setBrowserTabs([{ id: "browser-1", title: "New tab", url: "" }]);
             } else if (message.type === "meta") {
+              setBrowserSessionStatus(null);
               const url = message.url === "about:blank" ? "" : (message.url || "");
               if (url !== browserUrlRef.current) {
                 browserUrlRef.current = url;
@@ -5449,6 +5475,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         setAccountView("agent-hub");
         return;
       }
+      if (reference.kind === "device") {
+        setSettingsTab("devices");
+        setSettingsSectionRequest("settings-remote-clients");
+        openAccountPage("settings");
+        return;
+      }
       if(reference.kind==="automation"){window.dispatchEvent(new CustomEvent("ai-chat:open-automations",{detail:{id:reference.id}}));return;}
       if(reference.kind==="calendar-event"){window.dispatchEvent(new CustomEvent("ai-chat:open-calendar-event",{detail:{id:reference.id}}));return;}
       const targetChatId =
@@ -6162,24 +6194,57 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const canForkCurrentChat = Boolean(activeChatId && !incognito && status?.userId &&
     chats.some(chat => chat.id === activeChatId && chat.ownerId === status.userId));
 
-  async function forkMessage(message: Msg) {
-    const chatId = activeChatId;
-    if (!chatId || !canForkCurrentChat || forkInFlight.current) return;
+  useEffect(() => {
+    setForkTarget(current => current?.chatId === activeChatId ? current : null);
+  }, [activeChatId]);
+
+  function requestFork(message: Msg, trigger: HTMLButtonElement) {
+    if (!activeChatId || !canForkCurrentChat || forkInFlight.current) return;
+    forkTriggerRef.current = trigger;
+    setForkError("");
+    setForkAttachmentLimit(false);
+    setForkTarget({ chatId: activeChatId, messageId: message.transcriptSourceId || message.id });
+  }
+
+  async function confirmFork(includeAttachments: boolean) {
+    const target = forkTarget;
+    if (!target || target.chatId !== activeChatIdRef.current || !canForkCurrentChat || forkInFlight.current) return;
     forkInFlight.current = true;
+    setForking(true);
+    setForkError("");
+    let forkId: string;
     try {
-      const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}/fork`, {
+      const response = await fetch(`/api/chats/${encodeURIComponent(target.chatId)}/fork`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: message.transcriptSourceId || message.id }),
+        body: JSON.stringify({ messageId: target.messageId, includeAttachments }),
       });
-      const result = await response.json() as { chatId?: string; error?: string };
-      if (!response.ok || !result.chatId) throw new Error(result.error || "Could not fork the conversation");
-      await loadChats();
-      if (activeChatIdRef.current === chatId) await loadChat(result.chatId);
-      toast.success("Chat fork created");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not fork the conversation");
+      const result = await response.json().catch(() => null) as { chatId?: unknown; error?: unknown; code?: unknown } | null;
+      if (!response.ok) {
+        if (response.status === 413 && result?.code === "FORK_ATTACHMENT_LIMIT") setForkAttachmentLimit(true);
+        setForkError(response.status < 500 && typeof result?.error === "string" && result.error
+          ? result.error : `Could not fork the conversation (HTTP ${response.status}).`);
+        return;
+      }
+      if (typeof result?.chatId !== "string" || !result.chatId) {
+        setForkError("Could not confirm the fork. Check the chat list before trying again.");
+        return;
+      }
+      forkId = result.chatId;
+    } catch {
+      setForkError("Could not confirm the fork. Check the chat list before trying again.");
+      return;
     } finally {
       forkInFlight.current = false;
+      setForking(false);
+    }
+    setForkTarget(null);
+    toast.success("Chat fork created");
+    try {
+      await loadChats();
+      if (activeChatIdRef.current === target.chatId) await loadChat(forkId);
+    } catch {
+      // The server already created the fork. Do not retry the POST from this dialog.
+      toast.info("The fork was saved. You can reopen it from the chat list.");
     }
   }
 
@@ -6473,8 +6538,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     const chatId = expectedChatId ?? (goal ? await ensureChatId() : null);
     if (!chatId && goal) throw new Error("Could not create a chat for this goal.");
     if (activeChatIdRef.current !== chatId) throw new Error("The chat changed. Open /goal in the current chat.");
-    const goalReferences = goal ? [...new Map(candidates
-      .filter(reference => goal.includes(`@${reference.label}`))
+    const goalReferences = goal ? [...new Map(retainComposerDraftReferences(goal, candidates)
       .map(reference => [JSON.stringify([reference.kind, reference.id]), reference] as const)).values()].slice(0, 20) : [];
     if (chatId) {
       // This patch owns only goal metadata. Other tabs may edit the draft,
@@ -6581,7 +6645,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     active?: boolean;
     password?: string | null;
     content?: ChatShareSettings["content"];
-    preview?: SharePreview | null;
     noteArtifact?: ChatShareNoteChange;
     initialNotes?: ChatShareNoteSelection[];
   }) {
@@ -9069,7 +9132,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       }
       return;
     }
-    const mention = composerMentionQuery(value, cursorPosition, selectionEnd, references.map(reference => reference.label));
+    const mention = composerMentionQuery(value, cursorPosition, selectionEnd, referencesRef.current.flatMap(composerReferenceLabels));
     if (!mention) {
       referenceAutocompleteDismissedRef.current = null;
       setReferenceMenu(null);
@@ -9083,7 +9146,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     referenceAutocompleteDismissedRef.current = null;
     setReferenceMenu(current => {
       if (current?.start === mention.start && current.query === mention.query && current.end === mention.end) return current;
-      return { ...mention, kind: current?.start === mention.start ? current.kind : null, search: undefined };
+      return { ...mention, kind: null };
     });
     if (referenceMenu?.query !== mention.query) setReferenceIndex(0);
   }
@@ -9164,10 +9227,28 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     return false;
   }
 
+  function syncComposerMention(value: string, cursor: number) {
+    handleComposerInputChange(value, cursor);
+    if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
+    inputCommitTimerRef.current = 0;
+    setInput(value);
+    setComposerSyncNonce(current => current + 1);
+  }
+
   function selectReferenceCategory(kind: ReferenceKind | null) {
+    if (!referenceMenu) return;
+    const chatId = activeChatIdRef.current;
+    const live = textareaRef.current?.value ?? draftInputRef.current;
+    const replacement = replaceComposerMentionCategory(live, referenceMenu, kind);
+    if (!replacement) return;
+    syncComposerMention(replacement.value, replacement.cursor);
     setReferenceIndex(0);
-    setReferenceMenu(current => current ? { ...current, kind, search: "" } : current);
-    window.requestAnimationFrame(() => referenceSearchInputRef.current?.focus());
+    setReferenceMenu({ start: referenceMenu.start, end: replacement.cursor, query: replacement.query, kind, search: "" });
+    window.requestAnimationFrame(() => {
+      if (activeChatIdRef.current !== chatId) return;
+      textareaRef.current?.setSelectionRange(replacement.cursor, replacement.cursor);
+      referenceSearchInputRef.current?.focus();
+    });
   }
 
   function handleReferenceKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -9186,7 +9267,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       else if (action.type === "dismiss") {
         referenceAutocompleteDismissedRef.current = referenceMenu.start;
         setReferenceMenu(null);
-        window.requestAnimationFrame(() => textareaRef.current?.focus());
+        focusComposerAfterPicker(referenceMenu.end);
       } else if (referenceCategoriesVisible) selectReferenceCategory(REFERENCE_KINDS[action.index]);
       else if (!referenceLoading && !referenceError) void selectReference(referenceResults[action.index]);
       return true;
@@ -9200,25 +9281,15 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     if (!referenceMenu || !reference) return;
     const chatId = activeChatIdRef.current;
     const live = textareaRef.current?.value ?? draftInputRef.current;
-    const replacement = replaceComposerMention(live, referenceMenu, reference.label);
+    const replacement = replaceComposerMention(live, referenceMenu, composerReferenceLabel(reference));
     if (!replacement) return;
     // Select immediately; a slow terminal snapshot cannot overwrite new typing.
     setReferences(current => current.some(item => item.kind === reference.kind && item.id === reference.id)
       ? current : [...current, reference]);
-    handleComposerInputChange(replacement.value, replacement.cursor);
-    if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
-    inputCommitTimerRef.current = 0;
-    setInput(replacement.value);
-    setComposerSyncNonce(current => current + 1);
+    syncComposerMention(replacement.value, replacement.cursor);
     referenceAutocompleteDismissedRef.current = null;
     setReferenceMenu(null);
-    window.requestAnimationFrame(() => {
-      const element = textareaRef.current;
-      if (!element || activeChatIdRef.current !== chatId) return;
-      element.focus();
-      const cursor = Math.min(replacement.cursor, element.value.length);
-      element.setSelectionRange(cursor, cursor);
-    });
+    focusComposerAfterPicker(replacement.cursor);
     if (reference.kind === "terminal" && reference.sessionId && !reference.content) {
       try {
         const response = await fetch(`/api/remote?sessionId=${encodeURIComponent(reference.sessionId)}&cursor=0`, { cache: "no-store" });
@@ -9233,16 +9304,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
 
   function removeReference(reference: ReferenceItem) {
     const live = textareaRef.current?.value ?? draftInputRef.current;
-    const value = removeComposerReferenceMention(live, reference.label, referencesRef.current.map((item) => item.label));
+    const value = removeComposerReferenceItemMention(live, reference, referencesRef.current);
     setReferences((current) => current.filter(
       (item) => !(item.kind === reference.kind && item.id === reference.id),
     ));
-    handleComposerInputChange(value, Math.min(textareaRef.current?.selectionStart ?? value.length, value.length));
-    if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
-    inputCommitTimerRef.current = 0;
-    setInput(value);
+    syncComposerMention(value, Math.min(textareaRef.current?.selectionStart ?? value.length, value.length));
     setReferenceMenu(null);
-    setComposerSyncNonce((current) => current + 1);
   }
 
   async function createWorkspace(type: "canvas" | "plan", sourceUrl?: string) {
@@ -9705,7 +9772,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   }
 
   function toggleComposerFullscreen() {
-    setComposerFullscreen((expanded) => !expanded);
+    setComposerMotion(composerFullscreen ? "collapse" : "expand");
+    setComposerFullscreen(!composerFullscreen);
     textareaRef.current?.focus({ preventScroll: true });
   }
 
@@ -9715,6 +9783,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     ? JSON.stringify([authenticatedOwner, activeChatId]) : null;
   const rememberComposerCaret = useComposerResume(textareaRef, authenticatedOwner ?? null, resumableComposerScope);
 
+  const composerCanExpand = (composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen;
   const activeComposerPickerClass = cn(composerPickerSurfaceClass, composerFullscreen && "bottom-3 mb-0");
   const composer = providerSetupRequired ? (
     <ProviderSetupPrompt onClick={() => setProviderSetupOpen(true)} />
@@ -9736,10 +9805,17 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       <ChatAttachmentPreviews attachments={restoredAttachments} chatId={activeChatId} label="Restored attachments" className="px-1"
         onRemove={(id) => setRestoredAttachments((current) => current.filter((item) => item.id !== id))} />
       <ComposerReferenceChips references={references} onRemove={removeReference} />
-      <div className={cn("flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1")}>
+      <div className={cn("composer-frame flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1")}>
       <form
         ref={composerFormRef}
         aria-label={composerFullscreen ? "Full-screen composer" : undefined}
+        data-composer-expanded={composerFullscreen || undefined}
+        data-composer-rail={composerFullscreen && pendingFiles.length > 0 || undefined}
+        data-composer-motion={composerMotion === (composerFullscreen ? "expand" : "collapse") ? composerMotion : undefined}
+        onAnimationEnd={event => {
+          if (event.target === event.currentTarget && (event.animationName === "composer-expand" || event.animationName === "composer-collapse"))
+            setComposerMotion(null);
+        }}
         onKeyDown={(event) => {
           if (!composerFullscreen || event.defaultPrevented || event.key !== "Escape" || composerIsComposing(event.nativeEvent)) return;
           event.preventDefault();
@@ -9753,6 +9829,21 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           composerFullscreen && "min-h-0 flex-1",
         )}
       >
+          {composerCanExpand ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
+              title={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
+              aria-pressed={composerFullscreen}
+              className="absolute right-2 top-2 z-20 size-11 text-muted-foreground pointer-fine:size-8"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleComposerFullscreen}
+            >
+              {composerFullscreen ? <Minimize2 className="size-4" /> : <Fullscreen className="size-4" />}
+            </Button>
+          ) : null}
         {slashMenu ? (
           <div data-composer-picker="commands" className={activeComposerPickerClass}>
             <ComposerCommandPicker inputRef={slashSearchInputRef} scope={slashScope} query={slashMenu.query} rows={slashRows} index={selectedSlashIndex}
@@ -9788,10 +9879,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             addPendingFiles(Array.from(selectedFiles).slice(0, MAX_PENDING_FILES));
           }}
         />
+        {pendingFiles.length > 0 ? <div data-composer-attachment-rail className={cn("min-w-0", !composerFullscreen && composerCanExpand && "pr-11")} role="group" aria-label="Draft attachments">
+        {composerFullscreen && <p className="mb-1 px-1 text-xs font-medium text-muted-foreground">Attachments <span className="tabular-nums">· {pendingFiles.length}</span></p>}
         <ChatAttachmentPreviews attachments={pendingFiles.filter((pending) => pending.fromQueue).map((pending) => pendingFileAttachment(pending))}
-          label="Attachments from the queue" className="px-1 pt-1" onRemove={removePendingFile} />
+          label="Attachments from the queue" className="px-1 pt-1" onRemove={removePendingFile} stacked={composerFullscreen} />
         {pendingFiles.some((pending) => !pending.fromQueue) ? (
-          <div className="flex max-w-full gap-2 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-1">
+          <div className={cn("flex max-w-full gap-2 px-1 pt-1 pb-1", composerFullscreen ? "flex-col" : "overflow-x-auto overscroll-x-contain")}>
             {pendingFiles.filter((pending) => !pending.fromQueue).map((p) => (
               <div
                 key={p.id}
@@ -9808,7 +9901,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                     event.currentTarget.click();
                   }
                 }}
-                className="group relative flex w-44 shrink-0 items-center gap-2 rounded-xl border border-border/40 bg-background/50 py-1 pr-1 pl-1 hover:bg-background/80"
+                className={cn("group relative flex shrink-0 items-center gap-2 rounded-xl border border-border/40 bg-background/50 p-1 hover:bg-background/80", composerFullscreen ? "w-full" : "w-44")}
               >
                 {p.file.type.startsWith("image/") && p.previewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -9838,7 +9931,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             ))}
           </div>
         ) : null}
-        <div className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
+        </div> : null}
+        <div data-composer-entry className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
           {voiceRecording || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? (
             <Button type="button" variant="ghost" size="icon" aria-label="Cancel voice input" className="size-11 shrink-0 self-end rounded-full sm:size-9" onClick={resetVoiceComposer}>
               <X className="size-4" />
@@ -9864,7 +9958,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             syncNonce={composerSyncNonce}
             fillHeight={composerFullscreen}
             onOverflowChange={setComposerOverflowing}
-            mentionLabels={references.map((reference) => reference.label)}
+            mentionLabels={references.flatMap(composerReferenceLabels)}
             onChange={(value, cursor) => {
               const insertion = voiceInsertionRef.current;
               if (insertion && (!value.trim() || !value.startsWith(insertion.prefix))) voiceInsertionRef.current = null;
@@ -9929,24 +10023,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             }}
             placeholder="Message Metis…"
             className={cn("max-sm:min-h-9 max-sm:px-3 max-sm:py-1.5 max-sm:text-[15px]", voiceRecording && voiceState === "recording" ? voiceLiveTranscript ? "hidden" : "opacity-0" : "dark:bg-transparent",
-              (composerOverflowing || composerFullscreen) && "pr-11 max-sm:pr-12")}
+              composerCanExpand && !composerFullscreen && "pr-11 max-sm:pr-12")}
             aria-label="Message"
           />
-          {(composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
-              title={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
-              aria-pressed={composerFullscreen}
-              className="absolute top-0 right-0 z-20 size-10 text-muted-foreground sm:size-8"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={toggleComposerFullscreen}
-            >
-              {composerFullscreen ? <Minimize2 className="size-4" /> : <Fullscreen className="size-4" />}
-            </Button>
-          ) : null}
           {voiceRecording && voiceState === "recording" && voiceLiveTranscript ? (
             <VoiceTranscriptPreview text={voiceLiveTranscript} />
           ) : voiceRecording && voiceState === "recording" ? (
@@ -10317,7 +10396,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           <Plus className="size-3.5 shrink-0 opacity-60" />
           <span className="min-w-0 truncate">{sidebarProjectId && sidebarProjects.find(p => p.id === sidebarProjectId)?.mode === "agents" ? "New agent" : "New chat"}</span>
         </button>
-        <ChatTranscriptImport onImported={id => { void loadChats(); void loadChat(id); }} />
         <button
           type="button"
           className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-white/[0.03] hover:text-foreground"
@@ -10784,6 +10862,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         onMemoriesChanged={() => void loadMemories()}
         onMemoryDeleted={(id) => setMemories((current) => current.filter((memory) => memory.id !== id))}
         onChatsChanged={() => void loadChats()}
+        onTranscriptImported={id => { setSettingsOpen(false); void loadChats(); void loadChat(id); }}
         usageSnapshot={planUsageSnapshot}
         onRefreshUsage={() => refreshPlanUsage(true)}
         onModelsChanged={() => void loadModels()}
@@ -11631,25 +11710,27 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                             formatCompletedAt(m.runMetadata.completedAt),
                           ].filter(Boolean).join(" · ")}
                         </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
-                          onClick={() => void copyRawMessage(m.content || "")}
-                          title="Copy raw Markdown response"
-                          aria-label="Copy raw Markdown response"
-                        >
-                          <Copy className="size-3" />
-                          Copy
-                        </Button>
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            className={messageActionButtonClassName}
+                            onClick={() => void copyRawMessage(m.content || "")}
+                            title="Copy raw Markdown response"
+                            aria-label="Copy raw Markdown response"
+                          >
+                            <Copy className="size-3" />
+                            Copy
+                          </Button>
+                          {canForkCurrentChat ? (
+                            <Button type="button" size="xs" variant="ghost" className={messageActionButtonClassName}
+                              title="Fork chat from here" onClick={(event) => requestFork(m, event.currentTarget)}>
+                              <GitFork className="size-3" /> Fork
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
-                    ) : null}
-                    {m.role === "assistant" && !m.streaming && canForkCurrentChat ? (
-                      <Button type="button" size="xs" variant="ghost" className="mt-1 h-8 gap-1 text-xs text-muted-foreground sm:h-6"
-                        title="Fork chat from here" onClick={() => void forkMessage(m)}>
-                        <GitFork className="size-3" /> Fork
-                      </Button>
                     ) : null}
                     {m.role === "assistant" && m.suggestions?.length ? (
                       <div className="mt-3 flex flex-col items-start gap-1" aria-label="Suggested next steps">
@@ -11696,7 +11777,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         disabled={
                           reverting ||
                           Boolean(editingMessageId)
@@ -11712,7 +11793,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         disabled={reverting || Boolean(editingMessageId) || busy}
                         onClick={() => startEditing(m)}
                         title="Edit this message and resend"
@@ -11725,7 +11806,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         onClick={() => void copyRawMessage(m.content || "")}
                         title="Copy raw message"
                         aria-label="Copy raw message"
@@ -11734,15 +11815,15 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                         Copy
                       </Button>
                       {canForkCurrentChat ? <Button type="button" size="xs" variant="ghost"
-                        className="h-9 gap-1 text-[11px] text-muted-foreground sm:h-6"
-                        title="Fork chat from here" onClick={() => void forkMessage(m)}>
+                        className={messageActionButtonClassName}
+                        title="Fork chat from here" onClick={(event) => requestFork(m, event.currentTarget)}>
                         <GitFork className="size-3" /> Fork
                       </Button> : null}
                       {canRevert ? <Button
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="h-9 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground opacity-100 sm:h-6 sm:rounded-md sm:px-1.5 sm:opacity-60 sm:hover:opacity-100"
+                        className={messageActionButtonClassName}
                         disabled={
                           reverting ||
                           Boolean(editingMessageId) ||
@@ -12282,7 +12363,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                     />
                     <BrowserAgentPointer ref={browserAgentPointerRef} />
                     {browserPhase === "loading" ? <BrowserPageSkeleton /> : null}
-                    {browserPhase === "empty" ? <BrowserPageEmpty /> : null}
+                    {browserPhase === "empty" ? <BrowserPageEmpty
+                      protectedEnded={browserSessionStatus === "protected-ended"}
+                      reopen={browserSessionStatus === "inactive" && /^https?:\/\//i.test(browserUrl) ? () => navigateBrowser(browserUrl) : undefined}
+                    /> : null}
                   </div>
                   <BrowserFrameIndicator updatedAtRef={browserFrameUpdatedAtRef} />
                 </div>
@@ -12803,18 +12887,13 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   ) : null}
                 </div>
               ) : (
-                <>
-                  <ShareLinkControls
-                    url={chatShareUrl(publicBaseUrl, shareData.id)}
-                    active={shareData.active}
-                    passwordProtected={shareData.passwordProtected}
-                    busy={shareBusy}
-                    onUpdate={updateShare}
-                  />
-                  <SocialPreviewFields key={shareData.id} defaultTitle="Shared chat" preview={shareData.preview}
-                    busy={shareBusy} active={shareData.active} passwordProtected={shareData.passwordProtected}
-                    onSave={preview => updateShare({ preview })} />
-                </>
+                <ShareLinkControls
+                  url={chatShareUrl(publicBaseUrl, shareData.id)}
+                  active={shareData.active}
+                  passwordProtected={shareData.passwordProtected}
+                  busy={shareBusy}
+                  onUpdate={updateShare}
+                />
               )}
             </div>
           ) : shareBusy ? (
@@ -12962,6 +13041,39 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           <DialogFooter>
             <Button variant="outline" onClick={() => setManualCleanupTools([])}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(forkTarget && forkTarget.chatId === activeChatId)}
+        onOpenChange={(open) => {
+          if (!open && !forkInFlight.current) setForkTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm" closeButtonDisabled={forking}
+          onCloseAutoFocus={(event) => {
+            const trigger = forkTriggerRef.current;
+            forkTriggerRef.current = null;
+            if (trigger?.isConnected) {
+              event.preventDefault();
+              trigger.focus();
+            }
+          }}>
+          <DialogHeader>
+            <DialogTitle>Fork this conversation?</DialogTitle>
+            <DialogDescription>
+              {forkAttachmentLimit
+                ? "You can copy the messages without attachments, or cancel and choose an earlier message. The original conversation stays unchanged."
+                : "A new chat will include this message and everything before it. The original conversation stays unchanged."}
+            </DialogDescription>
+          </DialogHeader>
+          {forkError ? <p role="alert" className="text-sm text-destructive">{forkError}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={forking} onClick={() => setForkTarget(null)}>Cancel</Button>
+            <Button type="button" disabled={forking || !canForkCurrentChat} onClick={() => void confirmFork(!forkAttachmentLimit)}>
+              {forking ? "Forking…" : forkAttachmentLimit ? "Fork without attachments" : "Fork chat"}
             </Button>
           </DialogFooter>
         </DialogContent>

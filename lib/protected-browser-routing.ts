@@ -33,8 +33,18 @@ export class ProtectedBrowserRouting {
       throw error;
     }
   }
+  private async preview(owner: string, chat: string, input: {action:"resize"|"screenshot"; width?:number; height?:number; quality?:number}) {
+    try { return await this.request(owner,chat,"owner_preview",input,true); }
+    catch (error) {
+      if (error instanceof ProtectedLoginError && error.code === "session_unavailable") this.chats.delete(`${owner}:${chat}`);
+      throw error;
+    }
+  }
+  async resizePreview(owner: string, chat: string, width: number, height: number) {
+    await this.preview(owner,chat,{action:"resize",width,height});
+  }
   async captureFrame(owner:string,chat:string,quality=70){
-    const {screenshot,...state}=await this.action(owner,chat,{action:"screenshot",tabId:"protected",includeScreenshot:true,quality,source:"user"});
+    const {screenshot,...state}=await this.preview(owner,chat,{action:"screenshot",quality});
     if(typeof screenshot!=="string"||!screenshot)throw new ProtectedLoginError("screenshot_unavailable");
     return {...state,tabId:"protected",activeTabId:"protected",data:Buffer.from(screenshot,"base64")};
   }

@@ -1,20 +1,29 @@
 import { chromium } from "playwright";
 import { documentExportHtml } from "@/lib/document-export";
 
-let activeExports = 0;
+import { isBrowserCapacityError, browserBudget } from "@/lib/browser-capacity";
+import { BrowserProcessOwner } from "@/lib/browser-process-owner";
+import { tryCloseBrowserResource } from "@/lib/browser-resource-cleanup";
+
 export class ExportBusyError extends Error {}
 
 /** Dedicated ephemeral browser, never the user's persistent browser or its cookies. */
 export async function documentExportPdf(name: string, content: string, signal?: AbortSignal) {
-  if (activeExports >= 2) throw new ExportBusyError("PDF export is busy. Please try again.");
-  activeExports++;
+  const reservation = await browserBudget.reserve("pdf").catch(error => {
+    if (isBrowserCapacityError(error)) throw new ExportBusyError("PDF export is busy. Please try again.");
+    throw error;
+  });
+  const owner = new BrowserProcessOwner();
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const close = () => { void browser?.close().catch(() => {}); };
   try {
     const html = await documentExportHtml(name, content);
     signal?.throwIfAborted();
-    browser = await chromium.launch({ headless: true, timeout: 30_000 });
+    owner.observeStartup();
+    browser = await chromium.launch({ headless: true, timeout: 30_000, args: [owner.arg] });
+    await owner.finishStartup();
+    reservation.started();
     signal?.throwIfAborted();
     signal?.addEventListener("abort", close, { once: true });
     timer = setTimeout(close, 30_000);
@@ -31,7 +40,14 @@ export async function documentExportPdf(name: string, content: string, signal?: 
   } finally {
     if (timer) clearTimeout(timer);
     signal?.removeEventListener("abort", close);
-    await browser?.close().catch(() => {});
-    activeExports--;
+    const closed = !browser || await tryCloseBrowserResource(browser);
+    try {
+      await owner.reap(!closed);
+      reservation.release();
+    } catch (error) {
+      // Retain capacity when an isolated renderer cannot be confirmed gone.
+      reservation.started();
+      console.warn("[pdf] Could not confirm browser closure", error);
+    }
   }
 }

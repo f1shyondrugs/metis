@@ -17,12 +17,18 @@ Object.assign(process.env, {
   AI_CHAT_ROOT: root, AI_CHAT_INSTALL_DIR: base, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
   AGENT_CWD: root, AI_CHAT_MCP_STATE_DIR: path.join(root, "mcp-state"), CHAT_LEGACY_HEADER_AUTH: "false",
 });
-const [sql, auth, personal] = await Promise.all(["../lib/sqlite.ts", "../lib/auth.ts", "../lib/personal-skills.ts"].map(importWorkerModule));
+const [sql, auth, personal, store] = await Promise.all(["../lib/sqlite.ts", "../lib/auth.ts", "../lib/personal-skills.ts", "../lib/db-store.ts"].map(importWorkerModule));
 const userId = randomUUID();
 const name = "Picker fixture";
 const db = sql.getDatabase();
 db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,?)").run(userId, name, "fixture-only", new Date().toISOString());
 const { token } = auth.createUserSession(userId);
+const now = new Date().toISOString();
+const chat = store.createChat("Reference fixture chat", undefined, userId);
+chat.workspaces = [{ id: randomUUID(), type: "plan", name: "Release checklist", content: "Synthetic plan", createdAt: now, updatedAt: now }];
+store.saveChat(chat);
+db.prepare("INSERT INTO remote_clients(id,owner_id,name,status,os,created_at,updated_at) VALUES (?,?,?,'offline','linux',?,?)")
+  .run(randomUUID(), userId, "Studio Laptop", now, now);
 personal.addPersonalSkill(userId, "keyboard-fixture", [{
   path: "SKILL.md", encoding: "utf8", content: "---\nname: Keyboard Fixture\ndescription: A synthetic installed skill\n---\n\nNo real account data.",
 }]);
@@ -53,6 +59,7 @@ const server = createServer(async (req, res) => {
     setup: { needed: false, hasUsers: true, setupComplete: true, hasProvider: true },
     worker: { ok: true }, mcp: { ok: true },
   });
+  if (url.pathname === "/api/onboarding/completion") return json(res, { completed: true });
   if (url.pathname === "/api/models") return json(res, { models, providers: [provider], defaultModelId: models[0].id });
   if (url.pathname === "/api/preferences") {
     if (req.method === "PATCH") {
@@ -63,7 +70,7 @@ const server = createServer(async (req, res) => {
     }
     return json(res, { settings });
   }
-  if (url.pathname === "/fixture-check") return json(res, { chatSubmissions, selectedModelParams: settings.modelParamsByModel, draft: settings.draftInput || "" });
+  if (url.pathname === "/fixture-check") return json(res, { chatSubmissions, selectedModelParams: settings.modelParamsByModel, draft: settings.draftInput || "", references: settings.draftReferences || [] });
   if (url.pathname === "/api/chat" || url.pathname === "/api/chat/send") {
     if (req.method === "POST") chatSubmissions++;
     return json(res, { error: "Fixture does not submit runs." }, 409);

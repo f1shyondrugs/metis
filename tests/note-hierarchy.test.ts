@@ -242,6 +242,31 @@ test("chat rewinds preserve workspace tree moves and promote surviving children 
   assert.equal(notes.getNote(survivor.id, owner)?.parentId, null);
 });
 
+test("permanent deletion from Trash is confirmed, scoped, version-bound and retains subfiles", async () => {
+  const [, notes, , route] = modules;
+  const parent = notes.createNote({ title:"Trash parent", ownerId:owner, projectId:projectA });
+  const child = notes.createNote({ title:"Keep child", ownerId:owner, parentId:parent.id });
+  const remove = (userId: string, version: number, confirm = true, origin = "http://localhost") =>
+    route.DELETE(new Request("http://localhost/api/notes/" + parent.id, {
+      method:"DELETE", headers:{ cookie:"ai_chat_auth=" + tokens.get(userId), "content-type":"application/json", origin },
+      body:JSON.stringify({ confirm, trashVersion:version }),
+    }), params(parent.id));
+
+  assert.equal((await remove(owner,parent.version)).status,409);
+  const archived = notes.updateNote(parent.id,{ ownerId:owner, archived:true })!;
+  assert.equal((await remove(owner,archived.version,false)).status,400);
+  assert.equal((await remove(member,archived.version)).status,404);
+  assert.equal((await remove(owner,archived.version,true,"https://outside.example")).status,403);
+  const restored = notes.updateNote(parent.id,{ ownerId:owner, archived:false })!;
+  assert.equal((await remove(owner,archived.version)).status,409);
+  const archivedAgain = notes.updateNote(parent.id,{ ownerId:owner, archived:true, expectedVersion:restored.version })!;
+  assert.equal((await remove(owner,archivedAgain.version)).status,200);
+  assert.equal(notes.getNote(parent.id,owner),null);
+  const kept = notes.getNote(child.id,owner);
+  assert.ok(kept?.archived);
+  assert.equal(kept.parentId,null);
+});
+
 test("archive and restore propagate to descendants and failed subtree writes roll back", () => {
   const notes = modules[1], db = modules[0].getDatabase();
   const root = notes.createNote({ ownerId: owner, projectId: projectA }), child = notes.createNote({ ownerId: owner, parentId: root.id }), leaf = notes.createNote({ ownerId: owner, parentId: child.id });

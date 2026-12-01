@@ -529,6 +529,18 @@ export function getDatabase(): DatabaseSync {
     updated_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner_id, updated_at DESC);
+  CREATE TABLE IF NOT EXISTS project_agent_rules (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('rule', 'decision')),
+    content TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    last_changed_by TEXT NOT NULL CHECK (last_changed_by IN ('user', 'agent')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS project_agent_rules_by_project ON project_agent_rules(project_id, archived, created_at, id);
   ${NOTE_PROJECT_DELETE_TRIGGER_SQL}
   CREATE TABLE IF NOT EXISTS project_members (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

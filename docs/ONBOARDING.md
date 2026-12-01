@@ -1,5 +1,11 @@
 # Guided first-run setup and client introduction
 
+## Optional first-setup chat import
+
+After creating the first admin, open **Import chats from another computer (optional)** before selecting **Finish**. Open the setup page over HTTPS. On the machine with the histories, download the script and run the displayed command with Python 3.9 or later (`py -3` on Windows). The script lists recent chats from recognized Codex and Claude Code history folders. Select providers and conversations, then explicitly confirm the HTTPS destination. It sends only user/assistant text in up to 16 private chats per upload (4 MiB total). Tools, attachments, model settings and agent runs are not imported. Text can still contain private information.
+
+The signed-in first admin generates an import code used only by the upload endpoint. The code is valid for one successful upload, expires after 15 minutes, and stops working when replaced or when setup finishes. Enter it in the hidden terminal prompt, not in the command. Do not select **Finish** until the script confirms upload. Existing installations use **Settings → Chats → Import transcript** instead.
+
 ## Two separate state owners
 
 Server bootstrap remains in `SetupWizard`, `/api/setup` and the existing setup database record. An empty instance opens directly at four short admin steps in both browser and desktop WebContentsView: Operator setup token → Admin username → Password → Run agents as. Each step shows one field. The first step verifies the token without consuming it or creating an account. Back keeps the unsaved inputs in memory; only Create admin submits the complete form. There is no welcome detour, extra-user creation or provider connection in server setup. After bootstrap, the signed-in admin reaches the Public URL step and selects Finish to enter the ordinary UI. Operator verification, first-admin-only transaction, token consumption, session cookie, authorization and execution guards stay unchanged. Client progress cannot grant access.

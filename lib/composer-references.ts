@@ -1,4 +1,17 @@
-import { REFERENCE_KINDS, type ReferenceResult } from "./reference-search";
+import { REFERENCE_KINDS, type ReferenceKind, type ReferenceResult } from "./reference-search";
+import { REFERENCE_SHORTCUTS } from "./reference-query";
+
+type MentionableReference = { kind?: string; label: string };
+export function composerReferenceLabel(reference: MentionableReference) {
+  const { kind, label } = reference;
+  const shortcut = kind && Object.hasOwn(REFERENCE_SHORTCUTS, kind) ? REFERENCE_SHORTCUTS[kind as ReferenceKind] : "";
+  const name = label.trim();
+  return shortcut && name ? shortcut + " " + name : name;
+}
+
+export function composerReferenceLabels(reference: MentionableReference) {
+  return [composerReferenceLabel(reference), reference.label.trim()];
+}
 
 /** Keep durable draft links, not cached file contents or terminal output. */
 export function normalizeComposerDraftReferences(value: unknown): ReferenceResult[] {
@@ -22,9 +35,9 @@ export function normalizeComposerDraftReferences(value: unknown): ReferenceResul
 }
 
 /** Older clients only write draft text. Never leave unrelated links attached to that text. */
-export function retainComposerDraftReferences(text: string, references: readonly ReferenceResult[]): ReferenceResult[] {
-  const labels = new Set(composerMentionTokens(text, references.map((reference) => reference.label)).map((token) => token.label));
-  return references.filter((reference) => labels.has(reference.label));
+export function retainComposerDraftReferences<T extends MentionableReference>(text: string, references: readonly T[]): T[] {
+  const labels = new Set(composerMentionTokens(text, references.flatMap(composerReferenceLabels)).map((token) => token.label));
+  return references.filter((reference) => composerReferenceLabels(reference).some(label => labels.has(label)));
 }
 
 /** Offsets are UTF-16, matching textarea selectionStart/selectionEnd. */
@@ -64,6 +77,13 @@ export function removeComposerReferenceMention(text: string, label: string, labe
   return before + (!before || /[ \t]$/u.test(before) ? after.replace(/^[ \t]+/u, "") : after);
 }
 
+export function removeComposerReferenceItemMention(text: string, reference: MentionableReference, references: readonly MentionableReference[]) {
+  const [canonical, legacy] = composerReferenceLabels(reference);
+  const labels = references.flatMap(composerReferenceLabels);
+  const updated = removeComposerReferenceMention(text, canonical, labels);
+  return updated === text && canonical !== legacy ? removeComposerReferenceMention(text, legacy, labels) : updated;
+}
+
 /** A selection, completed token, email, or new line cannot be an active query. */
 export function composerMentionQuery(
   text: string,
@@ -80,16 +100,28 @@ export function composerMentionQuery(
   return { start, end: cursor, query };
 }
 
+function isCurrentMention(text: string, { start, end, query }: ComposerMentionQuery) {
+  return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start
+    && end <= text.length && startsMention(text, start) && text.slice(start, end) === "@" + query;
+}
+
+/** The category is visible in the draft before a specific item is chosen. */
+export function replaceComposerMentionCategory(text: string, mention: ComposerMentionQuery, kind: ReferenceKind | null) {
+  if (!isCurrentMention(text, mention)) return null;
+  const {start, end} = mention;
+  const suffix = text.slice(end);
+  const inserted = kind ? "@" + REFERENCE_SHORTCUTS[kind] + (/^\s/u.test(suffix) ? "" : " ") : "@";
+  return { value: text.slice(0, start) + inserted + suffix, cursor: start + inserted.length, query: inserted.slice(1) };
+}
+
 /** Refuse stale menus rather than replacing unrelated live text after an async lookup. */
 export function replaceComposerMention(
   text: string,
   mention: ComposerMentionQuery,
   label: string,
 ): { value: string; cursor: number } | null {
-  const { start, end, query } = mention;
-  if (!label || /[\r\n]/u.test(label) || !Number.isInteger(start) || !Number.isInteger(end)
-    || start < 0 || end <= start || end > text.length || !startsMention(text, start)
-    || text.slice(start, end) !== "@" + query) return null;
+  const { start, end } = mention;
+  if (!label || /[\r\n]/u.test(label) || !isCurrentMention(text, mention)) return null;
   const suffix = text.slice(end);
   // Separate the completed token from subsequent typing without duplicating whitespace.
   const separator = !suffix || !/[\s.,!?;:)\]}]/u.test(suffix[0]) ? " " : "";

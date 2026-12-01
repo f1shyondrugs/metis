@@ -3,6 +3,13 @@ import { getGlobalModelSettings } from "@/lib/db-store";
 import { featureFlags } from "@/lib/feature-flags";
 import { signBrowserUserAction } from "@/lib/browser-user-capability";
 import { ProtectedLoginError } from "@/lib/protected-login-errors";
+import { BROWSER_CAPACITY_CODE } from "@/lib/browser-capacity";
+
+export class BrowserRequestUnavailable extends Error {
+  constructor(public readonly code: "browser_inactive" | typeof BROWSER_CAPACITY_CODE, public readonly status: 409 | 429, message: string) {
+    super(message);
+  }
+}
 
 export type SharedBrowserAction = {
   action: string;
@@ -102,6 +109,10 @@ export async function performSharedBrowserAction(
     | SharedBrowserResult
     | { error?: string; code?: unknown };
   if (!response.ok) {
+    const code = "code" in data ? data.code : undefined;
+    if ((response.status === 429 && code === BROWSER_CAPACITY_CODE) || (response.status === 409 && code === "browser_inactive")) {
+      throw new BrowserRequestUnavailable(code, response.status, "error" in data && data.error ? data.error : "Browser is unavailable. Try again.");
+    }
     if (protectedPrepare || "code" in data) {
       throw new ProtectedLoginError("code" in data ? data.code : undefined);
     }

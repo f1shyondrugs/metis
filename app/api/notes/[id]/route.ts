@@ -1,4 +1,5 @@
 import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { requestOriginAllowed } from "@/lib/request-network";
 import {
   deleteNote,
   getNote,
@@ -68,10 +69,19 @@ export async function DELETE(req: Request, { params }: Params) {
   if (!(await isAuthenticated(req))) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const userId = (await getAuthenticatedUserId(req)) ?? undefined;
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as { confirm?: unknown };
-  if (body.confirm !== true) return Response.json({ error: "Deletion requires confirmation" }, { status: 400 });
+  const body = (await req.json().catch(() => null)) as { confirm?: unknown; trashVersion?: unknown } | null;
+  if (body?.confirm !== true) return Response.json({ error: "Deletion requires confirmation" }, { status: 400 });
+  let options: { trashVersion: number } | undefined;
+  if (body.trashVersion !== undefined) {
+    if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    if (!requestOriginAllowed(req) || req.headers.get("sec-fetch-site") === "cross-site")
+      return Response.json({ error: "Invalid origin." }, { status: 403 });
+    if (typeof body.trashVersion !== "number" || !Number.isSafeInteger(body.trashVersion) || body.trashVersion < 1)
+      return Response.json({ error: "A valid version is required." }, { status: 400 });
+    options = { trashVersion: body.trashVersion };
+  }
   try {
-    if (!deleteNote(id, userId)) return Response.json({ error: "Note not found" }, { status: 404 });
+    if (!deleteNote(id, userId, options)) return Response.json({ error: "Note not found" }, { status: 404 });
     return Response.json({ ok: true, id });
   } catch (error) {
     if (error instanceof NoteValidationError) return Response.json({ error: error.message }, { status: error.status });

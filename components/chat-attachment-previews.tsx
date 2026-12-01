@@ -17,18 +17,20 @@ export function chatAttachmentUrl(attachment: ChatAttachment, chatId?: string | 
   return attachment.previewUrl;
 }
 
-export function ChatAttachmentPreviews({ attachments, chatId, label = "Attachments", onRemove, className, compact = false }: {
+export function ChatAttachmentPreviews({ attachments, chatId, label = "Attachments", onRemove, className, compact = false, stacked = false }: {
   attachments?: readonly ChatAttachment[];
   chatId?: string | null;
   label?: string;
   onRemove?: (id: string) => void;
   className?: string;
   compact?: boolean;
+  stacked?: boolean;
 }) {
   if (!attachments?.length) return null;
   return (
     <div role="group" aria-label={label} tabIndex={compact && attachments.length > 1 ? 0 : undefined} className={cn(
       "flex max-w-full gap-2 overflow-x-auto overscroll-x-contain pb-1 focus-visible:outline-2 focus-visible:outline-ring",
+      stacked && "flex-col overflow-x-hidden",
       className,
     )}>
       {attachments.map((attachment) => {
@@ -36,7 +38,7 @@ export function ChatAttachmentPreviews({ attachments, chatId, label = "Attachmen
         return (
           <div key={attachment.id} className={cn(
             "relative min-w-0 rounded-lg border border-border/40 bg-background/40",
-            "w-80 max-w-full shrink-0",
+            stacked ? "w-full" : "w-80 max-w-full shrink-0",
           )}>
             {url ? (
               <FileEmbed key={url} file={{ ...attachment, url }} textPreviewLimit={compact ? 8_001 : undefined}
