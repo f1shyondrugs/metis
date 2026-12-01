@@ -47,8 +47,6 @@ import { copyText } from "@/lib/copy-text";
 import { ShareLinkControls } from "@/components/share-link-controls";
 import { ChatTranscriptImport } from "@/components/chat-transcript-import";
 import { decodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING } from "@/lib/chat-transcript";
-import { SocialPreviewFields } from "@/components/social-preview-fields";
-import type { SharePreview } from "@/lib/share-preview-metadata";
 import type { ChatShareNoteChange, ChatShareNoteSelection, ChatShareNoteSetting } from "@/lib/chat-share-note-artifacts";
 import type { ChatShareDraft } from "@/lib/chat-share-defaults";
 import { PublicShareUrlHint, usePublicBaseUrl } from "@/components/public-base-url";
@@ -383,7 +381,7 @@ const SetupWizard = dynamic(() => import("@/components/setup-wizard").then((mod)
 const SubagentChatView = dynamic(() => import("@/components/subagent-chat-view").then((mod) => mod.SubagentChatView));
 
 type Role = "user" | "assistant" | "system";
-type ChatShareSettings = NonNullable<ChatIndexEntry["share"]> & { preview?: SharePreview; noteArtifacts?: ChatShareNoteSetting[] };
+type ChatShareSettings = NonNullable<ChatIndexEntry["share"]> & { noteArtifacts?: ChatShareNoteSetting[] };
 
 const SHARE_CONTENT_OPTIONS = [
   ["attachments", "Attachments", "Allow visitors to open shared files and images."],
@@ -6581,7 +6579,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     active?: boolean;
     password?: string | null;
     content?: ChatShareSettings["content"];
-    preview?: SharePreview | null;
     noteArtifact?: ChatShareNoteChange;
     initialNotes?: ChatShareNoteSelection[];
   }) {
@@ -12805,19 +12802,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   ) : null}
                 </div>
               ) : (
-                <>
-                  <ShareLinkControls
-                    url={chatShareUrl(publicBaseUrl, shareData.id)}
-                    active={shareData.active}
-                    passwordProtected={shareData.passwordProtected}
-                    busy={shareBusy}
-                    onUpdate={updateShare}
-                  />
-                  <SocialPreviewFields key={shareData.id} defaultTitle="Shared chat" preview={shareData.preview}
-                    busy={shareBusy} active={shareData.active} passwordProtected={shareData.passwordProtected}
-                    onSave={preview => updateShare({ preview })} />
-                </>
-              )}
+                <ShareLinkControls
+                  url={chatShareUrl(publicBaseUrl, shareData.id)}
+                  active={shareData.active}
+                  passwordProtected={shareData.passwordProtected}
+                  busy={shareBusy}
+                  onUpdate={updateShare}
+                />
+              )
             </div>
           ) : shareBusy ? (
             <p role="status" className="flex items-center gap-2 py-5 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Loading sharing settings…</p>

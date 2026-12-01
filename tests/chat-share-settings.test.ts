@@ -154,17 +154,22 @@ test("chat share settings require the authenticated owning account", async () =>
   assert.equal(db.getChat(chat.id, owner.id)?.share, undefined);
 });
 
-test("chat social metadata is opt-in, owner-only and restricted to active passwordless shares", async () => {
+test("chat social previews are generated only for active passwordless shares", async () => {
   const auth = await import("../lib/auth");
   const db = await import("../lib/db-store");
   const { GET, PATCH, DELETE } = await import("../app/api/chats/[id]/share/route");
   const { GET: publicGet, POST: publicPost } = await import("../app/api/share/route");
   const { sharedChatMetadata: metadata } = await import("../lib/chat-share-metadata");
+  const { saveVerifiedPublicBaseUrl } = await import("../lib/public-base-settings");
+  const { GET: image } = await import("../app/share/opengraph-image/route");
+  const sharp = (await import("sharp")).default;
+  saveVerifiedPublicBaseUrl({ state: "configured", url: "https://metis.example.com" });
   const owner = auth.createUser("social-preview-owner", "synthetic-account-password");
   const other = auth.createUser("social-preview-other", "synthetic-account-password");
   const ownerToken = auth.authenticateUser(owner.username, "synthetic-account-password")!.token;
   const otherToken = auth.authenticateUser(other.username, "synthetic-account-password")!.token;
-  const chat = db.createChat("Do not reuse this private title", undefined, owner.id);
+  const title = "Analyse & Planung <Metis> – Übersicht 🌙";
+  const chat = db.createChat(title, undefined, owner.id);
   db.appendMessage(chat.id, { role: "user", content: "Do not reuse this private message" }, owner.id);
   const context = { params: Promise.resolve({ id: chat.id }) };
   const request = (method: string, token: string, body?: unknown) => new Request("http://localhost/api/chats/" + chat.id + "/share", {
@@ -180,7 +185,18 @@ test("chat social metadata is opt-in, owner-only and restricted to active passwo
 
   const before = await PATCH(request("PATCH", ownerToken, { active: true }), context);
   const shareId: string = (await before.json()).share.id;
-  assert.deepEqual(await metadata(shareId), fallback);
+  const imageUrl = "https://metis.example.com/share/opengraph-image?id=" + shareId;
+  const fetchImage = () => image(new Request(imageUrl));
+  const generated = await fetchImage();
+  assert.equal(generated.status, 200);
+  assert.equal(generated.headers.get("content-type"), "image/png");
+  assert.match(generated.headers.get("cache-control") ?? "", /\bno-store\b/);
+  const png = await generated.arrayBuffer();
+  const dimensions = await sharp(Buffer.from(png)).metadata();
+  assert.deepEqual([dimensions.width, dimensions.height], [1200, 630]);
+  db.appendMessage(chat.id, { role: "assistant", content: "Messages never affect the generated picture" }, owner.id);
+  assert.deepEqual(Buffer.from(await (await fetchImage()).arrayBuffer()), Buffer.from(png));
+  assert.equal((await metadata(shareId)).title, title);
   assert.deepEqual(await metadata(chat.id), fallback);
   assert.deepEqual(await metadata(["other", shareId]), fallback);
 
@@ -194,14 +210,14 @@ test("chat social metadata is opt-in, owner-only and restricted to active passwo
   assert.equal((await (await fetchPublic()).json()).chat.share.preview, undefined);
   const populated = await metadata(shareId);
   assert.deepEqual(populated.openGraph, {
-    type: "website", title: preview.title, description: preview.description, images: [{ url: preview.imageUrl, alt: preview.title }],
+    type: "website", title, description: "View this chat on Metis", images: [{ url: imageUrl, alt: title }],
   });
   assert.deepEqual(populated.twitter, {
-    card: "summary_large_image", title: preview.title, description: preview.description, images: [preview.imageUrl],
+    card: "summary_large_image", title, description: "View this chat on Metis", images: [imageUrl],
   });
   assert.deepEqual(populated.robots, fallback.robots);
   assert.equal(populated.referrer, "no-referrer");
-  assert.doesNotMatch(JSON.stringify(populated), /private title|private message/);
+  assert.doesNotMatch(JSON.stringify(populated), /private message|Explicit summary|example.com\/card/);
 
   for (const invalid of [[], { title: "Rejected", unknown: true }, { description: "line\nbreak" }, { imageUrl: "http://example.com/card.jpg" },
     { imageUrl: "https://localhost.local/card.jpg" }, { imageUrl: "https://person@example.com/card.jpg" }]) {
@@ -212,6 +228,7 @@ test("chat social metadata is opt-in, owner-only and restricted to active passwo
 
   await PATCH(request("PATCH", ownerToken, { password: "synthetic-preview-password" }), context);
   assert.deepEqual(await metadata(shareId), fallback);
+  assert.equal((await fetchImage()).status, 404);
   const gated = await fetchPublic();
   assert.equal(gated.status, 401);
   assert.equal((await gated.json()).share.preview, undefined);
@@ -227,13 +244,26 @@ test("chat social metadata is opt-in, owner-only and restricted to active passwo
   await PATCH(request("PATCH", ownerToken, { active: false }), context);
   assert.deepEqual(await metadata(shareId), fallback);
   assert.equal((await fetchPublic()).status, 404);
+  assert.equal((await fetchImage()).status, 404);
   await PATCH(request("PATCH", ownerToken, { active: true }), context);
   assert.deepEqual(await metadata(shareId), populated);
 
   await PATCH(request("PATCH", ownerToken, { preview: null }), context);
-  assert.deepEqual(await metadata(shareId), fallback);
+  assert.deepEqual(await metadata(shareId), populated);
+  db.saveChat({ ...db.getChat(chat.id, owner.id)!, title: "Renamed share" });
+  assert.equal((await metadata(shareId)).title, "Renamed share");
+  const renamedImage = await (await fetchImage()).arrayBuffer();
+  assert.notDeepEqual(Buffer.from(renamedImage), Buffer.from(png));
+  db.saveChat({ ...db.getChat(chat.id, owner.id)!, title: "W".repeat(120) });
+  const longImage = Buffer.from(await (await fetchImage()).arrayBuffer());
+  const tile = (image: Buffer, left: number, top: number, width: number, height: number) =>
+    sharp(image).extract({ left, top, width, height }).raw().toBuffer();
+  assert.notDeepEqual(await tile(longImage, 105, 215, 690, 210), await tile(Buffer.from(png), 105, 215, 690, 210));
+  assert.deepEqual(await tile(longImage, 800, 0, 400, 630), await tile(Buffer.from(png), 800, 0, 400, 630));
+  assert.deepEqual(await tile(longImage, 0, 0, 800, 210), await tile(Buffer.from(png), 0, 0, 800, 210));
   await PATCH(request("PATCH", ownerToken, { preview }), context);
   assert.equal((await DELETE(request("DELETE", ownerToken), context)).status, 200);
   assert.deepEqual(await metadata(shareId), fallback);
   assert.deepEqual(await metadata("unknown-token"), fallback);
+  assert.equal((await fetchImage()).status, 404);
 });
