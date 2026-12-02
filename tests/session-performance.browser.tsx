@@ -1,6 +1,6 @@
 import React,{useState,useEffect} from "react";import {createRoot} from "react-dom/client";
-import {ToolCallGroup} from "../components/tool-call-chip";import {FileEmbed} from "../components/file-embed";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
+import {ToolCallGroup} from "../features/chat/transcript/tool-call-chip";import {FileEmbed} from "../shared/attachments/file-embed";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
 applyAppearanceTheme(document.documentElement,getSelectedTheme(createDefaultAppearanceState()),"midnight");
 const sleep=(n=60)=>new Promise(r=>setTimeout(r,n));
 const tools=Array.from({length:24},(_,i)=>({id:"t"+i,name:"execute_command",kind:"shell" as const,status:"completed",input:'{"command":"echo synthetic"}',result:"small preview",resultUrl:"/api/chats/synthetic/tool-result?toolId="+i}));

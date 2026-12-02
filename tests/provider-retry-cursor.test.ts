@@ -19,16 +19,16 @@ for (const incognito of [false, true]) for (const phase of ["create", "send", "s
     const require = createRequire(import.meta.url);
     const sdk = require("@cursor/sdk") as typeof import("@cursor/sdk");
     // Stub only transport configuration and SDK calls; keep the real runner/store.
-    const mcpPath = require.resolve("../lib/mcp");
+    const mcpPath = require.resolve("../server/runtime/mcp");
     const mcp = require(mcpPath);
     const cached = require.cache[mcpPath]!;
     const original = cached.exports;
     cached.exports = { ...mcp, getMcpServers: () => ({}) };
     t.after(() => { cached.exports = original; });
     const [store, jobs, connections, access, discovery, settings, sqlite, runner] = await Promise.all([
-      import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/provider-connections"),
-      import("../lib/model-access"), import("../lib/providers/discovery"),
-      import("../lib/provider-retry-settings"), import("../lib/sqlite"), import("../lib/worker-runner"),
+      import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/providers/provider-connections"),
+      import("../server/providers/model-access"), import("../server/providers/discovery"),
+      import("../server/providers/provider-retry-settings"), import("../server/db/sqlite"), import("../server/runtime/worker-runner"),
     ]);
     const userId = crypto.randomUUID();
     sqlite.getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")

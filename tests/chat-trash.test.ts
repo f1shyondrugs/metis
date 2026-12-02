@@ -3,10 +3,10 @@ import test,{after} from "node:test";
 import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {productName} from "../lib/product-name";
+import {productName} from "../shared/contracts/product-name";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-chat-trash-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:""});
-const modules=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/chat-trash"),import("../lib/sqlite")]);
+const modules=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/chats/chat-trash"),import("../server/db/sqlite")]);
 after(async()=>{(await modules)[3].getDatabase().close();rmSync(root,{recursive:true,force:true});});
 let sequence=0;
 async function user(){const [auth]=await modules;const name="trash-user-"+(++sequence);const value=auth.createUser(name,"fixture-password");return {...value,token:auth.authenticateUser(name,"fixture-password")!.token};}
@@ -65,7 +65,7 @@ test("API requires authentication, validates origin/input and isolates owners",a
 
 test("shared project access is rechecked after deletion and revocation",async()=>{
  const [,store,trash]=await modules,owner=await user(),member=await user(),other=await user();
- const projects=await import("../lib/projects"),sharing=await import("../lib/project-sharing");
+ const projects=await import("../server/projects/projects"),sharing=await import("../server/projects/project-sharing");
  const project=projects.createProject({ownerId:owner.id,name:"Shared trash"});
  const invitation=sharing.inviteProjectMember(project.id,owner.id,member.username);
  sharing.respondProjectInvitation(invitation.id,member.id,"accept");

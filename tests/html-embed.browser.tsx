@@ -3,8 +3,8 @@
  */
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { HtmlEmbed } from "../components/html-embed";
-import { ToolCallGroup } from "../components/tool-call-chip";
+import { HtmlEmbed } from "../shared/forms/html-embed-view";
+import { ToolCallGroup } from "../features/chat/transcript/tool-call-chip";
 
 const results: string[] = [];
 const report = document.createElement("pre");

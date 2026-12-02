@@ -3,14 +3,14 @@ import test from "node:test";
 import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {createResearchWorkflow} from "../lib/mcp-core/research-workflow.mjs";
+import {createResearchWorkflow} from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-research-completion-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_MCP_STATE_DIR:path.join(root,"mcp"),AGENT_CWD:root});
 for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 
 test("research success requires attached report; denial never auto-resumes",async()=>{
- const [{getDatabase},store,jobs,{researchContinuationForJob}]=await Promise.all([import("../lib/sqlite"),import("../lib/db-store"),import("../lib/db-jobs"),import("../lib/research-completion")]);
+ const [{getDatabase},store,jobs,{researchContinuationForJob}]=await Promise.all([import("../server/db/sqlite"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/agents/research-completion")]);
  const userId=crypto.randomUUID();
  getDatabase().prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,?)").run(userId,userId,"unused",new Date().toISOString());
  const chat=store.createChat("Research",undefined,userId);
@@ -35,7 +35,7 @@ test("research success requires attached report; denial never auto-resumes",asyn
  assert.equal((await researchContinuationForJob(deniedJob)).stopped,true);
 });
 test("research metadata survives truncation and compact parts for reload",async()=>{
- const {compactToolForPersistence,compactMessagePartsForPersistence}=await import("../lib/tool-persistence");
+ const {compactToolForPersistence,compactMessagePartsForPersistence}=await import("../server/chats/tool-persistence");
  const progress={kind:"research-progress",runId:"run",title:"Study",language:"en",status:"researching",steps:[{id:1,content:"Read",status:"in_progress"}],plan:["Read"],sourceTarget:200,minimumWords:4000,discoveredCount:220,openedCount:180,readCount:150,blockedCount:0,failedCount:0} as const;
  const tool={id:"read",name:"research_open",status:"completed",result:JSON.stringify({content:"x".repeat(100000),research:progress})};
  const saved=compactToolForPersistence(tool);

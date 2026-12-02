@@ -6,8 +6,8 @@ import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-import { mergeFileContents } from "../lib/file-sync";
-import { runFileIO } from "../lib/file-sync-server";
+import { mergeFileContents } from "../features/workspace/files/file-sync";
+import { runFileIO } from "../server/workspaces/file-sync-server";
 
 test("independent edits merge, overlapping edits preserve the exact local draft",()=>{
  const base="first\nmiddle\nlast\n",local="mine\nmiddle\nlast\n",disk="first\nmiddle\ntheirs\n";
@@ -72,7 +72,7 @@ test("serialized file IO survives real bundling and minification",async()=>{
   const require = createRequire(import.meta.url);
   const {transform}=createRequire(require.resolve("tsx/package.json"))("esbuild");
   const {minify}=require("next/dist/compiled/terser");
-  const code=await transform(readFileSync(new URL("../lib/file-io-program.mjs",import.meta.url),"utf8"),{loader:"js",format:"esm",target:"node22"});
+  const code=await transform(readFileSync(new URL("../server/workspaces/file-io-program.mjs",import.meta.url),"utf8"),{loader:"js",format:"esm",target:"node22"});
   const minified=await minify(code.code,{module:true,compress:true,mangle:true});
   const moduleFile=path.join(root,"compiled.mjs");writeFileSync(moduleFile,minified.code!);
   const compiled=await import(pathToFileURL(moduleFile).href);

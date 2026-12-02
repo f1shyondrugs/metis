@@ -12,8 +12,8 @@ test("monitor discovery and selected desktop frames preserve identity, compatibi
   CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_MCP_STATE_DIR:path.join(root,"mcp-state"),
   AI_CHAT_SECRETS_KEY:"desktop-monitors-only",NODE_ENV:"test",MCP_BEARER_TOKEN:"desktop-monitors-only"});
  const [auth,clients,gateway,capture,api,{getDatabase}]=await Promise.all([
-  import("../lib/auth"),import("../lib/remote-clients"),import("../lib/remote-client-gateway"),
-  import("../lib/remote-desktop-capture"),import("../app/api/remote-clients/[id]/desktop/route"),import("../lib/sqlite")]);
+  import("../server/auth/auth"),import("../server/devices/remote-clients"),import("../server/devices/remote-client-gateway"),
+  import("../server/devices/remote-desktop-capture"),import("../app/api/remote-clients/[id]/desktop/route"),import("../server/db/sqlite")]);
  const owner=auth.createUser("monitors-owner","test-password"),other=auth.createUser("monitors-other","test-password");
  const token=auth.authenticateUser("monitors-owner","test-password")!.token;
  const otherToken=auth.authenticateUser("monitors-other","test-password")!.token;

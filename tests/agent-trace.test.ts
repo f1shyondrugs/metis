@@ -10,7 +10,7 @@ const dataDir = path.join(os.tmpdir(), `metis-trace-${randomUUID()}`);
 process.env.CHAT_DATA_DIR = dataDir;
 process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 
-const modulesPromise = import("../lib/agent-trace");
+const modulesPromise = import("../server/agents/agent-trace");
 let modules!: Awaited<typeof modulesPromise>;
 
 before(async () => {

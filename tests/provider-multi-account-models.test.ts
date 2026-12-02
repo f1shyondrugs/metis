@@ -14,10 +14,10 @@ Object.assign(process.env, {
   METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
 });
 const imports = Promise.all([
-  import("../lib/auth"), import("../lib/provider-connections"),
-  import("../lib/providers/discovery"), import("../app/api/models/route"),
-  import("../lib/providers/types"), Promise.resolve(sdk),
-  import("../lib/model-access"), import("../lib/sqlite"),
+  import("../server/auth/auth"), import("../server/providers/provider-connections"),
+  import("../server/providers/discovery"), import("../app/api/models/route"),
+  import("../shared/model-picker/types"), Promise.resolve(sdk),
+  import("../server/providers/model-access"), import("../server/db/sqlite"),
 ]);
 let modules: Awaited<typeof imports>;
 let owner: string, foreign: string, token: string;
@@ -71,22 +71,22 @@ test("real Cursor runner uses selected account, fresh secrets and native model I
   // Replace only MCP assembly and isolated Cursor transport in the dependency cache.
   // The worker, DB, permissions and credential resolver run unchanged.
   const require = createRequire(import.meta.url);
-  const mcpPath = require.resolve("../lib/mcp");
+  const mcpPath = require.resolve("../server/runtime/mcp");
   const mcp = require(mcpPath);
   const cached = require.cache[mcpPath]!;
   const original = cached.exports;
   cached.exports = { ...mcp, getMcpServers: () => ({}) };
   t.after(() => { cached.exports = original; });
-  const cursorRuntimePath = require.resolve("../lib/providers/cursor-runtime");
-  const cursorRuntime = require(cursorRuntimePath) as typeof import("../lib/providers/cursor-runtime");
+  const cursorRuntimePath = require.resolve("../server/providers/cursor-runtime");
+  const cursorRuntime = require(cursorRuntimePath) as typeof import("../server/providers/cursor-runtime");
   const runtimeModule = require.cache[cursorRuntimePath]!;
   const originalRuntime = runtimeModule.exports;
   const cursorBoundary = { ...cursorRuntime };
   runtimeModule.exports = cursorBoundary;
   t.after(() => { runtimeModule.exports = originalRuntime; });
   const [store, jobs, runner] = await Promise.all([
-    import("../lib/db-store"), import("../lib/db-jobs"),
-    import("../lib/worker-runner"),
+    import("../server/db/db-store"), import("../server/db/db-jobs"),
+    import("../server/runtime/worker-runner"),
   ]);
   mkdirSync(path.join(root, "agent-traces"), { recursive: true });
   // Stop at isolated adapter initialization: no SDK process or paid turn is created.

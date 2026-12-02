@@ -1,10 +1,10 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { deleteChatShare, getChatMetadata, updateChatShare } from "@/lib/db-store";
-import { projectRole } from "@/lib/project-access";
-import type { ChatShare } from "@/lib/store";
-import { parseSharePreview } from "@/lib/share-preview-metadata";
-import { chatShareNoteSettings, defaultChatShareNotes, MAX_CHAT_SHARE_NOTES, type ChatShareNoteSetting } from "@/lib/chat-share-note-artifacts";
-import { DEFAULT_CHAT_SHARE_CONTENT } from "@/lib/chat-share-defaults";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { deleteChatShare, getChatMetadata, updateChatShare } from "@/server/db/db-store";
+import { projectRole } from "@/server/projects/project-access";
+import type { ChatShare } from "@/server/db/store";
+import { parseSharePreview } from "@/shared/sharing/share-preview-metadata";
+import { chatShareNoteSettings, defaultChatShareNotes, MAX_CHAT_SHARE_NOTES, type ChatShareNoteSetting } from "@/server/chats/chat-share-note-artifacts";
+import { DEFAULT_CHAT_SHARE_CONTENT } from "@/server/chats/chat-share-defaults";
 import { z } from "zod";
 
 export const runtime = "nodejs";

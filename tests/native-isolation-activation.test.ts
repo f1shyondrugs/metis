@@ -4,7 +4,7 @@ import {mkdtempSync, mkdirSync, rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {Agent} from "@cursor/sdk";
-import {nativeIsolationEnabled, protectedLoginMode, requireProtectedLoginIsolation} from "../lib/native-isolation-policy";
+import {nativeIsolationEnabled, protectedLoginMode, requireProtectedLoginIsolation} from "../server/devices/native-isolation-policy";
 
 test("ordinary installations preserve native execution; credential input requires explicit isolation", async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "metis-isolation-opt-in-"));
@@ -17,9 +17,9 @@ test("ordinary installations preserve native execution; credential input require
   delete process.env.METIS_NATIVE_ISOLATION;
   delete process.env.METIS_PROTECTED_LOGIN_MODE;
   try {
-    const {withNativeRuntime, nativeRuntimeScope, nativeSandboxLaunch} = await import("../lib/providers/native-sandbox");
-    const {isolatedCursor} = await import("../lib/providers/cursor-runtime");
-    const {browserLoginRequest} = await import("../lib/browser-login-client");
+    const {withNativeRuntime, nativeRuntimeScope, nativeSandboxLaunch} = await import("../server/providers/native-sandbox");
+    const {isolatedCursor} = await import("../server/providers/cursor-runtime");
+    const {browserLoginRequest} = await import("../server/workspaces/browser-login-client");
     assert.equal(nativeIsolationEnabled(), false);
     assert.equal(isolatedCursor("alice", home), Agent);
     assert.equal(withNativeRuntime("alice", home, () => nativeRuntimeScope()), undefined);

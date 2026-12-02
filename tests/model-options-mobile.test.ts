@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const source = readFileSync(new URL("../components/model-options-menu.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("../shared/model-picker/model-options-menu.tsx", import.meta.url), "utf8");
 
 test("mobile chat controls use a small viewport-bounded popover", () => {
   assert.match(source, /max-h-\[min\(54dvh,24rem\)\]/);

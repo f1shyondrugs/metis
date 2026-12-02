@@ -8,9 +8,9 @@ Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "c
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("authenticated retry setting defaults OFF, validates input, persists and isolates accounts", async () => {
-  const auth = await import("../lib/auth");
+  const auth = await import("../server/auth/auth");
   const route = await import("../app/api/agent-settings/provider-retry/route");
-  const settings = await import("../lib/provider-retry-settings");
+  const settings = await import("../server/providers/provider-retry-settings");
   const a = auth.createUser("retry-owner-a", "fixture-password");
   const b = auth.createUser("retry-owner-b", "fixture-password");
   const session = auth.authenticateUser("retry-owner-a", "fixture-password")!;

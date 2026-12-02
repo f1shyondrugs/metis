@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { createReleaseManifest } from "../lib/release-manifest";
+import { createReleaseManifest } from "../server/updates/release-manifest";
 
 const execFileAsync = promisify(execFile);
 

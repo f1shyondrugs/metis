@@ -11,8 +11,8 @@ test("Gauntlet is absent in the authenticated mode catalog and its ID cannot be 
     AGENT_CWD: root, CHAT_PASSWORD: "", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
   });
   const [auth, db, sqlite, api, modes] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"),
-    import("../app/api/modes/route"), import("../lib/modes"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
+    import("../app/api/modes/route"), import("../shared/contracts/modes"),
   ]);
   t.after(() => { sqlite.getDatabase().close(); rmSync(root, { recursive: true, force: true }); });
   const { id } = auth.createUser("retired-mode-fixture", "synthetic-password");

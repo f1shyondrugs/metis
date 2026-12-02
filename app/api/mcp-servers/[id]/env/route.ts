@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { gatewayToolForRequest } from "@/lib/gateway-request";
-import {browserLoginSameOrigin} from "@/lib/browser-login-client";
-import { McpEnvironmentInputError, ownedMcpServer, parseMcpEnvironmentPatch } from "@/lib/mcp-env-settings";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { gatewayToolForRequest } from "@/server/runtime/gateway-request";
+import {browserLoginSameOrigin} from "@/server/workspaces/browser-login-client";
+import { McpEnvironmentInputError, ownedMcpServer, parseMcpEnvironmentPatch } from "@/server/settings/mcp-env-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,15 +1,13 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const cardSource = readFileSync(
-  new URL("../components/plan-workspace-card.tsx", import.meta.url),
+  new URL("../features/workspace/plan-workspace-card.tsx", import.meta.url),
   "utf8",
 );
-const shellSource = readFileSync(
-  new URL("../components/app-shell.tsx", import.meta.url),
-  "utf8",
-);
+const shellSource = readShellSource();
 
 test("chat plan card stays compact and points to the workspace", () => {
   assert.match(cardSource, /compact\?: boolean/);

@@ -14,7 +14,7 @@ delete process.env.CHAT_LEGACY_HEADER_AUTH;
 delete process.env.CHAT_PASSWORD;
 
 after(async () => {
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   getDatabase().close();
   rmSync(data, { recursive: true, force: true });
 });
@@ -38,9 +38,9 @@ test("rotating caller-controlled IP headers still reaches the username login lim
 });
 
 test("logout revokes the server-side session and login rotates the presented session", async () => {
-  const auth = await import("../lib/auth");
+  const auth = await import("../server/auth/auth");
   const { POST, DELETE } = await import("../app/api/auth/route");
-  const { resetRateLimit } = await import("../lib/rate-limit");
+  const { resetRateLimit } = await import("../server/auth/rate-limit");
   resetRateLimit("auth:ip:unknown");
   const user = auth.createUser("session-security-user", "synthetic-password-123");
   const first = auth.authenticateUser(user.username, "synthetic-password-123")!;
@@ -61,8 +61,8 @@ test("logout revokes the server-side session and login rotates the presented ses
 });
 
 test("password changes revoke every server-side session", async () => {
-  const auth = await import("../lib/auth");
-  const { patchManagedUser } = await import("../lib/admin-users");
+  const auth = await import("../server/auth/auth");
+  const { patchManagedUser } = await import("../server/auth/admin-users");
   const user = auth.createUser("password-session-user", "synthetic-old-password");
   const first = auth.authenticateUser(user.username, "synthetic-old-password")!;
   const second = auth.authenticateUser(user.username, "synthetic-old-password")!;

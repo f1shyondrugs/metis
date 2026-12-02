@@ -14,8 +14,8 @@ Object.assign(process.env, {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 async function fixture() {
-  const connections = await import("../lib/provider-connections");
-  const { getDatabase } = await import("../lib/sqlite");
+  const connections = await import("../server/providers/provider-connections");
+  const { getDatabase } = await import("../server/db/sqlite");
   const ownerId = randomUUID();
   getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")
     .run(ownerId, ownerId, "unused", new Date().toISOString());
@@ -34,7 +34,7 @@ const input = { providerKey: "codex", slug: "codex-main", label: "Personal", aut
 
 test("every provider/auth type creates independent accounts for repeated slugs", async () => {
   const f = await fixture();
-  const { listProviderDefinitions } = await import("../lib/providers/registry");
+  const { listProviderDefinitions } = await import("../server/providers/registry");
   for (const provider of listProviderDefinitions()) {
     for (const authType of provider.authTypes) {
       const data = { ...input, providerKey: provider.key, slug: provider.key + "-account", authType };
@@ -142,7 +142,7 @@ test("voice credential saves explicitly update their account without replacing a
 
 test("connection model keys resolve the selected account after renaming", async () => {
   const f = await fixture();
-  const { modelKey, parseModelKey } = await import("../lib/providers/types");
+  const { modelKey, parseModelKey } = await import("../shared/model-picker/types");
   const accounts = [0, 1].map(index => f.upsertProviderConnection(f.ownerId, { ...input, slug: "routing-" + index, secret: "fixture-" + index })!);
   for (const [index, account] of accounts.entries()) {
     const key = modelKey("codex", "fixture-model", account.id);

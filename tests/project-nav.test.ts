@@ -1,13 +1,14 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { filterProjectChats } from "../lib/project-chat-visibility";
+import { filterProjectChats } from "../features/projects/project-chat-visibility";
 
-const navSource = readFileSync(new URL("../components/project-nav.tsx", import.meta.url), "utf8");
+const navSource = readFileSync(new URL("../features/projects/project-nav.tsx", import.meta.url), "utf8");
 const filesRoute = readFileSync(new URL("../app/api/projects/[id]/files/route.ts", import.meta.url), "utf8");
-const projectsSource = readFileSync(new URL("../lib/projects.ts", import.meta.url), "utf8");
-const projectHomeSource = readFileSync(new URL("../components/project-home.tsx", import.meta.url), "utf8");
+const projectsSource = readFileSync(new URL("../server/projects/projects.ts", import.meta.url), "utf8");
+const projectHomeSource = readFileSync(new URL("../features/projects/project-home.tsx", import.meta.url), "utf8");
 const notesRoute = readFileSync(new URL("../app/api/notes/route.ts", import.meta.url), "utf8");
 
 test("All project view shows chats from every project by default", () => {
@@ -16,7 +17,7 @@ test("All project view shows chats from every project by default", () => {
 });
 
 test("assigned chats show a project avatar; unassigned chats do not", () => {
- const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+ const shellSource = readShellSource();
  const row = shellSource.slice(shellSource.indexOf("renderChat={(chat) => {"));
  assert.match(row, /c\.projectId \? \(\(\) => \{/);
  assert.match(row, /<ProjectAvatar/);
@@ -26,7 +27,7 @@ test("assigned chats show a project avatar; unassigned chats do not", () => {
 });
 
 test("chat actions show move and project icons", () => {
- const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+ const shellSource = readShellSource();
  const menu = shellSource.slice(shellSource.indexOf("<DropdownMenuSubTrigger>"), shellSource.indexOf("<DropdownMenuItem\n                    onClick={() => void updateChatFlags", shellSource.indexOf("<DropdownMenuSubTrigger>")));
  assert.match(menu, /<FolderInput className="size-3\.5" \/>/);
  assert.match(menu, /<ProjectAvatar/);
@@ -45,7 +46,7 @@ test("project files are automatically included in every project chat context", (
  assert.match(projectsSource, /automatically available in every chat under this project/);
  assert.match(projectsSource, /projectFileContext\.join\("\\n"\)/);
  assert.match(projectsSource, /readProjectFileBytes\(project\.id, file\.id, ownerId\)/);
- const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+ const shellSource = readShellSource();
  assert.match(shellSource, /attachProjectFileToNextChat/);
  assert.match(shellSource, /addPendingFiles\(\[new File\(\[blob\], file\.name/);
 });
@@ -60,6 +61,6 @@ test("new-project dialog stays mounted; closing it or creating still collapses m
  assert.doesNotMatch(navSource, /function openCreate\(\) \{[^}]*onCollapseNav/);
  assert.match(navSource, /if \(!open\) onCollapseNav\?\.\(\)/);
  assert.match(navSource, /onOpenProject\(body\.project\.id\);\s*onCollapseNav\?\.\(\)/);
- const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+ const shellSource = readShellSource();
  assert.match(shellSource, /function openProjectHome\(projectId: string\) \{[\s\S]*?setMobileNavOpen\(false\)/);
 });

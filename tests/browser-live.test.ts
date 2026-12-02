@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesBrowserLiveEvent } from '../lib/browser-live-filter';
+import { matchesBrowserLiveEvent } from '../server/workspaces/browser-live-filter';
 
 const event = {
   ownerId: 'user-a',

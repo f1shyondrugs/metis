@@ -3,21 +3,21 @@ import test, { before } from "node:test";
 import { createRequire } from "node:module";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { publicMarkdownAssetUrl, publicMarkdownImageUrl, publicMarkdownLinkTarget, type PublicMarkdownShare } from "../lib/public-markdown";
-import { PublicMarkdownLink } from "../components/public-markdown-link";
+import { publicMarkdownAssetUrl, publicMarkdownImageUrl, publicMarkdownLinkTarget, type PublicMarkdownShare } from "../shared/sharing/public-markdown";
+import { PublicMarkdownLink } from "../shared/sharing/public-markdown-link";
 
 Object.assign(globalThis, { React });
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
-let Markdown: typeof import("../components/markdown").Markdown;
-let NotesRichBlockPreview: typeof import("../components/notes/rich-block-preview").NotesRichBlockPreview;
-let ChartBoard: typeof import("../components/chart-board").ChartBoard;
-let GraphBoard: typeof import("../components/graph-board").GraphBoard;
+let Markdown: typeof import("../shared/editor/markdown").Markdown;
+let NotesRichBlockPreview: typeof import("../shared/editor/rich-block-preview").NotesRichBlockPreview;
+let ChartBoard: typeof import("../shared/visualization/chart-board").ChartBoard;
+let GraphBoard: typeof import("../shared/visualization/graph-board").GraphBoard;
 before(async () => {
-  ({ Markdown } = await import("../components/markdown"));
-  ({ NotesRichBlockPreview } = await import("../components/notes/rich-block-preview"));
-  ({ ChartBoard } = await import("../components/chart-board"));
-  ({ GraphBoard } = await import("../components/graph-board"));
+  ({ Markdown } = await import("../shared/editor/markdown"));
+  ({ NotesRichBlockPreview } = await import("../shared/editor/rich-block-preview"));
+  ({ ChartBoard } = await import("../shared/visualization/chart-board"));
+  ({ GraphBoard } = await import("../shared/visualization/graph-board"));
 });
 
 const image = "/api/notes/root/attachments/11111111-1111-1111-1111-111111111111";

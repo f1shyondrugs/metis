@@ -1,27 +1,27 @@
-import { questionAgentAttachments } from "@/lib/question-uploads";
-import { waitForJobUserInput } from "@/lib/user-question-wait";
-import { appendRunEvent, getJob, updateJob } from "@/lib/db-jobs";
-import { internalRunContextAuthorized } from "@/lib/internal-run-lease";
+import { questionAgentAttachments } from "@/server/agents/question-uploads";
+import { waitForJobUserInput } from "@/server/agents/user-question-wait";
+import { appendRunEvent, getJob, updateJob } from "@/server/db/db-jobs";
+import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
 import {
   createPendingQuestion,
   getPendingQuestion,
-} from "@/lib/db-questions";
-import { canTransitionRunStatus, getChat, updateChat } from "@/lib/db-store";
-import { normalizeAskUserInput, QuestionValidationError, type AskUserInput } from "@/lib/question-contract";
-import { bearerTokenMatches } from "@/lib/security";
-import { performSharedBrowserAction } from "@/lib/shared-browser-client";
+} from "@/server/db/db-questions";
+import { canTransitionRunStatus, getChat, updateChat } from "@/server/db/db-store";
+import { normalizeAskUserInput, QuestionValidationError, type AskUserInput } from "@/features/chat/transcript/question-contract";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { performSharedBrowserAction } from "@/server/workspaces/shared-browser-client";
 import { z } from "zod";
-import { RUNTIME_MODES, RUNTIME_MODE_DETAILS } from "@/lib/mcp-core/runtime-permissions.mjs";
-import { runtimeModeForChat, type RuntimeMode } from "@/lib/runtime-mode";
-import {prepareMcpInput} from "@/lib/mcp-protected-input";
-import {parseProtectedLoginReply,type ProtectedLoginReply} from "@/lib/protected-login-contract";
-import {browserLoginRequest} from "@/lib/browser-login-client";
-import {consoleVaultDescription,prepareProtectedConsole} from "@/lib/protected-console-login";
-import { protectedLoginFailure } from "@/lib/protected-login-errors";
-import { assertOrdinaryQuestionSafe, CredentialQuestionError } from "@/lib/mcp-core/credential-question-policy.mjs";
+import { RUNTIME_MODES, RUNTIME_MODE_DETAILS } from "@/packages/mcp-gateway/src/policy/runtime-permissions.mjs";
+import { runtimeModeForChat, type RuntimeMode } from "@/shared/contracts/runtime-mode";
+import {prepareMcpInput} from "@/server/runtime/mcp-protected-input";
+import {parseProtectedLoginReply,type ProtectedLoginReply} from "@/server/auth/protected-login-contract";
+import {browserLoginRequest} from "@/server/workspaces/browser-login-client";
+import {consoleVaultDescription,prepareProtectedConsole} from "@/server/auth/protected-console-login";
+import { protectedLoginFailure } from "@/server/auth/protected-login-errors";
+import { assertOrdinaryQuestionSafe, CredentialQuestionError } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 
-import { getHostToolPolicy } from "@/lib/host-tool-policy-store";
-import { sleepModeActive } from "@/lib/sleep-mode-policy";
+import { getHostToolPolicy } from "@/server/devices/host-tool-policy-store";
+import { sleepModeActive } from "@/server/runtime/sleep-mode-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

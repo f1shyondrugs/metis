@@ -1,8 +1,8 @@
 import React,{useEffect,useRef,useState} from "react";import{createRoot}from"react-dom/client";
-import{ReferencePicker}from"../components/reference-picker";import{RichComposerInput}from"../components/rich-composer-input";import{RichUserText}from"../components/rich-user-text";import{NotesBlockEditor}from"../components/notes/block-editor";import{useReferenceSearch}from"../components/use-reference-search";
-import{CalendarPanel}from"../components/calendar/calendar-panel";import{ToolCallPreview}from"../components/tool-call-preview";import{Markdown}from"../components/markdown";import{CalendarEventCard}from"../components/calendar/calendar-event-card";import{PublicMarkdownContext}from"../components/public-markdown-context";
-import{resolveReferenceQuery}from"../lib/reference-query";import{REFERENCE_KINDS,type ReferenceKind,type ReferenceResult}from"../lib/reference-search";
-import{composerMentionQuery,replaceComposerMention,type ComposerMentionQuery}from"../lib/composer-references";
+import{ReferencePicker}from"../shared/references/reference-picker";import{RichComposerInput}from"../features/chat/composer/rich-composer-input";import{RichUserText}from"../features/chat/transcript/rich-user-text";import{NotesBlockEditor}from"../shared/editor/block-editor";import{useReferenceSearch}from"../shared/references/use-reference-search";
+import{CalendarPanel}from"../features/calendar/calendar-panel";import{ToolCallPreview}from"../features/chat/transcript/tool-call-preview";import{Markdown}from"../shared/editor/markdown";import{CalendarEventCard}from"../shared/references/calendar-event-card";import{PublicMarkdownContext}from"../shared/sharing/public-markdown-context";
+import{resolveReferenceQuery}from"../shared/references/reference-query";import{REFERENCE_KINDS,type ReferenceKind,type ReferenceResult}from"../shared/references/reference-search";
+import{composerMentionQuery,replaceComposerMention,type ComposerMentionQuery}from"../shared/references/composer-references";
 type Navigation={state:{snapshots:number;accountView:unknown};calendarOpen:boolean;openEvent:(id:string)=>void};
 type Meta={event:{id:string;title:string};series:{id:string;title:string}};
 const pause=(n=100)=>new Promise(r=>setTimeout(r,n));async function until(test:()=>boolean,label:string){for(let i=0;i<200;i++){if(test())return;await pause(40);}throw Error(label);}

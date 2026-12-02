@@ -1,6 +1,6 @@
-import {getAuthenticatedUserId} from "@/lib/auth";
-import {finishCalendarOAuth} from "@/lib/calendar/oauth";
-import {config} from "@/lib/config";
+import {getAuthenticatedUserId} from "@/server/auth/auth";
+import {finishCalendarOAuth} from "@/server/calendar/oauth";
+import {config} from "@/server/runtime/config";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function GET(req:Request){
  const owner=await getAuthenticatedUserId(req),url=new URL(req.url),back=new URL("/?c=calendar",config.publicUrl);

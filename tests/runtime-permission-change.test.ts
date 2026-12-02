@@ -4,17 +4,17 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { RUNTIME_MODES, type RuntimeMode } from "../lib/runtime-mode";
+import { RUNTIME_MODES, type RuntimeMode } from "../shared/contracts/runtime-mode";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-runtime-change-"));
 Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root,
   AI_CHAT_ROOT: root, AI_CHAT_MCP_STATE_DIR: path.join(root, "mcp"), AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1", MCP_BEARER_TOKEN: "runtime-change-fixture" });
 for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN", "AI_CHAT_TEST_BYPASS_LEASE"]) delete process.env[key];
-const loaded = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"),
-  import("../lib/db-questions"), import("../app/api/internal/mcp-question/route")]);
+const loaded = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"),
+  import("../server/db/db-questions"), import("../app/api/internal/mcp-question/route")]);
 after(() => rmSync(root, { recursive: true, force: true }));
 
-async function fixture(mode: RuntimeMode = "approval-required", jobOptions: Partial<Pick<import("../lib/jobs").AgentJob, "automationId" | "parentJobId" | "projectHandoffId">> = {}) {
+async function fixture(mode: RuntimeMode = "approval-required", jobOptions: Partial<Pick<import("../server/chats/jobs").AgentJob, "automationId" | "parentJobId" | "projectHandoffId">> = {}) {
   const [auth, store, jobs, questions, route] = await loaded;
   const owner = auth.createUser(crypto.randomUUID(), "synthetic-fixture-password").id;
   const chat = store.createChat("Permission fixture", undefined, owner);
@@ -145,9 +145,9 @@ test("disconnect and Stop before a late approval do not elevate", async () => {
 });
 
 test("gateway routes runtime requests through server-owned confirmation without runtime approval", async () => {
-  const gateway = await import("../lib/mcp-core/gateway-core.mjs");
-  const { selectBridgeTools, bridgeToolTimeoutMs } = await import("../lib/mcp-bridge");
-  const { USER_INPUT_TRANSPORT_TIMEOUT_MS } = await import("../lib/mcp-core/user-question-gate.mjs");
+  const gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
+  const { selectBridgeTools, bridgeToolTimeoutMs } = await import("../server/runtime/mcp-bridge");
+  const { USER_INPUT_TRANSPORT_TIMEOUT_MS } = await import("../packages/mcp-gateway/src/policy/user-question-gate.mjs");
   const tool = gateway.tools.find((t: { name: string }) => t.name === "request_runtime_mode_change");
   assert.ok(tool);
   const schema = tool.inputSchema as unknown as { properties: { runtimeMode: { enum: readonly string[] } } };
@@ -180,7 +180,7 @@ test("gateway routes runtime requests through server-owned confirmation without 
 });
 
 test("permission confirmations do not count as work after the user's answer", async () => {
-  const { hasUserInputResponse, userInputProgress } = await import("../lib/user-input-progress");
+  const { hasUserInputResponse, userInputProgress } = await import("../server/agents/user-input-progress");
   const empty = { id: "assistant", role: "assistant", content: "" };
   for (const name of ["request_mode_change", "request_runtime_mode_change"]) {
     const confirmation = { ...empty, tools: [{ id: "confirmation", name: "mcp__metis_ai__" + name, result: JSON.stringify({ switched: true }) }] };
@@ -191,7 +191,7 @@ test("permission confirmations do not count as work after the user's answer", as
 });
 
 test("fresh gateway contexts refresh both elevations and restrictions from the authenticated gate", async () => {
-  const { awaitUserQuestionGate } = await import("../lib/mcp-core/user-question-gate.mjs");
+  const { awaitUserQuestionGate } = await import("../packages/mcp-gateway/src/policy/user-question-gate.mjs");
   for (const mode of RUNTIME_MODES) {
     const context: Record<string, unknown> = { jobId: "job", chatId: "chat", userId: "owner", runtimeMode: "full-access" };
     await awaitUserQuestionGate({ context, url: "http://localhost/gate", token: "fixture", leaseHeaders: { "X-AI-Chat-Worker-Id": "worker", "X-AI-Chat-Lease-Token": "lease" },

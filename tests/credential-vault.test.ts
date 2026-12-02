@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {consoleConnectionSchema,consoleTargetInfo,savedLoginSummaries} from "../lib/credential-vault";
+import {consoleConnectionSchema,consoleTargetInfo,savedLoginSummaries} from "../shared/contracts/credential-vault";
 
 test("console connections preserve supported methods and reject arbitrary credential sinks",()=>{
  assert.deepEqual(consoleConnectionSchema.parse({method:"ssh",host:"Host.Example",user:"root"}),{method:"ssh",host:"host.example",port:22,user:"root"});

@@ -1,0 +1,118 @@
+@keyframes workspace-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.workspace-panel-enter {
+  animation: workspace-panel-in 180ms ease-out both;
+}
+
+.workspace-panel-exit {
+  animation: workspace-panel-out 180ms ease-in both;
+  pointer-events: none;
+}
+
+.workspace-surface {
+  background-color: var(--background);
+}
+
+@keyframes workspace-panel-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+@keyframes sidebar-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.sidebar-panel-enter {
+  animation: sidebar-panel-in 180ms ease-out both;
+}
+
+.sidebar-panel-exit {
+  animation: sidebar-panel-out 180ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes sidebar-panel-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+
+/* Fade the content itself instead of painting a second fill color over bubbles. */
+.messages-composer-mask {
+  --composer-mask-size: 4.5rem;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - var(--composer-mask-size)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - var(--composer-mask-size)),
+    transparent 100%
+  );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.chat-transcript-message {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
+.user-message-collapse-mask {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 3.25rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 3.25rem), transparent 100%);
+}
+
+@media (max-width: 767px) {
+  .metis-sidebar-scroll,
+  .project-home-scroll {
+    scrollbar-width: none;
+  }
+
+  .metis-sidebar-scroll::-webkit-scrollbar,
+  .project-home-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-panel-enter,
+  .sidebar-panel-exit,
+  .workspace-panel-enter,
+  .workspace-panel-exit {
+    animation: none;
+  }
+}
+

@@ -1,7 +1,7 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { requestOriginAllowed } from "@/lib/request-network";
-import { AssistantSessionError, getAssistantSession, saveAssistantSession } from "@/lib/desktop-assistant-session-store";
-import type { AssistantSessionPatch } from "@/lib/desktop-assistant-session";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { requestOriginAllowed } from "@/server/auth/request-network";
+import { AssistantSessionError, getAssistantSession, saveAssistantSession } from "@/server/devices/desktop-assistant-session-store";
+import type { AssistantSessionPatch } from "@/features/devices/desktop-assistant-session";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};

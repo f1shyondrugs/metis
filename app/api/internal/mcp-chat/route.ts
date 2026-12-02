@@ -4,12 +4,12 @@ import {
   normalizeChatTitle,
   searchChatsForUser,
   updateChat,
-} from "@/lib/db-store";
-import { bearerTokenMatches } from "@/lib/security";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { getJob } from "@/lib/db-jobs";
-import { transaction } from "@/lib/sqlite";
-import { ChatProjectError, chatProjectChoices, moveChatToProject } from "@/lib/chat-projects";
+} from "@/server/db/db-store";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { getJob } from "@/server/db/db-jobs";
+import { transaction } from "@/server/db/sqlite";
+import { ChatProjectError, chatProjectChoices, moveChatToProject } from "@/server/chats/chat-projects";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,7 +1,7 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
-import {DesktopShortcutSettings} from "../components/desktop-shortcut-settings";
-import type {DesktopShortcuts} from "../lib/desktop-assistant";
+import {DesktopShortcutSettings} from "../features/devices/desktop-shortcut-settings";
+import type {DesktopShortcuts} from "../features/devices/desktop-assistant";
 const initial:DesktopShortcuts={assistant:"Control+Shift+Space",focusInput:"Control+Shift+Enter",openChat:"Control+Shift+M",deviceSettings:"Control+Shift+D",cancel:"Escape"};
 let saved=initial,capturing=false,fail=true;
 Object.defineProperty(window,"metisApp",{value:{

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {SETTINGS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, searchSettings, settingsOverviewSections, settingsSearchEntries, visibleSettingsSections} from "../lib/settings-navigation";
+import {SETTINGS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, searchSettings, settingsOverviewSections, settingsSearchEntries, visibleSettingsSections} from "../features/settings/navigation/settings-navigation";
 
 test("every visible settings section and top-level tab is searchable with its navigation destination", () => {
   for (const isAdmin of [false, true]) {
@@ -102,7 +102,7 @@ test("overview navigation preserves host-admin boundaries and valid parent desti
     }
   }
   assert.deepEqual(settingsOverviewSections("admin", false), []);
-  assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared"]);
+  assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared", "settings-import-transcript"]);
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-users"));
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-maintenance"));
   assert.deepEqual(settingsOverviewSections("missing-tab", false), []);
@@ -119,6 +119,9 @@ test("search respects host-admin visibility and calls the nonadmin area Chats", 
   assert.equal(regular.find(entry => entry.id === "chats")?.label, "Chats");
   assert.equal(regular.find(entry => entry.id === "settings-archived")?.category, "Chats");
   assert.ok(searchSettings(regular, "archived").some(entry => entry.id === "settings-archived"));
+  const transcriptImport = searchSettings(regular, "codex jsonl").find(entry => entry.id === "settings-import-transcript");
+  assert.equal(transcriptImport?.tab, "chats");
+  assert.equal(transcriptImport.sectionId, "settings-import-transcript");
 });
 
 test("Passkeys are a searchable Security overview peer for all account roles", () => {

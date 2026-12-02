@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { requestOriginAllowed } from "@/lib/request-network";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { requestOriginAllowed } from "@/server/auth/request-network";
 import {
   deleteNote,
   getNote,
@@ -9,7 +9,7 @@ import {
   notePageInputFromBody,
   updateNote,
   type NoteWriteInput,
-} from "@/lib/shared-context";
+} from "@/server/agents/shared-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

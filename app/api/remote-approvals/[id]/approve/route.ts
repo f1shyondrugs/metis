@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { approveRemoteApproval } from "@/lib/remote-clients";
-import { getApproval } from "@/lib/db-approvals";
-import { resolveActionApproval } from "@/lib/remote-approval-flow";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { approveRemoteApproval } from "@/server/devices/remote-clients";
+import { getApproval } from "@/server/db/db-approvals";
+import { resolveActionApproval } from "@/server/devices/remote-approval-flow";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

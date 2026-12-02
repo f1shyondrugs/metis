@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import ts from "typescript";
-import type {UsageDay} from "../lib/account-types";
-import {publicTokenActivity,tokenActivityDate,tokenActivityDetails} from "../lib/profile-token-activity";
+import type {UsageDay} from "../server/account/account-types";
+import {publicTokenActivity,tokenActivityDate,tokenActivityDetails} from "../features/account/profile-token-activity";
 const day:UsageDay={date:"2026-10-11",requests:3,tokens:15800000,inputTokens:15200000,outputTokens:600000,
  tokenReports:3,inputReports:3,outputReports:3,costUsd:25,costReports:3,
  uncachedInputTokens:2000000,uncachedInputReports:3,cachedInputTokens:13000000,cachedInputReports:3,

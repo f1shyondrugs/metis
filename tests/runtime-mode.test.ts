@@ -7,7 +7,7 @@ import test, { after, before } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-import type { ToolPermissionCategory } from "@/lib/store";
+import type { ToolPermissionCategory } from "@/server/db/store";
 
 import {
   approvalPatternFor,
@@ -20,7 +20,7 @@ import {
   runtimeModeForChat,
   runtimeModeRequiresApproval,
   shouldAutoApprove,
-} from "../lib/runtime-mode";
+} from "../shared/contracts/runtime-mode";
 
 const dataDir = path.join(os.tmpdir(), `metis-runtime-mode-${randomUUID()}`);
 process.env.CHAT_DATA_DIR = dataDir;
@@ -30,8 +30,8 @@ process.env.AI_CHAT_ROOT = dataDir;
 process.env.AI_CHAT_INTERNAL_ORIGIN ||= "http://127.0.0.1:1";
 
 const modulesPromise = Promise.all([
-  import("../lib/db-approvals"),
-  import("../lib/db-store"),
+  import("../server/db/db-approvals"),
+  import("../server/db/db-store"),
 ]);
 
 let modules!: Awaited<typeof modulesPromise>;
@@ -307,7 +307,7 @@ test("Claude root compatibility changes only Full access, without changing the c
 // Execute the adapter's actual options expression so this checks the SDK boundary,
 // including flag omission and callback behavior, without launching a paid model turn.
 function claudeAdapterOptions(mode: (typeof RUNTIME_MODES)[number], uid: number | undefined, gatewayName = "gateway") {
-  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../lib/providers/adapters/claude.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../server/providers/adapters/claude.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   let expression: ts.Expression | undefined;
   let policy: ts.VariableDeclaration | undefined;
   let servers: ts.VariableDeclaration | undefined;

@@ -6,8 +6,8 @@ import test from "node:test";
 test("file editor API creates exclusively, reports conflicts, renames, saves and enforces workspace access", async () => {
   const root = mkdtempSync("/root/metis-file-editor-test-");
   Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, AI_CHAT_ALLOW_ROOT_AGENTS: "true", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
-  const { createUser, authenticateUser } = await import("../lib/auth");
-  const { getDatabase } = await import("../lib/sqlite");
+  const { createUser, authenticateUser } = await import("../server/auth/auth");
+  const { getDatabase } = await import("../server/db/sqlite");
   const { POST } = await import("../app/api/remote/route");
   const owner = createUser("file-editor-owner", "test-password");
   const other = createUser("file-editor-other", "test-password");

@@ -1,15 +1,15 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
-import { createQueuedVoiceCorrections } from "../lib/voice-dictionary-correction";
+import { createQueuedVoiceCorrections } from "../features/chat/composer/voice-dictionary-correction";
 import ts from "typescript";
-import { mergeQueuedFollowUps } from "../lib/composer-send";
-import * as queueClient from "../lib/queue-client";
+import { mergeQueuedFollowUps } from "../features/chat/composer/composer-send";
+import * as queueClient from "../features/chat/queue/queue-client";
 
 const source = ts.createSourceFile(
   "app-shell.tsx",
-  readFileSync("components/app-shell.tsx", "utf8"),
+  readShellFixtureSource(),
   ts.ScriptTarget.Latest,
   true,
   ts.ScriptKind.TSX,

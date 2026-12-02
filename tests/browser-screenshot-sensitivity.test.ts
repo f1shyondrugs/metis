@@ -7,7 +7,7 @@ import {chromium,type Page} from "playwright";
 
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-screenshot-policy-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root});
-const helpers=import("../lib/server-browser");
+const helpers=import("../server/workspaces/server-browser");
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 const needsNonRoot=process.getuid?.()===0 ? "Chromium sandbox tests run on the non-root CI runner" : false;
 

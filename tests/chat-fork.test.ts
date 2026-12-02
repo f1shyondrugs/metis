@@ -6,10 +6,10 @@ import test, { after } from "node:test";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-fork-test-"));
 Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH:path.join(root,"chat.sqlite"), AGENT_CWD:root, CHAT_PASSWORD:"", METIS_AI_BOOTSTRAP_PASSWORD:"" });
-const fixtures = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"), import("../lib/uploads"), import("../app/api/chats/[id]/fork/route")]);
+const fixtures = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"), import("../server/chats/uploads"), import("../app/api/chats/[id]/fork/route")]);
 after(async () => { (await fixtures)[2].getDatabase().close(); rmSync(root, { recursive:true, force:true }); });
 test("existing live attachment-limit errors have a safe diagnostic", async () => {
-  const { projectApplicationLogDetail } = await import("../lib/application-log-detail");
+  const { projectApplicationLogDetail } = await import("../server/runtime/application-log-detail");
   assert.deepEqual(projectApplicationLogDetail("Fork attachments exceed the copy limit", "/api/chats/[id]/fork"), {
     message: "The request exceeded a size limit.", operation: "Fork conversation", code: "SIZE_LIMIT",
   });

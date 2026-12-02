@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PROVIDERS } from '../lib/providers/registry';
-import type { ProviderConnection, ProviderDefinition, ProviderModel } from '../lib/providers/types';
-import { ACCEPTANCE_CHECKS, buildAcceptanceMatrix, summarizeAcceptanceReport, renderAcceptanceHtml, renderAcceptanceMarkdown, type AcceptanceReport } from '../lib/providers/acceptance';
+import { PROVIDERS } from '../server/providers/registry';
+import type { ProviderConnection, ProviderDefinition, ProviderModel } from '../shared/model-picker/types';
+import { ACCEPTANCE_CHECKS, buildAcceptanceMatrix, summarizeAcceptanceReport, renderAcceptanceHtml, renderAcceptanceMarkdown, type AcceptanceReport } from '../server/providers/acceptance';
 
 const provider: ProviderDefinition = {
   key:'fixture', name:'Fixture', description:'', kind:'compatible', authTypes:['api_key','oauth','local'],

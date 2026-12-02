@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { configuredEnvironmentKeys, ownedMcpServer, parseMcpEnvironmentPatch, sanitizeMcpServer } from "../lib/mcp-env-settings";
+import { configuredEnvironmentKeys, ownedMcpServer, parseMcpEnvironmentPatch, sanitizeMcpServer } from "../server/settings/mcp-env-settings";
 
 test("metadata preserves configured keys without exposing values or runtime errors", () => {
   const result = sanitizeMcpServer({ id: "test", name: "Test", kind: "stdio", env: { TOKEN: "secret-canary" }, headers: { Authorization: "secret-canary" }, configured_env_keys: ["OTHER"], probe: { error: "secret-canary" }, arbitrary: "secret-canary" });

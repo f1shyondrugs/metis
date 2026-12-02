@@ -4,7 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {mkdtemp,readFile,rm,readdir} from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import {createRuntimePerformance,instrumentDatabase,startRuntimePerformance} from "../lib/runtime-performance";
+import {createRuntimePerformance,instrumentDatabase,startRuntimePerformance} from "../server/runtime/runtime-performance";
 const key=Symbol.for("metis.runtime-performance"),globals=globalThis as typeof globalThis & {[key]?:ReturnType<typeof createRuntimePerformance>|null};
 const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 test("disabled instrumentation preserves the native database object",()=>{

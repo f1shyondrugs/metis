@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { transaction } from "@/lib/sqlite";
-import { DEFAULT_AGENT_RUNTIME_MS, MIN_AGENT_RUNTIME_MS, normalizeAgentRuntimeMs } from "@/lib/agent-runtime-policy.mjs";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { transaction } from "@/server/db/sqlite";
+import { DEFAULT_AGENT_RUNTIME_MS, MIN_AGENT_RUNTIME_MS, normalizeAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -9,8 +9,8 @@ const root = mkdtempSync(path.join(tmpdir(), "metis-chat-projects-"));
 Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
   AI_CHAT_ROOT: root, AGENT_CWD: root, AI_CHAT_INTERNAL_ORIGIN: "http://fixture", MCP_BEARER_TOKEN: "synthetic-project-tool-token" });
 for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN", "AI_CHAT_TEST_BYPASS_LEASE"]) delete process.env[key];
-const modules = Promise.all([import("../lib/sqlite"), import("../lib/db-store"), import("../lib/auth"),
-  import("../lib/projects"), import("../lib/project-sharing"), import("../lib/chat-projects"),
+const modules = Promise.all([import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/auth/auth"),
+  import("../server/projects/projects"), import("../server/projects/project-sharing"), import("../server/chats/chat-projects"),
   import("../app/api/internal/mcp-chat/route")]);
 test.after(async () => { (await modules)[0].getDatabase().close(); rmSync(root, { recursive: true, force: true }); });
 
@@ -46,7 +46,7 @@ test("agent project tools preserve history and enforce the current account, run 
     assert.equal(body.projects[0].shared, false);
   });
   await t.test("canonical gateway exposes and forwards both project tools with the active lease", async sub => {
-    const { dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
+    const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
     sub.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       const url = new URL(String(input));
       if (url.pathname === "/api/internal/mcp-chat") return route.POST(new Request(url, init));

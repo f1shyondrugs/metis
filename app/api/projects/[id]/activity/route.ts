@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getProject } from "@/lib/projects";
-import { actOnProjectHandoff, syncProjectHandoffStatuses } from "@/lib/project-team";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getProject } from "@/server/projects/projects";
+import { actOnProjectHandoff, syncProjectHandoffStatuses } from "@/server/projects/project-team";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

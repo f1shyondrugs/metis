@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BoundedChatSnapshotCache } from "../lib/client-chat-cache";
-import { chatNavigationSnapshot } from "../lib/chat-navigation-snapshot";
-import type { ChatMessage } from "../lib/store";
+import { BoundedChatSnapshotCache } from "../features/chat/session/client-chat-cache";
+import { chatNavigationSnapshot } from "../features/chat/session/chat-navigation-snapshot";
+import type { ChatMessage } from "../server/db/store";
 test("reopening a cached long run starts with previews and retains links to every deferred event",()=>{
  const large="full output".repeat(10000);
  const tools=Array.from({length:400},(_,i)=>({id:"t"+i,name:"delegate_subagent",status:"completed",result:large,subagent:{agentId:"a"+i,messages:[{role:"assistant",text:large}]}}));

@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { captureApiError } from "@/lib/error-logs";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { captureApiError } from "@/server/runtime/error-logs";
 import {
   enqueueJob,
   getActiveJob,
@@ -7,14 +7,14 @@ import {
   getJob,
   listJobs,
   listRunEvents,
-} from "@/lib/db-jobs";
-import { appendMessageInTransaction, getChat } from "@/lib/db-store";
-import { SSE_HEADERS } from "@/lib/sse";
-import { canAccessChat } from "@/lib/project-access";
-import { createRunEventStream } from "@/lib/run-event-stream";
-import { saveAttachments, type IncomingAttachment } from "@/lib/uploads";
-import { isModelAllowed } from "@/lib/model-access";
-import { stripRemovedModelParams } from "@/lib/model-params";
+} from "@/server/db/db-jobs";
+import { appendMessageInTransaction, getChat } from "@/server/db/db-store";
+import { SSE_HEADERS } from "@/server/chats/sse";
+import { canAccessChat } from "@/server/projects/project-access";
+import { createRunEventStream } from "@/server/chats/run-event-stream";
+import { saveAttachments, type IncomingAttachment } from "@/server/chats/uploads";
+import { isModelAllowed } from "@/server/providers/model-access";
+import { stripRemovedModelParams } from "@/shared/model-picker/model-params";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

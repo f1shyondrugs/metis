@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {MAX_PROTECTED_LOGIN_REPLY_BYTES,parseProtectedLoginReply,requireProtectedInput,requireProtectedForm} from "../lib/protected-login-contract";
+import {MAX_PROTECTED_LOGIN_REPLY_BYTES,parseProtectedLoginReply,requireProtectedInput,requireProtectedForm} from "../server/auth/protected-login-contract";
 
 test("private transport rejects malformed credential metadata before opening a question", () => {
   for(const reply of [null, [], "status", {secureInput:{requestId:7,origin:"https://example.test",expiresAt:"later"}},

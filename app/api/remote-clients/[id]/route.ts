@@ -1,12 +1,12 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   deleteRemoteClient,
   getRemoteClient,
   listRemoteAudit,
   updateRemoteClient,
   type RemotePolicy,
-} from "@/lib/remote-clients";
-import { disconnectRemoteClient } from "@/lib/remote-client-gateway";
+} from "@/server/devices/remote-clients";
+import { disconnectRemoteClient } from "@/server/devices/remote-client-gateway";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

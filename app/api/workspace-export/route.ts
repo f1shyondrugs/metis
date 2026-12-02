@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getChat } from "@/lib/db-store";
-import { documentExportResponse } from "@/lib/document-export-response";
-import { RESEARCH_REPORT_MAX_BYTES, workspaceContentError } from "@/lib/workspace-limits";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getChat } from "@/server/db/db-store";
+import { documentExportResponse } from "@/server/workspaces/document-export-response";
+import { RESEARCH_REPORT_MAX_BYTES, workspaceContentError } from "@/shared/contracts/workspace-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -3,21 +3,21 @@
 import { FormEvent, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AudioLines, ChevronDown, ClipboardList, FileText, Image as ImageIcon, Link2, LockKeyhole, LogIn, MessageSquareShare, Palette, Video } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { FileEmbed } from "@/components/file-embed";
-import type { PublicMarkdownShare } from "@/lib/public-markdown";
-import type { PublicChatNoteArtifact } from "@/lib/chat-share-note-artifacts";
-import { Markdown } from "@/components/markdown";
-import { PublicMarkdownContext } from "@/components/public-markdown-context";
-import { SharedPreviewDialog } from "@/components/shared-preview-dialog";
-import { SharedBrandMark } from "@/components/shared-brand-mark";
-import { WorkspaceExportMenu } from "@/components/workspace-export-menu";
-import { useShareInitialScroll } from "@/components/use-share-initial-scroll";
-import { sharedChatWorkspaces, sharedWorkspaceFromTool, type SharedWorkspace } from "@/lib/shared-workspace";
+import { FileEmbed } from "@/shared/attachments/file-embed";
+import type { PublicMarkdownShare } from "@/shared/sharing/public-markdown";
+import type { PublicChatNoteArtifact } from "@/server/chats/chat-share-note-artifacts";
+import { Markdown } from "@/shared/editor/markdown";
+import { PublicMarkdownContext } from "@/shared/sharing/public-markdown-context";
+import { SharedPreviewDialog } from "@/features/sharing/shared-preview-dialog";
+import { SharedBrandMark } from "@/features/sharing/shared-brand-mark";
+import { WorkspaceExportMenu } from "@/features/workspace/workspace-export-menu";
+import { useShareInitialScroll } from "@/features/chat/session/use-share-initial-scroll";
+import { sharedChatWorkspaces, sharedWorkspaceFromTool, type SharedWorkspace } from "@/features/workspace/shared-workspace";
 import { toast } from "sonner";
-import { ToolCallGroup, type ToolCallData } from "@/components/tool-call-chip";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ToolCallGroup, type ToolCallData } from "@/features/chat/transcript/tool-call-chip";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
 
 type SharedReference = {
   kind?: string;

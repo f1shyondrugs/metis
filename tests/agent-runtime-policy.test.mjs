@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentRuntimeDeadline, normalizeAgentRuntimeMs, resolveAgentRuntimeMs, scheduleRuntimeDeadline, workerRuntimeMs } from "../lib/agent-runtime-policy.mjs";
+import { agentRuntimeDeadline, normalizeAgentRuntimeMs, resolveAgentRuntimeMs, scheduleRuntimeDeadline, workerRuntimeMs } from "../shared/contracts/agent-runtime-policy.mjs";
 
 test("custom and Unlimited budgets persist without the old six-hour or worker seven-day caps", () => {
   const month = 30 * 24 * 60 * 60_000;

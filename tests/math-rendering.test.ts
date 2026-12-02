@@ -8,7 +8,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import { normalizeMath, splitStreamingMath } from "../lib/math";
+import { normalizeMath, splitStreamingMath } from "../shared/visualization/math";
 
 test("KaTeX renderer and stylesheet share a version and stretchy frame layout", () => {
   const appRequire = createRequire(import.meta.url);

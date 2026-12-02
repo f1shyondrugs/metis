@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decryptSecret, encryptSecret, maskSecret } from "../lib/secrets";
-import { getProviderDefinition, getProviderModelDefinition, listProviderDefinitions } from "../lib/providers/registry";
-import { providerExecution } from "../lib/providers/run-kind";
-import { codexTool } from "../lib/providers/runner";
-import { antigravitySupportsEffort } from "../lib/providers/official-antigravity";
-import { modelKey, parseModelKey } from "../lib/providers/types";
-import { isVoiceOnlyProviderConnection } from "../lib/providers/voice-connection";
+import { decryptSecret, encryptSecret, maskSecret } from "../server/auth/secrets";
+import { getProviderDefinition, getProviderModelDefinition, listProviderDefinitions } from "../server/providers/registry";
+import { providerExecution } from "../server/providers/run-kind";
+import { codexTool } from "../server/providers/runner";
+import { antigravitySupportsEffort } from "../server/providers/official-antigravity";
+import { modelKey, parseModelKey } from "../shared/model-picker/types";
+import { isVoiceOnlyProviderConnection } from "../server/providers/voice-connection";
 
 process.env.AI_CHAT_SECRETS_KEY = "00".repeat(32);
 

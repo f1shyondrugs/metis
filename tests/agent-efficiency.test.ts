@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LoopGuard, growStepBudget, routeTask } from "../lib/agent-efficiency";
+import { LoopGuard, growStepBudget, routeTask } from "../server/agents/agent-efficiency";
 
 test("task routing keeps trivial questions on a small budget", () => {
   const route = routeTask("Was ist der Status?");

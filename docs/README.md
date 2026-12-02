@@ -34,6 +34,7 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 
 | Doc | Status |
 | --- | --- |
+| [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md) | Current source ownership, sharing rules and runtime entry points |
 | [METIS_ARCHITECTURE_AUDIT.md](./METIS_ARCHITECTURE_AUDIT.md) | Snapshot 21 Aug 2026 — do not treat as live open-bug list |
 | [METIS_MODERNIZATION_PLAN.md](./METIS_MODERNIZATION_PLAN.md) | Snapshot 21 Aug 2026 — sequencing still useful |
 | [FINAL_STABILITY_REPORT.md](./FINAL_STABILITY_REPORT.md) | Snapshot 20 Aug 2026 — what that wave actually shipped |

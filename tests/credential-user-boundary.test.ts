@@ -9,8 +9,8 @@ Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sq
 delete process.env.AI_CHAT_TEST_BYPASS_LEASE;
 after(()=>rmSync(dir,{recursive:true,force:true}));
 test("a valid lease cannot change its owner/chat for browser, password questions or console actions",async()=>{
- const auth=await import("../lib/auth"),store=await import("../lib/db-store"),jobs=await import("../lib/db-jobs");
- const guard=await import("../lib/internal-run-lease");
+ const auth=await import("../server/auth/auth"),store=await import("../server/db/db-store"),jobs=await import("../server/db/db-jobs");
+ const guard=await import("../server/runtime/internal-run-lease");
  const a=auth.createUser("boundary-alice","TEST-ACCOUNT-A"),b=auth.createUser("boundary-bob","TEST-ACCOUNT-B");
  const ca=store.createChat("A",undefined,a.id),cb=store.createChat("B",undefined,b.id),ca2=store.createChat("A2",undefined,a.id);
  const job=jobs.enqueueJob({chatId:ca.id,userId:a.id,message:"TEST"}),lease=jobs.claimNextJob({workerId:"boundary-worker"})!;
@@ -22,7 +22,7 @@ test("a valid lease cannot change its owner/chat for browser, password questions
  assert.equal(jobs.getJob(job.id)?.status,"running");jobs.updateJob(job.id,{status:"cancelled"});
 });
 test("another user's cookie cannot submit or resolve a captured secure question ID",async()=>{
- const auth=await import("../lib/auth"),store=await import("../lib/db-store"),q=await import("../lib/db-questions");
+ const auth=await import("../server/auth/auth"),store=await import("../server/db/db-store"),q=await import("../server/db/db-questions");
  const a=auth.createUser("question-alice","TEST-A"),b=auth.createUser("question-bob","TEST-B");
  const cookie="ai_chat_auth="+auth.authenticateUser("question-bob","TEST-B")!.token;
  const chat=store.createChat("Private login",undefined,a.id);

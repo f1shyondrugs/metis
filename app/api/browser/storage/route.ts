@@ -1,10 +1,10 @@
-import { getAuthenticatedUser, isAuthenticated } from "@/lib/auth";
+import { getAuthenticatedUser, isAuthenticated } from "@/server/auth/auth";
 import {
   clearAllBrowserStorage,
   clearBrowserOrigin,
   createBrowserStorageEntry,
   listBrowserStorage,
-} from "@/lib/server-browser";
+} from "@/server/workspaces/server-browser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

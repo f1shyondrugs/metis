@@ -1,4 +1,4 @@
-import {passkeyRequest} from "@/lib/passkeys";
+import {passkeyRequest} from "@/server/auth/passkeys";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function POST(req:Request,context:{params:Promise<{action:string[]}>}){

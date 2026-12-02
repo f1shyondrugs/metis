@@ -1,9 +1,10 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isLegacyCodexNoiseTool } from "../lib/chat-message-parts";
+import { isLegacyCodexNoiseTool } from "../features/chat/transcript/chat-message-parts";
 
-const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const shell = readShellSource() + "\n" + readFileSync(new URL("../features/chat/transcript/transcript-surfaces.tsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/chat/transcript/message-projection.ts", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/workspace/workspace-session.ts", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/chat/transcript/assistant-message-body.tsx", import.meta.url), "utf8");
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 
  test("mobile header gives the model a centered, viewport-bounded lane", () => {
@@ -97,7 +98,7 @@ test("opening a chat pins the transcript to the bottom and does not page history
   assert.match(shell, /layoutResetToTop/);
   assert.match(shell, /if \(el\.scrollTop < 80\) void loadEarlierMessagesRef\.current\(\)/);
   assert.match(shell, /new ResizeObserver\(schedulePinIfStuckToBottom\)/);
-  assert.match(shell, /}, \[activeChatId, paneKey, loadingChatId\]\)/);
+  assert.match(shell, /usePinInitialTranscript\(\(\) => \(\{[\s\S]*?\}\), \[activeChatId, paneKey, loadingChatId\]\)/);
   assert.doesNotMatch(shell, /}, \[activeChatId, paneKey, loadingChatId, messages\]\)/);
   assert.match(shell, /if \(enteringChatRef\.current\) return/);
   assert.match(shell, /visibleTranscriptMessages\(projectedTranscript, transcriptPinned\)/);
@@ -125,12 +126,4 @@ test("mobile chat restore does not auto-open the workspace overlay", () => {
   assert.match(shell, /if \(!isMobileChatViewport\(\)\) setWorkspaceOpen\(true\)/);
 });
 
-test("composer input stays in the action row so wrap width does not jump", () => {
-  assert.doesNotMatch(shell, /composer-single-line/);
-  assert.doesNotMatch(shell, /composerMultiline/);
-  assert.match(shell, /composer-input-area relative min-w-0 flex-1/);
-  assert.match(shell, /<RichComposerInput[\s\S]*?ref=\{textareaRef\}/);
-  const composer = readFileSync(new URL("../components/rich-composer-input.tsx", import.meta.url), "utf8");
-  assert.match(composer, /element\.style\.height = "auto"/);
-  assert.match(composer, /element\.style\.overflowY = fullHeight > MAX_COMPOSER_HEIGHT \? "auto" : "hidden"/);
-});
+// Composer reflow is measured on the production UI by composer-reflow.preview.mjs.

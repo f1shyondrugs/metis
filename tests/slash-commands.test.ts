@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUILT_IN_SLASH_COMMANDS, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger, slashTriggerIdentity } from "../lib/slash-commands";
+import { BUILT_IN_SLASH_COMMANDS, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger, slashTriggerIdentity } from "../features/chat/composer/slash-commands";
 
 test("built-in slash commands are discoverable at the composer start", () => {
   assert.deepEqual(BUILT_IN_SLASH_COMMANDS.map((command) => command.id), ["model", "goal", "btw"]);

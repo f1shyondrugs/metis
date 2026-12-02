@@ -1,17 +1,17 @@
-import { callNativeDevelopmentBroker } from "@/lib/native-development-broker";
+import { callNativeDevelopmentBroker } from "@/server/devices/native-development-broker";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import * as pty from "node-pty";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { callRemoteGatewayTool } from "@/lib/remote-gateway";
-import { collectRemoteClientEvents, requestRemoteClient } from "@/lib/remote-client-gateway";
-import { config } from "@/lib/config";
-import { getUserAgentCwd } from "@/lib/mcp";
-import { isInsideWorkspace } from "@/lib/user-isolation";
-import { isHostAdmin, requireUserExecutionIdentity } from "@/lib/user-access";
-import { stripReadFileLinePrefixes } from "@/lib/remote-file-content";
-import { fileNameSearchPattern } from "@/lib/file-editor-search";
-import { runFileIO } from "@/lib/file-sync-server";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { callRemoteGatewayTool } from "@/server/devices/remote-gateway";
+import { collectRemoteClientEvents, requestRemoteClient } from "@/server/devices/remote-client-gateway";
+import { config } from "@/server/runtime/config";
+import { getUserAgentCwd } from "@/server/runtime/mcp";
+import { isInsideWorkspace } from "@/server/auth/user-isolation";
+import { isHostAdmin, requireUserExecutionIdentity } from "@/server/auth/user-access";
+import { stripReadFileLinePrefixes } from "@/server/workspaces/remote-file-content";
+import { fileNameSearchPattern } from "@/server/workspaces/file-editor-search";
+import { runFileIO } from "@/server/workspaces/file-sync-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

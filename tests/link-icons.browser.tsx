@@ -2,15 +2,15 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { NotesLinkIcons } from "../lib/notes-link-icons";
-import { EditorLinkIcons } from "../components/notes/editor-link-icons";
-import { LinkIcon } from "../components/link-icon";
-import { LinkPreview } from "../components/link-preview";
-import { RichUserText } from "../components/rich-user-text";
-import { parseNotesMarkdown, createNotesMarkdownSerializer } from "../lib/notes-editor-markdown";
-import { PublicMarkdownLink } from "../components/public-markdown-link";
-import "../components/notes/block-editor.css";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { NotesLinkIcons } from "../shared/editor/notes-link-icons";
+import { EditorLinkIcons } from "../shared/editor/editor-link-icons";
+import { LinkIcon } from "../shared/references/link-icon";
+import { LinkPreview } from "../shared/references/link-preview";
+import { RichUserText } from "../features/chat/transcript/rich-user-text";
+import { parseNotesMarkdown, createNotesMarkdownSerializer } from "../shared/editor/notes-editor-markdown";
+import { PublicMarkdownLink } from "../shared/sharing/public-markdown-link";
+import "../shared/editor/block-editor.css";
 
 Object.assign(globalThis, { React });
 const source = "[Launch note](note://demo) and [a **formatted** note](note://demo).\n\n[Plan](workspace://plan/demo), [Canvas](workspace://canvas/demo), [Issue](issue://demo) and [Website](https://example.com).";

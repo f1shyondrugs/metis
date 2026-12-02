@@ -1,10 +1,10 @@
 import React,{useState,useEffect,useRef} from "react";
 import {createRoot} from "react-dom/client";
-import {AccountPanel,type AccountView} from "../components/account/account-panel";
-import {AgentHub} from "../components/agent-hub";
-import {AutomationsPanel} from "../components/automations-panel";
-import {CalendarWorkspace} from "../components/calendar/calendar-workspace";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
+import {AccountPanel,type AccountView} from "../features/account/account-panel";
+import {AgentHub} from "../features/agents/agent-hub";
+import {AutomationsPanel} from "../features/automations/automations-panel";
+import {CalendarWorkspace} from "../features/calendar/calendar-workspace";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
 type Header=React.ComponentType<Record<string,unknown>>;
 export function runSingleTitleFixture(PrimaryHeader:Header){
  applyAppearanceTheme(document.documentElement,getSelectedTheme(createDefaultAppearanceState()),"midnight");

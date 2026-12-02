@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { ProviderRetryEvent } from "../components/provider-retry-event";
-import { layoutAssistantParts } from "../lib/tool-call-display";
-import { reconcileMessageParts } from "../lib/message-parts";
-import type { MessagePart, ToolPart } from "../lib/store";
+import { ProviderRetryEvent } from "../features/chat/transcript/provider-retry-event";
+import { layoutAssistantParts } from "../shared/contracts/tool-call-display";
+import { reconcileMessageParts } from "../features/chat/transcript/message-parts";
+import type { MessagePart, ToolPart } from "../server/db/store";
 
 Object.assign(globalThis, { React });
 const retry = {

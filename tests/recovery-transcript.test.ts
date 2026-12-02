@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { Chat } from "../lib/store";
-import { recoveryTranscript } from "../lib/providers/recovery-transcript";
-import { nativeRecoveryPrompt, type ProviderContext } from "../lib/providers/adapters/provider-support";
-import { nativeSessionNeedsManagedCompaction } from "../lib/providers/session-bindings";
+import type { Chat } from "../server/db/store";
+import { recoveryTranscript } from "../server/providers/recovery-transcript";
+import { nativeRecoveryPrompt, type ProviderContext } from "../server/providers/adapters/provider-support";
+import { nativeSessionNeedsManagedCompaction } from "../server/providers/session-bindings";
 
 const msg = (id: string, role: "user" | "assistant", content: string, tools?: Chat["messages"][number]["tools"]) =>
   ({ id, role, content, createdAt: "2026-09-28T00:00:00Z", ...(tools ? { tools } : {}) });
@@ -47,7 +47,7 @@ test("recovery reserves space for the first request and recent user decisions", 
 });
 
 test("native provider pressure does not discard Codex or Cursor session state", () => {
-  const worker = readFileSync(new URL("../lib/worker-runner.ts", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../server/runtime/worker-runner.ts", import.meta.url), "utf8");
   assert.equal(nativeSessionNeedsManagedCompaction("codex-sdk", { lastContextTokens: 8_000 }, 10_000), false);
   assert.equal(nativeSessionNeedsManagedCompaction("claude-agent", { lastContextTokens: 8_000 }, 10_000), true);
   assert.match(worker, /const shouldResumeNative = hasPriorNativeAgentId\s+&& !nativeContextWindowChanged/);

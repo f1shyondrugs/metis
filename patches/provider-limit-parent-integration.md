@@ -1,6 +1,6 @@
 # Parent integration
 
-The backend is implemented. This patch is deliberately unapplied: the parent owns `components/app-shell.tsx` and `components/settings-panel.tsx`.
+The backend is implemented. This patch is deliberately unapplied: the parent owns `features/app-shell/app-shell.tsx` and `features/settings/settings-panel.tsx`.
 
 Apply/review `patches/provider-limit-parent-integration.patch`. The parent has concurrently added the settings control and readable stream label, with the correct API URL. This remaining patch hardens that control (typed API data, abortable save, saved notice), retains Stop on a reloaded paused chat, and extends the parent notification observer with one durable limit notification per job/reset. No parent source was edited by this task. It also adds the optional persisted field to `AgentJob` (outside this task's file ownership); runtime code currently uses a local intersection type instead.
 
@@ -25,20 +25,20 @@ Verification uses temporary SQLite databases, fake Date clocks, a separate reloa
 The parent has also added a rolling-version compatibility gate: production child processes need `AI_CHAT_PROVIDER_LIMIT_WAITER=1`, now passed by the updated `worker.ts`. Preserve this pairing when integrating; otherwise newly deferred JSON could be claimed immediately by an old scheduler. A focused test covers both unsupported and supported production schedulers. Late failure publication and stale runtime expiry are guarded at the durable job boundary, so a crash during cleanup cannot erase a committed pause.
 
 
-Shared-tree typecheck currently reports only `components/app-shell.tsx` at the `useAccountNotifications(authed, …)` call: `authed` is `boolean | null`, but the hook requires `boolean`. The unapplied parent patch includes `Boolean(authed)` for that call. No UI file was edited.
+Shared-tree typecheck currently reports only `features/app-shell/app-shell.tsx` at the `useAccountNotifications(authed, …)` call: `authed` is `boolean | null`, but the hook requires `boolean`. The unapplied parent patch includes `Boolean(authed)` for that call. No UI file was edited.
 
 Changed files owned by this task (no production execution):
 
-- `lib/db-jobs.ts`
-- `lib/worker-runner.ts`
-- `lib/providers/runner.ts`
-- `lib/providers/adapters/ai-sdk.ts`
-- `lib/providers/adapters/claude.ts`
-- `lib/providers/adapters/codex.ts`
-- `lib/providers/adapters/provider-support.ts`
-- `lib/provider-rate-limit.ts`
-- `lib/provider-rate-limit-settings.ts`
-- `lib/providers/codex-rate-limit.ts`
+- `server/db/db-jobs.ts`
+- `server/runtime/worker-runner.ts`
+- `server/providers/runner.ts`
+- `server/providers/adapters/ai-sdk.ts`
+- `server/providers/adapters/claude.ts`
+- `server/providers/adapters/codex.ts`
+- `server/providers/adapters/provider-support.ts`
+- `server/providers/provider-rate-limit.ts`
+- `server/providers/provider-rate-limit-settings.ts`
+- `server/providers/codex-rate-limit.ts`
 - `app/api/agent-settings/provider-limit/route.ts`
 - `tests/provider-limit-runtime.test.ts`
 - `tests/provider-limit-runner.test.ts`
@@ -47,4 +47,4 @@ Changed files owned by this task (no production execution):
 - `patches/provider-limit-parent-integration.patch`
 - `patches/provider-limit-parent-integration.md`
 
-`lib/worker-scheduler.ts` and `lib/worker-failure.ts` needed no edits; their existing behavior is covered by the targeted regression tests. Concurrent parent changes (including the worker capability flag and UI/notifications) are not attributed to this task.
+`server/runtime/worker-scheduler.ts` and `server/runtime/worker-failure.ts` needed no edits; their existing behavior is covered by the targeted regression tests. Concurrent parent changes (including the worker capability flag and UI/notifications) are not attributed to this task.

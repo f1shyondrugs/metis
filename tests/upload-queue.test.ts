@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTextFilePreview } from "../lib/text-file-preview";
+import { readTextFilePreview } from "../shared/attachments/text-file-preview";
 test("large text previews stop reading and cancel the download at the preview budget", async () => {
   let reads=0, cancelled=false;
   const body = new ReadableStream<Uint8Array>({ pull(controller) { reads++; controller.enqueue(new Uint8Array(16).fill(65)); }, cancel(){cancelled=true;} });
@@ -37,7 +37,7 @@ test("completed rows expire after five seconds, while results stay attachable an
     return Response.json({offset:offsets.get(id)});
   };
   try {
-    const {startUpload,waitForUpload,getUploadSnapshot,getUploadStatus,dismissUpload}=await import("../lib/background-uploads");
+    const {startUpload,waitForUpload,getUploadSnapshot,getUploadStatus,dismissUpload}=await import("../shared/attachments/background-uploads");
     let currentView="Chat A", completedIn="";
     const id=startUpload(new File(["background"],"background.bin"),{label:"Chat A",onComplete:async()=>{completedIn=currentView;}});
     currentView="Chat B";

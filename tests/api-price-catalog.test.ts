@@ -10,7 +10,7 @@ let now=originalNow(),calls=0;
 Date.now=()=>now;
 after(()=>{globalThis.fetch=originalFetch;Date.now=originalNow;rmSync(data,{recursive:true,force:true});});
 test("catalog refresh is shared and durable, then unavailable sources degrade without blocking usage",async()=>{
- const {loadApiPrices}=await import("../lib/api-price-catalog");
+ const {loadApiPrices}=await import("../server/account/api-price-catalog");
  globalThis.fetch=async()=>{calls++;return Response.json({openai:{models:{example:{cost:{input:2,output:8}}}}});};
  const [first,second]=await Promise.all([loadApiPrices(),loadApiPrices()]);
  assert.equal(calls,1);assert.equal(first?.prices[0].input,2);assert.deepEqual(second,first);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isTransientProviderError, providerRetryDetail } from "../lib/provider-retry";
+import { isTransientProviderError, providerRetryDetail } from "../server/providers/provider-retry";
 
 test("explicit transient provider evidence survives SDK error wrapping", () => {
   for (const error of [

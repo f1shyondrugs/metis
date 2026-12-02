@@ -1,5 +1,5 @@
 import http from "node:http";
-import {parseProtectedLoginReply,type ProtectedLoginReply} from "../../lib/protected-login-contract";
+import {parseProtectedLoginReply,type ProtectedLoginReply} from "../../server/auth/protected-login-contract";
 export function secureConsole(owner:string,chat:string,operation:string,input:unknown={}):Promise<ProtectedLoginReply>{
   return new Promise((resolve,reject)=>{
     const body=JSON.stringify({owner,chat,operation,input});

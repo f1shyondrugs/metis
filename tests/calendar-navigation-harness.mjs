@@ -1,10 +1,14 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import fs from "node:fs";
 import ts from "typescript";
-const file=ts.createSourceFile("app-shell.tsx",fs.readFileSync(new URL("../components/app-shell.tsx",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const source = readShellFixtureSource() + "\n" + fs.readFileSync(
+ new URL("../features/chat/session/chat-navigation.ts", import.meta.url), "utf8",
+);
+const file=ts.createSourceFile("app-shell.tsx",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const handlers={};let effect="",reset="",navigate="",href="",calendar="",eventCallback="",openCalendar="";
 function visit(n){
  if(ts.isVariableDeclaration(n)&&n.name.getText(file)==="openLinkedCalendarEvent")eventCallback=n.initializer.getText(file);
- if(ts.isFunctionDeclaration(n)&&n.name?.text==="chatHref")href=n.getText(file);
+ if(ts.isFunctionDeclaration(n)&&n.name?.text==="chatHref")href=n.getText(file).replace(/^export /,"");
  if(ts.isFunctionDeclaration(n)&&n.name?.text==="openCalendar")openCalendar=n.getText(file);
  if(ts.isVariableDeclaration(n)&&n.name.getText(file)==="calendarOpen")calendar=n.initializer.getText(file);
  if(ts.isVariableDeclaration(n)&&n.name.getText(file)==="navigateChat")navigate=n.initializer.arguments[0].getText(file);

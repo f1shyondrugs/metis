@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createReferenceLookup, referenceMatches, uniqueChatReferences, type ReferenceResult } from "../lib/reference-search";
+import { createReferenceLookup, referenceMatches, uniqueChatReferences, type ReferenceResult } from "../shared/references/reference-search";
 
 test("chat references collapse message hits by chat identity without merging same-title chats or other kinds", () => {
   const hits: ReferenceResult[] = [

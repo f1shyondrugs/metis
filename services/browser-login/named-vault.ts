@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { seal, unseal } from "./credential-envelope.mjs";
-import { namedVaultMutation, type NamedVaultSummary, type VaultFieldSummary } from "../../lib/named-vault-contract";
-import { ProtectedLoginError } from "../../lib/protected-login-errors";
-import { consoleTargetInfo, type SavedLogin } from "../../lib/credential-vault";
+import { namedVaultMutation, type NamedVaultSummary, type VaultFieldSummary } from "../../features/settings/sections/named-vault-contract";
+import { ProtectedLoginError } from "../../server/auth/protected-login-errors";
+import { consoleTargetInfo, type SavedLogin } from "../../shared/contracts/credential-vault";
 
 type VaultRow = {
   id:string; title:string; kind:NamedVaultSummary["kind"]; target:string;

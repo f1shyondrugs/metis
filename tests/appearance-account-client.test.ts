@@ -6,15 +6,15 @@ import {
   type AppearanceAccountRecord,
   type AppearanceAccountSnapshot,
   type AppearanceStorageLike,
-} from "../lib/appearance-account-client";
+} from "../shared/ui/appearance-account-client";
 import {
   APPEARANCE_STORAGE_KEY,
   LEGACY_APPEARANCE_STORAGE_KEY,
   MAX_APPEARANCE_STATE_BYTES,
   createDefaultAppearanceState,
   type AppearanceState,
-} from "../lib/appearance-storage";
-import { type ThemeDefinition } from "../lib/appearance-theme";
+} from "../shared/ui/appearance-storage";
+import { type ThemeDefinition } from "../shared/ui/appearance-theme";
 
 function theme(name = "Custom", color = "#123456"): ThemeDefinition {
   return { format: "metis-theme", version: 1, name, mode: "dark", variables: { "--primary": color } };

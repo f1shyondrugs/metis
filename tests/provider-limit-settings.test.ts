@@ -7,9 +7,9 @@ const dir = mkdtempSync(path.join(os.tmpdir(), "metis-limit-settings-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AI_CHAT_ROOT: dir, AGENT_CWD: dir });
 after(() => rmSync(dir, { recursive: true, force: true }));
 test("authenticated setting defaults ON, validates booleans, persists and isolates accounts", async () => {
-  const auth = await import("../lib/auth");
+  const auth = await import("../server/auth/auth");
   const route = await import("../app/api/agent-settings/provider-limit/route");
-  const settings = await import("../lib/provider-rate-limit-settings");
+  const settings = await import("../server/providers/provider-rate-limit-settings");
   const a = auth.createUser("limit-owner-a", "fixture-password");
   const b = auth.createUser("limit-owner-b", "fixture-password");
   const session = auth.authenticateUser("limit-owner-a", "fixture-password")!;

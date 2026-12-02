@@ -1,7 +1,7 @@
 import test,{type TestContext} from "node:test";
 import assert from "node:assert/strict";
-import {NotebookPresenceConnection} from "../lib/notebook-presence-connection";
-import {notebookScrollPosition,notebookView} from "../lib/notebook-presence";
+import {NotebookPresenceConnection} from "../features/notebooks/notebook-presence-connection";
+import {notebookScrollPosition,notebookView} from "../features/notebooks/notebook-presence";
 
 class Socket {
  static OPEN=1;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {DateTime} from "luxon";
-import {allDayEventRange,nextAllDayDate,DEVICE_TIME_ZONE,calendarTimeZoneKey,calendarTimeZonePreference,calendarTimeZones,convertEventTimeZone,deviceCalendarTimeZone,eventEditorTimeZone,eventLocalDateTime,eventLocalValue,newCalendarEvent,validCalendarTimeZone} from "../lib/calendar/time-zone";
+import {allDayEventRange,nextAllDayDate,DEVICE_TIME_ZONE,calendarTimeZoneKey,calendarTimeZonePreference,calendarTimeZones,convertEventTimeZone,deviceCalendarTimeZone,eventEditorTimeZone,eventLocalDateTime,eventLocalValue,newCalendarEvent,validCalendarTimeZone} from "../shared/contracts/calendar/time-zone";
 test("all-day conversion enforces an exclusive end across date and DST boundaries",()=>{
  assert.deepEqual(allDayEventRange("2026-03-29T09:00","2026-03-29T10:00"),{start:"2026-03-29",end:"2026-03-30"});
  assert.deepEqual(allDayEventRange("2028-02-28","2028-02-28"),{start:"2028-02-28",end:"2028-02-29"});

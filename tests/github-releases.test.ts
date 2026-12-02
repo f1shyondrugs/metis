@@ -15,7 +15,7 @@ import {
   loadLocalUpdateIdentity,
   sameGitSha,
   type GithubRelease,
-} from "../lib/github-releases";
+} from "../server/updates/github-releases";
 
 const execFileAsync = promisify(execFile);
 

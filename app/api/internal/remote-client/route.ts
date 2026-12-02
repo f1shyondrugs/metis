@@ -1,8 +1,8 @@
-import { getJob } from "@/lib/db-jobs";
-import { collectRemoteClientEvents, requestRemoteClientWithApproval } from "@/lib/remote-client-gateway";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { listRemoteClients } from "@/lib/remote-clients";
-import { bearerTokenMatches } from "@/lib/security";
+import { getJob } from "@/server/db/db-jobs";
+import { collectRemoteClientEvents, requestRemoteClientWithApproval } from "@/server/devices/remote-client-gateway";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { listRemoteClients } from "@/server/devices/remote-clients";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -11,8 +11,8 @@ for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOK
 
 test("RAM queue transitions, owner override and normal scheduler guards", async t => {
   const [store, jobs, { getDatabase }, { POST }, labels] = await Promise.all([
-    import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/sqlite"),
-    import("../app/api/runs/memory-override/route"), import("../lib/memory-queue"),
+    import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/db/sqlite"),
+    import("../app/api/runs/memory-override/route"), import("../features/agents/memory-queue"),
   ]);
   const db = getDatabase();
   t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { modelAccountGroups, modelAccountKey, modelMatchesAccount } from "../lib/model-account-groups";
+import { modelAccountGroups, modelAccountKey, modelMatchesAccount } from "../shared/model-picker/model-account-groups";
 
 const models = [
  { id:"codex:personal:shared-model", providerId:"codex", providerName:"Codex", connectionId:"personal", connectionLabel:"Personal" },

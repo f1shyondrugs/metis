@@ -6,9 +6,9 @@ import { isolationFixture } from "./isolation-fixture";
 const fixture = isolationFixture(true);
 test("legacy mappings are guarded without changing root admin access or DB rows", async (t) => {
   try {
-    const { getDatabase } = await import("../lib/sqlite");
-    const { config } = await import("../lib/config");
-    const { requireUserExecutionIdentity, getUserExecutionIdentity, getUserAccess, ensureUserAccess, isHostAdmin } = await import("../lib/user-access");
+    const { getDatabase } = await import("../server/db/sqlite");
+    const { config } = await import("../server/runtime/config");
+    const { requireUserExecutionIdentity, getUserExecutionIdentity, getUserAccess, ensureUserAccess, isHostAdmin } = await import("../server/auth/user-access");
     const db = getDatabase();
     const user = (id: string, admin = false, username = id) => db.prepare(
       "INSERT INTO users(id, username, password_hash, created_at, is_admin) VALUES(?, ?, 'test', ?, ?)"
@@ -94,8 +94,8 @@ test("legacy mappings are guarded without changing root admin access or DB rows"
     finally { Object.defineProperty(process, "platform", platform); }
     assert.equal(requireUserExecutionIdentity("admin").uid, 0);
     // Root is a valid configured workspace, without provisioning/chown of the volume.
-    const { resolveManagedWorkspaceRoot } = await import("../lib/user-access");
-    const { getUserAgentCwd } = await import("../lib/mcp");
+    const { resolveManagedWorkspaceRoot } = await import("../server/auth/user-access");
+    const { getUserAgentCwd } = await import("../server/runtime/mcp");
     assert.equal(resolveManagedWorkspaceRoot(" / "), "/");
     ensureUserAccess("admin", "/", "root");
     user("otheradmin", true);

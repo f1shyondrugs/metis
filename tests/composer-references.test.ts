@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   composerMentionQuery, composerMentionTokens, replaceComposerMention,
   composerIsComposing, composerReferenceKeyAction,
-} from "../lib/composer-references";
+} from "../shared/references/composer-references";
 
 test("queries use real @ boundaries and UTF-16 caret offsets", () => {
   const text = "😀 **bold**\n(@Straße";

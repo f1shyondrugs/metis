@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getRemoteClient } from "@/lib/remote-clients";
-import { requestRemoteClient } from "@/lib/remote-client-gateway";
-import { normalizeDesktopPermissionStatus, parseHelperPermissionOutput } from "@/lib/remote-desktop-permissions";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getRemoteClient } from "@/server/devices/remote-clients";
+import { requestRemoteClient } from "@/server/devices/remote-client-gateway";
+import { normalizeDesktopPermissionStatus, parseHelperPermissionOutput } from "@/server/devices/remote-desktop-permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canonicalizeToolPart } from "../lib/providers/tool-events";
-import { providerExecution } from "../lib/providers/run-kind";
-import { listProviderDefinitions } from "../lib/providers/registry";
+import { canonicalizeToolPart } from "../server/providers/tool-events";
+import { providerExecution } from "../server/providers/run-kind";
+import { listProviderDefinitions } from "../server/providers/registry";
 
 test("canonicalizeToolPart marks gateway tools as mcp source", () => {
   const tool = canonicalizeToolPart({ id: "1", name: "list_directory", status: "running" });

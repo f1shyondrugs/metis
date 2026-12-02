@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   getProviderConnectionSecret,
   markProviderConnection,
-} from "@/lib/provider-connections";
-import { refreshProviderModels } from "@/lib/providers/discovery";
+} from "@/server/providers/provider-connections";
+import { refreshProviderModels } from "@/server/providers/discovery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

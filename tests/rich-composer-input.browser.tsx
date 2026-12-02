@@ -4,8 +4,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { RichComposerInput, composerPlainText } from "../components/rich-composer-input";
-import type { ComposerMentionQuery } from "../lib/composer-references";
+import { RichComposerInput, composerPlainText } from "../features/chat/composer/rich-composer-input";
+import type { ComposerMentionQuery } from "../shared/references/composer-references";
 
 const results: string[] = [];
 function check(condition: unknown, message: string) {

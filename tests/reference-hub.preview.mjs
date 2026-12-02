@@ -7,11 +7,11 @@ import {createRequire} from 'node:module';
 import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
 import {notesNavigationHarnessSource} from './project-notes-navigation-harness.mjs';
-import {importWorkerModule} from '../lib/worker-module.mjs';
+import {importWorkerModule} from '../server/runtime/worker-module.mjs';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'metis-reference-ui-'));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd(),CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,'chat.sqlite'),AGENT_CWD:root,CHAT_LEGACY_HEADER_AUTH:'false'});
 const [{createUser,authenticateUser},store,notesModule,issues,route]=await Promise.all([
- importWorkerModule('../lib/auth.ts'),importWorkerModule('../lib/db-store.ts'),importWorkerModule('../lib/shared-context.ts'),importWorkerModule('../lib/issues.ts'),importWorkerModule('../app/api/references/route.ts')]);
+ importWorkerModule('../auth/auth.ts'),importWorkerModule('../db/db-store.ts'),importWorkerModule('../agents/shared-context.ts'),importWorkerModule('../notebooks/issues.ts'),importWorkerModule('../../app/api/references/route.ts')]);
 const owner=createUser('synthetic-reference-ui','SYNTHETIC-LOCAL-ONLY').id,token=authenticateUser('synthetic-reference-ui','SYNTHETIC-LOCAL-ONLY').token,stamp=new Date().toISOString();
 const chat=store.createChat('Unrelated conversation',undefined,owner);
 chat.messages=Array.from({length:20},(_,i)=>({id:'message-'+i,role:'user',content:'bodyonlyneedle',createdAt:stamp}));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isDockerEnv, rewriteDockerServiceUrl } from "../lib/docker-urls.mjs";
+import { isDockerEnv, rewriteDockerServiceUrl } from "../shared/contracts/docker-urls.mjs";
 
 test("isDockerEnv accepts common truthy flags", () => {
   assert.equal(isDockerEnv({ METIS_DOCKER: "1" }), true);

@@ -1,4 +1,4 @@
-import {requireProtectedInput} from "../lib/protected-login-contract";
+import {requireProtectedInput} from "../server/auth/protected-login-contract";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,8 +10,8 @@ import net from "node:net";
 import {execFileSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {SavedBrowserLogins} from "../services/browser-login/core";
-import {signBrowserUserAction,verifyBrowserUserAction} from "../lib/browser-user-capability";
-import {browserLoginSameOrigin} from "../lib/browser-login-client";
+import {signBrowserUserAction,verifyBrowserUserAction} from "../server/workspaces/browser-user-capability";
+import {browserLoginSameOrigin} from "../server/workspaces/browser-login-client";
 
 test("real HTTPS browser: secure input, encrypted save, automatic per-owner/per-origin reuse, update/delete and no model secret",async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-saved-login-test-"));

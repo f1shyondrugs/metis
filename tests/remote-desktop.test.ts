@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RemoteDesktopEvent } from "../lib/remote-desktop-events";
+import type { RemoteDesktopEvent } from "../server/devices/remote-desktop-events";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -13,15 +13,15 @@ test("passive desktop API, compatible clients and live activity preserve account
     CHAT_DB_PATH: path.join(root, "chat.sqlite"), AI_CHAT_MCP_STATE_DIR: path.join(root, "mcp-state"),
     AI_CHAT_SECRETS_KEY: "desktop-test-only", NODE_ENV: "test", MCP_BEARER_TOKEN: "desktop-test-only",
     AI_CHAT_TEST_BYPASS_LEASE: "1" });
-  const auth = await import("../lib/auth"), clients = await import("../lib/remote-clients");
-  const gateway = await import("../lib/remote-client-gateway"), store = await import("../lib/db-store");
-  const jobs = await import("../lib/db-jobs"), events = await import("../lib/remote-desktop-events");
-  const { createDesktopCapture } = await import("../lib/remote-desktop-capture");
+  const auth = await import("../server/auth/auth"), clients = await import("../server/devices/remote-clients");
+  const gateway = await import("../server/devices/remote-client-gateway"), store = await import("../server/db/db-store");
+  const jobs = await import("../server/db/db-jobs"), events = await import("../server/devices/remote-desktop-events");
+  const { createDesktopCapture } = await import("../server/devices/remote-desktop-capture");
   const api = await import("../app/api/remote-clients/[id]/desktop/route");
   const live = await import("../app/api/remote-clients/live/route");
   const internal = await import("../app/api/internal/remote-client/route");
-  const { chooseDesktopClient, desktopUnavailableReason } = await import("../lib/remote-desktop-view");
-  const db = (await import("../lib/sqlite")).getDatabase();
+  const { chooseDesktopClient, desktopUnavailableReason } = await import("../features/workspace/desktops/remote-desktop-view");
+  const db = (await import("../server/db/sqlite")).getDatabase();
   const owner = auth.createUser("desktop-owner", "test-password"), other = auth.createUser("desktop-other", "test-password");
   const session = auth.authenticateUser("desktop-owner", "test-password")!;
   const otherSession = auth.authenticateUser("desktop-other", "test-password")!;

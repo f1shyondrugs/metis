@@ -1,7 +1,7 @@
 /** Actual components, synthetic bridge/data only. No native or account actions. */
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {DesktopOverlay,type OverlayItem,type OverlayState} from "../components/desktop-overlay";
+import {DesktopOverlay,type OverlayItem,type OverlayState} from "../features/devices/desktop-overlay";
 
 // Exercise live accessibility changes without changing the host OS preference.
 // The same hook drives the renderer's CSS flag and the graph RAF cancellation.

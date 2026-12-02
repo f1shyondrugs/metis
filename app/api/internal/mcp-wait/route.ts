@@ -1,7 +1,7 @@
-import { runAgentTimedWait } from "@/lib/agent-wait";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { getChat } from "@/lib/db-store";
-import { bearerTokenMatches } from "@/lib/security";
+import { runAgentTimedWait } from "@/server/agents/agent-wait";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { getChat } from "@/server/db/db-store";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

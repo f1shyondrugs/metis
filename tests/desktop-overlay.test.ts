@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDesktopOverlay, assertOverlayJson, summarizeDesktopOverlay, DESKTOP_OVERLAY_INPUT_SCHEMA } from "../lib/mcp-core/desktop-overlay.mjs";
-import { hydrateDesktopOverlay, type OverlayItem, type OverlayState } from "../lib/desktop-overlay";
-import { parseGraphDocument } from "../lib/graph-spec";
-import { validateDesktopOverlayTarget } from "../lib/remote-security";
+import { normalizeDesktopOverlay, assertOverlayJson, summarizeDesktopOverlay, DESKTOP_OVERLAY_INPUT_SCHEMA } from "../packages/mcp-gateway/src/tools/devices/desktop-overlay.mjs";
+import { hydrateDesktopOverlay, type OverlayItem, type OverlayState } from "../server/devices/desktop-overlay";
+import { parseGraphDocument } from "../shared/visualization/graph-spec";
+import { validateDesktopOverlayTarget } from "../server/devices/remote-security";
 
 const rect = { id:"a",type:"rect",x:0,y:0,width:100,height:100 };
 const card = (content: unknown) => ({ ...rect,type:"card",content });

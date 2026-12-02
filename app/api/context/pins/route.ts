@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getChatNotePins, getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { listNotes } from "@/lib/shared-context";
-import { applyPinUpdate, effectivePins, listPinChats, pinIds, pinUpdateNeedsWorker, type PinUpdate } from "@/lib/note-pins";
-import { updateNotePinsOffThread } from "@/lib/chat-page-loader";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getChatNotePins, getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { listNotes } from "@/server/agents/shared-context";
+import { applyPinUpdate, effectivePins, listPinChats, pinIds, pinUpdateNeedsWorker, type PinUpdate } from "@/server/notebooks/note-pins";
+import { updateNotePinsOffThread } from "@/server/chats/chat-page-loader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

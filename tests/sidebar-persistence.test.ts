@@ -1,8 +1,9 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const shellSource = readShellSource();
 
 test("mobile sidebar stays open when selecting or creating a chat", () => {
   const sidebarStart = shellSource.indexOf("renderChat={(chat) => {");
@@ -14,12 +15,10 @@ test("mobile sidebar stays open when selecting or creating a chat", () => {
 });
 
 test("loading or creating a chat does not implicitly dismiss the mobile sidebar", () => {
-  const applyStart = shellSource.indexOf("const applySnapshot = useCallback");
-  const prefetchStart = shellSource.indexOf("const prefetchChat = useCallback", applyStart);
-  assert.ok(applyStart >= 0 && prefetchStart > applyStart, "chat navigation helpers should be present");
-  const chatNavigationSource = shellSource.slice(applyStart, prefetchStart);
-
-  assert.doesNotMatch(chatNavigationSource, /setMobileNavOpen\(false\)/);
+  const switchModule = readFileSync(new URL("../features/chat/session/use-chat-switch.tsx", import.meta.url), "utf8");
+  assert.match(switchModule, /const openDraft = useCallback/);
+  assert.match(switchModule, /const loadChat = useCallback/);
+  assert.doesNotMatch(switchModule, /setMobileNavOpen\(false\)/);
 });
 
 test("route synchronization does not override an open mobile sidebar", () => {

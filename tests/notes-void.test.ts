@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const notes = readFileSync(new URL("../components/notes-void.tsx", import.meta.url), "utf8");
-const pinned = readFileSync(new URL("../components/pinned-notes-panel.tsx", import.meta.url), "utf8");
+const notes = readFileSync(new URL("../features/notebooks/notes-void.tsx", import.meta.url), "utf8");
+const pinned = readFileSync(new URL("../features/notebooks/pinned-notes-panel.tsx", import.meta.url), "utf8");
 
 test("empty note body can start a move without blocking text clicks", () => {
   assert.match(notes, /const fromEditorEmpty = Boolean\(target\.closest\("\.editable-markdown"\)\) && !fromContent/);
@@ -56,7 +56,7 @@ test("loading and empty overlays do not capture pan or wheel on the notes surfac
 });
 
 test("note saves keep confirmed base separate and expose field-wise conflicts", async () => {
-  const source = readFileSync(new URL("../lib/note-save-state.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../features/notebooks/note-save-state.ts", import.meta.url), "utf8");
   assert.match(source, /enqueueNoteSave/);
   assert.match(source, /noteConflictFields/);
   assert.match(notes, /confirmedNotesRef/);

@@ -11,11 +11,11 @@ process.env.AGENT_CWD = data;
 process.env.AI_CHAT_ROOT = data;
 delete process.env.METIS_AI_BOOTSTRAP_PASSWORD;
 delete process.env.CHAT_PASSWORD;
-after(async () => { (await import("../lib/sqlite")).getDatabase().close(); rmSync(data, { recursive: true, force: true }); });
+after(async () => { (await import("../server/db/sqlite")).getDatabase().close(); rmSync(data, { recursive: true, force: true }); });
 
 test("opening chat share settings reads without publishing or reactivating a link", async () => {
-  const auth = await import("../lib/auth");
-  const db = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth");
+  const db = await import("../server/db/db-store");
   const { GET, PATCH } = await import("../app/api/chats/[id]/share/route");
   const user = auth.createUser("sharing-owner", "synthetic-account-password");
   const session = auth.authenticateUser(user.username, "synthetic-account-password")!.token;
@@ -55,7 +55,7 @@ test("opening chat share settings reads without publishing or reactivating a lin
 });
 
 test("new shares include every content category while existing explicit and legacy choices stay intact", async () => {
-  const auth=await import("../lib/auth"),db=await import("../lib/db-store");
+  const auth=await import("../server/auth/auth"),db=await import("../server/db/db-store");
   const user=auth.createUser("share-defaults-owner","synthetic-account-password");
   const chat=db.createChat("Defaults",undefined,user.id);
   db.appendMessage(chat.id,{id:"assistant",role:"assistant",content:"Response",thinking:"Reasoning",suggestions:["Next"]},user.id);
@@ -72,7 +72,7 @@ test("new shares include every content category while existing explicit and lega
 });
 
 test("the public view and private clone share only opted-in chat content, never runtime state", async () => {
-  const auth = await import("../lib/auth"), db = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth"), db = await import("../server/db/db-store");
   const owner = auth.createUser("projection-owner", "synthetic-account-password");
   const visitor = auth.createUser("projection-visitor", "synthetic-account-password");
   const source = db.createChat("Public projection QA", undefined, owner.id);
@@ -139,8 +139,8 @@ test("the public view and private clone share only opted-in chat content, never 
 });
 
 test("chat share settings require the authenticated owning account", async () => {
-  const auth = await import("../lib/auth");
-  const db = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth");
+  const db = await import("../server/db/db-store");
   const { GET } = await import("../app/api/chats/[id]/share/route");
   const owner = auth.createUser("private-sharing-owner", "synthetic-account-password");
   const other = auth.createUser("private-sharing-other", "synthetic-account-password");
@@ -155,12 +155,12 @@ test("chat share settings require the authenticated owning account", async () =>
 });
 
 test("chat social previews are generated only for active passwordless shares", async () => {
-  const auth = await import("../lib/auth");
-  const db = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth");
+  const db = await import("../server/db/db-store");
   const { GET, PATCH, DELETE } = await import("../app/api/chats/[id]/share/route");
   const { GET: publicGet, POST: publicPost } = await import("../app/api/share/route");
-  const { sharedChatMetadata: metadata } = await import("../lib/chat-share-metadata");
-  const { saveVerifiedPublicBaseUrl } = await import("../lib/public-base-settings");
+  const { sharedChatMetadata: metadata } = await import("../server/chats/chat-share-metadata");
+  const { saveVerifiedPublicBaseUrl } = await import("../server/settings/public-base-settings");
   const { GET: image } = await import("../app/share/opengraph-image/route");
   const sharp = (await import("sharp")).default;
   saveVerifiedPublicBaseUrl({ state: "configured", url: "https://metis.example.com" });

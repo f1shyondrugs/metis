@@ -1,9 +1,9 @@
 import test from "node:test";
-import {ProtectedBrowserRouting} from "../lib/protected-browser-routing";
+import {ProtectedBrowserRouting} from "../server/auth/protected-browser-routing";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
-const source = fs.readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const source = fs.readFileSync(new URL("../features/workspace/browser/use-browser-workspace.ts", import.meta.url), "utf8");
 const tree = ts.createSourceFile("shell.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function find(predicate: (n: ts.Node) => boolean) { let found: ts.Node | undefined; function walk(n: ts.Node) { if (!found && predicate(n)) found = n; ts.forEachChild(n, walk); } walk(tree); assert.ok(found); return found!; }
 function evaluate(fn: ts.Node, context: Record<string, unknown>) { const js = ts.transpileModule("const callback=" + fn.getText(tree), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText; return new Function(...Object.keys(context), js + ";return callback;")(...Object.values(context)); }

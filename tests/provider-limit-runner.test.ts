@@ -3,21 +3,21 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-limit-runner-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"),
   AI_CHAT_ROOT: dir, AGENT_CWD: dir, AI_CHAT_PROVIDER_LIMIT_WAITER: "1", AI_CHAT_SECRETS_KEY: "00".repeat(32) });
 for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[name];
 after(() => rmSync(dir, { recursive: true, force: true }));
 async function fixture(t: import("node:test").TestContext) {
-  const sqlite = await import("../lib/sqlite");
-  const connections = await import("../lib/provider-connections");
-  const store = await import("../lib/db-store");
-  const jobs = await import("../lib/db-jobs");
-  const { codexAdapter } = await import("../lib/providers/adapters/codex");
-  const { runAlternativeProviderJob } = await import("../lib/providers/runner");
-  const settings = await import("../lib/provider-rate-limit-settings");
-  const sessions = await import("../lib/providers/session-bindings");
+  const sqlite = await import("../server/db/sqlite");
+  const connections = await import("../server/providers/provider-connections");
+  const store = await import("../server/db/db-store");
+  const jobs = await import("../server/db/db-jobs");
+  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { runAlternativeProviderJob } = await import("../server/providers/runner");
+  const settings = await import("../server/providers/provider-rate-limit-settings");
+  const sessions = await import("../server/providers/session-bindings");
   const userId = crypto.randomUUID();
   sqlite.getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")
     .run(userId, userId, "unused", new Date().toISOString());
@@ -83,8 +83,8 @@ for (const scenario of ["disabled", "foreign", "unknown-reset"] as const) {
 }
 test("AI SDK error-stream wrapping preserves real Retry-After evidence", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-10T10:00:00Z") });
-  const { consumeAiStream } = await import("../lib/providers/adapters/provider-support");
-  const { providerRateLimit } = await import("../lib/provider-rate-limit");
+  const { consumeAiStream } = await import("../server/providers/adapters/provider-support");
+  const { providerRateLimit } = await import("../server/providers/provider-rate-limit");
   const stream = { fullStream: (async function* () {
     yield { type: "error", error: Object.assign(new Error("API limit"), { statusCode: 429, responseHeaders: { "retry-after": "18000" } }) };
   })(), usage: Promise.resolve({}) } as unknown as Parameters<typeof consumeAiStream>[0];

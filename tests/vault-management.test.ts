@@ -9,7 +9,7 @@ import {EventEmitter} from "node:events";
 
 const dir=mkdtempSync(path.join(os.tmpdir(),"metis-vault-management-"));
 Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,METIS_PROTECTED_LOGIN_MODE:"trusted-root",METIS_NATIVE_ISOLATION:"0"});
-const imports=Promise.all([import("../services/browser-login/core"),import("../lib/auth"),import("../app/api/browser/saved-logins/route"),import("../lib/protected-login-errors")]);
+const imports=Promise.all([import("../services/browser-login/core"),import("../server/auth/auth"),import("../app/api/browser/saved-logins/route"),import("../server/auth/protected-login-errors")]);
 after(()=>rmSync(dir,{recursive:true,force:true}));
 test("manual additions use the existing owner/origin-bound encrypted vault without overwriting entries",async()=>{
  const [{SavedBrowserLogins},,,{ProtectedLoginError}]=await imports;

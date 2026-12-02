@@ -1,9 +1,7 @@
 /**
  * Public module boundary for the AIO agent platform's MCP gateway.
  *
- * The implementation remains in lib/mcp-core while consumers migrate to this
- * package boundary. Keeping this adapter small makes the runtime import stable
- * for the Next.js app, worker, and future standalone gateway process.
+ * Keep the public API stable as the dispatch, transport and tool modules evolve.
  */
 export {
   CallToolRequestSchema,
@@ -21,4 +19,4 @@ export {
   updateMcpEnvironment,
   tools,
   visibleToolsForContext,
-} from "../../lib/mcp-core/gateway-core.mjs";
+} from "./src/dispatch/gateway-core.mjs";

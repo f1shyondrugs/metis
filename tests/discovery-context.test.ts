@@ -6,7 +6,7 @@ import {
   mergeDiscoveredContextWindow,
   parseDiscoveredModel,
   providerAdvertisedOptions,
-} from "../lib/providers/discovery";
+} from "../server/providers/discovery";
 
 test("parseDiscoveredModel keeps API context windows and does not infer", () => {
   const grok = parseDiscoveredModel({

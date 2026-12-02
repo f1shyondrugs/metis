@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCpuSampler } from "../lib/server-cpu";
+import { createCpuSampler } from "../server/runtime/server-cpu";
 const stat=(user:number,idle:number,cores=[`cpu0 ${user} 0 0 ${idle} 0 0 0 0`],guest=0)=>[`cpu ${user} 0 0 ${idle} 0 0 0 0 ${guest} 0`,...cores,"intr 123"].join("\n");
 
 test("logical CPU intervals start unknown and guest counters are not counted twice",()=>{

@@ -1,5 +1,5 @@
 import fs from "node:fs";import os from "node:os";import path from "node:path";import http from "node:http";import {createRequire} from "node:module";
-import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../lib/worker-module.mjs";
+import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../server/runtime/worker-module.mjs";
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-notebook-links-ui-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd(),CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,AI_CHAT_SECRETS_KEY:Buffer.alloc(32,4).toString("hex")});
 const [auth,notes,sharing,privatePreview,publicNotes]=await Promise.all(["./auth.ts","./shared-context.ts","./note-sharing.ts","../app/api/internal-link-preview/route.ts","../app/api/shared-notes/[token]/route.ts"].map(p=>importWorkerModule(p)));

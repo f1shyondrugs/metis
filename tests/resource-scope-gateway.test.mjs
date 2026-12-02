@@ -13,7 +13,7 @@ test("actual gateway survives a child OOM and kills timed-out descendants",{
   AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",MCP_BEARER_TOKEN:"synthetic-scope-test",
   MCP_ALLOW_ROOT_AGENTS:"1",MCP_IS_HOST_ADMIN:"1",MCP_OS_UID:"0",MCP_OS_GID:"0",
   MCP_OS_USERNAME:"root",MCP_AGENT_CWD:root,METIS_TOOL_MEMORY_MAX_MB:"96"});
- const {dispatchGatewayTool}=await import("../lib/mcp-core/gateway-core.mjs");
+ const {dispatchGatewayTool}=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  const context={userId:"synthetic-scope-owner",isHostAdmin:true,runtimeMode:"agent",uid:0,gid:0,
   osUsername:"root",home:root,workspaceRoot:root,allowRoot:true};
  const call=async(command,timeout=5)=>{

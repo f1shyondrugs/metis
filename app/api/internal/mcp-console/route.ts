@@ -1,7 +1,7 @@
-import {bearerTokenMatches} from "@/lib/security";
-import {internalRunLeaseAuthorized} from "@/lib/internal-run-lease";
-import {getJob} from "@/lib/db-jobs";
-import {browserLoginRequest} from "@/lib/browser-login-client";
+import {bearerTokenMatches} from "@/server/auth/security";
+import {internalRunLeaseAuthorized} from "@/server/runtime/internal-run-lease";
+import {getJob} from "@/server/db/db-jobs";
+import {browserLoginRequest} from "@/server/workspaces/browser-login-client";
 import {z} from "zod";
 export const runtime="nodejs";
 export async function POST(req:Request){

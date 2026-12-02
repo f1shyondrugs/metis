@@ -3,7 +3,7 @@ import test from "node:test";
 import {mkdtempSync,rmSync,readdirSync,readFileSync,writeFileSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {createResearchWorkflow} from "../lib/mcp-core/research-workflow.mjs";
+import {createResearchWorkflow} from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-report-canvas-state-"));
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 const context={userId:"owner",chatId:"chat",jobId:"run",modeId:"deep-research"};

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compileGraphExpression, parseGraphDocument } from "../lib/graph-spec";
-import { parseChartDocument } from "../lib/chart-spec";
-import { PUBLIC_GRAPH_TEXT, publicChartDocument, publicGraphDocument, publicVisualizationColor } from "../lib/public-visualization";
+import { compileGraphExpression, parseGraphDocument } from "../shared/visualization/graph-spec";
+import { parseChartDocument } from "../shared/visualization/chart-spec";
+import { PUBLIC_GRAPH_TEXT, publicChartDocument, publicGraphDocument, publicVisualizationColor } from "../shared/visualization/public-visualization";
 
 const numeric = (source: string, names: string[] = []) => compileGraphExpression(source, names, { numericOnly: true });
 

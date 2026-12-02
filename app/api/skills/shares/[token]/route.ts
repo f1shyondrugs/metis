@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getSharedSkill, importSharedSkill } from "@/lib/skill-sharing";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getSharedSkill, importSharedSkill } from "@/server/skills/skill-sharing";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ token: string }> };

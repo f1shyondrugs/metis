@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";import test from "node:test";import {mkdtempSync,rmSync} from "node:fs";import os from "node:os";import path from "node:path";import {randomUUID} from "node:crypto";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-convert-safety-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,METIS_AI_BOOTSTRAP_PASSWORD:""});
-const modules=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/shared-context"),import("../lib/sqlite"),import("../lib/projects"),import("../lib/document-conversion")]);
+const modules=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/agents/shared-context"),import("../server/db/sqlite"),import("../server/projects/projects"),import("../server/workspaces/document-conversion")]);
 test.after(async()=>{const[,,,sql]=await modules;sql.getDatabase().close();rmSync(root,{recursive:true,force:true});});
 test("project scope, note subfiles and metadata survive conversions; revoked access blocks replay",async()=>{
  const[auth,store,notes,sql,projects,convert]=await modules;

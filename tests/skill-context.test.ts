@@ -4,8 +4,8 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "nod
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { buildSkillContext } from "../lib/skill-context";
-import { isAlwaysOnSkill, listInstalledSkills, projectSkillSettings, skillsCatalogPrompt } from "../lib/skills";
+import { buildSkillContext } from "../server/skills/skill-context";
+import { isAlwaysOnSkill, listInstalledSkills, projectSkillSettings, skillsCatalogPrompt } from "../server/skills/skills";
 
 test("Skill Creator content is injected on every turn and explicit overrides remain effective", () => {
   for (const message of ["Hello", "Continue the previous task", "Redesign the UI"]) {
@@ -34,11 +34,11 @@ test("fresh installation injects the bundled Creator before the provider user tu
     writeFileSync(path.join(root, "skills-lock.json"), JSON.stringify({ version: 1, skills: { "skill-creator": record } }));
     const script = [
       "import assert from 'node:assert/strict';",
-      "import skillModule from './lib/skills.ts';",
-      "import contextModule from './lib/skill-context.ts';",
-      "import providerModule from './lib/providers/prompt-context.ts';",
-      "import dbModule from './lib/db-store.ts';",
-      "import sqlModule from './lib/sqlite.ts';",
+      "import skillModule from './server/skills/skills.ts';",
+      "import contextModule from './server/skills/skill-context.ts';",
+      "import providerModule from './server/providers/prompt-context.ts';",
+      "import dbModule from './server/db/db-store.ts';",
+      "import sqlModule from './server/db/sqlite.ts';",
       "sqlModule.getDatabase().prepare(\"INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,?)\").run('fresh-owner','fresh-owner','fixture-only',new Date().toISOString());",
       "const chat=dbModule.createChat('Fresh chat', undefined, 'fresh-owner');",
       "const prompt=providerModule.buildProviderPrompt({job:{chatId:chat.id,userId:'fresh-owner',message:'Hello',modeId:'agent',attachments:[]},toolNames:['read_file']});",
@@ -77,8 +77,8 @@ test("registered learned packages are discoverable on the next turn without beco
     const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
       import assert from 'node:assert/strict';
       import { writeFileSync } from 'node:fs';
-      import skillModule from './lib/skills.ts';
-      import contextModule from './lib/skill-context.ts';
+      import skillModule from './server/skills/skills.ts';
+      import contextModule from './server/skills/skill-context.ts';
       const first = contextModule.buildSkillContext('Hello');
       assert.match(first, /tested-workflow .*SKILL.md/);
       assert.doesNotMatch(first, /Always-on skill tested-workflow/);

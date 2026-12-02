@@ -1,5 +1,5 @@
-import { shareImageResponse } from "@/lib/share-og-image";
-import { CHAT_SHARE_DESCRIPTION, publicChatShareTitle } from "@/lib/chat-share-metadata";
+import { shareImageResponse } from "@/server/chats/share-og-image";
+import { CHAT_SHARE_DESCRIPTION, publicChatShareTitle } from "@/server/chats/chat-share-metadata";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

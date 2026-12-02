@@ -3,8 +3,8 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { ProviderAcceptancePanel, acceptanceCounts } from "../components/provider-acceptance-panel";
-import type { AcceptanceTarget } from "../lib/providers/acceptance";
+import { ProviderAcceptancePanel, acceptanceCounts } from "../features/settings/sections/provider-acceptance-panel";
+import type { AcceptanceTarget } from "../server/providers/acceptance";
 
 Object.assign(globalThis, { React });
 
@@ -36,7 +36,7 @@ test("counts preserve all five outcomes without treating blocked as passed", () 
 });
 
 test("safety wiring keeps opt-in, bounded requests, abort cleanup and passive downloads explicit", () => {
-  const source = readFileSync(new URL("../components/provider-acceptance-panel.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../features/settings/sections/provider-acceptance-panel.tsx", import.meta.url), "utf8");
   assert.match(source, /useState<string\[\]>\(\[\]\)/);
   assert.match(source, /confirmLive: true/);
   assert.match(source, /maxTurns >= 1 && maxTurns <= 20/);

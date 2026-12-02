@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { cancelTeamGeneration, getTeamGeneration, startTeamGeneration } from "@/lib/team-presets";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { cancelTeamGeneration, getTeamGeneration, startTeamGeneration } from "@/server/projects/team-presets";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {

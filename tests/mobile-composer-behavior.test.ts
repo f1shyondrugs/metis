@@ -1,9 +1,8 @@
+import { readShellFixtureSource, readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
-const toolGroup = readFileSync(new URL("../components/tool-call-chip.tsx", import.meta.url), "utf8");
+const shell = readShellSource();
 
 test("agent mode control is desktop-only in the composer controls", () => {
   const start = shell.indexOf('aria-label={`Agent mode: ${selectedMode.name}`}');
@@ -13,9 +12,10 @@ test("agent mode control is desktop-only in the composer controls", () => {
 });
 
 test("opening a chat on mobile blurs the composer instead of opening the keyboard", () => {
-  const start = shell.indexOf("const loadChat = useCallback");
+  const implementation = readShellFixtureSource();
+  const start = implementation.indexOf("const loadChat = useCallback");
   assert.ok(start >= 0);
-  const snippet = shell.slice(start, start + 900);
+  const snippet = implementation.slice(start, start + 900);
   assert.match(snippet, /matchMedia\("\(max-width: 767px\), \(pointer: coarse\)"\)/);
   assert.match(snippet, /textareaRef\.current\?\.blur\(\)/);
   assert.match(snippet, /setComposerFocused\(false\)/);
@@ -36,26 +36,4 @@ test("mobile keyboard positioning compensates only for viewport area not already
   assert.match(shell, /composerFocused && \"max-md:fixed/);
 });
 
-test("created-entity embeds render outside the collapsible edit/tool activity", () => {
-  const activityStart = toolGroup.indexOf("const activityRunning");
-  const activityBranch = toolGroup.indexOf("{regularEntries.length === 1", activityStart);
-  const groupOpen = toolGroup.indexOf("{groupOpen ? (", activityStart);
-  const regularNested = toolGroup.indexOf("{regularEntries.map((tool, index) => (", groupOpen);
-  assert.ok(activityStart >= 0 && activityBranch > activityStart);
-  for (const surface of ["planTools", "noteTools", "automationTools", "canvasTools", "todoTools"]) {
-    const marker = `{${surface}.map((tool`;
-    const position = toolGroup.indexOf(marker, activityStart);
-    assert.ok(position > activityStart && position < activityBranch, `${surface} should be outside the group`);
-    assert.equal(toolGroup.slice(groupOpen, regularNested).includes(marker), false);
-  }
-  assert.ok(groupOpen >= 0 && regularNested > groupOpen);
-  assert.equal(toolGroup.slice(groupOpen, regularNested).includes("canvasTools"), false);
-});
-
-test("an embed and read_file keep the embed outside the collapsible group", () => {
-  const activityStart = toolGroup.indexOf("const activityRunning");
-  const embedBeforeGroup = toolGroup.indexOf("{planTools.map((tool", activityStart);
-  const regularNested = toolGroup.indexOf("{regularEntries.map((tool, index) => (", toolGroup.indexOf("{groupOpen ? (", activityStart));
-  assert.ok(embedBeforeGroup >= 0 && embedBeforeGroup < regularNested);
-  assert.match(toolGroup.slice(regularNested), /renderTool\(tool, true\)/);
-});
+// Artifact visibility and mixed tool groups are rendered in tool-call-group.test.tsx.

@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { listChatsForUser } from "@/lib/db-store";
-import { getProject } from "@/lib/projects";
-import { listProjectAgents } from "@/lib/project-team";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { listChatsForUser } from "@/server/db/db-store";
+import { getProject } from "@/server/projects/projects";
+import { listProjectAgents } from "@/server/projects/project-team";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

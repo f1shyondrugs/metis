@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { workspaceFileDownload } from "../lib/workspace-file-download";
+import { workspaceFileDownload } from "../server/workspaces/workspace-file-download";
 
 test("file downloads preserve binary bytes, complete large text, empty files and Unicode names", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-file-download-"));

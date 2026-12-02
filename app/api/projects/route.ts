@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { captureApiError } from "@/lib/error-logs";
-import { transaction } from "@/lib/sqlite";
-import { importTeamDraft } from "@/lib/team-presets";
-import { createProjectTeamPreset } from "@/lib/project-team";
-import { createProject, listProjects, searchProjects } from "@/lib/projects";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { captureApiError } from "@/server/runtime/error-logs";
+import { transaction } from "@/server/db/sqlite";
+import { importTeamDraft } from "@/server/projects/team-presets";
+import { createProjectTeamPreset } from "@/server/projects/project-team";
+import { createProject, listProjects, searchProjects } from "@/server/projects/projects";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,13 +1,13 @@
 "use client";
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { ProjectHome } from "@/components/project-home";
-import { ProjectTeamWorkspace } from "@/components/project-team-workspace";
-import { ProjectAgentChatHeader } from "@/components/project-agents-panel";
-import { ToolCallGroup } from "@/components/tool-call-chip";
-import { Markdown } from "@/components/markdown";
-import { Button } from "@/components/ui/button";
-import { projectQuestionTranscript } from "@/lib/question-transcript";
-import type { ProjectAgent, ProjectHandoff } from "@/lib/project-team-types";
+import { ProjectHome } from "@/features/projects/project-home";
+import { ProjectTeamWorkspace } from "@/features/projects/project-team-workspace";
+import { ProjectAgentChatHeader } from "@/features/projects/project-agents-panel";
+import { ToolCallGroup } from "@/features/chat/transcript/tool-call-chip";
+import { Markdown } from "@/shared/editor/markdown";
+import { Button } from "@/shared/ui/button";
+import { projectQuestionTranscript } from "@/features/chat/transcript/question-transcript";
+import type { ProjectAgent, ProjectHandoff } from "@/server/projects/project-team-types";
 
 const stamp = new Date().toISOString();
 const agents: ProjectAgent[] = [

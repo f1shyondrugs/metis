@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { McpEnvEditor } from "../components/mcp-env-editor";
+import { McpEnvEditor } from "../features/settings/sections/mcp-env-editor";
 window.fetch = async () => Response.json({ revision: "0".repeat(64), keys: [{ key: "API_TOKEN", configured: true }, { key: "SERVICE_REGION", configured: true }] });
 document.documentElement.classList.add("dark");
 document.body.className = "bg-background text-foreground";

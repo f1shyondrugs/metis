@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { ProviderResetWaitBar } from "../components/provider-reset-wait-banner";
-import { parseProviderResetWait, providerResetWaitFromJob, providerResetWaitLabel } from "../lib/provider-reset-wait";
+import { ProviderResetWaitBar } from "../features/chat/transcript/provider-reset-wait-banner";
+import { parseProviderResetWait, providerResetWaitFromJob, providerResetWaitLabel } from "../shared/model-picker/provider-reset-wait";
 
 Object.assign(globalThis, { React });
 const now = Date.parse("2026-11-06T18:00:00Z");

@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalModelSettings, listChatsForUser, updateChat } from "@/lib/db-store";
-import { captureApiError } from "@/lib/error-logs";
-import { deleteProject, getProject, listProjectFiles, updateProject } from "@/lib/projects";
-import { listNotes } from "@/lib/shared-context";
-import { listSkillSettings, projectSkillSettings } from "@/lib/skills";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalModelSettings, listChatsForUser, updateChat } from "@/server/db/db-store";
+import { captureApiError } from "@/server/runtime/error-logs";
+import { deleteProject, getProject, listProjectFiles, updateProject } from "@/server/projects/projects";
+import { listNotes } from "@/server/agents/shared-context";
+import { listSkillSettings, projectSkillSettings } from "@/server/skills/skills";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

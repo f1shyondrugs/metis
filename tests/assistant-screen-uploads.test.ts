@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type {DesktopCapture} from "../lib/desktop-assistant";
+import type {DesktopCapture} from "../features/devices/desktop-assistant";
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 test("screen uploads use canonical parallel pump and preserve monitor ordering",async()=>{
- const {uploadAssistantScreens}=await import("../lib/assistant-screen-uploads");
+ const {uploadAssistantScreens}=await import("../features/devices/assistant-screen-uploads");
  const original=globalThis.fetch;let active=0,max=0,next=0;const names=new Map<string,string>();
  globalThis.fetch=(async(input,init)=>{
   const url=String(input);
@@ -21,7 +21,7 @@ test("screen uploads use canonical parallel pump and preserve monitor ordering",
  }finally{globalThis.fetch=original;}
 });
 test("a failed upload drains the batch and cannot submit a partial monitor list",async()=>{
- const {uploadAssistantScreens}=await import("../lib/assistant-screen-uploads"),{getUploadSnapshot}=await import("../lib/background-uploads");
+ const {uploadAssistantScreens}=await import("../features/devices/assistant-screen-uploads"),{getUploadSnapshot}=await import("../shared/attachments/background-uploads");
  const original=globalThis.fetch;let n=0;
  globalThis.fetch=(async(input,init)=>{
   const url=String(input);if(url.startsWith("data:"))return new Response("pixels");
@@ -39,7 +39,7 @@ test("a failed upload drains the batch and cannot submit a partial monitor list"
  }finally{globalThis.fetch=original;}
 });
 test("a cancelled asynchronous capture cannot start late uploads",async()=>{
- const {uploadAssistantScreens}=await import("../lib/assistant-screen-uploads");const original=globalThis.fetch;
+ const {uploadAssistantScreens}=await import("../features/devices/assistant-screen-uploads");const original=globalThis.fetch;
  let cancel=false,created=0;
  globalThis.fetch=(async(input)=>{if(String(input).startsWith("data:")){await pause(10);cancel=true;return new Response("pixels");}created++;throw Error("unexpected upload");}) as typeof fetch;
  try{

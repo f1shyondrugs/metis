@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
 import {
   createAutomation,
   deleteAutomation,
@@ -11,8 +11,8 @@ import {
   modelParamsPatchFromBody,
   extendedModelParamsPatchFromBody,
   type AutomationSchedule,
-} from "@/lib/automations";
-import { bearerTokenMatches } from "@/lib/security";
+} from "@/server/automations/automations";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

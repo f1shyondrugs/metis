@@ -6,9 +6,9 @@ import path from "node:path";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ReferencePicker } from "../components/reference-picker";
-import { createReferenceLookup, type ReferenceResult } from "../lib/reference-search";
-import { mergeWorkspaceReferenceFiles, searchWorkspaceReferenceFiles } from "../lib/workspace-reference-search";
+import { ReferencePicker } from "../shared/references/reference-picker";
+import { createReferenceLookup, type ReferenceResult } from "../shared/references/reference-search";
+import { mergeWorkspaceReferenceFiles, searchWorkspaceReferenceFiles } from "../server/workspaces/workspace-reference-search";
 
 Object.assign(globalThis, { React });
 
@@ -29,7 +29,7 @@ test.after(() => rmSync(fixture, { recursive: true, force: true }));
 
 const nativeSearch: Parameters<typeof searchWorkspaceReferenceFiles>[3] = async (args) => {
   // @ts-expect-error The serialized native worker has no TypeScript declaration.
-  const { buildWorkspaceSearchProgram, normalizeWorkspaceSearch } = await import("../lib/mcp-core/workspace-search.mjs");
+  const { buildWorkspaceSearchProgram, normalizeWorkspaceSearch } = await import("../packages/mcp-gateway/src/tools/files/workspace-search.mjs");
   const request = normalizeWorkspaceSearch("file_search", args);
   const result = spawnSync(process.execPath, ["-"], {
     input: buildWorkspaceSearchProgram({ ...request, workspace: root }), encoding: "utf8", timeout: 5000,

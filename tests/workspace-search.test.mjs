@@ -5,7 +5,7 @@ import os from "node:os";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-import { normalizeWorkspaceSearch, buildWorkspaceSearchProgram, WORKSPACE_SEARCH_TOOLS } from "../lib/mcp-core/workspace-search.mjs";
+import { normalizeWorkspaceSearch, buildWorkspaceSearchProgram, WORKSPACE_SEARCH_TOOLS } from "../packages/mcp-gateway/src/tools/files/workspace-search.mjs";
 import { spawnSync } from "node:child_process";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-workspace-search-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_MCP_STATE_DIR:path.join(root,"mcp-state"),AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",MCP_BEARER_TOKEN:"synthetic"});
@@ -21,7 +21,7 @@ writeFileSync(path.join(workspace,"binary.bin"),Buffer.from([0,78,101,101,100,10
 writeFileSync(path.join(workspace,"large.txt"),"Needle"+"x".repeat(2*1024*1024));
 writeFileSync(path.join(root,"outside.txt"),"OUTSIDE_PRIVATE");
 symlinkSync(path.join(root,"outside.txt"),path.join(workspace,"escape"));
-const gateway=await import("../lib/mcp-core/gateway-core.mjs");
+const gateway=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
 const context={uid:process.getuid?.(),gid:process.getgid?.(),home:root,workspaceRoot:workspace,allowRoot:true,isHostAdmin:true,userId:"fixture-user",
   modePolicy:JSON.stringify({allowedCategories:["read"],toolOverrides:{}})};
 async function call(name,args,extra={}) {
@@ -109,7 +109,7 @@ test("serialized worker is independent of the app checkout and returns bounded l
 test("serialized searches still execute after production function minification", async () => {
  const require = createRequire(import.meta.url);
  const { minify } = require("next/dist/compiled/terser");
- const source = readFileSync(new URL("../lib/mcp-core/workspace-search.mjs", import.meta.url), "utf8")
+ const source = readFileSync(new URL("../packages/mcp-gateway/src/tools/files/workspace-search.mjs", import.meta.url), "utf8")
    .replace('from "minimatch"', "from " + JSON.stringify(pathToFileURL(require.resolve("minimatch")).href));
  const compiled = await minify(source, { module: true, compress: true, mangle: true });
  const modulePath = path.join(root, "minified-search.mjs");writeFileSync(modulePath, compiled.code);

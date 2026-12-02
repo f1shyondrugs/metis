@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseRichUserText } from "../lib/user-text-links";
+import { parseRichUserText } from "../shared/references/user-text-links";
 
 test("markdown links hide raw brackets and keep internal workspace URLs", () => {
   const parts = parseRichUserText(

@@ -3,17 +3,17 @@ import test, {before} from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {createRequire} from "node:module";
-import type {ToolCallData} from "../components/tool-call-chip";
-import { compactChatPageMessages } from "../lib/chat-page-payload";
-import { resolveWorkspaceToolOpen } from "../lib/tool-result-client";
+import type {ToolCallData} from "../features/chat/transcript/tool-call-chip";
+import { compactChatPageMessages } from "../server/chats/chat-page-payload";
+import { resolveWorkspaceToolOpen } from "../shared/references/tool-result-client";
 Object.assign(globalThis,{React});
 const require=createRequire(import.meta.url);
 require.extensions[".css"]=()=>{};
-let Group: typeof import("../components/tool-call-chip").ToolCallGroup;
-let Preview: typeof import("../components/tool-call-preview").ToolCallPreview;
+let Group: typeof import("../features/chat/transcript/tool-call-chip").ToolCallGroup;
+let Preview: typeof import("../features/chat/transcript/tool-call-preview").ToolCallPreview;
 before(async()=>{
-  ({ToolCallGroup:Group}=await import("../components/tool-call-chip"));
-  ({ToolCallPreview:Preview}=await import("../components/tool-call-preview"));
+  ({ToolCallGroup:Group}=await import("../features/chat/transcript/tool-call-chip"));
+  ({ToolCallPreview:Preview}=await import("../features/chat/transcript/tool-call-preview"));
 });
 const kinds: NonNullable<ToolCallData["kind"]>[] = ["read","edit","shell","todo","plan","canvas","memory","automation","note","browser","subagent","mcp","compaction","other"];
 
@@ -278,6 +278,72 @@ test("list, delete, note, task and automation calls keep their compact presentat
   const expanded=renderToStaticMarkup(<Group tools={tools} autoExpand/>);
   assert.equal((expanded.match(/data-tool-call-row=/g) || []).length, tools.length);
   assert.doesNotMatch(visibleMarkup(html), /Memory details|Listed fact|Deleted content|Normal note|Normal task|Normal timer/);
+});
+
+const visibilityPlan: ToolCallData = {
+  id: "visibility-plan", name: "create_plan", kind: "plan", status: "completed",
+  result: JSON.stringify({ id: "visibility-plan", name: "Visible test plan", content: "Plan preview text", workspaceLink: "workspace://plan/visibility-plan" }),
+};
+
+function visibleGroup(tools: ToolCallData[], open: boolean): string {
+  const html = visibleMarkup(renderToStaticMarkup(<Group tools={tools} autoExpand={open} onOpenWorkspace={() => {}} />));
+  assert.ok(html.includes('aria-expanded="' + open + '"'));
+  return html;
+}
+
+function renderedKinds(html: string): string[] {
+  return [...html.matchAll(/data-tool-kind="([^"]+)"/g)].map((match) => match[1]);
+}
+
+test("saved workspace and memory cards are visible while other tool rows stay collapsed", () => {
+  const tools: ToolCallData[] = [
+    visibilityPlan,
+    { id: "canvas", name: "create_canvas", kind: "canvas", status: "completed",
+      result: JSON.stringify({ id: "canvas", name: "Visible test canvas", content: "Canvas preview text", workspaceLink: "workspace://canvas/canvas" }) },
+    { id: "memory", name: "add_memory", kind: "memory", status: "completed",
+      result: JSON.stringify({ scope: "chat", memory: { id: "memory", content: "Memory preview text" } }) },
+    { id: "note", name: "create_note", kind: "note", status: "completed",
+      result: JSON.stringify({ note: { id: "qa-note", title: "Test note" } }) },
+    { id: "task", name: "write_todos", kind: "todo", status: "completed",
+      todos: [{ content: "Test task", status: "pending" }] },
+    { id: "automation", name: "create_automation", kind: "automation", status: "completed",
+      result: JSON.stringify({ automation: { id: "qa-timer", name: "Test timer", prompt: "Check" } }) },
+  ];
+  const collapsed = visibleGroup(tools, false);
+  const expanded = visibleGroup(tools, true);
+  for (const html of [collapsed, expanded]) {
+    const plan = html.indexOf("Plan preview text");
+    const canvas = html.indexOf("Canvas preview text");
+    const memory = html.indexOf("Memory preview text");
+    assert.ok(plan >= 0 && canvas > plan && memory > canvas, "saved previews remain visible in call order");
+    assert.match(html, /data-workspace-card="plan"/);
+    assert.match(html, /data-workspace-card="canvas"/);
+  }
+  assert.deepEqual(renderedKinds(collapsed), []);
+  assert.doesNotMatch(collapsed, /note:\/\/qa-note|Updated tasks ·|create automation/);
+  assert.deepEqual(renderedKinds(expanded), ["plan", "canvas", "memory", "note", "todo", "automation"]);
+  assert.match(expanded, /href="note:\/\/qa-note"/);
+  assert.match(expanded, /Updated tasks/);
+  assert.match(expanded, /create automation/);
+});
+
+test("a saved plan remains visible when the same group contains a file read", () => {
+  const tools: ToolCallData[] = [
+    visibilityPlan,
+    { id: "read", name: "read_file", kind: "read", status: "completed", path: "qa-reflow.txt",
+      input: JSON.stringify({ path: "qa-reflow.txt" }), result: "Synthetic read details" },
+  ];
+  const collapsed = visibleGroup(tools, false);
+  const expanded = visibleGroup(tools, true);
+  for (const html of [collapsed, expanded]) {
+    assert.match(html, /data-workspace-card="plan"/);
+    assert.match(html, /Visible test plan/);
+    assert.match(html, /Plan preview text/);
+  }
+  assert.deepEqual(renderedKinds(collapsed), []);
+  assert.doesNotMatch(collapsed, /qa-reflow\.txt/);
+  assert.deepEqual(renderedKinds(expanded), ["plan", "read"]);
+  assert.match(expanded, /Read qa-reflow\.txt/);
 });
 
 test("canvas and memory details preserve readable stored content",()=>{

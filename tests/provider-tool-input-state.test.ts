@@ -3,12 +3,12 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import {canonicalizeToolPart} from "../lib/providers/tool-events";
-import {upsertToolMessagePart} from "../lib/message-parts";
-import type {ToolPart,MessagePart} from "../lib/store";
+import {canonicalizeToolPart} from "../server/providers/tool-events";
+import {upsertToolMessagePart} from "../features/chat/transcript/message-parts";
+import type {ToolPart,MessagePart} from "../server/db/store";
 
 function fixture(){
- const source=ts.createSourceFile("runner.ts",readFileSync(new URL("../lib/providers/runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
+ const source=ts.createSourceFile("runner.ts",readFileSync(new URL("../server/providers/runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
  let callback:ts.VariableDeclaration|undefined;
  const walk=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==="onTool")callback=node;ts.forEachChild(node,walk)};walk(source);assert.ok(callback);
  const javascript=ts.transpileModule("const "+callback.getText(source)+";\nglobalThis.handle=onTool;",{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;

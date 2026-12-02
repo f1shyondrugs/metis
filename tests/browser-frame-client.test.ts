@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readFileSync("features/workspace/browser/use-browser-workspace.ts", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let effect: ts.Node | undefined;
 function visit(node: ts.Node) {
  if (ts.isCallExpression(node) && node.expression.getText(source) === "useEffect" && node.arguments[0]?.getText(source).includes("/api/browser/stream?")) effect = node.arguments[0];

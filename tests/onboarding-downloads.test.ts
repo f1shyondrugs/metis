@@ -9,7 +9,7 @@ process.env.CHAT_DATA_DIR=root;process.env.CHAT_DB_PATH=path.join(root,"db.sqlit
 const token="synthetic-onboarding-session",cookie="ai_chat_auth="+token;
 let requests=0;
 async function fixture(){
- const {getDatabase}=await import("../lib/sqlite");const db=getDatabase();
+ const {getDatabase}=await import("../server/db/sqlite");const db=getDatabase();
  db.prepare("INSERT OR IGNORE INTO users(id,username,password_hash,created_at)VALUES(?,?,?,?)").run("fixture-owner","fixture-user","unused",new Date().toISOString());
  db.prepare("INSERT OR IGNORE INTO sessions(token_hash,user_id,expires_at)VALUES(?,?,?)").run(createHash("sha256").update(token).digest("hex"),"fixture-owner",new Date(Date.now()+600000).toISOString());
  const {GET}=await import("../app/api/onboarding/downloads/route");
@@ -30,7 +30,7 @@ test("platform is an allowlist, not a caller supplied release URL",async()=>{
 });
 test("desktop downloads use verified existing release artifacts and expose available architectures only",async()=>{
  const GET=await fixture(),original=globalThis.fetch;
- const release=await import("../lib/remote-client-release");release.resetRemoteClientReleaseCache();
+ const release=await import("../server/devices/remote-client-release");release.resetRemoteClientReleaseCache();
  globalThis.fetch=(async()=>Response.json({tag_name:"v-fixture",assets:[{name:"Metis-AI-Remote-Client-arm64.dmg"}]})) as typeof fetch;
  try{
   const response=await GET(new Request("http://fixture/api/onboarding/downloads?platform=macos",{headers:{cookie}}));assert.equal(response.status,200);assert.match(response.headers.get("cache-control")||"",/private, no-store/);

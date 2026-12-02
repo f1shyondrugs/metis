@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
 type Header=React.ComponentType<Record<string,unknown>>;
 export function runHeaderFixture({AccountHeader,CalendarHeader,PrimaryHeader}:{AccountHeader:Header;CalendarHeader:Header;PrimaryHeader:Header}){
  applyAppearanceTheme(document.documentElement,getSelectedTheme(createDefaultAppearanceState()),"midnight");

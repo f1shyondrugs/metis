@@ -10,9 +10,9 @@ test("plan and canvas saves preserve rich Markdown exactly and reject overflow w
     AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
     AGENT_CWD: root, METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
   });
-  const { createUser, authenticateUser } = await import("../lib/auth");
-  const { getDatabase } = await import("../lib/sqlite");
-  const { createChat, saveChat, getChat } = await import("../lib/db-store");
+  const { createUser, authenticateUser } = await import("../server/auth/auth");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { createChat, saveChat, getChat } = await import("../server/db/db-store");
   const { PATCH, GET } = await import("../app/api/workspaces/route");
   const owner = createUser("workspace-editor-owner", "test-password");
   createUser("workspace-editor-other", "test-password");

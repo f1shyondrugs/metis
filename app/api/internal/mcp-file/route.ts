@@ -1,17 +1,17 @@
-import { inspectAttachmentImage } from "@/lib/inspect-image";
-import { getJob } from "@/lib/db-jobs";
+import { inspectAttachmentImage } from "@/server/chats/inspect-image";
+import { getJob } from "@/server/db/db-jobs";
 import { unlink } from "node:fs/promises";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
 import path from "node:path";
-import { getChat } from "@/lib/db-store";
-import { getUserAgentCwd } from "@/lib/mcp";
-import { resolveAgentPath } from "@/lib/revert";
-import { chatUploadDir, saveFileAttachment } from "@/lib/uploads";
-import { registerProvidedFile } from "@/lib/provided-files";
-import { researchCanvasArtifact } from "@/lib/mcp-core/research-canvas-artifact.mjs";
+import { getChat } from "@/server/db/db-store";
+import { getUserAgentCwd } from "@/server/runtime/mcp";
+import { resolveAgentPath } from "@/server/chats/revert";
+import { chatUploadDir, saveFileAttachment } from "@/server/chats/uploads";
+import { registerProvidedFile } from "@/server/workspaces/provided-files";
+import { researchCanvasArtifact } from "@/packages/mcp-gateway/src/tools/research/research-canvas-artifact.mjs";
 import { POST as writeWorkspace } from "@/app/api/internal/mcp-workspace/route";
-import type { StoredAttachment } from "@/lib/uploads";
-import { bearerTokenMatches } from "@/lib/security";
+import type { StoredAttachment } from "@/server/chats/uploads";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

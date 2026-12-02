@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {OverlayPdfPreview, isOverlayPdfUrl} from "../components/overlay-pdf-preview";
+import {OverlayPdfPreview, isOverlayPdfUrl} from "../shared/attachments/overlay-pdf-preview";
 
 const good="/api/file-uploads/11111111-1111-4111-8111-111111111111/file";
 const results:string[]=[];

@@ -10,7 +10,7 @@ import {
   WINDOWS_RELEASE_BASE,
   WINDOWS_UPDATE_METADATA,
   windowsReleaseUrl,
-} from "../lib/remote-client-release";
+} from "../server/devices/remote-client-release";
 
 const LATEST_V142 = {
   tag_name: "v1.4.2",

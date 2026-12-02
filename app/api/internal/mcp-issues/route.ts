@@ -1,10 +1,10 @@
-import { getChat, getGlobalModelSettings } from "@/lib/db-store";
-import { getJob } from "@/lib/db-jobs";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { bearerTokenMatches } from "@/lib/security";
-import { featureFlags } from "@/lib/feature-flags";
-import { addIssueComment, addIssueRelation, createIssue, deleteIssue, getIssueDetail, issueMembers, IssueError, listIssues, updateIssue } from "@/lib/issues";
-import type { IssueWriteInput } from "@/lib/issue-types";
+import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
+import { getJob } from "@/server/db/db-jobs";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { featureFlags } from "@/server/settings/feature-flags";
+import { addIssueComment, addIssueRelation, createIssue, deleteIssue, getIssueDetail, issueMembers, IssueError, listIssues, updateIssue } from "@/server/notebooks/issues";
+import type { IssueWriteInput } from "@/shared/contracts/issue-types";
 import { issueBody, issueFailure, issueProject, issueResponse } from "@/app/api/issues/_shared";
 
 export const runtime="nodejs";

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-issuebooks-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"test.sqlite"),AGENT_CWD:root,NODE_ENV:"test",CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:""});
-const modules=Promise.all([import("../lib/auth"),import("../lib/projects"),import("../lib/shared-context"),import("../lib/issues"),import("../lib/sqlite"),import("../lib/project-sharing")]);
+const modules=Promise.all([import("../server/auth/auth"),import("../server/projects/projects"),import("../server/agents/shared-context"),import("../server/notebooks/issues"),import("../server/db/sqlite"),import("../server/projects/project-sharing")]);
 let m:Awaited<typeof modules>,owner:string,member:string,stranger:string,projectId:string,token:string;
 before(async()=>{
  m=await modules;owner=m[0].createUser("issuebook-owner","password123").id;member=m[0].createUser("issuebook-member","password123").id;stranger=m[0].createUser("issuebook-stranger","password123").id;

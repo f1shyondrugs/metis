@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ReferencePicker} from "../components/reference-picker";
-import {REFERENCE_KINDS} from "../lib/reference-search";
+import {ReferencePicker} from "../shared/references/reference-picker";
+import {REFERENCE_KINDS} from "../shared/references/reference-search";
 Object.assign(globalThis,{React});
 const props={id:"picker",kind:null,query:"",results:[],loading:false,indexing:false,retry(){},index:0,onIndex(){},onCategory(){},onQuery(){},onSelect(){},onKeyDown(){}} as const;
 test("the shared picker offers all categories before searching and exposes accessible result selection",()=>{

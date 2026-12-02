@@ -6,7 +6,7 @@ import {
   providerNativeParams,
   sanitizeModelParams,
   stripRemovedModelParams,
-} from "../lib/model-params";
+} from "../shared/model-picker/model-params";
 
 test("known context metadata does not invent a provider context selector", () => {
   const parameters = modelParametersForModel({

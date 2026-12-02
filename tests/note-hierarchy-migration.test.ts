@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { migrateNoteHierarchy, noteHierarchyMigrationMarker, previewNoteHierarchyMigration, rollbackNoteHierarchyMigration } from "../lib/note-hierarchy-migration";
+import { migrateNoteHierarchy, noteHierarchyMigrationMarker, previewNoteHierarchyMigration, rollbackNoteHierarchyMigration } from "../server/notebooks/note-hierarchy-migration";
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-note-migration-")), databasePath = path.join(root, "test.sqlite");

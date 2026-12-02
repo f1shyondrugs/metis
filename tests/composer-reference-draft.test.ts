@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { removeComposerReferenceMention } from "../lib/composer-references";
+import { removeComposerReferenceMention } from "../shared/references/composer-references";
 
 test("the remove action only edits the full selected mention", () => {
   assert.equal(removeComposerReferenceMention("@SKILL.md use  this", "SKILL.md", ["SKILL.md"]), "use  this");
@@ -18,7 +18,7 @@ test("composer references round-trip with the authenticated draft, scoped to its
     CHAT_PASSWORD: "", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
   });
   const [auth, chats, sqlite, preferences, route] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
     import("../app/api/preferences/route"), import("../app/api/chats/[id]/route"),
   ]);
   t.after(() => { sqlite.getDatabase().close(); rmSync(root, { recursive: true, force: true }); });

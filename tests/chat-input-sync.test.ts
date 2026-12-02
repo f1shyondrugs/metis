@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeQueuedFollowUps } from "../lib/composer-send";
+import { mergeQueuedFollowUps } from "../features/chat/composer/composer-send";
 
 function newerWins(localUpdatedAt: string, serverUpdatedAt: string, localDirty: boolean) {
   if (localDirty) return "local";

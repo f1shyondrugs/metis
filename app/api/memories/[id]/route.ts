@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { deleteMemory, updateMemory } from "@/lib/db-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { deleteMemory, updateMemory } from "@/server/db/db-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

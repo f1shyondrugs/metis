@@ -10,9 +10,9 @@ test("cancelling a protected question needs no broker and never persists submitt
   Object.assign(process.env, {CHAT_DATA_DIR: directory, CHAT_DB_PATH: path.join(directory, "chat.sqlite"),
     AI_CHAT_ROOT: directory, AGENT_CWD: directory});
   delete process.env.METIS_NATIVE_ISOLATION;
-  const auth = await import("../lib/auth");
-  const store = await import("../lib/db-store");
-  const questions = await import("../lib/db-questions");
+  const auth = await import("../server/auth/auth");
+  const store = await import("../server/db/db-store");
+  const questions = await import("../server/db/db-questions");
   const {POST} = await import("../app/api/chat/answer/route");
   const user = auth.createUser("secure-cancel-fixture", "SYNTHETIC-ACCOUNT-PW");
   const cookie = "ai_chat_auth=" + auth.authenticateUser("secure-cancel-fixture", "SYNTHETIC-ACCOUNT-PW")!.token;

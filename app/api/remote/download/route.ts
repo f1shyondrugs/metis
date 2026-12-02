@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getUserAgentCwd } from "@/lib/mcp";
-import { requireUserExecutionIdentity } from "@/lib/user-access";
-import { workspaceFileDownload } from "@/lib/workspace-file-download";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getUserAgentCwd } from "@/server/runtime/mcp";
+import { requireUserExecutionIdentity } from "@/server/auth/user-access";
+import { workspaceFileDownload } from "@/server/workspaces/workspace-file-download";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

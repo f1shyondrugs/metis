@@ -1,6 +1,6 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getDatabase } from "@/lib/sqlite";
-import { canAccessChat } from "@/lib/project-access";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { getDatabase } from "@/server/db/sqlite";
+import { canAccessChat } from "@/server/projects/project-access";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request){

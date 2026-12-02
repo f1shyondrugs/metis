@@ -5,9 +5,9 @@ import fs from "node:fs";
 import { executeFileEdit } from "../remote-client/file-edit.mjs";
 import path from "node:path";
 import test from "node:test";
-import { withLocalFileEditSnapshot } from "../lib/file-edit-snapshot";
-import { revertEditTool } from "../lib/revert";
-import type { ToolPart } from "../lib/store";
+import { withLocalFileEditSnapshot } from "../server/workspaces/file-edit-snapshot";
+import { revertEditTool } from "../server/chats/revert";
+import type { ToolPart } from "../server/db/store";
 
 function tool(
   id: string,

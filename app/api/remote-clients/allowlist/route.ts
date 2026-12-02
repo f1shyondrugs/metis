@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalRemoteAllowlist, setGlobalRemoteAllowlist } from "@/lib/remote-clients";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalRemoteAllowlist, setGlobalRemoteAllowlist } from "@/server/devices/remote-clients";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

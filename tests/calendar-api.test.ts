@@ -2,7 +2,7 @@
 import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";import os from "node:os";import path from "node:path";
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-calendar-api-"));
 Object.assign(process.env,{AI_CHAT_ROOT:dir,AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AI_CHAT_SECRETS_KEY:Buffer.alloc(32,9).toString("hex"),MCP_BEARER_TOKEN:"SYNTHETIC-CALENDAR-BEARER"});
-const auth=require("../lib/auth") as typeof import("../lib/auth"),store=require("../lib/calendar/store") as typeof import("../lib/calendar/store"),api=require("../app/api/calendar/route") as typeof import("../app/api/calendar/route");
+const auth=require("../server/auth/auth") as typeof import("../server/auth/auth"),store=require("../server/calendar/store") as typeof import("../server/calendar/store"),api=require("../app/api/calendar/route") as typeof import("../app/api/calendar/route");
 const owner=auth.createUser("calendar-api-owner","SYNTHETIC-API-ONLY"),other=auth.createUser("calendar-api-other","SYNTHETIC-OTHER-ONLY");
 const token=auth.authenticateUser("calendar-api-owner","SYNTHETIC-API-ONLY")!.token,otherToken=auth.authenticateUser("calendar-api-other","SYNTHETIC-OTHER-ONLY")!.token;
 const group=store.ensureCalendar(owner.id);
@@ -19,7 +19,7 @@ test("calendar API uses canonical event writes, private results and owner-scoped
  assert.equal((await api.POST(req({action:"save",event:{calendarId:group.id,title:"Bad",start:"invalid",end:"invalid"}}))).status,400);
 });
 test("Google OAuth state is account bound, one use, PKCE and metadata-only",async()=>{
- const oauth=require("../lib/calendar/oauth") as typeof import("../lib/calendar/oauth");
+ const oauth=require("../server/calendar/oauth") as typeof import("../server/calendar/oauth");
  assert.throws(()=>oauth.configureCalendarOAuth(owner.id,"not-google","SYNTHETIC-SECRET"),/valid Google/);
  oauth.configureCalendarOAuth(owner.id,"synthetic.apps.googleusercontent.com","SYNTHETIC-CLIENT-SECRET");
  const setup=oauth.calendarOAuthSetup(owner.id);assert.equal(setup.configured,true);assert.equal(oauth.calendarOAuthSetup(other.id).configured,false);
@@ -30,7 +30,7 @@ test("Google OAuth state is account bound, one use, PKCE and metadata-only",asyn
  store.calendarDb().prepare("UPDATE calendar_oauth SET expires=0").run();await assert.rejects(oauth.finishCalendarOAuth(owner.id,state,"synthetic-code"),/expired/);
 });
 test("native migration refuses arbitrary legacy Google credential files",async()=>{
- const migration=require("../lib/calendar/migration") as typeof import("../lib/calendar/migration");
+ const migration=require("../server/calendar/migration") as typeof import("../server/calendar/migration");
  await assert.rejects(migration.importLegacyCalendarConnection(owner.id,"google"),/Legacy token files are not imported/);
 });
 test("bounded JSON requests reject streamed oversized bodies without Content-Length",async()=>{
@@ -38,7 +38,7 @@ test("bounded JSON requests reject streamed oversized bodies without Content-Len
  assert.equal((await api.POST(request)).status,413);
 });
 test("native calendar agent tools enforce active leases, account binding and Incognito",async(t)=>{
- const [chats,jobs,route,gateway]=await Promise.all([import("../lib/db-store"),import("../lib/db-jobs"),import("../app/api/internal/mcp-calendar/route"),import("../lib/mcp-core/gateway-core.mjs")]);
+ const [chats,jobs,route,gateway]=await Promise.all([import("../server/db/db-store"),import("../server/db/db-jobs"),import("../app/api/internal/mcp-calendar/route"),import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs")]);
  const chat=chats.createChat("Calendar tool test",undefined,owner.id),job=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:"Calendar test"}),claimed=jobs.claimNextJob({workerId:"calendar-test-worker"})!;assert.equal(claimed.id,job.id);
  const headers={Authorization:"Bearer SYNTHETIC-CALENDAR-BEARER","Content-Type":"application/json","x-ai-chat-user-id":owner.id,"x-ai-chat-id":chat.id,"x-ai-chat-job-id":job.id,"x-ai-chat-worker-id":claimed.leaseOwner!,"x-ai-chat-lease-token":claimed.leaseToken!};
  const direct=(body:unknown,patch:Record<string,string>={})=>route.POST(new Request("http://localhost/api/internal/mcp-calendar",{method:"POST",headers:{...headers,...patch},body:JSON.stringify(body)}));

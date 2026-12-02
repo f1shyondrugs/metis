@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchProjectHome } from "../lib/project-home-client";
+import { fetchProjectHome } from "../features/projects/project-home-client";
 const payload = { project: { id: "project", name: "Review", icon: "folder", color: "#14b8a6", instructions: "", memoryMode: "default", memories: [], disabledSkillIds: [] }, files: [], notes: [], chats: [], skills: [] };
 test("project hub recovers empty, truncated, HTML, disconnected and 5xx responses", async t => {
   for (const failure of ["", '{"project":', "<html>", "network", "stream", "503"]) {

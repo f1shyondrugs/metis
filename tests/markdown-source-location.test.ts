@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveMarkdownSourceLocation } from "../lib/markdown-source-location";
+import { resolveMarkdownSourceLocation } from "../shared/editor/markdown-source-location";
 
 test("Markdown source positions clamp columns and select complete requested line ranges", () => {
   const value = "# Title\nsecond line\nend";

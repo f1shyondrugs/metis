@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { RUNTIME_MODES, RUNTIME_MODE_TO_CODEX } from "../lib/runtime-mode";
+import { RUNTIME_MODES, RUNTIME_MODE_TO_CODEX } from "../shared/contracts/runtime-mode";
 
 // A real Codex process + synthetic local Responses/MCP servers. No provider
 // credentials, model billing, production state or native file/shell tools.
@@ -12,7 +12,7 @@ test("real Codex delegates MCP approvals to Metis in every permission mode", { t
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-codex-approval-"));
   Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root });
   const { Codex } = await import("@openai/codex-sdk");
-  const { codexGatewayMcpConfig, codexMcpOnlyConfig } = await import("../lib/providers/adapters/codex");
+  const { codexGatewayMcpConfig, codexMcpOnlyConfig } = await import("../server/providers/adapters/codex");
   let writes = 0;
   let modelRequests: Array<Record<string, unknown>> = [];
   let fixtureError: string | undefined;

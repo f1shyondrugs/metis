@@ -3,7 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ProjectNotesPreview,PROJECT_NOTES_PREVIEW_LIMIT} from "../components/project-notes-preview";
+import {ProjectNotesPreview,PROJECT_NOTES_PREVIEW_LIMIT} from "../features/projects/project-notes-preview";
 import {notesNavigationHarnessSource} from "./project-notes-navigation-harness.mjs";
 Object.assign(globalThis,{React});
 const notes=Array.from({length:12},(_,i)=>({id:"note-"+i,title:"Note "+i+".md",color:"#112233"}));

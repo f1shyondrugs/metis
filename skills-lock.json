@@ -41,7 +41,7 @@
       "source": "custom",
       "sourceType": "local",
       "skillPath": "skills/manual/metis-development/SKILL.md",
-      "computedHash": "0e39e7806613f6d102a83058cbc160f4444327e7d00110b865a88564a308e1fe"
+      "computedHash": "59502847c883e70a5c3b7538cdd4b7d4958697830f293064d06cdc161265fa0a"
     },
     "pdf": {
       "source": "anthropics/skills",

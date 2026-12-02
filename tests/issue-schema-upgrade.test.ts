@@ -10,7 +10,7 @@ Object.assign(process.env, {
   AGENT_CWD: root, CHAT_PASSWORD: "", METIS_AI_BOOTSTRAP_PASSWORD: "",
   CHAT_LEGACY_HEADER_AUTH: "false", NODE_ENV: "test",
 });
-const modules = Promise.all([import("../lib/auth"), import("../lib/sqlite"), import("../lib/issues"), import("../app/api/issues/route"), import("../app/api/issues/[id]/route")]);
+const modules = Promise.all([import("../server/auth/auth"), import("../server/db/sqlite"), import("../server/notebooks/issues"), import("../app/api/issues/route"), import("../app/api/issues/[id]/route")]);
 let loaded: Awaited<typeof modules>, userId: string, token: string;
 const original = JSON.stringify({title:"Retain this original record",unknownField:{keep:true}});
 const request = (method="GET", body?: unknown, authenticated=true) => new Request("http://localhost/api/issues?projectId=none", {

@@ -1,5 +1,5 @@
-import { isAuthenticated } from "@/lib/auth";
-import { latestWindowsInstallerUrl } from "@/lib/remote-client-release";
+import { isAuthenticated } from "@/server/auth/auth";
+import { latestWindowsInstallerUrl } from "@/server/devices/remote-client-release";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

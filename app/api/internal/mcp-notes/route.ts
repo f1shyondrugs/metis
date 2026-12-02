@@ -1,20 +1,20 @@
-import { getChat, getGlobalModelSettings } from "@/lib/db-store";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { bearerTokenMatches } from "@/lib/security";
-import { featureFlags } from "@/lib/feature-flags";
-import { noteLinkFields } from "@/lib/note-reference";
+import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { featureFlags } from "@/server/settings/feature-flags";
+import { noteLinkFields } from "@/shared/references/note-reference";
 import {
   createNote,
   listNotes,
   NoteConflictError,
   updateNote,
-} from "@/lib/shared-context";
+} from "@/server/agents/shared-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function pageFields(body: Record<string, unknown>) {
-  const fields: Partial<import("@/lib/shared-context").NoteWriteInput> = {};
+  const fields: Partial<import("@/server/agents/shared-context").NoteWriteInput> = {};
   for (const key of ["projectId", "parentId", "sortKey", "icon", "cover", "fullWidth", "favorite"] as const) {
     if (Object.prototype.hasOwnProperty.call(body, key)) (fields as Record<string, unknown>)[key] = body[key];
   }
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
         title: typeof body.title === "string" ? body.title : undefined,
         content: typeof body.content === "string" ? body.content : undefined,
         kind: body.kind === "project" || body.kind === "note" ? body.kind : undefined,
-        todos: Array.isArray(body.todos) ? body.todos as import("@/lib/store").NoteTodo[] : undefined,
+        todos: Array.isArray(body.todos) ? body.todos as import("@/server/db/store").NoteTodo[] : undefined,
         color: typeof body.color === "string" ? body.color : undefined,
         position: body.position && typeof body.position === "object" ? body.position as { x?: number; y?: number } : undefined,
         size: body.size && typeof body.size === "object" ? body.size as { width?: number; height?: number } : undefined,
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
     ...pageFields(body),
     scope: body.scope === "global" || body.scope === "workspace" ? body.scope : "chat",
     kind: body.kind === "project" ? "project" : "note",
-    todos: Array.isArray(body.todos) ? body.todos as import("@/lib/store").NoteTodo[] : undefined,
+    todos: Array.isArray(body.todos) ? body.todos as import("@/server/db/store").NoteTodo[] : undefined,
     title: typeof body.title === "string" ? body.title : body.kind === "project" ? "Agent project" : "Agent note",
     content: typeof body.content === "string" ? body.content : "",
     color: typeof body.color === "string" ? body.color : undefined,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markdownFileDisplayUrl } from "../lib/markdown-file-url";
-import { parseWorkspaceFileLink } from "../lib/workspace-file-link";
+import { markdownFileDisplayUrl } from "../shared/attachments/markdown-file-url";
+import { parseWorkspaceFileLink } from "../shared/attachments/workspace-file-link";
 
 test("relative Markdown images resolve against the selected file instead of the app URL", () => {
   const source = "../assets/Design image.png";

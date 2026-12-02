@@ -2,7 +2,7 @@
 import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";import os from "node:os";import path from "node:path";
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-calendar-dav-"));
 Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AI_CHAT_SECRETS_KEY:Buffer.alloc(32,4).toString("hex")});
-const auth=require("../lib/auth") as typeof import("../lib/auth"),connections=require("../lib/calendar/connections") as typeof import("../lib/calendar/connections"),adapterModule=require("../lib/calendar/adapters") as typeof import("../lib/calendar/adapters"),ical=require("../lib/calendar/ical") as typeof import("../lib/calendar/ical");
+const auth=require("../server/auth/auth") as typeof import("../server/auth/auth"),connections=require("../server/calendar/connections") as typeof import("../server/calendar/connections"),adapterModule=require("../server/calendar/adapters") as typeof import("../server/calendar/adapters"),ical=require("../server/calendar/ical") as typeof import("../server/calendar/ical");
 const owner=auth.createUser("dav-owner","SYNTHETIC-DAV-ONLY").id;
 const c=connections.saveCalendarCredentials(owner,"google",{clientId:"synthetic",clientSecret:"SYNTHETIC",refreshToken:"SYNTHETIC",accessToken:"SYNTHETIC",expiry:Date.now()+86400000});
 const remoteCalendar={id:"synthetic@example.test",name:"Privat",color:"#aabbcc",writable:true,url:"https://apidata.googleusercontent.com/caldav/v2/synthetic%40example.test/events/"};

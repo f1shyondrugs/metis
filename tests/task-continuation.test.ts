@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
-import type { ChatMessage, ToolPart } from "../lib/store";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
+import type { ChatMessage, ToolPart } from "../server/db/store";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-task-continuation-"));
 mkdirSync(path.join(dir, "agent-traces"));
@@ -17,8 +17,8 @@ for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TO
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 const loaded = Promise.all([
-  import("../lib/sqlite"), import("../lib/db-store"), import("../lib/db-jobs"),
-  import("../lib/provider-connections"), import("../lib/task-continuation"),
+  import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/db/db-jobs"),
+  import("../server/providers/provider-connections"), import("../server/runtime/task-continuation"),
 ]);
 const todo = (status = "pending"): ToolPart => ({
   id: "tasks", name: "write_todos", kind: "todo", status: "completed",
@@ -50,7 +50,7 @@ async function fixture(goal: string | null = "Deliver and verify the export", pr
 test("real alternative runner hands off unfinished Goal work after cleanup, with no duplicate writer or model-switch event", async t => {
   const f = await fixture();
   const [{ codexAdapter }, { runAlternativeProviderJob }] = await Promise.all([
-    import("../lib/providers/adapters/codex"), import("../lib/providers/runner"),
+    import("../server/providers/adapters/codex"), import("../server/providers/runner"),
   ]);
   let calls = 0;
   t.mock.method(codexAdapter, "runTurn", async (context: ProviderContext) => {
@@ -89,7 +89,7 @@ test("real alternative runner hands off unfinished Goal work after cleanup, with
 test("a resumed provider reply without a Tasks update continues the same durable Goal checklist", async t => {
   const f = await fixture();
   const [{ codexAdapter }, { runAlternativeProviderJob }] = await Promise.all([
-    import("../lib/providers/adapters/codex"), import("../lib/providers/runner"),
+    import("../server/providers/adapters/codex"), import("../server/providers/runner"),
   ]);
   let calls = 0;
   t.mock.method(codexAdapter, "runTurn", async (context: ProviderContext) => {
@@ -119,12 +119,12 @@ test("real Cursor success exit uses the same bounded Goal handoff and preserves 
   const f = await fixture(undefined, "cursor");
   const require = createRequire(import.meta.url);
   const sdk = require("@cursor/sdk") as typeof import("@cursor/sdk");
-  const mcpPath = require.resolve("../lib/mcp");
+  const mcpPath = require.resolve("../server/runtime/mcp");
   const mcp = require(mcpPath), cached = require.cache[mcpPath]!, original = cached.exports;
   cached.exports = { ...mcp, getMcpServers: () => ({}) };
   t.after(() => { cached.exports = original; });
   const [access, discovery, runner] = await Promise.all([
-    import("../lib/model-access"), import("../lib/providers/discovery"), import("../lib/worker-runner"),
+    import("../server/providers/model-access"), import("../server/providers/discovery"), import("../server/runtime/worker-runner"),
   ]);
   access.ensureAllModelAccess(f.userId);
   discovery.persistDiscoveredModels(f.connection.id, [{ id: "fixture-model", displayName: "Fixture" }]);
@@ -162,7 +162,7 @@ test("real Deep Research runner cannot finish before its approved report is atta
   const f = await fixture(null);
   f.jobs.updateJob(f.job.id, { modeId: "deep-research" });
   const [{ codexAdapter }, { runAlternativeProviderJob }, { createResearchWorkflow }] = await Promise.all([
-    import("../lib/providers/adapters/codex"), import("../lib/providers/runner"), import("../lib/mcp-core/research-workflow.mjs"),
+    import("../server/providers/adapters/codex"), import("../server/providers/runner"), import("../packages/mcp-gateway/src/tools/research/research-workflow.mjs"),
   ]);
   const context = { userId: f.userId, chatId: f.chat.id, jobId: f.job.id };
   const workflow = createResearchWorkflow({
@@ -240,7 +240,7 @@ test("an expired lease cannot checkpoint, release the real writer or schedule wo
 
 test("a pending form in authoritative storage blocks continuation even without the chat projection", async () => {
   const f = await fixture();
-  const questions = await import("../lib/db-questions");
+  const questions = await import("../server/db/db-questions");
   const question = questions.createPendingQuestion([{ question: "Account?", type: "text" }], f.chat.id, f.userId, { jobId: f.job.id, runId: f.job.id });
   try {
     assert.equal(f.continuation.requestTaskContinuation({

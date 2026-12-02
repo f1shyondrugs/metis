@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { notesReferenceQuery,notesReferenceHref } from "../lib/notes-editor-references";
-import { parseNotesMarkdown,createNotesMarkdownSerializer } from "../lib/notes-editor-markdown";
+import { notesReferenceQuery,notesReferenceHref } from "../shared/editor/notes-editor-references";
+import { parseNotesMarkdown,createNotesMarkdownSerializer } from "../shared/editor/notes-editor-markdown";
 import { getSchema } from "@tiptap/core";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { REFERENCE_KINDS } from "../lib/reference-search";
-import { parseReferenceLink } from "../lib/reference-link";
-import { publicMarkdownLinkTarget } from "../lib/public-markdown";
-import { ISSUE_BOARD_STATUSES,ISSUE_STATUSES } from "../lib/issue-types";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { REFERENCE_KINDS } from "../shared/references/reference-search";
+import { parseReferenceLink } from "../shared/references/reference-link";
+import { publicMarkdownLinkTarget } from "../shared/sharing/public-markdown";
+import { ISSUE_BOARD_STATUSES,ISSUE_STATUSES } from "../shared/contracts/issue-types";
 test("@ queries preserve the replacement range and ignore email addresses",()=>{
  assert.deepEqual(notesReferenceQuery("Hello @Launch plan"),{query:"Launch plan",length:12});
  assert.deepEqual(notesReferenceQuery("@"),{query:"",length:1});

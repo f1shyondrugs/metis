@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction, visibleTranscriptMessages, hiddenTranscriptMessageCount, anchoredTranscriptScrollTop } from "../lib/chat-scroll";
+import { pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction, visibleTranscriptMessages, hiddenTranscriptMessageCount, anchoredTranscriptScrollTop } from "../features/chat/session/chat-scroll";
 
 test("pinScrollTop lands on the last visible page", () => {
   assert.equal(pinScrollTop(2000, 600), 1400);

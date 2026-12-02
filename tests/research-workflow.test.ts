@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { createResearchWorkflow, researchPlanForm, RESEARCH_WORKFLOW_TOOLS } from "../lib/mcp-core/research-workflow.mjs";
-import { normalizeAskUserInput, normalizeStoredQuestions, normalizeQuestionAnswers } from "../lib/question-contract";
-import { researchReportAttachment } from "../lib/research-report";
+import { createResearchWorkflow, researchPlanForm, RESEARCH_WORKFLOW_TOOLS } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
+import { normalizeAskUserInput, normalizeStoredQuestions, normalizeQuestionAnswers } from "../features/chat/transcript/question-contract";
+import { researchReportAttachment } from "../server/agents/research-report";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-research-workflow-"));
 Object.assign(process.env, { AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
@@ -103,9 +103,9 @@ test("Incognito approval remains in memory and report output is bounded Markdown
 });
 
 test("gateway review -> typed answer -> research -> real report canvas and owner-only export", async t => {
-  const { createUser, authenticateUser } = await import("../lib/auth");
-  const store = await import("../lib/db-store");
-  const jobs = await import("../lib/db-jobs");
+  const { createUser, authenticateUser } = await import("../server/auth/auth");
+  const store = await import("../server/db/db-store");
+  const jobs = await import("../server/db/db-jobs");
   const question = await import("../app/api/internal/mcp-question/route");
   const answer = await import("../app/api/chat/answer/route");
   const workspace = await import("../app/api/internal/mcp-workspace/route");
@@ -121,7 +121,7 @@ test("gateway review -> typed answer -> research -> real report canvas and owner
   jobs.appendRunEvent(job.id, chat.id, owner.id, "assistantId", { messageId });
   const ctx = { ...context, userId: owner.id, chatId: chat.id, jobId: job.id, workerId: lease.leaseOwner, leaseToken: lease.leaseToken,
     runtimeMode: "full-access", isHostAdmin: true, modePolicy: JSON.stringify({ allowedCategories: ["read", "browser", "plan"], toolOverrides: { research_report: true, create_canvas: false, edit_canvas: false } }) };
-  const { dispatchGatewayTool, modeToolCategory } = await import("../lib/mcp-core/gateway-core.mjs");
+  const { dispatchGatewayTool, modeToolCategory } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
   let webCalls = 0;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);

@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
 const dir=mkdtempSync(path.join(os.tmpdir(),"metis-input-continuation-"));
 Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,AI_CHAT_ROOT:dir,AI_CHAT_SECRETS_KEY:"00".repeat(32)});
 for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
-const loaded=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/db-jobs"),import("../lib/db-questions"),import("../lib/provider-connections"),import("../lib/providers/adapters/codex"),import("../lib/providers/runner"),import("../app/api/chat/answer/route")]);
+const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/db-questions"),import("../server/providers/provider-connections"),import("../server/providers/adapters/codex"),import("../server/providers/runner"),import("../app/api/chat/answer/route")]);
 async function fixture(){
  const [auth,store,jobs,questions,connections,codex,runner,answer]=await loaded;
  const username=crypto.randomUUID(),owner=auth.createUser(username,"test-password"),token=auth.authenticateUser(username,"test-password")!.token;
@@ -146,7 +146,7 @@ test("a parked provider keeps other unanswered forms waiting before claiming the
 });
 test("Cursor's actual terminal callback is guarded by the same durable continuation transaction",async()=>{
  const {readFileSync}=await import("node:fs"),{default:ts}=await import("typescript"),{default:vm}=await import("node:vm");
- const source=ts.createSourceFile("runner.ts",readFileSync("lib/worker-runner.ts","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+ const source=ts.createSourceFile("runner.ts",readFileSync("server/runtime/worker-runner.ts","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
  let callback="",guard="";
  function visit(node:import("typescript").Node){
   if(ts.isVariableDeclaration(node)&&node.name.getText(source)==="commitCompletion")callback=node.getText(source);
@@ -165,7 +165,7 @@ test("Cursor's actual terminal callback is guarded by the same durable continuat
  const resumed=f.jobs.claimNextJob()!;f.jobs.updateJob(resumed.id,{status:"cancelled"});
 });
 test("wrapped ask_user receipts alone cannot satisfy the saved-answer continuation", async () => {
- const {hasUserInputResponse,userInputProgress}=await import("../lib/user-input-progress");
+ const {hasUserInputResponse,userInputProgress}=await import("../server/agents/user-input-progress");
  const message={id:"assistant",role:"assistant",content:"",tools:[{id:"ask",name:"call_mcp_tool",input:JSON.stringify({server:"fixture",tool:"ask_user"}),result:"saved answer"}]};
  assert.equal(hasUserInputResponse(message),false);
  assert.equal(userInputProgress([message]).signature,userInputProgress([{...message,tools:[]}]).signature);

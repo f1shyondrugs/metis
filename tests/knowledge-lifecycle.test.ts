@@ -10,9 +10,9 @@ process.env.CHAT_DATA_DIR = dataDir;
 process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 
 const modulesPromise = Promise.all([
-  import("../lib/db-store"),
-  import("../lib/shared-context"),
-  import("../lib/knowledge-lifecycle"),
+  import("../server/db/db-store"),
+  import("../server/agents/shared-context"),
+  import("../server/agents/knowledge-lifecycle"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 

@@ -1,5 +1,5 @@
-import { getAuthenticatedUser, isAuthenticated } from "@/lib/auth";
-import { performSharedBrowserAction } from "@/lib/shared-browser-client";
+import { getAuthenticatedUser, isAuthenticated } from "@/server/auth/auth";
+import { performSharedBrowserAction } from "@/server/workspaces/shared-browser-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

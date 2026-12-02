@@ -1,11 +1,12 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { browserFrameVisible, browserViewportPhase } from "../lib/browser-viewport-phase";
-import { shouldFlushStreamingRender } from "../lib/streaming-render";
+import { browserFrameVisible, browserViewportPhase } from "../features/workspace/browser/browser-viewport-phase";
+import { shouldFlushStreamingRender } from "../shared/editor/streaming-render";
 
-const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
-const markdown = readFileSync(new URL("../components/markdown.tsx", import.meta.url), "utf8");
+const shell = readShellSource();
+const markdown = readFileSync(new URL("../shared/editor/markdown.tsx", import.meta.url), "utf8");
 
 test("browser viewport is empty without url or frame", () => {
   assert.equal(browserViewportPhase({ loading: false, hasFrame: false, url: "" }), "empty");

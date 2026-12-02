@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getPendingQuestion } from "@/lib/db-questions";
-import { getChat } from "@/lib/db-store";
-import { browserLoginRequest, browserLoginSameOrigin } from "@/lib/browser-login-client";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getPendingQuestion } from "@/server/db/db-questions";
+import { getChat } from "@/server/db/db-store";
+import { browserLoginRequest, browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
 import { z } from "zod";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
-import { createAppearanceBootstrapScript } from "../lib/appearance-bootstrap";
+import { createAppearanceBootstrapScript } from "../server/settings/appearance-bootstrap";
 import {
   DEFAULT_THEME_ID,
   THEME_PRESETS,
@@ -12,7 +12,7 @@ import {
   resolveThemeVariables,
   serializeTheme,
   type ThemeDefinition,
-} from "../lib/appearance-theme";
+} from "../shared/ui/appearance-theme";
 import {
   APPEARANCE_STORAGE_KEY,
   APPLIED_THEME_VARIABLES_ATTRIBUTE,
@@ -24,7 +24,7 @@ import {
   getSelectedTheme,
   persistAppearanceState,
   readAppearanceState,
-} from "../lib/appearance-storage";
+} from "../shared/ui/appearance-storage";
 
 function storage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -302,7 +302,7 @@ test("bundled and minified generators keep their shared parsers closure-free", (
   });
   for (const minify of [false, true]) {
     const built = buildSync({
-      entryPoints: [fileURLToPath(new URL("../lib/appearance-bootstrap.ts", import.meta.url))],
+      entryPoints: [fileURLToPath(new URL("../server/settings/appearance-bootstrap.ts", import.meta.url))],
       bundle: true,
       platform: "node",
       format: "cjs",

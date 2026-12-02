@@ -10,7 +10,7 @@ const root=mkdtempSync(path.join(os.tmpdir(),"metis-oauth-identity-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,AI_CHAT_SECRETS_KEY:"ab".repeat(32)});
 after(()=>rmSync(root,{recursive:true,force:true}));
 test("OAuth start creates separate accounts and reconnects only an explicit owned ID",async()=>{
- const [auth,connections,flows,{getDatabase}]=await Promise.all([import("../lib/auth"),import("../lib/provider-connections"),import("../lib/oauth-flows"),import("../lib/sqlite")]);
+ const [auth,connections,flows,{getDatabase}]=await Promise.all([import("../server/auth/auth"),import("../server/providers/provider-connections"),import("../server/providers/oauth-flows"),import("../server/db/sqlite")]);
  const owner=randomUUID(),foreign=randomUUID(),token=randomUUID(),stamp=new Date().toISOString(),db=getDatabase();
  for(const id of [owner,foreign])db.prepare("INSERT INTO users(id,username,password_hash,created_at)VALUES(?,?,?,?)").run(id,id,"unused",stamp);
  db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at)VALUES(?,?,?)").run(createHash("sha256").update(token).digest("hex"),owner,"2099-01-01T00:00:00.000Z");

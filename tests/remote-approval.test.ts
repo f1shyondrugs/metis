@@ -14,13 +14,13 @@ process.env.AI_CHAT_ROOT = dataDir;
 
 test("database initialization preserves an explicitly saved Full Access policy", async () => {
   const { readFileSync } = await import("node:fs");
-  const source = readFileSync(path.join(process.cwd(), "lib/sqlite.ts"), "utf8");
+  const source = readFileSync(path.join(process.cwd(), "server/db/sqlite.ts"), "utf8");
   assert.doesNotMatch(source, /UPDATE remote_clients/);
 });
 
 test("new remote clients default to Full Access", async () => {
-  const { createUser } = await import("../lib/auth");
-  const { authorizeRemoteAction, createEnrollmentToken, registerRemoteClient } = await import("../lib/remote-clients");
+  const { createUser } = await import("../server/auth/auth");
+  const { authorizeRemoteAction, createEnrollmentToken, registerRemoteClient } = await import("../server/devices/remote-clients");
   const owner = createUser("remote-owner", "password");
   const registered = registerRemoteClient(createEnrollmentToken(owner.id).token, { name: "test-client" });
   assert.ok(registered?.client);
@@ -31,8 +31,8 @@ test("new remote clients default to Full Access", async () => {
 });
 
 test("enrollment keeps the selected permission mode and rejects a mismatched client", async () => {
-  const { createUser } = await import("../lib/auth");
-  const { createEnrollmentToken, registerRemoteClient } = await import("../lib/remote-clients");
+  const { createUser } = await import("../server/auth/auth");
+  const { createEnrollmentToken, registerRemoteClient } = await import("../server/devices/remote-clients");
   const owner = createUser("remote-mode-owner", "password");
   const adminToken = createEnrollmentToken(owner.id, undefined, "admin").token;
   assert.equal(registerRemoteClient(adminToken, { permissionMode: "user" }), null);
@@ -43,8 +43,8 @@ test("enrollment keeps the selected permission mode and rejects a mismatched cli
 });
 
 test("Computer Use defaults on for a Windows GUI client and remains website-controlled", async () => {
-  const { createUser } = await import("../lib/auth");
-  const { authorizeRemoteAction, createEnrollmentToken, getRemoteClient, registerRemoteClient, updateRemoteClient, updateRemoteClientDesktopCapability } = await import("../lib/remote-clients");
+  const { createUser } = await import("../server/auth/auth");
+  const { authorizeRemoteAction, createEnrollmentToken, getRemoteClient, registerRemoteClient, updateRemoteClient, updateRemoteClientDesktopCapability } = await import("../server/devices/remote-clients");
   const owner = createUser("remote-gui-owner", "password");
   const registered = registerRemoteClient(createEnrollmentToken(owner.id).token, {
     name: "gui-device", os: "windows 10", capabilities: ["desktop_gui"], permissionMode: "user",
@@ -69,11 +69,11 @@ test("Computer Use defaults on for a Windows GUI client and remains website-cont
 });
 
 test("device permissions and owner-wide allowlist are enforced together", async () => {
-  const { createUser } = await import("../lib/auth");
+  const { createUser } = await import("../server/auth/auth");
   const {
     authorizeRemoteAction, createEnrollmentToken, getGlobalRemoteAllowlist,
     getRemoteClient, registerRemoteClient, setGlobalRemoteAllowlist, updateRemoteClient,
-  } = await import("../lib/remote-clients");
+  } = await import("../server/devices/remote-clients");
   const owner = createUser("remote-policy-owner", "password");
   const otherOwner = createUser("remote-policy-other", "password");
   const registered = registerRemoteClient(createEnrollmentToken(owner.id).token, {
@@ -119,9 +119,9 @@ test("device permissions and owner-wide allowlist are enforced together", async 
 });
 
 test("Full Access admin clients execute actions without an extra approval", async () => {
-  const { createUser } = await import("../lib/auth");
-  const { authorizeRemoteAction, createEnrollmentToken, getRemoteClient, registerRemoteClient } = await import("../lib/remote-clients");
-  const { getDatabase } = await import("../lib/sqlite");
+  const { createUser } = await import("../server/auth/auth");
+  const { authorizeRemoteAction, createEnrollmentToken, getRemoteClient, registerRemoteClient } = await import("../server/devices/remote-clients");
+  const { getDatabase } = await import("../server/db/sqlite");
   const owner = createUser("remote-admin", "password");
   const registered = registerRemoteClient(createEnrollmentToken(owner.id, undefined, "admin").token, { name: "admin-client", permissionMode: "admin" });
   assert.ok(registered?.client);
@@ -137,14 +137,14 @@ test("Full Access admin clients execute actions without an extra approval", asyn
 
 test("remote MCP schema does not expose model-controlled approval", async () => {
   const { readFileSync } = await import("node:fs");
-  const source = readFileSync(path.join(process.cwd(), "lib/mcp-core/gateway-core.mjs"), "utf8");
+  const source = readFileSync(path.join(process.cwd(), "packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
   assert.doesNotMatch(source, /args\.approved|approved: true/);
 });
 
 test("device hub audit records results, redacts output, and marks disconnects as unclear", async () => {
-  const { createUser } = await import("../lib/auth");
-  const { createEnrollmentToken, registerRemoteClient, updateRemoteClient, listRemoteAudit } = await import("../lib/remote-clients");
-  const { attachRemoteClient, requestRemoteClient } = await import("../lib/remote-client-gateway");
+  const { createUser } = await import("../server/auth/auth");
+  const { createEnrollmentToken, registerRemoteClient, updateRemoteClient, listRemoteAudit } = await import("../server/devices/remote-clients");
+  const { attachRemoteClient, requestRemoteClient } = await import("../server/devices/remote-client-gateway");
   const owner = createUser("remote-hub-owner", "password");
   const registered = registerRemoteClient(createEnrollmentToken(owner.id).token, { name: "hub-device" });
   assert.ok(registered?.client);
@@ -191,9 +191,9 @@ test("device hub audit records results, redacts output, and marks disconnects as
 });
 
 test("device hub returns only the authenticated PC and its logs", async () => {
-  const { createUser } = await import("../lib/auth");
-  const { createEnrollmentToken, registerRemoteClient } = await import("../lib/remote-clients");
-  const { getDatabase } = await import("../lib/sqlite");
+  const { createUser } = await import("../server/auth/auth");
+  const { createEnrollmentToken, registerRemoteClient } = await import("../server/devices/remote-clients");
+  const { getDatabase } = await import("../server/db/sqlite");
   const { GET } = await import("../app/api/remote-clients/hub/route");
   const owner = createUser("remote-local-hub", "password");
   const first = registerRemoteClient(createEnrollmentToken(owner.id, undefined, "admin").token, { name: "this-pc", permissionMode: "admin" });
@@ -218,8 +218,8 @@ for (const permissionMode of ["user", "admin"] as const) {
   for (const mode of ["restricted", "approval_required", "full_access"] as const) {
     for (const action of ["write_file", "edit_file", "delete_file", "execute_command", "pty_open"] as const) {
       test(`approval matrix: ${permissionMode}/${mode}/${action}`, async () => {
-        const { createUser } = await import("../lib/auth");
-        const clients = await import("../lib/remote-clients");
+        const { createUser } = await import("../server/auth/auth");
+        const clients = await import("../server/devices/remote-clients");
         const owner = createUser("matrix-" + randomUUID(), "test-password");
         const client = clients.registerRemoteClient(
           clients.createEnrollmentToken(owner.id, undefined, permissionMode).token,
@@ -239,9 +239,9 @@ for (const permissionMode of ["user", "admin"] as const) {
 }
 
 test("legacy file fallback preserves the approved operation and command policy", async (t) => {
-  const { createUser } = await import("../lib/auth");
-  const clients = await import("../lib/remote-clients");
-  const gateway = await import("../lib/remote-client-gateway");
+  const { createUser } = await import("../server/auth/auth");
+  const clients = await import("../server/devices/remote-clients");
+  const gateway = await import("../server/devices/remote-client-gateway");
   const owner = createUser("legacy-" + randomUUID(), "test-password");
   const client = clients.registerRemoteClient(clients.createEnrollmentToken(owner.id).token, { name: "legacy-client" })!.client!;
   const sent: Array<{ action: string; params: Record<string, unknown> }> = [];

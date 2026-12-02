@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { goalCompletionToken } from "../lib/goal-completion";
-import type { AgentJob } from "../lib/jobs";
-import type { ChatMessage } from "../lib/store";
+import { goalCompletionToken } from "../server/chats/goal-completion";
+import type { AgentJob } from "../server/chats/jobs";
+import type { ChatMessage } from "../server/db/store";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-goal-completion-"));
 Object.assign(process.env, {
@@ -17,7 +17,7 @@ for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TO
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 const loaded = Promise.all([
-  import("../lib/db-jobs"), import("../lib/db-store"), import("../lib/sqlite"),
+  import("../server/db/db-jobs"), import("../server/db/db-store"), import("../server/db/sqlite"),
   import("../app/api/internal/mcp-agent-state/route"),
 ]);
 const goal = "Deliver and verify the working export";
@@ -89,7 +89,7 @@ test("leased evidence only clears at durable success; draft and workspace surviv
 test("gateway exposes the tool only with its write grant and sends the current lease", async t => {
   const f = await fixture();
   const [{ dispatchGatewayTool }, route, { formatChatGoal }] = await Promise.all([
-    import("../lib/mcp-core/gateway-core.mjs"), loaded.then(items => items[3]), import("../lib/chat-goal"),
+    import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), loaded.then(items => items[3]), import("../server/chats/chat-goal"),
   ]);
   const context = {
     userId: f.ownerId, chatId: f.chat.id, jobId: f.job.id, source: "agent",
@@ -210,7 +210,7 @@ test("awaiting user input, missing final response and unsuccessful finalization 
 });
 
 async function checkpointIncompleteGoal(f: Awaited<ReturnType<typeof fixture>>) {
-  const { requestTaskContinuation } = await import("../lib/task-continuation");
+  const { requestTaskContinuation } = await import("../server/runtime/task-continuation");
   const checkpoint = {
     id: "incomplete-goal-checkpoint", role: "assistant" as const,
     content: "Verifying the export is still pending.", tools: [todo("pending")],

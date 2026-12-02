@@ -10,8 +10,8 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 
 test("question uploads require completed references bound to the exact pending question, chat and owner", async t => {
   const [auth, store, questions, uploads, scoped, { MAX_ATTACHMENTS }] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/db-questions"),
-    import("../lib/file-upload-store"), import("../lib/question-uploads"), import("../lib/upload-limits"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-questions"),
+    import("../server/workspaces/file-upload-store"), import("../server/agents/question-uploads"), import("../shared/attachments/upload-limits"),
   ]);
   const owner = auth.createUser("question-owner", "fixture-password").id;
   const peer = auth.createUser("question-peer", "fixture-password").id;

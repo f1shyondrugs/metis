@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import type { IncomingMessage } from "node:http";
-import { initializeRequestNetwork, stampRequestNetwork } from "../lib/request-network";
+import { initializeRequestNetwork, stampRequestNetwork } from "../server/auth/request-network";
 
 const data = mkdtempSync(path.join(os.tmpdir(), "metis-share-security-"));
 process.env.CHAT_DATA_DIR = data;
@@ -14,11 +14,11 @@ process.env.AI_CHAT_ROOT = data;
 delete process.env.METIS_AI_BOOTSTRAP_PASSWORD;
 delete process.env.CHAT_PASSWORD;
 initializeRequestNetwork();
-after(async () => { (await import("../lib/sqlite")).getDatabase().close(); rmSync(data, { recursive: true, force: true }); });
+after(async () => { (await import("../server/db/sqlite")).getDatabase().close(); rmSync(data, { recursive: true, force: true }); });
 
 test("share password attempts cannot rotate headers or alternate read and clone endpoints", async () => {
-  const { createUser, authenticateUser } = await import("../lib/auth");
-  const db = await import("../lib/db-store");
+  const { createUser, authenticateUser } = await import("../server/auth/auth");
+  const db = await import("../server/db/db-store");
   const { POST: read } = await import("../app/api/share/route");
   const { POST: clone } = await import("../app/api/share/clone/route");
   const user = createUser("synthetic-share-user", "synthetic-share-password");
@@ -37,7 +37,7 @@ test("share password attempts cannot rotate headers or alternate read and clone 
 });
 
 test("share target budget also caps attempts from distinct real peers", async () => {
-  const { consumeSharePasswordLimit } = await import("../lib/share-rate-limit");
+  const { consumeSharePasswordLimit } = await import("../server/auth/share-rate-limit");
   for (let index = 0; index < 32; index++) {
     const incoming = { headers: {}, socket: { remoteAddress: "198.51.100." + index } } as IncomingMessage;
     stampRequestNetwork(incoming);

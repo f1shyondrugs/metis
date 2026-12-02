@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServerMetricsSampler } from "../lib/server-metrics-sampler";
-import { METRIC_MAX_SAMPLES, METRIC_RETENTION_MS, METRIC_MAX_FILE_BYTES, MAX_CPU_CORES, isServerMetric, recentMetrics, type ServerMetric } from "../lib/server-metrics-history";
-import { monitorRows } from "../lib/server-monitor-view";
-import { MetricTooltip, ServerMonitorView } from "../components/server-monitor";
+import { createServerMetricsSampler } from "../server/runtime/server-metrics-sampler";
+import { METRIC_MAX_SAMPLES, METRIC_RETENTION_MS, METRIC_MAX_FILE_BYTES, MAX_CPU_CORES, isServerMetric, recentMetrics, type ServerMetric } from "../shared/contracts/server-metrics-history";
+import { monitorRows } from "../features/settings/sections/server-monitor-view";
+import { MetricTooltip, ServerMonitorView } from "../features/settings/sections/server-monitor";
 Object.assign(globalThis, { React });
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 function metric(time: number, cpu = 25): ServerMetric {
@@ -186,7 +186,7 @@ test("real app startup samples before HTTP requests; monitor auth and cache head
   Object.assign(process.env, { AI_CHAT_ROOT: directory, AI_CHAT_INSTALL_DIR: directory, CHAT_DATA_DIR: directory,
     CHAT_DB_PATH: path.join(directory, "chat.sqlite"), AI_CHAT_MCP_STATE_DIR: path.join(directory, "mcp-state"),
     METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false", NEXT_RUNTIME: "nodejs", NEXT_PHASE: "phase-production-build" });
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const db = getDatabase();
   const { register } = await import("../instrumentation");
   const route = await import("../app/api/monitor/route");

@@ -11,7 +11,7 @@ import {
  parseWindowsUserLine,
  hostPlatform,
   listAssignablePosixUsers,
-} from "../lib/user-isolation";
+} from "../server/auth/user-isolation";
 
 test("workspace containment rejects path escape", () => {
   assert.equal(isInsideWorkspace("/home/alice", "/home/alice"), true);

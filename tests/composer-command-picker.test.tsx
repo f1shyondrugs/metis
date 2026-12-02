@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ComposerCommandPicker, composerCommands, commandResults, commandScope, WORKSPACE_COMMAND_TABS,
   type ComposerCommand,
-} from "../components/composer-command-picker";
-import { ReferencePicker } from "../components/reference-picker";
-import { PickerRow } from "../components/picker-frame";
-import { composerReferenceKeyAction } from "../lib/composer-references";
-import type { ModelInfo } from "../components/settings-panel";
+} from "../features/chat/composer/composer-command-picker";
+import { ReferencePicker } from "../shared/references/reference-picker";
+import { PickerRow } from "../shared/ui/picker-frame";
+import { composerReferenceKeyAction } from "../shared/references/composer-references";
+import type { ModelInfo } from "@/shared/model-picker/model-types";
 
 Object.assign(globalThis, { React });
 

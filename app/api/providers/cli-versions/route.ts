@@ -3,11 +3,11 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { promisify } from "node:util";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { listCliVersions } from "@/lib/cli-versions";
-import { managedCliManifest, managedCliPackages, managedCliRoot, type ManagedCliId } from "@/lib/providers/managed-cli";
-import { providerProcessEnv } from "@/lib/providers/process-env";
-import { isHostAdmin } from "@/lib/user-access";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { listCliVersions } from "@/server/providers/cli-versions";
+import { managedCliManifest, managedCliPackages, managedCliRoot, type ManagedCliId } from "@/server/providers/managed-cli";
+import { providerProcessEnv } from "@/server/providers/process-env";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

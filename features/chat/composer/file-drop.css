@@ -1,0 +1,31 @@
+/* Each upload surface keeps its overlay inside its own bounds. */
+.chat-file-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  pointer-events: none;
+  background: color-mix(in oklch, var(--background) 94%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms ease, visibility 160ms ease;
+}
+.chat-file-drop-overlay[data-active="true"] { opacity: 1; visibility: visible; }
+.chat-file-drop-frame {
+  position: absolute;
+  inset: clamp(0.75rem, 2vw, 1.75rem);
+  border: 1px dashed color-mix(in oklch, var(--foreground) 30%, transparent);
+  border-radius: 1.25rem;
+}
+.chat-file-drop-message { text-align: center; color: var(--foreground); transform: translateY(6px); transition: transform 180ms ease; }
+.chat-file-drop-overlay[data-active="true"] .chat-file-drop-message { transform: translateY(0); }
+.chat-file-drop-symbol { position: relative; width: fit-content; margin: 0 auto 1.75rem; }
+.chat-file-drop-symbol > span { position: absolute; right: -8px; bottom: -6px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--foreground); color: var(--background); }
+.chat-file-drop-cue { margin-bottom: 0.75rem; font-size: 0.75rem; color: var(--muted-foreground); }
+.chat-file-drop-message h2 { font-size: clamp(1.65rem, 4vw, 2.5rem); font-weight: 500; line-height: 1.15; letter-spacing: -0.04em; }
+.chat-file-drop-detail { margin-top: 1rem; font-size: 0.8125rem; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) { .chat-file-drop-overlay, .chat-file-drop-message { transition: none; transform: none; } }
+@media (prefers-reduced-transparency: reduce) { .chat-file-drop-overlay { background: var(--background); } }
+

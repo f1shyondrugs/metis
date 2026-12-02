@@ -1,22 +1,23 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test,{after,before} from "node:test";
 import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
-import {assistantOriginId} from "../lib/desktop-assistant";
+import {assistantOriginId} from "../features/devices/desktop-assistant";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-assistant-origin-context-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd(),CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root});
-let db:ReturnType<(typeof import("../lib/sqlite"))["getDatabase"]>;
-let store:typeof import("../lib/db-store"),jobs:typeof import("../lib/db-jobs"),remote:typeof import("../lib/remote-clients"),origin:typeof import("../lib/assistant-origin"),prompt:typeof import("../lib/providers/prompt-context"),submit:typeof import("../lib/chat-submit"),sessions:typeof import("../lib/desktop-assistant-session-store");
+let db:ReturnType<(typeof import("../server/db/sqlite"))["getDatabase"]>;
+let store:typeof import("../server/db/db-store"),jobs:typeof import("../server/db/db-jobs"),remote:typeof import("../server/devices/remote-clients"),origin:typeof import("../server/devices/assistant-origin"),prompt:typeof import("../server/providers/prompt-context"),submit:typeof import("../server/chats/chat-submit"),sessions:typeof import("../server/devices/desktop-assistant-session-store");
 let id:string,foreign:string;
 before(async()=>{
- const sqlite=await import("../lib/sqlite");db=sqlite.getDatabase();
+ const sqlite=await import("../server/db/sqlite");db=sqlite.getDatabase();
  for(const owner of ["owner","other"]){
   db.prepare("INSERT INTO users(id,username,password_hash,created_at,is_admin) VALUES(?,?,?,?,?)").run(owner,owner,"unused",new Date().toISOString(),0);
   db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run(createHash("sha256").update(owner).digest("hex"),owner,"2099-01-01T00:00:00Z");
  }
- [store,jobs,remote,origin,prompt,submit,sessions]=await Promise.all([import("../lib/db-store"),import("../lib/db-jobs"),import("../lib/remote-clients"),import("../lib/assistant-origin"),import("../lib/providers/prompt-context"),import("../lib/chat-submit"),import("../lib/desktop-assistant-session-store")]);
+ [store,jobs,remote,origin,prompt,submit,sessions]=await Promise.all([import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/devices/remote-clients"),import("../server/devices/assistant-origin"),import("../server/providers/prompt-context"),import("../server/chats/chat-submit"),import("../server/devices/desktop-assistant-session-store")]);
  function register(owner:string,name:string){
   const token=remote.createEnrollmentToken(owner);
   const r=remote.registerRemoteClient(token.token,{name,hostname:name,os:"windows",architecture:"x64",version:"fixture",capabilities:["desktop_gui","overlay_annotations"]})!;
@@ -104,7 +105,7 @@ test("an old supervisor may drop the field without losing the message-scoped dev
  assert.equal(legacy.assistantDeviceId,undefined);
  const block=prompt.buildProviderPromptParts({job:legacy}).instructions;
  assert.ok(block.includes('"client_id":"'+id+'"'));
- const {storedAssistantOrigin,rememberAssistantOrigin}=await import("../lib/assistant-origin-store");
+ const {storedAssistantOrigin,rememberAssistantOrigin}=await import("../server/chats/assistant-origin-store");
  assert.equal(storedAssistantOrigin("other",chat.id,"legacy-q"),undefined);
  assert.equal(storedAssistantOrigin("owner",chat.id,"another-message"),undefined);
  rememberAssistantOrigin("other",chat.id,"legacy-q",foreign);
@@ -114,12 +115,12 @@ test("an old supervisor may drop the field without losing the message-scoped dev
 });
 test("the real ordinary-chat queue autosave preserves Assistant origin during reorder/save",async()=>{
  const ts=await import("typescript"),fs=await import("node:fs"),vm=await import("node:vm");
- const source=ts.createSourceFile("app-shell.tsx",fs.readFileSync("components/app-shell.tsx","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+ const source=ts.createSourceFile("app-shell.tsx",readShellFixtureSource(),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
  let handler="";
  function find(node:import("typescript").Node){if(ts.isFunctionDeclaration(node)&&node.name?.text==="persistQueuedFollowUps")handler=node.getText(source);ts.forEachChild(node,find);}
  find(source);assert.ok(handler);
  let saved:unknown;
- const context={activeChatIdRef:{current:"chat"},stateRef:{current:{chatId:"chat",queueChatId:"chat",messages:[],loadingChatId:null}},queuedSendRef:{current:new Set()},removedIdsFor:()=>new Set(),fetch:()=>{},toast:{error:()=>{}},
+ const context={...await import("../features/chat/queue/queue-client"),activeChatIdRef:{current:"chat"},stateRef:{current:{chatId:"chat",queueChatId:"chat",messages:[],loadingChatId:null}},queuedSendRef:{current:new Set()},removedIdsFor:()=>new Set(),fetch:()=>{},toast:{error:()=>{}},
  saveQueuedFollowUps:async(_chatId:string,payload:unknown)=>{saved=payload;}};
  const code=ts.transpileModule(handler,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const persist=vm.runInNewContext(code+";persistQueuedFollowUps",context) as (id:string,items:unknown[])=>void;

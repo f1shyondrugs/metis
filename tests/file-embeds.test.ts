@@ -4,9 +4,9 @@ import { mkdtempSync,writeFileSync,rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileResponse } from "../lib/file-response";
-import { fileEmbedMarkdown,parseFileEmbed,fileViewKind,embedFileLinks } from "../lib/file-types";
-import { replaceEmbeddedSource } from "../lib/markdown-editor";
+import { fileResponse } from "../server/workspaces/file-response";
+import { fileEmbedMarkdown,parseFileEmbed,fileViewKind,embedFileLinks } from "../shared/attachments/file-types";
+import { replaceEmbeddedSource } from "../shared/editor/markdown-editor";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-file-embeds-"));
 process.env.CHAT_DATA_DIR=root;process.env.CHAT_DB_PATH=path.join(root,"chat.sqlite");process.env.AGENT_CWD=root;
 test.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -44,10 +44,10 @@ test("embedding edits and removals preserve surrounding Markdown and reject exte
  assert.match(embedFileLinks("[data.json]("+file.url+")"),/^\`\`\`file/);
 });
 test("owned note and workspace edits persist while original uploads and foreign access remain protected",async()=>{
- const {getDatabase}=await import("../lib/sqlite");
- const {createUpload,appendUpload,completeUpload,uploadedFileResponse}=await import("../lib/file-upload-store");
- const {createNote,getNote}=await import("../lib/shared-context");
- const {createChat,updateChat,getChat}=await import("../lib/db-store");
+ const {getDatabase}=await import("../server/db/sqlite");
+ const {createUpload,appendUpload,completeUpload,uploadedFileResponse}=await import("../server/workspaces/file-upload-store");
+ const {createNote,getNote}=await import("../server/agents/shared-context");
+ const {createChat,updateChat,getChat}=await import("../server/db/db-store");
  const {PATCH:patchNote}=await import("../app/api/notes/[id]/route");
  const {PATCH:patchWorkspace}=await import("../app/api/workspaces/route");
  const {GET:download}=await import("../app/api/file-uploads/[id]/file/route");

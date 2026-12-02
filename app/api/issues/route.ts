@@ -1,6 +1,6 @@
-import { bulkUpdateIssues, createIssue, getIssueSettings, issueMembers, listIssues } from "@/lib/issues";
-import { getNote } from "@/lib/shared-context";
-import type { IssueWriteInput } from "@/lib/issue-types";
+import { bulkUpdateIssues, createIssue, getIssueSettings, issueMembers, listIssues } from "@/server/notebooks/issues";
+import { getNote } from "@/server/agents/shared-context";
+import type { IssueWriteInput } from "@/shared/contracts/issue-types";
 import { issueBody, issueFailure, issueProject, issueResponse, issueUser } from "./_shared";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

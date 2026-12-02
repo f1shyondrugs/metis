@@ -5,7 +5,7 @@ import path from "node:path";
 import test,{before,after} from "node:test";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-project-sharing-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
-const imports=Promise.all([import("../lib/auth"),import("../lib/projects"),import("../lib/db-store"),import("../lib/shared-context"),import("../lib/project-sharing"),import("../lib/sqlite"),import("../lib/project-access"),import("../lib/chat-sync")]);
+const imports=Promise.all([import("../server/auth/auth"),import("../server/projects/projects"),import("../server/db/db-store"),import("../server/agents/shared-context"),import("../server/projects/project-sharing"),import("../server/db/sqlite"),import("../server/projects/project-access"),import("../server/chats/chat-sync")]);
 let modules:Awaited<typeof imports>;
 let owner:string,member:string,stranger:string,projectId:string,invitationId:string,chatId:string,noteId:string,memberChatId:string;
 before(async()=>{
@@ -117,7 +117,7 @@ test("authenticated project and inbox APIs enforce membership and target identit
  assert.ok(body.notes.some((n:{id:string})=>n.id===noteId));
  assert.ok(body.chats.some((c:{id:string})=>c.id===chatId));
  assert.equal((await projectRoute.GET(req("/api/projects/"+projectId,tokens.stranger),context)).status,404);
- const notification=(await import("../lib/notification-store")).createNotification(member,{title:"Member update"}).id;
+ const notification=(await import("../server/account/notification-store")).createNotification(member,{title:"Member update"}).id;
  const read=await inboxRoute.POST(req("/api/notifications/inbox",tokens.stranger,{ids:[notification]}));
  assert.equal(read.status,200);
  assert.equal((await inboxRoute.GET(req("/api/notifications/inbox"))).status,401);
@@ -126,9 +126,9 @@ test("authenticated project and inbox APIs enforce membership and target identit
 });
 test("project runs retain the initiating account and its personal model and mode",async()=>{
  const [,projects,chats,,,sqlite]=modules;
- const {modelKey}=await import("../lib/providers/types");
- const {projectModelOverride}=await import("../lib/project-model-server");
- const jobs=await import("../lib/db-jobs");
+ const {modelKey}=await import("../shared/model-picker/types");
+ const {projectModelOverride}=await import("../server/projects/project-model-server");
+ const jobs=await import("../server/db/db-jobs");
  const db=sqlite.getDatabase();
  const models=new Map<string,string>();
  for(const user of [owner,member]){
@@ -145,7 +145,7 @@ test("project runs retain the initiating account and its personal model and mode
  projects.updateProject(p.id,{defaultModelEnabled:true,defaultModelId:models.get(member)},member);
  assert.equal(projectModelOverride(p.id,owner)?.modelId,models.get(owner));
  assert.equal(projectModelOverride(p.id,member)?.modelId,models.get(member));
- const team=await import("../lib/project-team");
+ const team=await import("../server/projects/project-team");
  const agent=team.createProjectAgent({ownerId:owner,projectId:p.id,name:"Reviewer",role:"Review"});
  chats.updateChat(agent.chatId,{sessionState:{modeId:"plan",input:"Owner input"}},owner);
  chats.updateChat(agent.chatId,{sessionState:{modeId:"ask",input:"Member input"}},member);
@@ -155,7 +155,7 @@ test("project runs retain the initiating account and its personal model and mode
  assert.equal(job.modeId,"ask");
  assert.equal(chats.getChat(agent.chatId,owner)?.sessionState?.modeId,"plan");
  jobs.requestJobCancel(agent.chatId,member);
- const prompt=await import("../lib/providers/prompt-context");
+ const prompt=await import("../server/providers/prompt-context");
  const built=prompt.buildProviderPrompt({job});
  assert.match(built,/Current agent mode: Ask/);
  assert.match(built,/Shared team/);
@@ -184,7 +184,7 @@ test("revoke, decline, re-invite and removal are immediate and cannot be replaye
 });
 test("account inbox excludes historical and new run completions without hiding invitations or changing delivery feeds",async()=>{
  const [auth,,,,sharing]=modules;
- const store=await import("../lib/notification-store");
+ const store=await import("../server/account/notification-store");
  const user=auth.createUser("inbox-recipient","password123").id;
  const completion=(id:string)=>store.createNotification(user,{title:"Run completed"},"run:"+user+":done:"+id);
  completion("historical");

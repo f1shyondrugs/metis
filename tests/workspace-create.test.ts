@@ -7,7 +7,7 @@ import path from "node:path";
 test("manual workspaces and registered text imports persist without overwrites or filesystem access", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-workspace-create-"));
   Object.assign(process.env, { AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, CHAT_LEGACY_HEADER_AUTH: "false" });
-  const auth = await import("../lib/auth"), db = await import("../lib/db-store"), uploads = await import("../lib/uploads");
+  const auth = await import("../server/auth/auth"), db = await import("../server/db/db-store"), uploads = await import("../server/chats/uploads");
   const { POST, PATCH } = await import("../app/api/workspaces/route");
   const owner = auth.createUser("workspace-owner", "synthetic-password"), other = auth.createUser("workspace-other", "synthetic-password");
   const token = auth.authenticateUser("workspace-owner", "synthetic-password")!.token;
@@ -66,7 +66,7 @@ test("manual workspaces and registered text imports persist without overwrites o
     db.saveChat({ ...db.getChat(chat.id, owner.id)!, incognito: true });
     assert.equal((await POST(request(manual))).status, 403);
   } finally {
-    (await import("../lib/sqlite")).getDatabase().close();
+    (await import("../server/db/sqlite")).getDatabase().close();
     rmSync(root, { recursive: true, force: true });
   }
 });

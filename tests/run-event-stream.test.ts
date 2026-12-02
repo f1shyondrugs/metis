@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRunEventStream, RUN_STREAM_BATCH_SIZE } from "../lib/run-event-stream";
+import { createRunEventStream, RUN_STREAM_BATCH_SIZE } from "../server/chats/run-event-stream";
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);

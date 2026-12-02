@@ -2,10 +2,10 @@ import React from "react";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DictationInput, DictationTextarea, FieldDictationContext } from "../components/field-dictation";
-import { QuestionForm } from "../components/question-form";
-import { dictationAllowed, insertFieldTranscript } from "../lib/field-dictation";
-import { embedDictationFields, htmlEmbedDictationScript } from "../lib/html-embed-dictation";
+import { DictationInput, DictationTextarea, FieldDictationContext } from "../shared/forms/field-dictation-view";
+import { QuestionForm } from "../features/chat/transcript/question-form";
+import { dictationAllowed, insertFieldTranscript } from "../shared/forms/field-dictation";
+import { embedDictationFields, htmlEmbedDictationScript } from "../shared/forms/html-embed-dictation";
 
 Object.assign(globalThis,{React});
 test("dictation preserves unrelated whitespace, replaces selection and respects available length",()=>{

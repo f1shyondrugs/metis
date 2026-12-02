@@ -1,3 +1,4 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ModelMessage } from "ai";
@@ -7,17 +8,17 @@ import {
   effectiveContextBudget,
   estimateContextTokens,
   contextWindowForSelection,
-} from "../lib/context-window";
+} from "../shared/model-picker/context-window";
 import {
   compactChatHistoryForPrompt,
   compactProviderMessages,
   codexReasoningEffortForSelection,
   codexServiceTierForSelection,
-} from "../lib/providers/runner";
-import { nativeRecoveryPrompt, providerConversationPrompt, type ProviderContext } from "../lib/providers/adapters/provider-support";
-import { providerSessionNeedsCompaction } from "../lib/providers/session-bindings";
+} from "../server/providers/runner";
+import { nativeRecoveryPrompt, providerConversationPrompt, type ProviderContext } from "../server/providers/adapters/provider-support";
+import { providerSessionNeedsCompaction } from "../server/providers/session-bindings";
 import { readFileSync } from "node:fs";
-import type { Chat } from "../lib/store";
+import type { Chat } from "../server/db/store";
 
 const toolHistory: ModelMessage[] = [
   { role: "user", content: "Keep the current task and file state." },
@@ -234,7 +235,7 @@ test("272K is selected only by an explicit matching context selection", () => {
   );
 });
 
-const workerSource = readFileSync(new URL("../lib/worker-runner.ts", import.meta.url), "utf8");
+const workerSource = readFileSync(new URL("../server/runtime/worker-runner.ts", import.meta.url), "utf8");
 
 test("Cursor SDK prompt compaction uses the same 80% recap and skips the live turn", () => {
   const chat = {
@@ -294,9 +295,9 @@ test("Cursor native session owns context instead of replaying Metis-compacted hi
 });
 
 test("Cursor send includes native vision images and persists queued follow-ups server-side", () => {
-  const uploads = readFileSync(new URL("../lib/uploads.ts", import.meta.url), "utf8");
+  const uploads = readFileSync(new URL("../server/chats/uploads.ts", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../worker.ts", import.meta.url), "utf8");
-  const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+  const shell = readShellSource();
   assert.match(uploads, /export function visionImagesForAttachments/);
   assert.match(worker, /drainNextQueuedMessage\(chatId, userId\)/);
   assert.match(worker, /getActiveParentJob\(chatId\)/);

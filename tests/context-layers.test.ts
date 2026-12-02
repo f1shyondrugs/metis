@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { retrieveRelevantFacts } from "../lib/context-layers";
+import { retrieveRelevantFacts } from "../server/agents/context-layers";
 
 const facts = [
   { id: "server", content: "The home server uses DDR3 ECC LRDIMM memory", tags: ["server", "ram"], updatedAt: "2026-08-25T12:00:00Z" },

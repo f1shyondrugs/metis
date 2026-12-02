@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { publicTokenActivity } from "../lib/profile-token-activity";
+import { publicTokenActivity } from "../features/account/profile-token-activity";
 import test,{after} from "node:test";
 import {mkdtempSync,rmSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {apiPriceIndex,parseApiPrices,resolveApiPrice,estimateApiValue} from "../lib/usage-cost-estimate";
-import {usageCsv} from "../lib/account-usage-export";
+import {apiPriceIndex,parseApiPrices,resolveApiPrice,estimateApiValue} from "../server/account/usage-cost-estimate";
+import {usageCsv} from "../features/account/account-usage-export";
 const data=mkdtempSync(path.join(tmpdir(),"metis-api-costs-"));
 process.env.CHAT_DATA_DIR=data;process.env.CHAT_DB_PATH=path.join(data,"chat.sqlite");process.env.AI_CHAT_ROOT=data;process.env.AGENT_CWD=data;
-after(async()=>{const {getDatabase}=await import("../lib/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
+after(async()=>{const {getDatabase}=await import("../server/db/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
 const catalog=parseApiPrices({openai:{models:{"example-model":{cost:{input:2,output:8,cache_read:0.2}}}},anthropic:{models:{"example-claude":{cost:{input:3,output:15,cache_read:0.3,cache_write:3.75}}}}},"2026-10-10T00:00:00Z");
 test("price parsing preserves free rates, rejects invalid prices and ignores context limits",()=>{
  const parsed=parseApiPrices({openai:{models:{free:{cost:{input:0,output:0}},bad:{cost:{input:-1,output:2}},missing:{limit:{context:1000000}},partial:{cost:{input:3}},invalid:{cost:{input:Infinity,output:2}}}}});
@@ -37,7 +37,7 @@ test("unknown splits, invalid cache and missing discount prices stay unavailable
  assert.equal(estimateApiValue({input:10,output:2,cached:null,cacheWrite:null},null),null);
 });
 test("estimates are owner-isolated, deduplicated, zero-fill days and never replace reported costs",async()=>{
- const auth=await import("../lib/auth"),{recordAccountUsage,getAccountUsage,getAccountModelUsage}=await import("../lib/account-usage");
+ const auth=await import("../server/auth/auth"),{recordAccountUsage,getAccountUsage,getAccountModelUsage}=await import("../server/account/account-usage");
  const user=auth.createUser("api-cost-owner","synthetic-pass-123"),other=auth.createUser("api-cost-other","synthetic-pass-123");
  const meta={providerId:"cursor",modelId:"example-model",inputTokens:1000000,outputTokens:100000,cachedInputTokens:600000,cacheWriteInputTokens:0,costUsd:9,completedAt:"2026-10-01T00:00:00Z"};
  const record=(id:string,overrides:Record<string,unknown>={},ownerId=user.id)=>recordAccountUsage(ownerId,{id,role:"assistant",runMetadata:{...meta,...overrides}});
@@ -53,7 +53,7 @@ test("estimates are owner-isolated, deduplicated, zero-fill days and never repla
  assert.equal(details.estimatedCostUsd,2.92);assert.equal(details.requests,2);assert.equal(details.apiPrice?.input,2);
 });
 test("historical sync retains cache measurements and excludes cloned consumption",async()=>{
- const auth=await import("../lib/auth"),{getDatabase}=await import("../lib/sqlite"),{getAccountUsage}=await import("../lib/account-usage");
+ const auth=await import("../server/auth/auth"),{getDatabase}=await import("../server/db/sqlite"),{getAccountUsage}=await import("../server/account/account-usage");
  const user=auth.createUser("api-cost-history","synthetic-pass-123"),db=getDatabase();
  const messages=[{id:"historic-cache",role:"assistant",runMetadata:{providerId:"claude-code",modelId:"example-claude",inputTokens:400000,outputTokens:100000,cachedInputTokens:600000,cacheWriteInputTokens:100000,completedAt:"2026-10-01T01:00:00Z"}}];
  db.prepare("INSERT INTO chats(id,owner_id,data,created_at,updated_at) VALUES(?,?,?,?,?)").run("api-history",user.id,JSON.stringify({messages}),"2026-10-01T00:00:00Z","2026-10-02T00:00:00Z");
@@ -76,7 +76,7 @@ test("public activity rendering removes all monetary estimates",()=>{
  assert.deepEqual(publicTokenActivity([privateDay]), [{date:"2026-10-20",tokens:123}]);
 });
 test("authenticated estimate endpoint uses cached price catalog without touching provider costs",async()=>{
- const {writeFileSync}=await import("node:fs"),auth=await import("../lib/auth"),{recordAccountUsage}=await import("../lib/account-usage");
+ const {writeFileSync}=await import("node:fs"),auth=await import("../server/auth/auth"),{recordAccountUsage}=await import("../server/account/account-usage");
  // Seed the public catalog in this isolated test installation; no network call.
  writeFileSync(path.join(data,"api-prices.json"),JSON.stringify({...catalog,checkedAt:new Date().toISOString()}));
  const user=auth.createUser("api-cost-endpoint","synthetic-pass-123");const token=auth.authenticateUser("api-cost-endpoint","synthetic-pass-123")!.token;

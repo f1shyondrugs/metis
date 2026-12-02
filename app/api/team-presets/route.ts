@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { listTeamPresets, saveTeamPreset, teamDraftFromProject } from "@/lib/team-presets";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { listTeamPresets, saveTeamPreset, teamDraftFromProject } from "@/server/projects/team-presets";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {

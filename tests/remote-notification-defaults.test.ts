@@ -9,9 +9,9 @@ Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "t
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("remote notification defaults, enrollment and explicit mutes stay account scoped", async () => {
-  const { getDatabase } = await import("../lib/sqlite");
-  const store = await import("../lib/notification-store");
-  const clients = await import("../lib/remote-clients");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const store = await import("../server/account/notification-store");
+  const clients = await import("../server/devices/remote-clients");
   const route = await import("../app/api/remote-clients/enroll/route");
   const db = getDatabase(), now = new Date().toISOString();
   for (const owner of ["fresh", "muted", "foreign"]) {

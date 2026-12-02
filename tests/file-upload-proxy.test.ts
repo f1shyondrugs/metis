@@ -14,10 +14,10 @@ delete process.env.CHAT_LEGACY_HEADER_AUTH;
 after(async () => { await rm(root, { recursive: true, force: true }); });
 
 test("real background uploads pass a 1 MiB HTTP proxy and resume without duplicated bytes", async () => {
-  const auth = await import("../lib/auth");
+  const auth = await import("../server/auth/auth");
   const { POST: create } = await import("../app/api/file-uploads/route");
   const api = await import("../app/api/file-uploads/[id]/route");
-  const store = await import("../lib/file-upload-store");
+  const store = await import("../server/workspaces/file-upload-store");
   const owner = auth.createUser("proxy-owner", "test-password");
   const token = auth.authenticateUser(owner.username, "test-password")!.token;
   const cookie = "ai_chat_auth=" + token;
@@ -110,7 +110,7 @@ test("real background uploads pass a 1 MiB HTTP proxy and resume without duplica
       method: "PUT", body: new Uint8Array(2 * 1024 * 1024),
     });
     assert.equal(legacy.status, 413);
-    const client = await import("../lib/background-uploads");
+    const client = await import("../shared/attachments/background-uploads");
     const source = new Uint8Array(3 * 1024 * 1024 + 117).fill(93);
     const id = client.startUpload(new File([source], "large.bin"), { label: "Test" });
     const complete = await client.waitForUpload(id);

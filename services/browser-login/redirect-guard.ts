@@ -1,5 +1,5 @@
 import type { BrowserContext, Page, CDPSession } from "playwright";
-import { browserHasSecureInput } from "../../lib/browser-secure-input";
+import { browserHasSecureInput } from "../../server/workspaces/browser-secure-input";
 import { protectedRequestAllowed } from "./navigation-policy";
 
 type Policy = { credentialOrigin: string; origins: ReadonlySet<string> };

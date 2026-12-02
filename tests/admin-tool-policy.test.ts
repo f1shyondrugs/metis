@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { hostApprovalScope } from "../lib/mcp-core/host-tool-approval.mjs";
-import { settingsSearchEntries, visibleSettingsSections } from "../lib/settings-navigation";
+import { hostApprovalScope } from "../packages/mcp-gateway/src/policy/host-tool-approval.mjs";
+import { settingsSearchEntries, visibleSettingsSections } from "../features/settings/navigation/settings-navigation";
 
 const root = mkdtempSync(path.join(os.userInfo().homedir, ".metis-tool-policy-test-"));
 const token = "synthetic-tool-policy-token";
@@ -14,7 +14,7 @@ Object.assign(process.env, {
   AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1", MCP_BEARER_TOKEN: token,
   METIS_AI_ADMIN_USERNAMES: "", CHAT_LEGACY_HEADER_AUTH: "false", CHAT_PASSWORD: "",
 });
-const dbs = import("../lib/sqlite");
+const dbs = import("../server/db/sqlite");
 test.after(async () => { (await dbs).getDatabase().close(); rmSync(root, { recursive: true, force: true }); });
 
 test("Admin tile and search entry are not exposed to non-admins", () => {
@@ -26,10 +26,10 @@ test("Admin tile and search entry are not exposed to non-admins", () => {
 
 test("host policy applies at actual dispatch, keeps account boundaries and requires single-use approval", async (t) => {
   const [auth, {getDatabase}, store, jobs, admin, question, approval, approve, gateway] = await Promise.all([
-    import("../lib/auth"), dbs, import("../lib/db-store"), import("../lib/db-jobs"),
+    import("../server/auth/auth"), dbs, import("../server/db/db-store"), import("../server/db/db-jobs"),
     import("../app/api/admin/system/tool-policy/route"), import("../app/api/internal/mcp-question/route"),
     import("../app/api/internal/mcp-approval/route"), import("../app/api/chat/approval/route"),
-    import("../lib/mcp-core/gateway-core.mjs"),
+    import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs"),
   ]);
   const me = os.userInfo();
   const password = "synthetic-fixture-password";

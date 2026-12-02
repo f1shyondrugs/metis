@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { connectRealtimeVoice } from "../lib/voice-realtime";
+import { connectRealtimeVoice } from "../shared/forms/voice-realtime";
 
 class Channel {
   readyState = "connecting";

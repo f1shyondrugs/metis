@@ -4,14 +4,14 @@ import path from "node:path";
 import {randomUUID} from "node:crypto";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
 import {StreamableHTTPClientTransport} from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import {importWorkerModule} from "../lib/worker-module.mjs";
-const {getJob}=await importWorkerModule(new URL("../lib/db-jobs.ts",import.meta.url).href);
-const {getMcpServers}=await importWorkerModule(new URL("../lib/mcp.ts",import.meta.url).href);
+import {importWorkerModule} from "../server/runtime/worker-module.mjs";
+const {getJob}=await importWorkerModule(new URL("../server/db/db-jobs.ts",import.meta.url).href);
+const {getMcpServers}=await importWorkerModule(new URL("../server/runtime/mcp.ts",import.meta.url).href);
 
 const [jobId,expectedOwner,expectedChat]=process.argv.slice(2);
 const job=getJob(jobId);
 assert(job&&job.userId===expectedOwner&&job.chatId===expectedChat&&job.status==="running","The current owner/chat job must be running.");
-const {getDatabase}=await importWorkerModule(new URL("../lib/sqlite.ts",import.meta.url).href);
+const {getDatabase}=await importWorkerModule(new URL("../server/db/sqlite.ts",import.meta.url).href);
 const lease=getDatabase().prepare("SELECT worker_id,lease_token FROM job_leases WHERE job_id=? AND expires_at>?").get(jobId,new Date().toISOString());
 assert(lease,"A live run lease is required.");
 process.env.AI_CHAT_WORKER_ID=lease.worker_id;

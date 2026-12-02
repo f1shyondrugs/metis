@@ -7,7 +7,7 @@ import os from "node:os";
 const directory=fs.mkdtempSync(path.join(os.userInfo().homedir,".metis-edit-gateway-"));
 Object.assign(process.env,{AI_CHAT_ROOT:directory,AI_CHAT_MCP_STATE_DIR:path.join(directory,"mcp-state"),
   AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",MCP_BEARER_TOKEN:"synthetic-edit-token"});
-const {dispatchGatewayTool,tools}=await import("../lib/mcp-core/gateway-core.mjs");
+const {dispatchGatewayTool,tools}=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
 const user=os.userInfo();
 const context={userId:"synthetic-edit-owner",isHostAdmin:true,allowRoot:true,runtimeMode:"agent",
   uid:user.uid,gid:user.gid,osUsername:user.username,home:user.homedir,workspaceRoot:directory};

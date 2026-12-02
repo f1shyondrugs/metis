@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {QueuedMessagesDisclosure} from "../components/queued-messages-disclosure";
+import {QueuedMessagesDisclosure} from "../features/chat/queue/queued-messages-disclosure";
 Object.assign(globalThis,{React});
 
 test("the initial queue retains its messages behind an accessible disclosure", () => {

@@ -8,7 +8,7 @@ import {performance} from "node:perf_hooks";
 
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-note-pins-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root});
-const modules=Promise.all([import("../lib/sqlite"),import("../lib/db-store"),import("../app/api/context/pins/route"),import("../lib/shared-context"),import("../lib/note-pins")]);
+const modules=Promise.all([import("../server/db/sqlite"),import("../server/db/db-store"),import("../app/api/context/pins/route"),import("../server/agents/shared-context"),import("../server/notebooks/note-pins")]);
 const stamp="2026-01-01T00:00:00Z";
 function req(method:string,body?:unknown,query="",user="owner"){
  return new Request("http://fixture/api/context/pins"+query,{method,headers:{cookie:"ai_chat_auth="+user+"-token","content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
@@ -94,7 +94,7 @@ test("pinning with 400 histories changes only pin metadata and pages picker resu
  await t.test("warm message pagination survives a pin revision and cached full reads refresh",async()=>{
   const chat=store.createChat("Indexed",undefined,"owner");
   store.updateChat(chat.id,{sessionState:{input:"kept"}},"owner");
-  const {ensureChatPage}=await import("../lib/chat-page-loader");
+  const {ensureChatPage}=await import("../server/chats/chat-page-loader");
   await ensureChatPage(chat.id);
   const chatNote=notes.createNote({scope:"chat",chatId:chat.id,ownerId:"owner",title:"Scoped"});
   const before=db.prepare("SELECT ready_revision,revision FROM chat_page_state WHERE chat_id=?").get(chat.id);
@@ -107,7 +107,7 @@ test("pinning with 400 histories changes only pin metadata and pages picker resu
   assert.deepEqual(store.getChat(chat.id,"owner")?.sessionState?.pinnedNoteIds,[chatNote.id]);
  });
  await t.test("project pins are personal, preserve settings, respect membership and note ACL",async()=>{
-  const projects=await import("../lib/projects"),sharing=await import("../lib/project-sharing");
+  const projects=await import("../server/projects/projects"),sharing=await import("../server/projects/project-sharing");
   const project=projects.createProject({ownerId:"owner"});
   const invite=sharing.inviteProjectMember(project.id,"owner","member");sharing.respondProjectInvitation(invite.id,"member","accept");
   const chat=store.createChat("Shared",undefined,"owner",undefined,{projectId:project.id});

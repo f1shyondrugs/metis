@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { getSharedProfile } from "@/lib/account-profile";
-import { getAccountUsage } from "@/lib/account-usage";
-import { ProfileAvatar } from "@/components/account/profile-avatar";
-import { BannerHeader } from "@/components/banner-image";
-import { TokenHeatmap } from "@/components/account/token-heatmap";
-import { publicTokenActivity } from "@/lib/profile-token-activity";
+import { getSharedProfile } from "@/server/account/account-profile";
+import { getAccountUsage } from "@/server/account/account-usage";
+import { ProfileAvatar } from "@/features/account/profile-avatar";
+import { BannerHeader } from "@/shared/attachments/banner-image";
+import { TokenHeatmap } from "@/features/account/token-heatmap";
+import { publicTokenActivity } from "@/features/account/profile-token-activity";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 export const runtime="nodejs";

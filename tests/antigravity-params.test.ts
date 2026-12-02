@@ -7,11 +7,11 @@ const root=mkdtempSync(path.join(os.tmpdir(),"metis-antigravity-contract-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"db.sqlite"),AGENT_CWD:root,AI_CHAT_ROOT:root,AI_CHAT_SECRETS_KEY:"00".repeat(32)});
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 test("Antigravity discards stale inferred options, persists live contracts and validates saved parameters",async()=>{
- const {getDatabase}=await import("../lib/sqlite");
- const {upsertProviderConnection,saveProviderModels}=await import("../lib/provider-connections");
- const {providerModelsForConnection,parseDiscoveredModel,persistDiscoveredModels}=await import("../lib/providers/discovery");
- const {sanitizeModelParams}=await import("../lib/model-params");
- const {getProviderModelDefinition}=await import("../lib/providers/registry");
+ const {getDatabase}=await import("../server/db/sqlite");
+ const {upsertProviderConnection,saveProviderModels}=await import("../server/providers/provider-connections");
+ const {providerModelsForConnection,parseDiscoveredModel,persistDiscoveredModels}=await import("../server/providers/discovery");
+ const {sanitizeModelParams}=await import("../shared/model-picker/model-params");
+ const {getProviderModelDefinition}=await import("../server/providers/registry");
  const db=getDatabase(),stamp=new Date().toISOString();
  db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run("owner","owner","unused",stamp);
  const connection=upsertProviderConnection("owner",{providerKey:"antigravity",slug:"test",label:"Test",authType:"oauth",secret:"fixture"})!;

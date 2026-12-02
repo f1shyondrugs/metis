@@ -4,8 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { listSkillFiles, readSkillFile } from "../lib/skill-files";
-import { listInstalledSkills, skillEnabled, isAlwaysOnSkill } from "../lib/skills";
+import { listSkillFiles, readSkillFile } from "../server/skills/skill-files";
+import { listInstalledSkills, skillEnabled, isAlwaysOnSkill } from "../server/skills/skills";
 
 test("Skill Creator is bundled, enabled by default and exposes a complete package", () => {
   const skill = listInstalledSkills().find(item => item.id === "skill-creator");
@@ -36,7 +36,7 @@ test("Package browsing excludes secrets and symlinks and rejects external packag
     writeFileSync(path.join(root, "skills-lock.json"), JSON.stringify({ skills: { sample: { skillPath: "skills/sample/SKILL.md" }, external: { skillPath: "skills/external/private.md" } } }));
     const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
       import assert from 'node:assert/strict';
-      import skillFiles from './lib/skill-files.ts';
+      import skillFiles from './server/skills/skill-files.ts';
       const {listSkillFiles,readSkillFile}=skillFiles;
       assert.deepEqual(listSkillFiles('sample').map(item=>item.path),['SKILL.md']);
       assert.throws(()=>readSkillFile('sample','link.md'),/File not found/);

@@ -30,7 +30,7 @@ LockPersonality=true
 RestrictSUIDSGID=true
 RestrictRealtime=true
 SystemCallArchitectures=native
-ExecStart=YOUR_NODE_BIN YOUR_INSTALL_DIR/lib/mcp-core/gateway-core.mjs
+ExecStart=YOUR_NODE_BIN YOUR_INSTALL_DIR/packages/mcp-gateway/cli.mjs
 Restart=always
 RestartSec=3
 

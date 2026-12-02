@@ -12,7 +12,7 @@ test("shared admin guard preserves authenticated owner, 401 and 403 in both user
     CHAT_DB_PATH: path.join(root, "chat.sqlite"), AI_CHAT_MCP_STATE_DIR: path.join(root, "mcp-state"),
     METIS_AI_BOOTSTRAP_PASSWORD: "", METIS_AI_ADMIN_USERNAMES: "", CHAT_LEGACY_HEADER_AUTH: "false",
   });
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const db = getDatabase();
   try {
     for (const [id, admin] of [["admin", 1], ["reader", 0]] as const) {
@@ -21,7 +21,7 @@ test("shared admin guard preserves authenticated owner, 401 and 403 in both user
       db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)")
         .run(createHash("sha256").update(id).digest("hex"), id, new Date(Date.now() + 60_000).toISOString());
     }
-    const { requireHostAdmin } = await import("../lib/api-auth");
+    const { requireHostAdmin } = await import("../server/auth/api-auth");
     const collection = await import("../app/api/admin/users/route");
     const member = await import("../app/api/admin/users/[id]/route");
     const req = (token?: string) => new Request("http://localhost/api/admin/users", {

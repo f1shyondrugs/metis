@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { isHostAdmin } from "@/lib/user-access";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { isHostAdmin } from "@/server/auth/user-access";
 // @ts-expect-error The canonical Registry runtime is ESM without generated declarations.
-import { searchCatalog, provision } from "@/lib/mcp-core/registry-manager.mjs";
+import { searchCatalog, provision } from "@/packages/mcp-gateway/src/registry/registry-manager.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

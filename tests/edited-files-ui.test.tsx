@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ComposerEditedFiles, EditedFiles } from "../components/edited-files";
-import { activeEditedFilesMessageId, editedFilesForMessage } from "../lib/edited-files";
-import type { ToolPart } from "../lib/store";
+import { ComposerEditedFiles, EditedFiles } from "../features/chat/transcript/edited-files-view";
+import { activeEditedFilesMessageId, editedFilesForMessage } from "../features/chat/transcript/edited-files";
+import type { ToolPart } from "../server/db/store";
 
 Object.assign(globalThis, { React });
 

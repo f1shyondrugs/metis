@@ -1,11 +1,11 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { consumeSlashTrigger, slashTrigger } from "../lib/slash-commands";
+import { consumeSlashTrigger, slashTrigger } from "../features/chat/composer/slash-commands";
 
-const source = ts.createSourceFile("app-shell.tsx", readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readShellFixtureSource(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function shell<R>(name: string, context: object): R {
   let declaration: string | undefined;
   function visit(node: ts.Node) {

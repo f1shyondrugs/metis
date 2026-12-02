@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { captureApiError } from "@/lib/error-logs";
-import { forkChat } from "@/lib/chat-fork";
-import { requestOriginAllowed } from "@/lib/request-network";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { captureApiError } from "@/server/runtime/error-logs";
+import { forkChat } from "@/server/chats/chat-fork";
+import { requestOriginAllowed } from "@/server/auth/request-network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

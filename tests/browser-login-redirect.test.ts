@@ -1,4 +1,4 @@
-import {requireProtectedForm,requireProtectedInput} from "../lib/protected-login-contract";
+import {requireProtectedForm,requireProtectedInput} from "../server/auth/protected-login-contract";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

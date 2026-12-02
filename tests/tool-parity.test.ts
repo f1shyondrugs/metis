@@ -3,21 +3,21 @@ import test from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { extractEmbeddedToolCalls, sanitizeJsonSchema, stripRawToolMarkup } from "../lib/providers/tool-schema";
+import { extractEmbeddedToolCalls, sanitizeJsonSchema, stripRawToolMarkup } from "../server/providers/tool-schema";
 import {
   executeEmbeddedToolFallbacks,
   toEmbeddedToolResultPayloads,
-} from "../lib/providers/embedded-tool-fallback";
-import { CORE_MCP_TOOL_ALLOWLIST, selectBridgeTools, bridgeToolTimeoutMs } from "../lib/mcp-bridge";
+} from "../server/providers/embedded-tool-fallback";
+import { CORE_MCP_TOOL_ALLOWLIST, selectBridgeTools, bridgeToolTimeoutMs } from "../server/runtime/mcp-bridge";
 import {
   antigravityCliSettings,
   antigravityMcpConfig,
   antigravitySdkMcpServers,
   parseAntigravityCliChunk,
   writeAntigravitySessionFiles,
-} from "../lib/providers/official-antigravity";
-import { listProviderDefinitions } from "../lib/providers/registry";
-import { AGENT_RUNTIME_SCHEMA } from "../lib/agent-runtime-policy.mjs";
+} from "../server/providers/official-antigravity";
+import { listProviderDefinitions } from "../server/providers/registry";
+import { AGENT_RUNTIME_SCHEMA } from "../shared/contracts/agent-runtime-policy.mjs";
 
 test("sanitizeJsonSchema forces object + additionalProperties false", () => {
   const schema = sanitizeJsonSchema({

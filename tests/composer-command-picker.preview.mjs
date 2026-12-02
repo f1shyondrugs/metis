@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { importWorkerModule } from "../lib/worker-module.mjs";
+import { importWorkerModule } from "../server/runtime/worker-module.mjs";
 
 globalThis.AsyncLocalStorage ??= AsyncLocalStorage;
 const base = process.cwd();
@@ -17,7 +17,7 @@ Object.assign(process.env, {
   AI_CHAT_ROOT: root, AI_CHAT_INSTALL_DIR: base, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
   AGENT_CWD: root, AI_CHAT_MCP_STATE_DIR: path.join(root, "mcp-state"), CHAT_LEGACY_HEADER_AUTH: "false",
 });
-const [sql, auth, personal] = await Promise.all(["../lib/sqlite.ts", "../lib/auth.ts", "../lib/personal-skills.ts"].map(importWorkerModule));
+const [sql, auth, personal] = await Promise.all(["../server/db/sqlite.ts", "../server/auth/auth.ts", "../server/skills/personal-skills.ts"].map(importWorkerModule));
 const userId = randomUUID();
 const name = "Picker fixture";
 const db = sql.getDatabase();

@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { loader } from "@monaco-editor/react";
-import { FileExplorerSearch } from "@/components/file-explorer-search";
-import { EditedFiles } from "@/components/edited-files";
-import { EditedFileEditorDiff } from "@/components/edited-file-diff";
-import { editedFilesForMessage } from "@/lib/edited-files";
-import type { EditedFileDiffRequest } from "@/lib/edited-file-diff";
-import type { ToolPart } from "@/lib/store";
-import type { WorkspaceFileLocation } from "@/lib/workspace-file-link";
+import { FileExplorerSearch } from "@/features/workspace/files/file-explorer-search";
+import { EditedFiles } from "@/features/chat/transcript/edited-files-view";
+import { EditedFileEditorDiff } from "@/features/chat/transcript/edited-file-diff-view";
+import { editedFilesForMessage } from "@/features/chat/transcript/edited-files";
+import type { EditedFileDiffRequest } from "@/features/chat/transcript/edited-file-diff";
+import type { ToolPart } from "@/server/db/store";
+import type { WorkspaceFileLocation } from "@/shared/attachments/workspace-file-link";
 
 loader.config({ paths: { vs: "/monaco/vs" } });
 const monaco = loader.init();

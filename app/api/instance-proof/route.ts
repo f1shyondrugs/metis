@@ -1,4 +1,4 @@
-import { PUBLIC_BASE_PROOF_HEADER, signPublicBaseChallenge, validPublicBaseChallenge } from "@/lib/public-base-check";
+import { PUBLIC_BASE_PROOF_HEADER, signPublicBaseChallenge, validPublicBaseChallenge } from "@/server/settings/public-base-check";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

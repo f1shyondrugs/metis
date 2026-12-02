@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { allModes, isRetiredModeId, normalizeMode } from "@/lib/modes";
-import type { AgentMode } from "@/lib/store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { allModes, isRetiredModeId, normalizeMode } from "@/shared/contracts/modes";
+import type { AgentMode } from "@/server/db/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

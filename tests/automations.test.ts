@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import test, { after, before } from "node:test";
-import { automationSidebarBounds, clampAutomationSidebarWidth } from "../lib/automation-sidebar-layout";
+import { automationSidebarBounds, clampAutomationSidebarWidth } from "../features/automations/automation-sidebar-layout";
 
 const dataDir = path.join(os.tmpdir(), `metis-automations-${randomUUID()}`);
 process.env.CHAT_DATA_DIR = dataDir;
@@ -12,11 +12,11 @@ process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 process.env.MCP_BEARER_TOKEN = "automation-test-token";
 
 const modulesPromise = Promise.all([
-  import("../lib/auth"),
-  import("../lib/db-store"),
-  import("../lib/automations"),
-  import("../lib/db-jobs"),
-  import("../lib/sqlite"),
+  import("../server/auth/auth"),
+  import("../server/db/db-store"),
+  import("../server/automations/automations"),
+  import("../server/db/db-jobs"),
+  import("../server/db/sqlite"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 
@@ -164,7 +164,7 @@ test("completed results are not sent to archived, moved, foreign, or unknown des
   const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun } = modules[2];
   const { updateJob } = modules[3];
   const db = modules[4].getDatabase();
-  const { createProject } = await import("../lib/projects");
+  const { createProject } = await import("../server/projects/projects");
   const owner = createUser("automation-publish-guard", "test-password").id;
   const other = createUser("automation-publish-other", "test-password").id;
   const project = createProject({ ownerId: owner, name: "Shared destination" });
@@ -259,8 +259,8 @@ test("agent auto-delete requires an assistant message linked to that job", async
   const { appendMessage, getChat } = modules[1];
   const { createAutomation, finalizeAutomationRunForJob, getAutomation, queueAutomationRun } = modules[2];
   const { appendRunEvent, updateJob } = modules[3];
-  const { createProject } = await import("../lib/projects");
-  const { createProjectAgent } = await import("../lib/project-team");
+  const { createProject } = await import("../server/projects/projects");
+  const { createProjectAgent } = await import("../server/projects/project-team");
   const owner = createUser("automation-agent-remove", "test-password").id;
   const project = createProject({ ownerId: owner, name: "Team", mode: "agents" });
   const agent = createProjectAgent({ ownerId: owner, projectId: project.id, name: "Reporter", role: "Reports" });
@@ -388,8 +388,8 @@ test("destinations enforce ownership, project scope and mandatory active project
   const { createUser } = modules[0];
   const { createChat, getChat, listChatsForUser } = modules[1];
   const { createAutomation, updateAutomation } = modules[2];
-  const { createProject } = await import("../lib/projects");
-  const { createProjectAgent, archiveProjectAgent } = await import("../lib/project-team");
+  const { createProject } = await import("../server/projects/projects");
+  const { createProjectAgent, archiveProjectAgent } = await import("../server/projects/project-team");
   const owner = createUser("automation-target-owner", "test-password").id;
   const other = createUser("automation-target-other", "test-password").id;
   const regular = createProject({ ownerId: owner, name: "Regular" });
@@ -430,8 +430,8 @@ test("project automation runs retain context and team identity, reject busy agen
   const { createAutomation, deleteAutomation, queueAutomationRun, finalizeAutomationRunForJob } = modules[2];
   const { enqueueJob, updateJob } = modules[3];
   const { getDatabase } = modules[4];
-  const { createProject } = await import("../lib/projects");
-  const { createProjectAgent, getProjectAgent, projectTeamContextBlock } = await import("../lib/project-team");
+  const { createProject } = await import("../server/projects/projects");
+  const { createProjectAgent, getProjectAgent, projectTeamContextBlock } = await import("../server/projects/project-team");
   const owner = createUser("automation-team-run-owner", "test-password").id;
   const regular = createProject({ ownerId: owner, name: "Regular", instructions: "Preserve project decisions" });
   const team = createProject({ ownerId: owner, name: "Team", mode: "agents" });
@@ -474,8 +474,8 @@ test("project automation runs retain context and team identity, reject busy agen
 test("destination API lists only owned chats in the chosen scope and active agents without transcripts", async () => {
   const auth = modules[0];
   const { createChat } = modules[1];
-  const { createProject } = await import("../lib/projects");
-  const { createProjectAgent, archiveProjectAgent } = await import("../lib/project-team");
+  const { createProject } = await import("../server/projects/projects");
+  const { createProjectAgent, archiveProjectAgent } = await import("../server/projects/project-team");
   const { GET } = await import("../app/api/automations/targets/route");
   const owner = auth.createUser("automation-target-api", "test-password").id;
   const other = auth.createUser("automation-target-api-other", "test-password").id;
@@ -504,8 +504,8 @@ test("destination API lists only owned chats in the chosen scope and active agen
 test("public create and edit APIs enforce the same destination rules and honor a new-chat selection", async () => {
   const auth = modules[0];
   const { createChat, getChat } = modules[1];
-  const { createProject } = await import("../lib/projects");
-  const { createProjectAgent } = await import("../lib/project-team");
+  const { createProject } = await import("../server/projects/projects");
+  const { createProjectAgent } = await import("../server/projects/project-team");
   const { POST } = await import("../app/api/automations/route");
   const { PATCH } = await import("../app/api/automations/[id]/route");
   const owner = auth.createUser("automation-create-api", "test-password").id;
@@ -549,7 +549,7 @@ test("public create and edit APIs enforce the same destination rules and honor a
 test("legacy project automations with unassigned context chats keep running with project instructions", async () => {
   const owner = modules[0].createUser("automation-legacy-project", "test-password").id;
   const { createAutomation, getAutomation, queueAutomationRun } = modules[2];
-  const { createProject } = await import("../lib/projects");
+  const { createProject } = await import("../server/projects/projects");
   const project = createProject({ ownerId: owner, name: "Legacy project" });
   const automation = createAutomation({ ownerId: owner, name: "Old task", prompt: "Summarize", schedule: { kind: "interval", everyMinutes: 60 } });
   modules[4].getDatabase().prepare("UPDATE automations SET project_id = ? WHERE id = ?").run(project.id, automation.id);

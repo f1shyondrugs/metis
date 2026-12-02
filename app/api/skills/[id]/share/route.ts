@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getPublicBaseUrl } from "@/lib/public-base-settings";
-import { publicShareUrl } from "@/lib/public-base-url";
-import { canShareSkill, createSkillShare, revokeSkillShare, skillShareLink } from "@/lib/skill-sharing";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getPublicBaseUrl } from "@/server/settings/public-base-settings";
+import { publicShareUrl } from "@/shared/sharing/public-base-url";
+import { canShareSkill, createSkillShare, revokeSkillShare, skillShareLink } from "@/server/skills/skill-sharing";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };

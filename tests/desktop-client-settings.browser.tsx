@@ -1,9 +1,9 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {AccountMenu} from "../components/account/account-menu";
-import type {LocalDeviceState} from "../lib/desktop-bridge";
-import {DesktopFileDrop} from "../components/desktop-file-drop";
-import {ChatFileDropZone} from "../components/chat-file-drop-zone";
+import {AccountMenu} from "../features/account/account-menu";
+import type {LocalDeviceState} from "../features/devices/desktop-bridge";
+import {DesktopFileDrop} from "../features/devices/desktop-file-drop";
+import {ChatFileDropZone} from "../features/chat/composer/chat-file-drop-zone";
 const mode=new URLSearchParams(location.search).get("mode")||"client";
 const state:LocalDeviceState={paired:true,connection:"online",permissionMode:"admin",platform:"win32",version:"fixture",fileDrop:{available:true,error:""},hideOverlayFromCapture:true,autostartEnabled:true,appUpdate:{phase:"ready",available:true,version:"next",message:"Update ready; restart the app to install"}};
 let receive:((value:unknown)=>void)|undefined,reads=0,captures=0;

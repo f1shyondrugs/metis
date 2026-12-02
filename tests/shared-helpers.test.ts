@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { payloadRecord, payloadText } from "../lib/agent-payload";
-import { formatThinkingDuration } from "../lib/activity-display";
-import { normalizeContextText } from "../lib/text-normalization";
-import { subscribeToWindowEvents } from "../lib/browser-events";
-import { gatewayResultJson } from "../lib/gateway-request";
+import { payloadRecord, payloadText } from "../shared/contracts/agent-payload";
+import { formatThinkingDuration } from "../shared/ui/activity-display";
+import { normalizeContextText } from "../shared/contracts/text-normalization";
+import { subscribeToWindowEvents } from "../shared/contracts/browser-events";
+import { gatewayResultJson } from "../server/runtime/gateway-request";
 
 test("provider payloads preserve nested block order, strings and scalar text", () => {
   const blocks = [

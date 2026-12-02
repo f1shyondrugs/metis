@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Schema, type Node} from "@tiptap/pm/model";
-import {DOCUMENT_FIND_EVENT, DOCUMENT_FIND_LIMIT, findRichTextRanges, findTextRanges, isDocumentFindShortcut, requestDocumentFind} from "../lib/document-find";
+import {DOCUMENT_FIND_EVENT, DOCUMENT_FIND_LIMIT, findRichTextRanges, findTextRanges, isDocumentFindShortcut, requestDocumentFind} from "../shared/editor/document-find";
 
 test("find treats punctuation as literal, stays case-insensitive and caps large result sets", () => {
   assert.deepEqual(findTextRanges("a.c A.C abc", "a.c"), [{from:0,to:3},{from:4,to:7}]);

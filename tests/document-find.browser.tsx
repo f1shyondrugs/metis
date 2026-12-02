@@ -1,7 +1,7 @@
 import React, {useEffect,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {NotesBlockEditor} from "../components/notes/block-editor";
-import {isDocumentFindShortcut,requestDocumentFind} from "../lib/document-find";
+import {NotesBlockEditor} from "../shared/editor/block-editor";
+import {isDocumentFindShortcut,requestDocumentFind} from "../shared/editor/document-find";
 
 function Fixture() {
   const [tab,setTab]=useState("plan");

@@ -1,17 +1,17 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getPendingQuestion, resolveQuestion, cancelQuestionAsResponse } from "@/lib/db-questions";
-import { queueUserInputResume, releaseUserInputWait } from "@/lib/db-jobs";
-import { appendIndexedMessageInTransaction, getChat, getChatMessage, getChatMetadata, updateChat } from "@/lib/db-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getPendingQuestion, resolveQuestion, cancelQuestionAsResponse } from "@/server/db/db-questions";
+import { queueUserInputResume, releaseUserInputWait } from "@/server/db/db-jobs";
+import { appendIndexedMessageInTransaction, getChat, getChatMessage, getChatMetadata, updateChat } from "@/server/db/db-store";
 
-import { normalizeQuestionAnswers, questionAnswerDisplay, QuestionValidationError } from "@/lib/question-contract";
-import { questionAnswerAnchor } from "@/lib/question-transcript";
-import { userInputProgress } from "@/lib/user-input-progress";
-import { transaction } from "@/lib/sqlite";
-import { browserLoginRequest, browserLoginSameOrigin } from "@/lib/browser-login-client";
-import { requiresProtectedCredentials } from "@/lib/mcp-core/credential-question-policy.mjs";
-import { resolveQuestionUploads, questionAgentAttachments, parseQuestionUploadIds } from "@/lib/question-uploads";
-import type { StoredAttachment } from "@/lib/uploads";
-import {mcpInputStatus} from "@/lib/mcp-protected-input";
+import { normalizeQuestionAnswers, questionAnswerDisplay, QuestionValidationError } from "@/features/chat/transcript/question-contract";
+import { questionAnswerAnchor } from "@/features/chat/transcript/question-transcript";
+import { userInputProgress } from "@/server/agents/user-input-progress";
+import { transaction } from "@/server/db/sqlite";
+import { browserLoginRequest, browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
+import { requiresProtectedCredentials } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
+import { resolveQuestionUploads, questionAgentAttachments, parseQuestionUploadIds } from "@/server/agents/question-uploads";
+import type { StoredAttachment } from "@/server/chats/uploads";
+import {mcpInputStatus} from "@/server/runtime/mcp-protected-input";
 
 export const runtime = "nodejs";
 

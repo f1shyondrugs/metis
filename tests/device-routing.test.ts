@@ -3,9 +3,9 @@ import test, { before, after } from "node:test";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEVICE_ROUTING_PROMPT, DEVICE_TOOL_DESCRIPTIONS } from "../lib/mcp-core/device-routing.mjs";
-import { METIS_SHARED_AGENT_CONTROL } from "../lib/agent-control";
-import { selectBridgeTools } from "../lib/mcp-bridge";
+import { DEVICE_ROUTING_PROMPT, DEVICE_TOOL_DESCRIPTIONS } from "../packages/mcp-gateway/src/tools/devices/device-routing.mjs";
+import { METIS_SHARED_AGENT_CONTROL } from "../server/agents/agent-control";
+import { selectBridgeTools } from "../server/runtime/mcp-bridge";
 
 const temp = mkdtempSync(path.join(os.tmpdir(), "metis-device-routing-"));
 process.env.AI_CHAT_ROOT = temp;
@@ -14,8 +14,8 @@ process.env.AI_CHAT_INTERNAL_ORIGIN = "http://127.0.0.1:1";
 process.env.MCP_BEARER_TOKEN = "fixture-token";
 delete process.env.MCP_PC_HOST;
 delete process.env.MCP_LAPTOP_HOST;
-let gateway: typeof import("../lib/mcp-core/gateway-core.mjs");
-before(async () => { gateway = await import("../lib/mcp-core/gateway-core.mjs"); });
+let gateway: typeof import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
+before(async () => { gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs"); });
 after(() => rmSync(temp, { recursive: true, force: true }));
 
 const context = { userId: "owner-a", runtimeMode: "full-access", source: "agent" };
@@ -30,7 +30,7 @@ const clients = [
 
 test("device rules reach the shared provider prompt and MCP handshake", () => {
   assert.ok(METIS_SHARED_AGENT_CONTROL.includes(DEVICE_ROUTING_PROMPT));
-  const source = readFileSync(new URL("../lib/mcp-core/gateway-core.mjs", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../packages/mcp-gateway/src/dispatch/gateway-core.mjs", import.meta.url), "utf8");
   assert.match(source, /instructions:.*\$\{DEVICE_ROUTING_PROMPT\}/);
   assert.match(DEVICE_ROUTING_PROMPT, /list_remote_clients\(\{\}\) FIRST/);
   assert.match(DEVICE_ROUTING_PROMPT, /hostname or id/);

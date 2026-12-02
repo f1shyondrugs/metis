@@ -112,8 +112,8 @@ does not persist draft references.
 
 In the chat composer, `@files` shows the currently open Files editor entry and directory first when they match the query. Workspace matches show their full path. Type an absolute directory or name prefix such as `@files /opt/project/` (within the account’s configured workspace) to complete paths. A prefix never searches another account’s workspace or follows links outside the permitted root; text/name search can still include authorized chat history.
 
-Owners: `lib/reference-query.ts`, `components/reference-picker.tsx`,
-`components/reference-link.tsx`, `components/rich-user-text.tsx`.
+Owners: `shared/references/reference-query.ts`, `shared/references/reference-picker.tsx`,
+`shared/references/reference-link-view.tsx`, `features/chat/transcript/rich-user-text.tsx`.
 Focused regression: `tests/reference-mentions.test.tsx` (in `test:shared`).
 Browser fixture: run `node tests/reference-mentions.preview.mjs` with Node22+
 and open port3265 at `?width=390|768|1440`. Uses an isolated synthetic database

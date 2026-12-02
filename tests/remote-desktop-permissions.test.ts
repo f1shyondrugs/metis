@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDesktopPermissionStatus, parseHelperPermissionOutput } from "../lib/remote-desktop-permissions.ts";
+import { normalizeDesktopPermissionStatus, parseHelperPermissionOutput } from "../server/devices/remote-desktop-permissions.ts";
 
 test("normalizes macOS desktop permission status", () => {
   const status = normalizeDesktopPermissionStatus({

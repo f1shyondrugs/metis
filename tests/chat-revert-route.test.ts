@@ -22,11 +22,11 @@ for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOK
 }
 
 const modules = Promise.all([
-  import("../lib/auth"),
-  import("../lib/db-store"),
-  import("../lib/db-jobs"),
-  import("../lib/sqlite"),
-  import("../lib/shared-context"),
+  import("../server/auth/auth"),
+  import("../server/db/db-store"),
+  import("../server/db/db-jobs"),
+  import("../server/db/sqlite"),
+  import("../server/agents/shared-context"),
   import("../app/api/internal/mcp-chat/route"),
   import("../app/api/chats/[id]/revert/route"),
 ]);

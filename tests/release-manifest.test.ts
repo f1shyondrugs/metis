@@ -5,7 +5,7 @@ import {
   normalizeReleaseTag,
   releaseChannelForTag,
   versionFromReleaseTag,
-} from "../lib/release-manifest";
+} from "../server/updates/release-manifest";
 
 test("normalizes only valid SemVer release tags", () => {
   assert.equal(normalizeReleaseTag("v1.2.3"), "v1.2.3");

@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { createQuestionUpload } from "@/lib/question-uploads";
-import { createUpload } from "@/lib/file-upload-store";
-import { ALLOWED_AUDIO_MIME_TYPES, MAX_VOICE_BYTES } from "@/lib/shared-context";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { createQuestionUpload } from "@/server/agents/question-uploads";
+import { createUpload } from "@/server/workspaces/file-upload-store";
+import { ALLOWED_AUDIO_MIME_TYPES, MAX_VOICE_BYTES } from "@/server/agents/shared-context";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {

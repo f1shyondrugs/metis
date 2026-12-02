@@ -1,5 +1,5 @@
-import { isAuthenticated } from "@/lib/auth";
-import { submitChatOffThread } from "@/lib/chat-page-loader";
+import { isAuthenticated } from "@/server/auth/auth";
+import { submitChatOffThread } from "@/server/chats/chat-page-loader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

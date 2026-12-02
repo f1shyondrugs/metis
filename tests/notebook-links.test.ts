@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";import path from "node:path";
-import {parseNotebookLink} from "../lib/notebook-link";
+import {parseNotebookLink} from "../shared/references/notebook-link";
 const origin="https://app.example.test",shareToken="A".repeat(43);
 test("copied notebook URLs retain note/block identity only on this exact origin",()=>{
  assert.deepEqual(parseNotebookLink(origin+"/?c=notes#note-a/block-b",origin),{type:"note",id:"a",blockId:"b"});
@@ -14,8 +14,8 @@ test("copied notebook URLs retain note/block identity only on this exact origin"
 const data=mkdtempSync(path.join(os.tmpdir(),"metis-notebook-links-"));
 Object.assign(process.env,{AI_CHAT_ROOT:data,CHAT_DATA_DIR:data,CHAT_DB_PATH:path.join(data,"chat.sqlite"),AI_CHAT_SECRETS_KEY:Buffer.alloc(32,5).toString("hex")});
 test("share previews are bounded metadata with the live password/revocation/tree guards",async()=>{
- const auth=await import("../lib/auth"),notes=await import("../lib/shared-context"),sharing=await import("../lib/note-sharing");
- const route=await import("../app/api/shared-notes/[token]/route"),db=await import("../lib/sqlite");
+ const auth=await import("../server/auth/auth"),notes=await import("../server/agents/shared-context"),sharing=await import("../server/notebooks/note-sharing");
+ const route=await import("../app/api/shared-notes/[token]/route"),db=await import("../server/db/sqlite");
  try{
   const user=auth.createUser("share-preview","SYNTHETIC-TEST-ONLY");
   const root=notes.createNote({ownerId:user.id,title:"Root title",content:"Visible **summary** "+("words ".repeat(200)),icon:"lucide:book-open"});

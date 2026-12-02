@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { CODEX_JSONL_MAX_BYTES, PORTABLE_CHAT_TRANSCRIPT_FORMAT, convertCodexChatText } from "../lib/codex-chat-transcript.mjs";
+import { CODEX_JSONL_MAX_BYTES, PORTABLE_CHAT_TRANSCRIPT_FORMAT, convertCodexChatText } from "../shared/contracts/codex-chat-transcript.mjs";
 
 const at = "2026-11-30T10:00:00.000Z";
 const header = { timestamp:at, type:"session_meta", payload:{ id:"private-id", cwd:"/private/workspace", model_provider:"private-provider" } };

@@ -1,8 +1,8 @@
 /** Synthetic real-browser fixture: no account data, native commands or external APIs. */
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {DesktopOverlay,type OverlayItem,type OverlayState} from "../components/desktop-overlay";
-import {isOverlayResourceUrl} from "../components/overlay-file-preview";
+import {DesktopOverlay,type OverlayItem,type OverlayState} from "../features/devices/desktop-overlay";
+import {isOverlayResourceUrl} from "../shared/attachments/overlay-file-preview";
 const width=innerWidth,height=innerHeight,view=new URLSearchParams(location.search).get("view")||"html";
 const appearance={version:1,mode:"dark",variables:{"--radius":"0.625rem","--spacing":"0.25rem","--font-sans":"ui-sans-serif, system-ui, sans-serif","--background":"#151719","--foreground":"#f4f4f5","--border":"#555b64","--muted":"#272b30","--muted-foreground":"#b7bec9","--primary":"#93c5fd","--primary-foreground":"#111"}};
 const contents:Record<string,NonNullable<OverlayItem["content"]>>={

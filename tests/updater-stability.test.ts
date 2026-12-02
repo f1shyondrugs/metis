@@ -5,8 +5,8 @@ import { mkdtemp, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildInstallerUpdatePlan, installerExitCommand, installerExitCode, installerProcessIsRunning, readInstallerUpdateLog, runSpawnedInstaller } from "../lib/installer-update";
-import { settleUpdateJobFromInstaller } from "../lib/update-job";
+import { buildInstallerUpdatePlan, installerExitCommand, installerExitCode, installerProcessIsRunning, readInstallerUpdateLog, runSpawnedInstaller } from "../server/updates/installer-update";
+import { settleUpdateJobFromInstaller } from "../server/updates/update-job";
 
 
 test("concurrent requests create one durable job and the start lock blocks other processes", async () => {
@@ -16,7 +16,7 @@ test("concurrent requests create one durable job and the start lock blocks other
     await mkdir(dataDir);
     const runner = path.join(temp, "runner.mjs");
     await writeFile(runner, `import assert from "node:assert/strict";
-import { startInstallerUpdateJob } from ${JSON.stringify(path.join(root, "lib/update-job.ts"))};
+import { startInstallerUpdateJob } from ${JSON.stringify(path.join(root, "server/updates/update-job.ts"))};
 import { readFile } from "node:fs/promises";
 const input = { root: process.env.AI_CHAT_ROOT, dataDir: process.env.CHAT_DATA_DIR, docker: false, platform: "darwin", channel: "releases", serviceName: "metis-test" };
 if (process.argv[2] === "unwritable") {
@@ -124,7 +124,7 @@ test("installer survives termination of its app parent and finishes logging", { 
     const logFile = path.join(temp, "log");
     const plan = { ...buildInstallerUpdatePlan({ ...input, platform: "darwin" }), logFile };
     const runner = path.join(temp, "runner.mjs");
-    await writeFile(runner, `import { runSpawnedInstaller } from ${JSON.stringify(path.join(root, "lib/installer-update.ts"))};\nawait runSpawnedInstaller(${JSON.stringify(plan)}, ["-c", "echo INSTALLER_STARTED; sleep 0.3; echo 'Metis AI installed successfully.'"], () => {});\n`);
+    await writeFile(runner, `import { runSpawnedInstaller } from ${JSON.stringify(path.join(root, "server/updates/installer-update.ts"))};\nawait runSpawnedInstaller(${JSON.stringify(plan)}, ["-c", "echo INSTALLER_STARTED; sleep 0.3; echo 'Metis AI installed successfully.'"], () => {});\n`);
     parent = spawn(process.execPath, ["--import", path.join(root, "node_modules/tsx/dist/loader.mjs"), runner], { stdio: "ignore" });
     await waitForText(logFile, "INSTALLER_STARTED");
     const exited = new Promise((resolve) => parent!.once("exit", resolve));

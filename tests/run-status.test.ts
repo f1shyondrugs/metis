@@ -1,10 +1,11 @@
+import { readProductStyles } from "./helpers/product-styles";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import postcss from "postcss";
-import { RunStatus } from "../components/run-status";
+import { RunStatus } from "../features/chat/run/run-status";
 
 const render = (status: string, props = {}) => renderToStaticMarkup(createElement(RunStatus, { status, ...props }));
 test("lifecycle states preserve readable labels and distinguish waiting, failures and completion", () => {
@@ -29,7 +30,7 @@ test("icon-only statuses keep accessible text while decorative indicators do not
   assert(!render("running").includes("aria-live"), "polling must not repeatedly announce motion");
 });
 test("reduced motion overrides every status animation; only live states loop", () => {
-  const css = postcss.parse(readFileSync(new URL("../app/globals.css", import.meta.url), "utf8"));
+  const css = postcss.parse(readProductStyles());
   const animationRules: Array<{selector: string; animation: string; reduced: boolean}> = [];
   css.walkRules(rule => {
     if (!rule.selector.startsWith(".run-status")) return;

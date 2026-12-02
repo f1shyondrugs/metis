@@ -4,9 +4,9 @@ import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { normalizeVoiceDictionary, voiceDictionaryPrompt } from "../lib/voice-dictionary";
-import { composerTranscriptInsert } from "../lib/composer-send";
-import { createQueuedVoiceCorrections, voiceDictionaryCorrection, VOICE_CORRECTION_WINDOW_MS, type ComposerVoiceInsertion } from "../lib/voice-dictionary-correction";
+import { normalizeVoiceDictionary, voiceDictionaryPrompt } from "../shared/forms/voice-dictionary";
+import { composerTranscriptInsert } from "../features/chat/composer/composer-send";
+import { createQueuedVoiceCorrections, voiceDictionaryCorrection, VOICE_CORRECTION_WINDOW_MS, type ComposerVoiceInsertion } from "../features/chat/composer/voice-dictionary-correction";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-dictionary-test-"));
 process.env.CHAT_DATA_DIR = dataDir;
@@ -91,7 +91,7 @@ test("queued replacements are discarded for removal, account cleanup and expirat
 });
 
 test("explicit correction appends atomically, retains settings, and stays bound to the confirming account", async () => {
-  const { createUser, createUserSession, CHAT_COOKIE } = await import("../lib/auth");
+  const { createUser, createUserSession, CHAT_COOKIE } = await import("../server/auth/auth");
   const { PATCH, GET } = await import("../app/api/preferences/route");
   const { POST } = await import("../app/api/voice/dictionary/route");
   const owner = createUser("voice-correction-owner", "test-password");
@@ -125,7 +125,7 @@ test("explicit correction appends atomically, retains settings, and stays bound 
 });
 
 test("dictionary persists per owner, survives voice changes, reaches audio request and can be cleared", async () => {
-  const { createUser } = await import("../lib/auth");
+  const { createUser } = await import("../server/auth/auth");
   const { PATCH, GET } = await import("../app/api/preferences/route");
   const { POST } = await import("../app/api/voice/transcribe/route");
   const owner = createUser("dictionary-owner", "test-password");

@@ -1,3 +1,4 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -12,13 +13,13 @@ process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 process.env.MCP_BEARER_TOKEN = "shared-context-test-token";
 
 const modulesPromise = Promise.all([
-  import("../lib/db-store"),
-  import("../lib/shared-context"),
-  import("../lib/db-questions"),
-  import("../lib/remote-clients"),
+  import("../server/db/db-store"),
+  import("../server/agents/shared-context"),
+  import("../server/db/db-questions"),
+  import("../server/devices/remote-clients"),
   import("../app/api/internal/mcp-workspace/route"),
   import("../app/api/internal/mcp-chat/route"),
-  import("../lib/sqlite"),
+  import("../server/db/sqlite"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 
@@ -382,7 +383,7 @@ test("agent chat titles respect the per-chat rename lock", async () => {
 
 test("chat goal keeps selected @ context across turns and clears it with the goal", async () => {
   const { createChat, getChat, updateChat } = modules[0];
-  const { formatChatGoal } = await import("../lib/chat-goal");
+  const { formatChatGoal } = await import("../server/chats/chat-goal");
   const chat = createChat("Goal context test");
   updateChat(chat.id, {
     sessionState: {
@@ -403,7 +404,7 @@ test("chat goal keeps selected @ context across turns and clears it with the goa
 test("subagents inherit the chat goal and parent-scoped goal references", async () => {
   const { createChat, getChat, updateChat } = modules[0];
   const { createNote } = modules[1];
-  const { formatChatGoal } = await import("../lib/chat-goal");
+  const { formatChatGoal } = await import("../server/chats/chat-goal");
   const { POST } = await import("../app/api/internal/mcp-subagent/route");
   const parent = createChat("Goal parent");
   const note = createNote({ chatId: parent.id, scope: "chat", title: "Goal source", content: "Use the compact layout" });
@@ -432,8 +433,8 @@ test("subagents inherit the chat goal and parent-scoped goal references", async 
 });
 
 test("agent prompt tells the model to set a short chat title", async () => {
-  const { chatMetadataPrompt } = await import("../lib/chat-metadata-prompt");
-  const source = readFileSync(new URL("../lib/worker-runner.ts", import.meta.url), "utf8");
+  const { chatMetadataPrompt } = await import("../server/chats/chat-metadata-prompt");
+  const source = readFileSync(new URL("../server/runtime/worker-runner.ts", import.meta.url), "utf8");
   assert.match(source, /chatMetadataPrompt/);
   assert.match(chatMetadataPrompt({}), /update_chat_title with a 2-6 word label/);
   assert.match(chatMetadataPrompt({}), /not the first prompt/);
@@ -441,7 +442,7 @@ test("agent prompt tells the model to set a short chat title", async () => {
 });
 
 test("rename modal exposes the agent title lock", () => {
-  const source = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+  const source = readShellSource();
   assert.match(source, /Lock renaming for agent/);
   assert.match(source, /type="checkbox"/);
   assert.match(source, /agentTitleLocked: renameAgentTitleLocked/);

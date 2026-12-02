@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getUpload, appendUpload, completeUpload, deleteUpload } from "@/lib/file-upload-store";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getUpload, appendUpload, completeUpload, deleteUpload } from "@/server/workspaces/file-upload-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };

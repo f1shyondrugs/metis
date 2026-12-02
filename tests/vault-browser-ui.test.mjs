@@ -11,7 +11,7 @@ const artifacts=path.join(process.cwd(),"output/vault-ui");
 
 test("Vault UI: add, safe errors, retry, duplicate protection, cancellation and responsive layout",{skip:nonRoot},async t=>{
  const require=createRequire(import.meta.url),{build}=createRequire(require.resolve("tsx"))("esbuild");
- const built=await build({absWorkingDir:process.cwd(),stdin:{contents:'import React from "react";import {createRoot} from "react-dom/client";import {SavedWebsiteLogins} from "./components/saved-website-logins";createRoot(document.getElementById("root")).render(<SavedWebsiteLogins/>);',resolveDir:process.cwd(),loader:"jsx"},jsx:"automatic",bundle:true,write:false,platform:"browser",define:{"process.env.NODE_ENV":'"production"'}});
+ const built=await build({absWorkingDir:process.cwd(),stdin:{contents:'import React from "react";import {createRoot} from "react-dom/client";import {SavedWebsiteLogins} from "./features/settings/sections/saved-website-logins";createRoot(document.getElementById("root")).render(<SavedWebsiteLogins/>);',resolveDir:process.cwd(),loader:"jsx"},jsx:"automatic",bundle:true,write:false,platform:"browser",define:{"process.env.NODE_ENV":'"production"'}});
  const postcss=(await import("postcss")).default,tailwind=(await import("@tailwindcss/postcss")).default;
  const css=(await postcss([tailwind()]).process(readFileSync("app/globals.css","utf8"),{from:path.join(process.cwd(),"app/globals.css")})).css;
  const entries=[];let failOnce=true;
@@ -120,7 +120,7 @@ test("Screenshot pixels match the page for normal text, native password dots and
  const dir=mkdtempSync(path.join(os.tmpdir(),"metis-vault-screen-"));
  Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir});
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
- const {screenshotPage,collectFormState}=await import("../lib/server-browser.ts");
+ const {screenshotPage,collectFormState}=await import("../server/workspaces/server-browser.ts");
  const browser=await chromium.launch({headless:true,chromiumSandbox:true});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:700,height:420}});
  await page.setContent('<h1>Public form</h1><input id="search" value="Alpha text"><textarea id="notes">Public notes</textarea><div contenteditable="true">Editable text</div><input type="hidden" name="skin" value="1">');

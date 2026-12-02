@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { config } from "@/lib/config";
-import { isHostAdmin } from "@/lib/user-access";
-import { readPackageDiagnostics } from "@/lib/package-update-diagnostics";
-import { readUpdateHistory } from "@/lib/update-history";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { config } from "@/server/runtime/config";
+import { isHostAdmin } from "@/server/auth/user-access";
+import { readPackageDiagnostics } from "@/server/updates/package-update-diagnostics";
+import { readUpdateHistory } from "@/server/updates/update-history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

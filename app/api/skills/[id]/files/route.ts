@@ -1,6 +1,6 @@
-import { getGlobalModelSettings } from "@/lib/db-store";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { listSkillFiles, readSkillFile } from "@/lib/skill-files";
+import { getGlobalModelSettings } from "@/server/db/db-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { listSkillFiles, readSkillFile } from "@/server/skills/skill-files";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {

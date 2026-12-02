@@ -12,7 +12,7 @@ Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.
 delete process.env.AI_CHAT_JOB_ID;delete process.env.AI_CHAT_WORKER_ID;delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 async function until(check:()=>boolean){const deadline=Date.now()+10000;while(!check()){assert.ok(Date.now()<deadline,"presence did not become durable");await delay(20);}}
 test("real gateway heartbeats/auth stay responsive under writer lock and preserve scope, capabilities and revocation",async()=>{
- const [{getDatabase},clients,gateway,presence,notifications]=await Promise.all([import("../lib/sqlite"),import("../lib/remote-clients"),import("../lib/remote-client-gateway"),import("../lib/remote-presence"),import("../lib/notification-store")]);
+ const [{getDatabase},clients,gateway,presence,notifications]=await Promise.all([import("../server/db/sqlite"),import("../server/devices/remote-clients"),import("../server/devices/remote-client-gateway"),import("../server/devices/remote-presence"),import("../server/account/notification-store")]);
  const db=getDatabase();notifications.notificationDatabase();
  const old="2000-01-01T00:00:00.000Z";
  for(const id of ["owner","other"])db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES (?,?,?,?)").run(id,id,"unused",old);

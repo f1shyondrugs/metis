@@ -15,7 +15,7 @@ const modelId = "fixture-context-model";
 const codingLimits = { contextWindow: 1_048_576, maxOutputTokens: 65_536 };
 const standardLimits = { contextWindow: 262_144, maxOutputTokens: 32_768 };
 const root = mkdtempSync(path.join(tmpdir(), "metis-context-registry-test-"));
-let metadata: typeof import("../lib/model-context-metadata");
+let metadata: typeof import("../server/providers/model-context-metadata");
 
 before(async () => {
   const data = path.join(root, "data");
@@ -31,7 +31,7 @@ before(async () => {
   try {
     // config.root is determined when imported; never read the developer's
     // generated registry or refresh models.dev during the test.
-    metadata = await import("../lib/model-context-metadata");
+    metadata = await import("../server/providers/model-context-metadata");
   } finally {
     if (previous === undefined) delete process.env.AI_CHAT_ROOT;
     else process.env.AI_CHAT_ROOT = previous;

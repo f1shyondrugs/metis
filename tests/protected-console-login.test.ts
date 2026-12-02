@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prepareProtectedConsole } from "../lib/protected-console-login";
-import type { ProtectedLoginReply } from "../lib/protected-login-contract";
+import { prepareProtectedConsole } from "../server/auth/protected-console-login";
+import type { ProtectedLoginReply } from "../server/auth/protected-login-contract";
 
 const bound = JSON.stringify(["ssh","host.test",2222,"ops","ops","SHA256:valid-key"]);
 const oldKey = JSON.stringify(["ssh","host.test",2222,"ops","ops","SHA256:old-key"]);

@@ -7,7 +7,7 @@ import test, { after } from "node:test";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-side-question-"));
 Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH:path.join(root,"chat.sqlite"), AGENT_CWD:root, CHAT_PASSWORD:"", METIS_AI_BOOTSTRAP_PASSWORD:"" });
-const fixtures = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"), import("../lib/db-jobs"), import("../lib/model-access"), import("../app/api/chats/[id]/side-question/route")]);
+const fixtures = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"), import("../server/db/db-jobs"), import("../server/providers/model-access"), import("../app/api/chats/[id]/side-question/route")]);
 after(async () => { (await fixtures)[2].getDatabase().close(); rmSync(root, { recursive:true, force:true }); });
 const proxyModelId = "side-question-fixture";
 function request(token: string | undefined, requestId: string, question: string, headers: Record<string,string> = {}) {

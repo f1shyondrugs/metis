@@ -18,11 +18,11 @@ delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 
 const loaded = Promise.all([
-  import("../lib/auth"), import("../lib/remote-clients"), import("../lib/remote-client-gateway"),
-  import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/db-approvals"),
+  import("../server/auth/auth"), import("../server/devices/remote-clients"), import("../server/devices/remote-client-gateway"),
+  import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/db/db-approvals"),
   import("../app/api/internal/remote-client/route"), import("../app/api/chat/approval/route"),
-  import("../app/api/chats/[id]/route"), import("../lib/remote-approval-flow"),
-  import("../lib/sqlite"),
+  import("../app/api/chats/[id]/route"), import("../server/devices/remote-approval-flow"),
+  import("../server/db/sqlite"),
 ]);
 let modules!: Awaited<typeof loaded>;
 before(async () => { modules = await loaded; });

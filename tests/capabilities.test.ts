@@ -14,9 +14,9 @@ process.env.CHAT_DATA_DIR = dataDir;
 process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 process.env.AGENT_CWD = dataDir;
 process.env.AI_CHAT_ROOT = dataDir;
-let capabilityModule!: typeof import("../lib/capabilities");
+let capabilityModule!: typeof import("../server/providers/capabilities");
 before(async () => {
-  capabilityModule = await import("../lib/capabilities");
+  capabilityModule = await import("../server/providers/capabilities");
 });
 
 test("capability manifests are deterministic and tamper-evident", () => {
@@ -45,7 +45,7 @@ test("capability manifests are deterministic and tamper-evident", () => {
 });
 
 test("capability manifests are durable and immutable per attempt", async () => {
-  const { createUser } = await import("../lib/auth");
+  const { createUser } = await import("../server/auth/auth");
   const ownerId = createUser(`manifest-owner-${randomUUID()}`, "password").id;
   const manifest = capabilityModule.createCapabilityManifest({
     ownerId,
@@ -176,7 +176,7 @@ test("malformed capability categories fail closed during discovery", async () =>
     childMcpGrants: {},
     }),
     allowedCategories: ["read", "unknown"],
-  } as unknown as import("../lib/capabilities").CapabilityManifest;
+  } as unknown as import("../server/providers/capabilities").CapabilityManifest;
   assert.throws(
     () => visibleToolsForContext({
       userId: "owner-a",

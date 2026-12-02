@@ -1,17 +1,17 @@
 import test from "node:test";
 import * as Y from "yjs";
-import {applyNoteCollaborationSource,createNoteCollaborationDocument,noteCollaborationMarkdown} from "../lib/note-collaboration-document";
+import {applyNoteCollaborationSource,createNoteCollaborationDocument,noteCollaborationMarkdown} from "../features/notebooks/note-collaboration-document";
 import assert from "node:assert/strict";
 import { getSchema } from "@tiptap/core";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature } from "../lib/notes-editor-markdown";
-import { readNotesRichBlock } from "../lib/notes-editor-format";
-import { NOTE_BLOCK_COLORS, noteBlockStyle } from "../lib/notes-block-style";
-import { notesSpellcheckAttributes, notesSpellcheckChoice } from "../lib/notes-spellcheck";
-import { parseInternalLink } from "../lib/internal-link";
-import { notesNavigationTarget } from "../lib/notes-navigation";
-import { decodeNotesSection } from "../lib/notes-section-navigation";
-import { collectNotesMarkdownHeadings } from "../lib/notes-editor-headings";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature } from "../shared/editor/notes-editor-markdown";
+import { readNotesRichBlock } from "../shared/editor/notes-editor-format";
+import { NOTE_BLOCK_COLORS, noteBlockStyle } from "../shared/editor/notes-block-style";
+import { notesSpellcheckAttributes, notesSpellcheckChoice } from "../shared/editor/notes-spellcheck";
+import { parseInternalLink } from "../shared/references/internal-link";
+import { notesNavigationTarget } from "../shared/references/notes-navigation";
+import { decodeNotesSection } from "../shared/editor/notes-section-navigation";
+import { collectNotesMarkdownHeadings } from "../shared/editor/notes-editor-headings";
 test("Markdown source edits merge with concurrent block text and preserve exact source",()=>{
   const initial=createNoteCollaborationDocument("# Agenda\n\nShared work begins here.\n\nTail.\n");
   const a=new Y.Doc(),b=new Y.Doc();const state=Y.encodeStateAsUpdate(initial);Y.applyUpdate(a,state);Y.applyUpdate(b,state);

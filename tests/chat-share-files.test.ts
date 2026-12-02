@@ -4,14 +4,14 @@ import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
-import {publicMarkdownAssetUrl,publicMarkdownLinkTarget,publicMarkdownImageUrl} from "../lib/public-markdown";
+import {publicMarkdownAssetUrl,publicMarkdownLinkTarget,publicMarkdownImageUrl} from "../shared/sharing/public-markdown";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-shared-agent-files-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root});
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 
 test("registered agent files work publicly, passwords stay scoped, and revocation closes downloads",async()=>{
- const auth=await import("../lib/auth"),db=await import("../lib/db-store"),uploads=await import("../lib/uploads");
- const jobs=await import("../lib/db-jobs"),{registerProvidedFile}=await import("../lib/provided-files");
+ const auth=await import("../server/auth/auth"),db=await import("../server/db/db-store"),uploads=await import("../server/chats/uploads");
+ const jobs=await import("../server/db/db-jobs"),{registerProvidedFile}=await import("../server/workspaces/provided-files");
  const shares=await import("../app/api/share/route"),files=await import("../app/api/share/attachment/route");
  const owner=auth.createUser("share-files-owner","synthetic-password");
  const chat=db.createChat("Provided report",undefined,owner.id),other=db.createChat("Other chat",undefined,owner.id);

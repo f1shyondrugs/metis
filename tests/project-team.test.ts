@@ -15,7 +15,7 @@ delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 test("persistent project team runtime", async (t) => {
 const [{ createUser }, projects, store, jobs, team, { getDatabase }, { modelKey }, { POST }, { buildProviderPrompt }] = await Promise.all([
- import("../lib/auth"), import("../lib/projects"), import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/project-team"), import("../lib/sqlite"), import("../lib/providers/types"), import("../app/api/internal/project-handoff/route"), import("../lib/providers/prompt-context"),
+ import("../server/auth/auth"), import("../server/projects/projects"), import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/projects/project-team"), import("../server/db/sqlite"), import("../shared/model-picker/types"), import("../app/api/internal/project-handoff/route"), import("../server/providers/prompt-context"),
 ]);
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 const owner = createUser("team-owner", "test-only-password").id;
@@ -204,7 +204,7 @@ await t.test("team history reconciliation preserves a newer completed or waiting
  assert.equal(handoffs.find(h=>h.id===assignment.handoff.id)?.status,"error");
  assert.equal(store.getChat(chatId,owner)?.runStatus,"completed");
  stop(f);
- const {createPendingQuestion,getPendingQuestion}=await import("../lib/db-questions");
+ const {createPendingQuestion,getPendingQuestion}=await import("../server/db/db-questions");
  const next=jobs.enqueueJob({chatId,userId:owner,modelId:model,message:"New assignment"});
  const current=jobs.claimNextJob({workerId:"current-worker"})!;
  assert.equal(current.id,next.id);
@@ -356,8 +356,8 @@ await t.test("timeouts cancel real queued jobs and retries retain the failed rec
 await t.test("durable expiry and project deletion cancel dependent work without losing histories", async () => {
  const f = fixture();
  const h = team.createProjectHandoff({ projectId: f.project.id, ownerId: owner, parentJobId: f.parent.id, recipientAgentId: f.agents[1].id, task: "Persisted timeout", wait: false, timeoutMs: 900_000 });
- const { createApproval, getApproval } = await import("../lib/db-approvals");
- const { createPendingQuestion, getPendingQuestion } = await import("../lib/db-questions");
+ const { createApproval, getApproval } = await import("../server/db/db-approvals");
+ const { createPendingQuestion, getPendingQuestion } = await import("../server/db/db-questions");
  const approval = createApproval({ jobId: h.job!.id, chatId: f.agents[1].chatId, ownerId: owner, title: "Sensitive action" });
  const question = createPendingQuestion([{ question: "Clarify?" }], f.agents[1].chatId, owner, { jobId: h.job!.id });
  assert.equal(team.expireProjectHandoffs(Date.now() + 900_001), 1);
@@ -494,7 +494,7 @@ await t.test("management enforces project scope, worker leases, immutable fields
  stop(plan);
 });
 await t.test("project settings API accepts only booleans from the authenticated project owner", async () => {
- const { authenticateUser } = await import("../lib/auth");
+ const { authenticateUser } = await import("../server/auth/auth");
  const { PATCH } = await import("../app/api/projects/[id]/route");
  const f = fixture();
  const session = authenticateUser("team-owner", "test-only-password")!;

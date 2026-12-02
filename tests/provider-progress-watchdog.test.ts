@@ -3,8 +3,8 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
-import type { ProviderResult } from "../lib/providers/adapters/contract";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
+import type { ProviderResult } from "../server/providers/adapters/contract";
 
 // Exercise the real runner and persistence in an isolated database, with no
 // network/provider calls, production leases, or OS-account provisioning.
@@ -22,12 +22,12 @@ for (const name of [
 ]) delete process.env[name];
 
 async function fixture(t: import("node:test").TestContext, modelParams?: Array<{ id: string; value: string }>) {
-  const { getDatabase } = await import("../lib/sqlite");
-  const { upsertProviderConnection } = await import("../lib/provider-connections");
-  const { createChat, getChat } = await import("../lib/db-store");
-  const { enqueueJob, getJob, updateJob } = await import("../lib/db-jobs");
-  const { codexAdapter } = await import("../lib/providers/adapters/codex");
-  const { runAlternativeProviderJob } = await import("../lib/providers/runner");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { upsertProviderConnection } = await import("../server/providers/provider-connections");
+  const { createChat, getChat } = await import("../server/db/db-store");
+  const { enqueueJob, getJob, updateJob } = await import("../server/db/db-jobs");
+  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { runAlternativeProviderJob } = await import("../server/providers/runner");
   const userId = crypto.randomUUID();
   getDatabase().prepare(
     "INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
@@ -108,7 +108,7 @@ test("model switching hands off buffered generation within the existing poll int
 
 for (const id of ["effort", "reasoning"]) test(`reasoning-only ${id} switch interrupts, checkpoints and resumes with the new selection`, async t => {
   const f = await fixture(t, [{ id, value: "high" }]);
-  const { requestJobModelSwitch, listRunEvents } = await import("../lib/db-jobs");
+  const { requestJobModelSwitch, listRunEvents } = await import("../server/db/db-jobs");
   const params = [{ id, value: "low" }];
   requestJobModelSwitch(f.chat.id, f.job.userId, f.job.modelId!, params);
   t.mock.timers.tick(250);
@@ -135,7 +135,7 @@ for (const id of ["effort", "reasoning"]) test(`reasoning-only ${id} switch inte
 
 test("context-only switch persists canonical selections and streams the before/after event", async t => {
   const f = await fixture(t, [{ id: "context", value: "500000" }]);
-  const { requestJobModelSwitch, listRunEvents } = await import("../lib/db-jobs");
+  const { requestJobModelSwitch, listRunEvents } = await import("../server/db/db-jobs");
   const params = [{ id: "context", value: "1050000" }];
   requestJobModelSwitch(f.chat.id, f.job.userId, f.job.modelId!, params);
   t.mock.timers.tick(250);
@@ -157,7 +157,7 @@ test("context-only switch persists canonical selections and streams the before/a
 test("returning reasoning to the active value cancels a pending handoff", async t => {
   const params = [{ id: "effort", value: "high" }];
   const f = await fixture(t, params);
-  const { requestJobModelSwitch } = await import("../lib/db-jobs");
+  const { requestJobModelSwitch } = await import("../server/db/db-jobs");
   requestJobModelSwitch(f.chat.id, f.job.userId, f.job.modelId!, []);
   requestJobModelSwitch(f.chat.id, f.job.userId, f.job.modelId!, params);
   t.mock.timers.tick(250);
@@ -180,9 +180,9 @@ test("user cancellation interrupts buffered generation within the existing poll 
 
 test("real runner records expired-lease diagnostics and the supervisor publishes the failure", async (t) => {
   const f = await fixture(t);
-  const { getDatabase } = await import("../lib/sqlite");
-  const { queryErrorLogs } = await import("../lib/error-logs");
-  const { persistWorkerFailureMessage } = await import("../lib/worker-failure");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { queryErrorLogs } = await import("../server/runtime/error-logs");
+  const { persistWorkerFailureMessage } = await import("../server/runtime/worker-failure");
   const token = crypto.randomUUID();
   getDatabase().prepare(
     "INSERT INTO job_leases (job_id, worker_id, lease_token, expires_at, updated_at) VALUES (?, ?, ?, ?, ?)",

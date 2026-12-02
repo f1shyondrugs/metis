@@ -20,7 +20,7 @@ test('secure password input uses the normal chat question UI; only separate secu
   t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
   const require=createRequire(import.meta.url),{build}=createRequire(require.resolve('tsx'))('esbuild');
   const built=await build({absWorkingDir:process.cwd(),stdin:{contents:`
-    import React from 'react';import {createRoot} from 'react-dom/client';import {QuestionForm} from './components/question-form';
+    import React from 'react';import {createRoot} from 'react-dom/client';import {QuestionForm} from './features/chat/transcript/question-form';
     const base={answers:[''],custom:[''],customActive:[false],onAnswersChange:()=>{},onCustomChange:()=>{},onCustomActiveChange:()=>{},onCancel:()=>{},onSubmit:result=>fetch('/safe-answer',{method:'POST',body:JSON.stringify(result)})};
     const question={id:'field',key:'secure_login',question:'Input',type:'text',required:false};
     const unsafe={...question,key:'password',question:'Password'};

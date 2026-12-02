@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { deleteTeamPreset, saveTeamPreset } from "@/lib/team-presets";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { deleteTeamPreset, saveTeamPreset } from "@/server/projects/team-presets";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };

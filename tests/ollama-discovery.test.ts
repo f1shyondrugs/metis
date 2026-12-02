@@ -12,9 +12,9 @@ Object.assign(process.env, {
 });
 after(() => rmSync(data, { recursive: true, force: true }));
 const modules = Promise.all([
-  import("../lib/providers/discovery"), import("../lib/provider-connections"),
-  import("../lib/providers/ollama"), import("../lib/auth"),
-  import("../lib/model-access"), import("../app/api/models/route"),
+  import("../server/providers/discovery"), import("../server/providers/provider-connections"),
+  import("../server/providers/ollama"), import("../server/auth/auth"),
+  import("../server/providers/model-access"), import("../app/api/models/route"),
 ]);
 
 async function fixture() {
@@ -75,7 +75,7 @@ test("installed models and explicit capabilities survive connection testing into
   const visible = body.models.filter((m: { connectionId?: string }) => m.connectionId === f.connection.id);
   assert.deepEqual(visible.map((m: { id: string }) => m.id).sort(), models.slice(0, 2).map(id => "ollama:" + f.connection.id + ":" + id).sort());
   assert.equal(visible.find((m: { id: string }) => m.id.endsWith(":" + models[1])).capabilities.tools, false);
-  const { sanitizeModelParams } = await import("../lib/model-params");
+  const { sanitizeModelParams } = await import("../shared/model-picker/model-params");
   assert.deepEqual(sanitizeModelParams(visible[0], [{ id: "effort", value: "high" }]), []);
 });
 
@@ -117,7 +117,7 @@ test("unreachable Ollama reports which host must reach localhost", async t => {
 test("selected native Ollama model IDs reach the compatible runtime unchanged", async t => {
   const f = await fixture();
   const [{ aiModel }, { generateText }, { parseModelKey }] = await Promise.all([
-    import("../lib/providers/adapters/provider-support"), import("ai"), import("../lib/providers/types"),
+    import("../server/providers/adapters/provider-support"), import("ai"), import("../shared/model-picker/types"),
   ]);
   const id = "my-local-model:latest";
   const selected = parseModelKey("ollama:" + f.connection.id + ":" + id);

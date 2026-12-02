@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalModelSettings } from "@/lib/db-store";
-import { getProviderConnectionSecret } from "@/lib/provider-connections";
-import { normalizeVoiceSettings } from "@/lib/shared-context";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalModelSettings } from "@/server/db/db-store";
+import { getProviderConnectionSecret } from "@/server/providers/provider-connections";
+import { normalizeVoiceSettings } from "@/server/agents/shared-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

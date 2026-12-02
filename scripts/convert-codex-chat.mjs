@@ -2,7 +2,7 @@
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { extname } from "node:path";
-import { CODEX_JSONL_MAX_BYTES, CodexTranscriptError, convertCodexChatText } from "../lib/codex-chat-transcript.mjs";
+import { CODEX_JSONL_MAX_BYTES, CodexTranscriptError, convertCodexChatText } from "../shared/contracts/codex-chat-transcript.mjs";
 
 const USAGE = "Usage: node scripts/convert-codex-chat.mjs <rollout.jsonl> [title]\n"
   + "Select one local file. Output is a text-only transcript on stdout; nothing is uploaded.\n"

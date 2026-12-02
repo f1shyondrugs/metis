@@ -13,8 +13,8 @@ after(() => rmSync(root,{recursive:true,force:true}));
 
 test("account logs expose only safe outcomes of the owner's personal non-incognito runs", async () => {
   const [auth,chats,db,route,projects] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"),
-    import("../app/api/error-logs/summary/route"), import("../lib/projects"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
+    import("../app/api/error-logs/summary/route"), import("../server/projects/projects"),
   ]);
   const owner=auth.createUser("synthetic-run-owner","synthetic-password"),
     other=auth.createUser("synthetic-run-other","synthetic-password");

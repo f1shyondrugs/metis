@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission, type WorkerMemoryState } from "../lib/worker-memory";
+import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission, type WorkerMemoryState } from "../server/runtime/worker-memory";
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
 const state = (changes: Partial<WorkerMemoryState> = {}): WorkerMemoryState => ({

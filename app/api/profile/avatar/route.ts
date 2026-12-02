@@ -1,5 +1,5 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { AvatarUploadError, uploadProfileGif } from "@/lib/profile-avatars";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { AvatarUploadError, uploadProfileGif } from "@/server/account/profile-avatars";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = {"Cache-Control":"private, no-store"};

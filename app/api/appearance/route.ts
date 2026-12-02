@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getAppearanceSettings, saveAppearanceSettings } from "@/lib/appearance-settings";
-import { MAX_APPEARANCE_STATE_BYTES, normalizeAppearanceState } from "@/lib/appearance-storage";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getAppearanceSettings, saveAppearanceSettings } from "@/server/settings/appearance-settings";
+import { MAX_APPEARANCE_STATE_BYTES, normalizeAppearanceState } from "@/shared/ui/appearance-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

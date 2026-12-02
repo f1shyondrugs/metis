@@ -14,8 +14,8 @@ test("first admin cannot skip selecting an OS user, even when root is allowed", 
   });
   delete process.env.METIS_AI_BOOTSTRAP_PASSWORD;
   const { POST } = await import("../app/api/setup/route");
-  const { getDatabase } = await import("../lib/sqlite");
-  const { validSetupToken } = await import("../lib/setup-token");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { validSetupToken } = await import("../server/auth/setup-token");
 
   for (const osUsername of [undefined, null, "", "   ", 0]) {
     const reply = await POST(new Request("http://localhost/api/setup", {

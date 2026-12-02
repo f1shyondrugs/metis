@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectQuestionTranscript, questionAnswerAnchor } from "../lib/question-transcript";
-import { reconcileChatMessageWindow } from "../lib/chat-message-window";
-import { chatNavigationSnapshot } from "../lib/chat-navigation-snapshot";
-import type { ChatMessage, MessagePart } from "../lib/store";
+import { projectQuestionTranscript, questionAnswerAnchor } from "../features/chat/transcript/question-transcript";
+import { reconcileChatMessageWindow } from "../features/chat/session/chat-message-window";
+import { chatNavigationSnapshot } from "../features/chat/session/chat-navigation-snapshot";
+import type { ChatMessage, MessagePart } from "../server/db/store";
 type TranscriptMessage = Parameters<typeof projectQuestionTranscript>[0][number];
 type IndexedMessage = Omit<ChatMessage, "parts"> & { parts?: Array<MessagePart & { transcriptIndex?: number }> };
 

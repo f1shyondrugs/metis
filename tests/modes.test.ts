@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allModes, modeById, normalizeMode } from "../lib/modes";
+import { allModes, modeById, normalizeMode } from "../shared/contracts/modes";
 
 test("built-in modes have the intended permission boundaries", () => {
   const modes = allModes();

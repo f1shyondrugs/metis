@@ -9,8 +9,8 @@ Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, 
 test.after(() => rmSync(root, { recursive: true, force: true }));
 test("queued photos survive PATCH, reload, and automatic worker drain with their original bytes", async t => {
   const [store, jobs, uploads, sqlite, api, chatApi, paths] = await Promise.all([
-    import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/file-upload-store"), import("../lib/sqlite"),
-    import("../app/api/chats/[id]/route"), import("../app/api/chat/route"), import("../lib/uploads")
+    import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/workspaces/file-upload-store"), import("../server/db/sqlite"),
+    import("../app/api/chats/[id]/route"), import("../app/api/chat/route"), import("../server/chats/uploads")
   ]);
   const db = sqlite.getDatabase(), owner = randomUUID(), foreign = randomUUID(), token = randomUUID(), peerToken = randomUUID();
   for (const [id, session] of [[owner, token], [foreign, peerToken]]) {
@@ -57,7 +57,7 @@ test("queued photos survive PATCH, reload, and automatic worker drain with their
     const [{ GET }, { DELETE }, { createProject }] = await Promise.all([
       import("../app/api/uploads/[chatId]/[name]/route"),
       import("../app/api/chats/[id]/queue/[messageId]/route"),
-      import("../lib/projects"),
+      import("../server/projects/projects"),
     ]);
     const project = createProject({ ownerId: owner });
     db.prepare("INSERT INTO project_members VALUES(?,?,?)").run(project.id, foreign, new Date().toISOString());

@@ -1,5 +1,5 @@
-import {getAuthenticatedUser} from "@/lib/auth";
-import {loadChatMemoryView} from "@/lib/chat-memory-view";
+import {getAuthenticatedUser} from "@/server/auth/auth";
+import {loadChatMemoryView} from "@/server/chats/chat-memory-view";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

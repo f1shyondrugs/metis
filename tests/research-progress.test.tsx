@@ -5,10 +5,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createResearchWorkflow, researchPlanForm } from "../lib/mcp-core/research-workflow.mjs";
-import { researchTracks, researchTrackKey, researchProgressFromTool, researchReportNavigation, type ResearchProgress } from "../lib/research-progress";
-import { ResearchProgressCard } from "../components/research-progress-card";
-import { compactToolForPersistence } from "../lib/tool-persistence";
+import { createResearchWorkflow, researchPlanForm } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
+import { researchTracks, researchTrackKey, researchProgressFromTool, researchReportNavigation, type ResearchProgress } from "../features/chat/transcript/research-progress";
+import { ResearchProgressCard } from "../features/chat/transcript/research-progress-card";
+import { compactToolForPersistence } from "../server/chats/tool-persistence";
 
 const progress: ResearchProgress = {
  kind:"research-progress",runId:"run",questionId:"q",title:"Detailed research",language:"en",status:"approved",

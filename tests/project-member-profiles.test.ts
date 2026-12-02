@@ -7,8 +7,8 @@ import sharp from "sharp";
 
 const root=mkdtempSync(path.join(tmpdir(),"metis-project-profiles-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
-const modules=Promise.all([import("../lib/auth"),import("../lib/projects"),import("../lib/project-sharing"),import("../lib/account-profile")]);
-after(async()=>{const {getDatabase}=await import("../lib/sqlite");getDatabase().close();rmSync(root,{recursive:true,force:true});});
+const modules=Promise.all([import("../server/auth/auth"),import("../server/projects/projects"),import("../server/projects/project-sharing"),import("../server/account/account-profile")]);
+after(async()=>{const {getDatabase}=await import("../server/db/sqlite");getDatabase().close();rmSync(root,{recursive:true,force:true});});
 type User={id:string;username:string;token:string};
 async function account(username:string):Promise<User>{
  const [auth]=await modules;

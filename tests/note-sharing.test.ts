@@ -27,9 +27,9 @@ legacyDatabase.exec(`CREATE TABLE note_shares (
 )`);
 legacyDatabase.close();
 const imports = Promise.all([
-  import("../lib/sqlite"),
-  import("../lib/shared-context"),
-  import("../lib/note-sharing"),
+  import("../server/db/sqlite"),
+  import("../server/agents/shared-context"),
+  import("../server/notebooks/note-sharing"),
   import("../app/api/notes/[id]/share/route"),
   import("../app/api/shared-notes/[token]/route"),
   import("../app/api/shared-notes/[token]/page/route"),
@@ -114,7 +114,7 @@ test("shared Markdown download scopes the selected page, filename, password and 
 
 test("shared clone writes an independent, private selected page with only referenced shared attachments", async () => {
   const [, notes, shares, , , pageApi] = modules;
-  const attachments = await import("../lib/note-attachments");
+  const attachments = await import("../server/notebooks/note-attachments");
   const sourceProject = project(true);
   const parent = notes.createNote({ ownerId: owner, projectId: sourceProject, title: "Project root" });
   const child = notes.createNote({ ownerId: owner, projectId: sourceProject, parentId: parent.id, title: "Original page",
@@ -186,7 +186,7 @@ test("a revoked grant during clone cannot write a note", async () => {
 
 test("open note shares have a generated notebook PNG, with explicit overrides and no locked preview", async () => {
   const [, notes, shares] = modules;
-  const { sharedNoteMetadata } = await import("../lib/note-share-metadata");
+  const { sharedNoteMetadata } = await import("../server/notebooks/note-share-metadata");
   const { GET } = await import("../app/share/notes/[token]/opengraph-image/route");
   const root = notes.createNote({ ownerId: owner, title: "Notebooks & Café.md", content: "Body that must not enter the card" });
   const { token } = shares.createNoteShare(root.id, owner);
@@ -215,7 +215,7 @@ test("open note shares have a generated notebook PNG, with explicit overrides an
 
 test("social preview is an explicit bounded share setting and never leaks on locked or revoked links", async () => {
   const [, notes, shares, api] = modules;
-  const { socialShareMetadata } = await import("../lib/share-preview-metadata");
+  const { socialShareMetadata } = await import("../shared/sharing/share-preview-metadata");
   const root = notes.createNote({ ownerId: owner, title: "PRIVATE TITLE", content: "PRIVATE CONTENT" });
   const { token } = shares.createNoteShare(root.id, owner);
   const ctx = context(root.id);
@@ -426,8 +426,8 @@ test("links stop granting access when their creator loses project membership or 
 
 test("public assets stream only exactly referenced files in the current subtree with bounded range responses", async () => {
   const [, notes, shares, , publicApi] = modules;
-  const files = await import("../lib/note-attachments");
-  const uploads = await import("../lib/file-upload-store");
+  const files = await import("../server/notebooks/note-attachments");
+  const uploads = await import("../server/workspaces/file-upload-store");
   const assetApi = await import("../app/api/shared-notes/[token]/assets/route");
   const projectId = project(true);
   const ancestor = notes.createNote({ ownerId: owner, projectId, title: "Private ancestor" });
@@ -501,7 +501,7 @@ test("public assets stream only exactly referenced files in the current subtree 
 
 test("asset requests recheck reference removal, archived descendants, root moves and revocation", async () => {
   const [, notes, shares] = modules;
-  const files = await import("../lib/note-attachments");
+  const files = await import("../server/notebooks/note-attachments");
   const assetApi = await import("../app/api/shared-notes/[token]/assets/route");
   const projectId = project();
   const page = notes.createNote({ ownerId: owner, projectId });
@@ -535,7 +535,7 @@ test("asset requests recheck reference removal, archived descendants, root moves
 
 test("top-level uploaded media is projected with public metadata only", async () => {
   const [, notes, shares, , publicApi] = modules;
-  const uploads = await import("../lib/file-upload-store");
+  const uploads = await import("../server/workspaces/file-upload-store");
   const assetApi = await import("../app/api/shared-notes/[token]/assets/route");
   const upload = uploads.createUpload(owner, { name: "media.png", mimeType: "image/png", size: 5 });
   await uploads.appendUpload(owner, upload.id, 0, new Response("media").body);
@@ -557,7 +557,7 @@ test("top-level uploaded media is projected with public metadata only", async ()
 
 test("password protects notes and exact assets; unlock cookie is signed, expiring and scoped to one grant", async () => {
   const [, notes, shares, api, publicApi] = modules;
-  const files = await import("../lib/note-attachments");
+  const files = await import("../server/notebooks/note-attachments");
   const assetApi = await import("../app/api/shared-notes/[token]/assets/route");
   const page = notes.createNote({ ownerId: owner, title: "PRIVATE LOCKED TITLE", content: "PRIVATE LOCKED CONTENT" });
   const [attachment] = await files.storeNoteFiles(page.id, [new File(["locked file bytes"], "locked.txt")], owner);

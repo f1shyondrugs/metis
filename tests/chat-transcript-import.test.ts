@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { chatTranscriptSchema, decodeImportedChatText, encodeImportedChatText, localChatTranscriptMaxBytes, parseLocalChatTranscript } from "../lib/chat-transcript";
+import { chatTranscriptSchema, decodeImportedChatText, encodeImportedChatText, localChatTranscriptMaxBytes, parseLocalChatTranscript } from "../features/chat/session/chat-transcript";
 
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-transcript-import-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,
@@ -44,7 +44,7 @@ test("local file preview accepts Codex and Metis, never raw metadata or tools in
 
 test("authenticated, same-origin import creates just a private idle chat with ordered text",async()=>{
   const [auth, store, db, route]=await Promise.all([
-    import("../lib/auth"),import("../lib/db-store"),import("../lib/sqlite"),import("../app/api/chats/import/route")
+    import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/sqlite"),import("../app/api/chats/import/route")
   ]);
   const owner=auth.createUser("import-owner","synthetic-password"),stranger=auth.createUser("import-stranger","synthetic-password");
   const cookie=auth.CHAT_COOKIE+"="+auth.createUserSession(owner.id).token;

@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AccountMenu } from "../components/account/account-menu";
-import { AppearanceProvider } from "../components/appearance-provider";
-import { SettingsDialog } from "../components/settings-dialog";
-import { SettingsPanel } from "../components/settings-panel";
-import { TooltipProvider } from "../components/ui/tooltip";
-import { useIsMobile } from "../hooks/use-mobile";
-import type { DesktopBridge, LocalDeviceState } from "../lib/desktop-bridge";
+import { AccountMenu } from "../features/account/account-menu";
+import { AppearanceProvider } from "../shared/ui/appearance-provider";
+import { SettingsDialog } from "../features/settings/navigation/settings-dialog";
+import { SettingsPanel } from "../features/settings/settings-panel";
+import { TooltipProvider } from "../shared/ui/tooltip";
+import { useIsMobile } from "../shared/ui/use-mobile";
+import type { DesktopBridge, LocalDeviceState } from "../features/devices/desktop-bridge";
 
 const params = new URLSearchParams(location.search);
 const calls: string[] = [];

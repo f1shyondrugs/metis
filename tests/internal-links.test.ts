@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { internalLinkNavigation, parseInternalLink } from "../lib/internal-link";
+import { internalLinkNavigation, parseInternalLink } from "../shared/references/internal-link";
 
 test("internal links resolve encoded IDs and ignore optional locations", () => {
   assert.deepEqual(parseInternalLink("workspace://plan/plan-1?view=tasks"), { kind: "plan", id: "plan-1" });

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GripVertical, Pencil, X } from "lucide-react";
-import { ChatAttachmentPreviews, QueuedAttachmentPreview, type ChatAttachment } from "../components/chat-attachment-previews";
-import { QueuedPromptPreview } from "../components/queued-prompt-preview";
+import { ChatAttachmentPreviews, QueuedAttachmentPreview, type ChatAttachment } from "../features/chat/transcript/chat-attachment-previews";
+import { QueuedPromptPreview } from "../features/chat/queue/queued-prompt-preview";
 
 const chatId = "fixture-chat";
 const attachments: ChatAttachment[] = [

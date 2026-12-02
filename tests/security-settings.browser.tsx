@@ -1,8 +1,8 @@
 import React,{useEffect,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {SettingsPanel} from "../components/settings-panel";
-import {AppearanceProvider} from "../components/appearance-provider";
-import {TooltipProvider} from "../components/ui/tooltip";
+import {SettingsPanel} from "../features/settings/settings-panel";
+import {AppearanceProvider} from "../shared/ui/appearance-provider";
+import {TooltipProvider} from "../shared/ui/tooltip";
 let lists=0;
 window.fetch=async(input)=>{
  const url=String(input);

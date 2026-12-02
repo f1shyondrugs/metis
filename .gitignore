@@ -17,6 +17,8 @@ public/prompts.json
 .runtime/
 .ai-chat-uploads/
 workspaces/
+# Workspace backend modules are source, not local workspace data.
+!/server/workspaces/
 .DS_Store
 __pycache__/
 *.py[cod]

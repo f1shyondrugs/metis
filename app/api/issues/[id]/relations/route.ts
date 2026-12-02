@@ -1,4 +1,4 @@
-import { addIssueRelation, removeIssueRelation } from "@/lib/issues";
+import { addIssueRelation, removeIssueRelation } from "@/server/notebooks/issues";
 import { issueBody, issueFailure, issueResponse, issueUser } from "../../_shared";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

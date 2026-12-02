@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { metisAgentIdentity } from "../lib/agent-identity";
+import { metisAgentIdentity } from "../server/agents/agent-identity";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -17,13 +17,13 @@ test("identity prompt names Metis and the harness", () => {
 });
 
 test("cursor and provider runtimes inject the shared identity through their canonical prompt builders", () => {
-  const worker = readFileSync(path.join(root, "lib", "worker-runner.ts"), "utf8");
-  const promptContext = readFileSync(path.join(root, "lib", "providers", "prompt-context.ts"), "utf8");
-  const providerSupport = readFileSync(path.join(root, "lib", "providers", "adapters", "provider-support.ts"), "utf8");
-  const modes = readFileSync(path.join(root, "lib", "modes.ts"), "utf8");
-  assert.match(worker, /import \{ metisAgentIdentity \} from "@\/lib\/agent-identity"/);
+  const worker = readFileSync(path.join(root, "server", "runtime", "worker-runner.ts"), "utf8");
+  const promptContext = readFileSync(path.join(root, "server", "providers", "prompt-context.ts"), "utf8");
+  const providerSupport = readFileSync(path.join(root, "server", "providers", "adapters", "provider-support.ts"), "utf8");
+  const modes = readFileSync(path.join(root, "shared", "contracts", "modes.ts"), "utf8");
+  assert.match(worker, /import \{ metisAgentIdentity \} from "@\/server\/agents\/agent-identity"/);
   assert.match(worker, /metisAgentIdentity\(\),/);
-  assert.match(promptContext, /import \{ metisAgentIdentity \} from "@\/lib\/agent-identity"/);
+  assert.match(promptContext, /import \{ metisAgentIdentity \} from "@\/server\/agents\/agent-identity"/);
   assert.match(promptContext, /return\s+\[[\s\S]*?metisAgentIdentity\(\),/);
   assert.match(providerSupport, /buildProviderPrompt\(/);
   assert.match(promptContext, /agentRulesPrompt/);

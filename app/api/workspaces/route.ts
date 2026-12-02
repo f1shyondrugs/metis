@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getChat, updateChat } from "@/lib/db-store";
-import { workspaceContentError } from "@/lib/workspace-limits";
-import { createChatWorkspace } from "@/lib/workspace-create";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getChat, updateChat } from "@/server/db/db-store";
+import { workspaceContentError } from "@/shared/contracts/workspace-limits";
+import { createChatWorkspace } from "@/server/workspaces/workspace-create";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

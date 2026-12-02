@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { nextResetCreditExpiry, type UsageResetCredit } from "../lib/usage-reset-types";
-import { usageResetExpiry, type UsageProvider } from "../lib/usage-display";
-import { UsageResetsShortcut } from "../components/usage-resets-shortcut";
-import { PlanUsageGauge } from "../components/quota-gauges";
+import { nextResetCreditExpiry, type UsageResetCredit } from "../features/account/usage-reset-types";
+import { usageResetExpiry, type UsageProvider } from "../features/account/usage-display";
+import { UsageResetsShortcut } from "../features/account/usage-resets-shortcut";
+import { PlanUsageGauge } from "../features/chat/composer/quota-gauges";
 Object.assign(globalThis, { React });
 
 const day = 86_400_000;

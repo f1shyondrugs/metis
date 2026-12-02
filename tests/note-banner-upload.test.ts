@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { uploadNoteBanner } from "../lib/note-banner-upload";
-import { MAX_INLINE_IMAGE_BYTES } from "../lib/upload-limits";
-import { commitNoteDraft } from "../lib/note-save-state";
-import type { SharedNote } from "../lib/store";
+import { uploadNoteBanner } from "../features/notebooks/note-banner-upload";
+import { MAX_INLINE_IMAGE_BYTES } from "../shared/attachments/upload-limits";
+import { commitNoteDraft } from "../features/notebooks/note-save-state";
+import type { SharedNote } from "../server/db/store";
 
 const noteId = "note/test";
 const url = "/api/notes/note%2Ftest/attachments/00000000-0000-4000-8000-000000000001";

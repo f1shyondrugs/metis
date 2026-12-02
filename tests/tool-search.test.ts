@@ -8,8 +8,8 @@ import {
   toolSearchHaystack,
   withOverallBudget,
   withTimeout,
-} from "../lib/mcp-core/tool-search.mjs";
-import { localWebSearch } from "../lib/mcp-core/local-search.mjs";
+} from "../packages/mcp-gateway/src/dispatch/tool-search.mjs";
+import { localWebSearch } from "../packages/mcp-gateway/src/tools/research/local-search.mjs";
 
 test("scoreToolHaystack counts overlapping query words", () => {
   assert.equal(scoreToolHaystack("github issues", "github github issues"), 2);
@@ -99,7 +99,7 @@ test("localWebSearch queries SearXNG JSON and normalizes results", async () => {
   }]);
 });
 
-import { localWebFetch } from "../lib/mcp-core/local-scraper.mjs";
+import { localWebFetch } from "../packages/mcp-gateway/src/tools/research/local-scraper.mjs";
 
 test("localWebFetch sends bounded URL batches to the local scraper", async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];

@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { uploadedFileResponse } from "@/lib/file-upload-store";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { uploadedFileResponse } from "@/server/workspaces/file-upload-store";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {

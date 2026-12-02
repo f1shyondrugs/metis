@@ -1,0 +1,46 @@
+/* Metis product shell: flat surfaces, restrained motion, and compact controls. */
+.metis-shell {
+  letter-spacing: -0.006em;
+}
+
+.metis-wordmark {
+  display: inline-block;
+  width: 2.9404rem;
+  height: 1.2442rem;
+  background-color: currentColor;
+  -webkit-mask: url("/metis-wordmark.svg") center / contain no-repeat;
+  mask: url("/metis-wordmark.svg") center / contain no-repeat;
+}
+
+.metis-shell button,
+.metis-shell input,
+.metis-shell textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Keep small text-entry controls readable without iOS focus zoom. Match the
+   compact typography classes, not display-sized note/project title inputs.
+   This also covers controls rendered in a portal outside .metis-shell. */
+@media (max-width: 767px), (pointer: coarse) {
+  :is(input, textarea, select):is(
+    .text-xs, .text-sm, .text-base,
+    [class~="text-[11px]"], [class~="text-[12px]"],
+    [class~="text-[13px]"], [class~="text-[14px]"],
+    [class~="text-[15px]"], .rich-composer-input
+  ) {
+    font-size: 16px;
+  }
+}
+
+.metis-shell [data-slot="dialog-content"],
+.metis-shell [data-slot="popover-content"],
+.metis-shell [data-slot="dropdown-menu-content"] {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+}
+
+@media (max-width: 639px) {
+  .metis-shell {
+    --radius: 0.575rem;
+  }
+}
+

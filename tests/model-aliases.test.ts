@@ -4,7 +4,7 @@ import {
   compactProviderModelId,
   normalizeLegacyProviderModelId,
   providerModelIdsMatch,
-} from "../lib/providers/model-aliases";
+} from "../server/providers/model-aliases";
 
 test("normalizeLegacyProviderModelId maps glm compact ids on compatible", () => {
   assert.equal(normalizeLegacyProviderModelId("compatible", "glm5.2"), "glm-5.2");

@@ -1,14 +1,14 @@
-import { CHAT_LIST_PAGE_SIZE, CHAT_LIST_MAX_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/lib/chat-list-pagination";
-import { getProject } from "@/lib/projects";
-import { listProjectChatAttention } from "@/lib/project-chat-attention";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { captureApiError } from "@/lib/error-logs";
+import { CHAT_LIST_PAGE_SIZE, CHAT_LIST_MAX_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/features/chat/session/chat-list-pagination";
+import { getProject } from "@/server/projects/projects";
+import { listProjectChatAttention } from "@/server/projects/project-chat-attention";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { captureApiError } from "@/server/runtime/error-logs";
 import {
   createChat,
   listChatsForUser,
   updateChat,
   type BrowserContext,
-} from "@/lib/db-store";
+} from "@/server/db/db-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

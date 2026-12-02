@@ -1,15 +1,15 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getChat, getGlobalModelSettings } from "@/lib/db-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
 import {
   createNote,
   listNotes,
   notePageInputFromBody,
   NoteValidationError,
   type NoteWriteInput,
-} from "@/lib/shared-context";
-import { listAccessibleIssues } from "@/lib/issues";
-import { searchProjects } from "@/lib/projects";
-import { featureFlags } from "@/lib/feature-flags";
+} from "@/server/agents/shared-context";
+import { listAccessibleIssues } from "@/server/notebooks/issues";
+import { searchProjects } from "@/server/projects/projects";
+import { featureFlags } from "@/server/settings/feature-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

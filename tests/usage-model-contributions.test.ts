@@ -3,12 +3,12 @@ import test,{after} from "node:test";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {usageModelContributions} from "../lib/usage-model-contributions";
-import type {UsageModel,UsageDay} from "../lib/account-types";
-import {parseApiPrices} from "../lib/usage-cost-estimate";
+import {usageModelContributions} from "../features/account/usage-model-contributions";
+import type {UsageModel,UsageDay} from "../server/account/account-types";
+import {parseApiPrices} from "../server/account/usage-cost-estimate";
 const data=mkdtempSync(path.join(tmpdir(),"metis-model-contributions-"));
 process.env.CHAT_DATA_DIR=data;process.env.CHAT_DB_PATH=path.join(data,"chat.sqlite");process.env.AI_CHAT_ROOT=data;process.env.AGENT_CWD=data;
-after(async()=>{const {getDatabase}=await import("../lib/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
+after(async()=>{const {getDatabase}=await import("../server/db/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
 const model=(overrides:Partial<UsageModel>={}):UsageModel=>({modelId:"example",providerId:"cursor",requests:1,tokens:100,inputTokens:80,outputTokens:20,tokenReports:1,inputReports:1,outputReports:1,costUsd:1,costReports:1,estimatedCostUsd:2,estimatedCostReports:1,...overrides});
 test("model shares follow tokens, requests and the chosen cost mode, sorted by contribution",()=>{
  const models=[model({providerId:"cursor",tokens:100,requests:3,costUsd:3,estimatedCostUsd:1}),model({providerId:"codex",tokens:300,requests:1,costUsd:1,estimatedCostUsd:3})];
@@ -37,14 +37,14 @@ test("zero totals and empty days never divide by zero or create false percentage
  assert.deepEqual(usageModelContributions({...day,requests:0},[],"requests","hidden").rows,[]);
 });
 async function fixture(name:string) {
- const auth=await import("../lib/auth"),{recordAccountUsage}=await import("../lib/account-usage");
+ const auth=await import("../server/auth/auth"),{recordAccountUsage}=await import("../server/account/account-usage");
  const user=auth.createUser(name,"synthetic-pass-123");
  for(const [id,providerId,inputTokens,completedAt] of [["a","cursor",80,"2026-10-01T23:59:59Z"],["b","codex",280,"2026-10-01T23:59:59Z"],["c","cursor",80,"2026-10-02T00:00:00Z"]] as const)
   recordAccountUsage(user.id,{id,role:"assistant",runMetadata:{providerId,modelId:"example",inputTokens,outputTokens:20,costUsd:inputTokens/80,completedAt}});
  return {...user,token:auth.authenticateUser(name,"synthetic-pass-123")!.token};
 }
 test("daily model aggregates are UTC-scoped, deduplicated by provider and model, and excluded from public day totals",async()=>{
- const {getAccountUsage}=await import("../lib/account-usage"),user=await fixture("contribution-owner");
+ const {getAccountUsage}=await import("../server/account/account-usage"),user=await fixture("contribution-owner");
  const prices=parseApiPrices({openai:{models:{example:{cost:{input:2,output:8}}}}});
  const usage=getAccountUsage(user.id,"2026-10-01","2026-10-03",prices);
  assert.equal(usage.modelDays?.["2026-10-01"].length,2);
@@ -61,7 +61,7 @@ test("daily model aggregates are UTC-scoped, deduplicated by provider and model,
  assert.equal(usageModelContributions(usage.days[0],usage.modelDays!["2026-10-01"],"tokens","hidden").rows[0].percentage,75);
 });
 test("provider filtering recomputes percentages, excludes foreign models and preserves historical unknowns",async()=>{
- const {getAccountUsage,recordAccountUsage}=await import("../lib/account-usage"),user=await fixture("contribution-filter"),other=await fixture("contribution-other");
+ const {getAccountUsage,recordAccountUsage}=await import("../server/account/account-usage"),user=await fixture("contribution-filter"),other=await fixture("contribution-other");
  recordAccountUsage(other.id,{id:"foreign",role:"assistant",runMetadata:{modelId:"foreign-private-model",providerId:"codex",completedAt:"2026-10-01T00:00:00Z"}});
  recordAccountUsage(user.id,{id:"unknown",role:"assistant",runMetadata:{modelId:"unknown",providerId:"cursor",completedAt:"2026-10-01T00:00:00Z"}});
  const filtered=getAccountUsage(user.id,"2026-10-01","2026-10-01",null,["codex"]);

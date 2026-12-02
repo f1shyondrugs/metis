@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtempSync, mkdirSync, chmodSync, chownSync, writeFileSync, symlinkSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { toolExecutionEnv } from "../lib/mcp-core/execution-env.mjs";
+import { toolExecutionEnv } from "../packages/mcp-gateway/src/dispatch/execution-env.mjs";
 
 test("nonadmin tools inherit operational values without app secrets or shell injection env", () => {
   assert.deepEqual(toolExecutionEnv({
@@ -30,7 +30,7 @@ test("real nonadmin gateway execution drops UID/groups/secrets and cannot edit a
     AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1", MCP_BEARER_TOKEN: "synthetic-not-production",
     AI_CHAT_SECRETS_KEY: "synthetic-not-production", MCP_ALLOW_ROOT_AGENTS: "1", MCP_IS_HOST_ADMIN: "1",
     MCP_OS_UID: "0", MCP_OS_GID: "0", MCP_OS_USERNAME: "root", MCP_AGENT_CWD: "/root" });
-  const { dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
+  const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
   const context = { userId: "synthetic", isHostAdmin: false, runtimeMode: "agent",
     uid: Number(fields[2]), gid: Number(fields[3]), osUsername: fields[0], home: workspace, workspaceRoot: workspace };
   const call = (name, args, extra = {}) => dispatchGatewayTool(name, args, { context: { ...context, ...extra }, auditCall: false });
@@ -77,7 +77,7 @@ test("browser gateway forwards the job lease and never forwards a password", asy
   const directory = mkdtempSync(path.join(os.tmpdir(), "metis-browser-lease-"));
   Object.assign(process.env, { AI_CHAT_ROOT: directory, AI_CHAT_MCP_STATE_DIR: path.join(directory, "mcp-state"),
     AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1", MCP_BEARER_TOKEN: "synthetic-browser-token" });
-  const { dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
+  const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
   let gateHeaders;
   let requestHeaders;
   t.mock.method(globalThis, "fetch", async (_url, options) => {

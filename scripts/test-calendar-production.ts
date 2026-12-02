@@ -11,8 +11,8 @@ async function run(){
  const url="http://127.0.0.1:"+port;
  const env={...process.env,AI_CHAT_ROOT:process.cwd(),AI_CHAT_SERVER_SOURCE_DIR:process.cwd(),AI_CHAT_INSTALL_DIR:"/legacy-install-must-not-load",AI_CHAT_PUBLIC_URL:url,AI_CHAT_INTERNAL_ORIGIN:url,PORT:String(port),CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"test.sqlite"),AI_CHAT_SECRETS_KEY:Buffer.alloc(32,4).toString("hex"),METIS_CALENDAR_SYNC_DISABLED:"1",NEXT_DIST_DIR:process.env.NEXT_DIST_DIR||".next-b"};
  Object.assign(process.env,env);
- const auth=require("../lib/auth") as typeof import("../lib/auth");
- const store=require("../lib/calendar/store") as typeof import("../lib/calendar/store");
+ const auth=require("../server/auth/auth") as typeof import("../server/auth/auth");
+ const store=require("../server/calendar/store") as typeof import("../server/calendar/store");
  const owner=auth.createUser("production-calendar-test","Synthetic-Production-Calendar").id;
  const token=auth.authenticateUser("production-calendar-test","Synthetic-Production-Calendar")!.token;
  const calendar=store.ensureCalendar(owner);

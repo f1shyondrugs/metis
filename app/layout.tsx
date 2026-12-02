@@ -1,16 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import { AppearanceProvider } from "@/components/appearance-provider";
-import { PublicBaseUrlProvider } from "@/components/public-base-url";
-import { createAppearanceBootstrapScript } from "@/lib/appearance-bootstrap";
-import { config } from "@/lib/config";
-import { getPublicBaseUrl } from "@/lib/public-base-settings";
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getAppearanceSettings } from "@/lib/appearance-settings";
-import { createDefaultAppearanceState } from "@/lib/appearance-storage";
+import { Toaster } from "@/shared/ui/sonner";
+import { TooltipProvider } from "@/shared/ui/tooltip";
+import { cn } from "@/shared/ui/utils";
+import { AppearanceProvider } from "@/shared/ui/appearance-provider";
+import { PublicBaseUrlProvider } from "@/shared/sharing/public-base-url-view";
+import { createAppearanceBootstrapScript } from "@/server/settings/appearance-bootstrap";
+import { config } from "@/server/runtime/config";
+import { getPublicBaseUrl } from "@/server/settings/public-base-settings";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getAppearanceSettings } from "@/server/settings/appearance-settings";
+import { createDefaultAppearanceState } from "@/shared/ui/appearance-storage";
 import "./globals.css";
 
 const geist = Geist({

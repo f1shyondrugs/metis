@@ -3,10 +3,10 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { claudeMessageContent, createClaudeToolEvents } from "../lib/providers/claude-tool-events";
-import { upsertToolMessagePart } from "../lib/message-parts";
-import type { ToolInputPart } from "../lib/tool-input-progress";
-import type { MessagePart, ToolPart } from "../lib/store";
+import { claudeMessageContent, createClaudeToolEvents } from "../server/providers/claude-tool-events";
+import { upsertToolMessagePart } from "../features/chat/transcript/message-parts";
+import type { ToolInputPart } from "../shared/contracts/tool-input-progress";
+import type { MessagePart, ToolPart } from "../server/db/store";
 
 function fixture() {
   const events: ToolPart[] = [];
@@ -136,7 +136,7 @@ test("text, thinking and tools without stable SDK identities do not generate too
 
 
 test("the actual Claude run loop forwards SDK tool lifecycle into UI parts without live credentials", async () => {
-  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../lib/providers/adapters/claude.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../server/providers/adapters/claude.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const functions = file.statements.filter(ts.isFunctionDeclaration).map(node => node.getText(file)).join("\n");
   const js = ts.transpileModule(functions.replace('await import("@anthropic-ai/claude-agent-sdk")', "__sdk") + "\nrunClaude(context);", {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },

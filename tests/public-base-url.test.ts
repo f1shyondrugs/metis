@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, before, mock, test } from "node:test";
-import { chatShareUrl, publicShareUrl, resolvePublicBaseUrl, skillShareToken } from "../lib/public-base-url";
+import { chatShareUrl, publicShareUrl, resolvePublicBaseUrl, skillShareToken } from "../shared/sharing/public-base-url";
 
 const token = "1".repeat(48);
 const skillPath = "/skills/share/" + token;
@@ -51,7 +51,7 @@ let redirectRequests = 0;
 const challenges: string[] = [];
 let instanceProof: typeof import("../app/api/instance-proof/route").GET;
 let setupPost: typeof import("../app/api/setup/route").POST;
-let check: typeof import("../lib/public-base-check").checkPublicBaseUrl;
+let check: typeof import("../server/settings/public-base-check").checkPublicBaseUrl;
 
 const fixture = createServer(async (req, res) => {
   const url = new URL(req.url || "/", origin);
@@ -104,7 +104,7 @@ before(async () => {
   delete process.env.METIS_AI_BOOTSTRAP_PASSWORD;
   ({ GET: instanceProof } = await import("../app/api/instance-proof/route"));
   ({ POST: setupPost } = await import("../app/api/setup/route"));
-  ({ checkPublicBaseUrl: check } = await import("../lib/public-base-check"));
+  ({ checkPublicBaseUrl: check } = await import("../server/settings/public-base-check"));
 });
 
 after(async () => {
@@ -154,7 +154,7 @@ test("only the signed-in setup admin can save a verified public URL; private des
   assert.equal(creation.status, 201);
   const cookie = creation.headers.get("set-cookie")?.split(";")[0] || "";
   assert(cookie);
-  const { getPublicBaseUrl } = await import("../lib/public-base-settings");
+  const { getPublicBaseUrl } = await import("../server/settings/public-base-settings");
   assert.equal((await setupRequest({ publicUrl: "https://metis.example" }, { cookie, origin: "https://foreign.example" })).status, 403);
   assert.deepEqual(await (await setupRequest({ publicUrl: "http://metis.example" }, { cookie })).json(), { check: { state: "https_required" } });
   assert.deepEqual(await (await setupRequest({ publicUrl: "https://192.168.1.10" }, { cookie })).json(), { check: { state: "unsafe_url" } });
@@ -192,7 +192,7 @@ test("only the signed-in setup admin can save a verified public URL; private des
     assert.equal(chatShareUrl(getPublicBaseUrl(), "test"), "https://metis.example/share?id=test");
     assert.equal(secureRequests, 2);
 
-    const { config } = await import("../lib/config");
+    const { config } = await import("../server/runtime/config");
     const writable = config as { publicBaseUrl: ReturnType<typeof resolvePublicBaseUrl> };
     const oldDefault = writable.publicBaseUrl;
     try {

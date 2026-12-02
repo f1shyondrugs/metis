@@ -1,4 +1,4 @@
-import { getIssueSettings, saveIssueSettings } from "@/lib/issues";
+import { getIssueSettings, saveIssueSettings } from "@/server/notebooks/issues";
 import { issueBody, issueFailure, issueProject, issueResponse, issueUser } from "../_shared";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

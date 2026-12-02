@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { WebSocketServer } from "ws";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
-import { importWorkerModule } from "../lib/worker-module.mjs";
+import { importWorkerModule } from "../server/runtime/worker-module.mjs";
 
 const worktree = process.cwd(), out = path.resolve("output/notebook-create-focus");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "metis-note-create-focus-"));

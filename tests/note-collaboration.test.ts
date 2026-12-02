@@ -8,13 +8,13 @@ import WebSocket,{WebSocketServer} from "ws";
 import * as Y from "yjs";
 import {getSchema} from "@tiptap/core";
 import {prosemirrorJSONToYXmlFragment} from "@tiptap/y-tiptap";
-import {notesEditorExtensions} from "../lib/notes-editor-extensions";
+import {notesEditorExtensions} from "../shared/editor/notes-editor-extensions";
 import {HocuspocusProvider,HocuspocusProviderWebsocket} from "@hocuspocus/provider";
 
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-note-collab-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
-import {NoteCollaborationProvider,NoteCollaborationWebsocket} from "../lib/note-collaboration-provider";
-const imports=Promise.all([import("../lib/auth"),import("../lib/projects"),import("../lib/project-sharing"),import("../lib/shared-context"),import("../lib/sqlite"),import("../lib/note-collaboration-store"),import("../lib/note-collaboration-server"),import("../lib/note-collaboration-document"),import("../app/api/notes/[id]/collaboration/route")]);
+import {NoteCollaborationProvider,NoteCollaborationWebsocket} from "../features/notebooks/note-collaboration-provider";
+const imports=Promise.all([import("../server/auth/auth"),import("../server/projects/projects"),import("../server/projects/project-sharing"),import("../server/agents/shared-context"),import("../server/db/sqlite"),import("../server/notebooks/note-collaboration-store"),import("../server/notebooks/note-collaboration-server"),import("../features/notebooks/note-collaboration-document"),import("../app/api/notes/[id]/collaboration/route")]);
 let modules:Awaited<typeof imports>,owner:{id:string;username:string},member:{id:string;username:string},stranger:{id:string;username:string},projectId:string,noteId:string,tokenA:string,tokenB:string;
 let app:http.Server,wss:WebSocketServer,service:ReturnType<Awaited<typeof imports>[6]["createNoteCollaborationServer"]>,origin:string;
 const peers:Array<{document:Y.Doc;provider:HocuspocusProvider;socket:HocuspocusProviderWebsocket}>=[];

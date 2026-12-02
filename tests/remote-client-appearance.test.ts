@@ -8,8 +8,8 @@ import test from "node:test";
 const directory = mkdtempSync(path.join(os.tmpdir(), "metis-remote-appearance-"));
 Object.assign(process.env, { NODE_ENV:"test", CHAT_DATA_DIR:directory, CHAT_DB_PATH:path.join(directory,"chat.sqlite"), AI_CHAT_ROOT:directory, AGENT_CWD:directory });
 const loaded = Promise.all([
-  import("../lib/auth"), import("../lib/remote-clients"), import("../lib/appearance-settings"),
-  import("../lib/appearance-storage"), import("../lib/remote-client-gateway"), import("../lib/remote-client-appearance"),
+  import("../server/auth/auth"), import("../server/devices/remote-clients"), import("../server/settings/appearance-settings"),
+  import("../shared/ui/appearance-storage"), import("../server/devices/remote-client-gateway"), import("../server/devices/remote-client-appearance"),
 ]);
 test.after(() => rmSync(directory,{recursive:true,force:true}));
 

@@ -3,16 +3,16 @@ import test, {before} from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {createRequire} from "node:module";
-import {noteLinkFields} from "../lib/note-reference";
-import {parseInternalLink} from "../lib/internal-link";
+import {noteLinkFields} from "../shared/references/note-reference";
+import {parseInternalLink} from "../shared/references/internal-link";
 
 Object.assign(globalThis,{React});
 const require=createRequire(import.meta.url);
 require.extensions[".css"]=()=>{};
-let ToolCallGroup: typeof import("../components/tool-call-chip").ToolCallGroup;
-let ToolCallChip: typeof import("../components/tool-call-chip").ToolCallChip;
-let Markdown: typeof import("../components/markdown").Markdown;
-before(async()=>{({ToolCallGroup,ToolCallChip}=await import("../components/tool-call-chip"));({Markdown}=await import("../components/markdown"));});
+let ToolCallGroup: typeof import("../features/chat/transcript/tool-call-chip").ToolCallGroup;
+let ToolCallChip: typeof import("../features/chat/transcript/tool-call-chip").ToolCallChip;
+let Markdown: typeof import("../shared/editor/markdown").Markdown;
+before(async()=>{({ToolCallGroup,ToolCallChip}=await import("../features/chat/transcript/tool-call-chip"));({Markdown}=await import("../shared/editor/markdown"));});
 
 test("agent note links escape titles and render as navigable internal links",()=>{
   const fields=noteLinkFields({id:"report 42",title:"Report [final]\\draft.md"});

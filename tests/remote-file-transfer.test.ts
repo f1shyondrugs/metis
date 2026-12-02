@@ -12,9 +12,9 @@ test("desktop transfers preserve binary contents, isolate owners, expire tickets
   Object.assign(process.env, { AI_CHAT_ROOT: root, AI_CHAT_INSTALL_DIR: root, CHAT_DATA_DIR: root,
     CHAT_DB_PATH: path.join(root, "chat.sqlite"), AI_CHAT_SECRETS_KEY: "transfer-test", NODE_ENV: "test",
     AI_CHAT_PUBLIC_URL: "http://transfer.test" });
-  const auth = await import("../lib/auth"), clients = await import("../lib/remote-clients");
-  const store = await import("../lib/file-upload-store"), gateway = await import("../lib/remote-client-gateway");
-  const transfers = await import("../lib/remote-file-transfer");
+  const auth = await import("../server/auth/auth"), clients = await import("../server/devices/remote-clients");
+  const store = await import("../server/workspaces/file-upload-store"), gateway = await import("../server/devices/remote-client-gateway");
+  const transfers = await import("../server/workspaces/remote-file-transfer");
   const api = await import("../app/api/remote-clients/[id]/files/route");
   const owner = auth.createUser("transfer-owner", "test-password"), other = auth.createUser("transfer-other", "test-password");
   const session = auth.authenticateUser("transfer-owner", "test-password")!;

@@ -1,12 +1,12 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { removeQueuedFollowUp } from "../lib/queue-client";
+import { removeQueuedFollowUp } from "../features/chat/queue/queue-client";
 
 // Execute the actual event handlers with a deferred DELETE, not a copy of them.
-const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readShellFixtureSource(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const handlers: string[] = [];
 function find(node: ts.Node) {
   if (ts.isFunctionDeclaration(node) && ["removeMessageFromQueue", "editQueuedMessage", "send"].includes(node.name?.text || "")) handlers.push(node.getText(source));

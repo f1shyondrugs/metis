@@ -1,6 +1,6 @@
 import React from "react";import {renderToStaticMarkup} from "react-dom/server";import assert from "node:assert/strict";import test from "node:test";import {createRequire} from "node:module";
 const require=createRequire(import.meta.url);require.extensions[".css"]=()=>{};Object.assign(globalThis,{React});
-const {ToolCallGroup}=require("../components/tool-call-chip");const {FileEmbed}=require("../components/file-embed");
+const {ToolCallGroup}=require("../features/chat/transcript/tool-call-chip");const {FileEmbed}=require("../shared/attachments/file-embed");
 const tools=Array.from({length:24},(_,i)=>({id:"t"+i,name:"execute_command",kind:"shell" as const,status:"completed",input:'{"command":"echo synthetic"}',result:"small"}));
 test("closed activity groups render only their summary, not hundreds of hidden tool trees",()=>{const s=renderToStaticMarkup(<>{Array.from({length:24},(_,i)=><ToolCallGroup key={i} tools={tools}/>)}</>);assert.equal((s.match(/data-tool-call-group/g)||[]).length,24);assert.equal((s.match(/data-tool-call-row/g)||[]).length,0);assert.ok(s.length<80000);});
 test("live and auto-expanded groups retain their normal tool controls",()=>{for(const props of [{live:true},{autoExpand:true}]){const s=renderToStaticMarkup(<ToolCallGroup tools={tools} {...props}/>);assert.equal((s.match(/data-tool-call-row/g)||[]).length,24);assert.match(s,/aria-expanded="true"/);}});

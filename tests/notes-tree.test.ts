@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildNoteTree, noteAncestors, noteDescendantIds, noteDisplayTitle, notesInContainer, searchNoteTree, type TreeNote } from "../lib/notes-tree";
+import { buildNoteTree, noteAncestors, noteDescendantIds, noteDisplayTitle, notesInContainer, searchNoteTree, type TreeNote } from "../shared/references/notes-tree";
 
 function note(id: string, parentId: string | null = null, projectId?: string): TreeNote {
   return { id, parentId, projectId, title: id + ".md", content: "", scope: "global", color: "#ffffff", position: {x:0,y:0}, size: {width:280,height:220}, author:"user",createdAt:"2026-01-01",updatedAt:"2026-01-01",archived:false,version:1 };

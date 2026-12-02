@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import AppShell from "@/components/app-shell";
-import { config } from "@/lib/config";
+import AppShell from "@/features/app-shell/app-shell";
+import { config } from "@/server/runtime/config";
 
 export default function HomePage() {
   return (

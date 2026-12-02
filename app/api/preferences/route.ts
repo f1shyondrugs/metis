@@ -1,13 +1,13 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   getGlobalModelSettings,
   saveGlobalModelSettings,
   type GlobalModelSettings,
-} from "@/lib/db-store";
-import { normalizeComposerDraftReferences, retainComposerDraftReferences } from "@/lib/composer-references";
-import { agentRulesForSettings } from "@/lib/agent-rules";
-import { normalizeVoiceSettings } from "@/lib/shared-context";
-import type { CompressionMode } from "@/lib/compression";
+} from "@/server/db/db-store";
+import { normalizeComposerDraftReferences, retainComposerDraftReferences } from "@/shared/references/composer-references";
+import { agentRulesForSettings } from "@/server/agents/agent-rules";
+import { normalizeVoiceSettings } from "@/server/agents/shared-context";
+import type { CompressionMode } from "@/server/providers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

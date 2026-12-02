@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codexUsageTotals, codexUsageFromRollout, codexUsageDelta, codexTurnUsage, codexCompletedUsage } from "../lib/providers/codex-usage";
+import { codexUsageTotals, codexUsageFromRollout, codexUsageDelta, codexTurnUsage, codexCompletedUsage } from "../server/providers/codex-usage";
 const before = { inputTokens: 436289230, outputTokens: 1430160, cachedInputTokens: 426371712, cacheWriteInputTokens: 0 };
 const after = { inputTokens: 441602287, outputTokens: 1455889, cachedInputTokens: 431479680, cacheWriteInputTokens: 0 };
 const consumed = { inputTokens: 5313057, outputTokens: 25729, cachedInputTokens: 5107968, cacheWriteInputTokens: 0 };

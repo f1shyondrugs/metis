@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { appendRunEvent, requestJobCancel, updateJob } from "@/lib/db-jobs";
-import { resolveApproval } from "@/lib/db-approvals";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { appendRunEvent, requestJobCancel, updateJob } from "@/server/db/db-jobs";
+import { resolveApproval } from "@/server/db/db-approvals";
 import { POST as respondToQuestion } from "@/app/api/chat/answer/route";
-import { getChat, updateChat } from "@/lib/db-store";
+import { getChat, updateChat } from "@/server/db/db-store";
 
 export const runtime = "nodejs";
 

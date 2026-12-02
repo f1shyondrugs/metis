@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { serializeRunEventData } from "../lib/db-jobs";
+import { serializeRunEventData } from "../server/db/db-jobs";
 import {
   compactMessagePartsForPersistence,
   compactToolForPersistence,
   revertSnapshotFromTool,
-} from "../lib/tool-persistence";
-import type { MessagePart, ToolPart } from "../lib/store";
+} from "../server/chats/tool-persistence";
+import type { MessagePart, ToolPart } from "../server/db/store";
 
 test("large run events stay parseable and bounded", () => {
   const huge = "x".repeat(850_000);

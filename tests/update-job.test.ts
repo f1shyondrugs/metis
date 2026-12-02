@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { installerJobFinishedMessage, pollInstallerJob, reloadCompletedInstallerJob, requestInstallerUpdate, UPDATE_JOB_STORAGE_KEY, type InstallerUpdateRequest } from "../lib/update-job-client";
-import { installerUpdateJobMarker } from "../lib/installer-update";
-import { settleUpdateJobFromInstaller } from "../lib/update-job";
+import { installerJobFinishedMessage, pollInstallerJob, reloadCompletedInstallerJob, requestInstallerUpdate, UPDATE_JOB_STORAGE_KEY, type InstallerUpdateRequest } from "../features/settings/sections/update-job-client";
+import { installerUpdateJobMarker } from "../server/updates/installer-update";
+import { settleUpdateJobFromInstaller } from "../server/updates/update-job";
 
 test("server update requests preserve the chosen channel or pinned revision and require a job", async () => {
   const requests: InstallerUpdateRequest[] = [

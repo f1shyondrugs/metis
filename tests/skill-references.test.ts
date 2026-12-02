@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { ReferenceResult } from "../lib/reference-search";
+import type { ReferenceResult } from "../shared/references/reference-search";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-skill-reference-"));
 Object.assign(process.env, {
@@ -14,9 +14,9 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 test("authenticated search and both resolution paths use the owner and current project, never submitted skill payloads", async () => {
   const [auth, store, projects, personal, api, context, scoped, prompt, skillContext] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/projects"), import("../lib/personal-skills"),
-    import("../app/api/references/route"), import("../lib/context"), import("../lib/context-scope"),
-    import("../lib/providers/prompt-context"), import("../lib/skill-context"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/projects/projects"), import("../server/skills/personal-skills"),
+    import("../app/api/references/route"), import("../server/agents/context"), import("../server/agents/context-scope"),
+    import("../server/providers/prompt-context"), import("../server/skills/skill-context"),
   ]);
   const account = (name: string) => {
     const password = "synthetic-test-only";
@@ -32,7 +32,7 @@ test("authenticated search and both resolution paths use the owner and current p
   const installed = skill(owner.id, "picker-skill", "Picker Skill");
   assert.ok(installed.skillPath.startsWith(path.join(root, "installed", "skills", "personal") + path.sep));
   assert.equal(existsSync(path.join(root, "skills")), false);
-  const { listSkillFiles } = await import("../lib/skill-files");
+  const { listSkillFiles } = await import("../server/skills/skill-files");
   assert.deepEqual(listSkillFiles("picker-skill", { skillOwnerId: owner.id }).map(file => file.path), ["SKILL.md"]);
   assert.throws(() => listSkillFiles("picker-skill", { skillOwnerId: outsider.id }), /Skill not found/);
   skill(owner.id, "deep-research", "Deep Research");

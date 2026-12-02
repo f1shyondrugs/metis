@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { replaceBrowserFrameUrl } from "../lib/browser-frame-url";
-import { closeBrowserResources } from "../lib/browser-resource-cleanup";
-import { BoundedChatSnapshotCache, estimateChatSnapshotBytes, writeClientChatSnapshot, clearClientChatSnapshots, deleteClientChatSnapshot } from "../lib/client-chat-cache";
+import { replaceBrowserFrameUrl } from "../features/workspace/browser/browser-frame-url";
+import { closeBrowserResources } from "../server/workspaces/browser-resource-cleanup";
+import { BoundedChatSnapshotCache, estimateChatSnapshotBytes, writeClientChatSnapshot, clearClientChatSnapshots, deleteClientChatSnapshot } from "../features/chat/session/client-chat-cache";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -73,7 +73,7 @@ test("hung, throwing and rejected browser closes do not block remaining cleanup"
 // Exercise the actual cleanup functions against fake resources, without launching
 // Chromium or touching the production browser session registry.
 function cleanupFixture() {
-  const source = readFileSync(path.join(root, "lib/server-browser.ts"), "utf8");
+  const source = readFileSync(path.join(root, "server/workspaces/server-browser.ts"), "utf8");
   const start = source.indexOf("function ownerHasBrowserSessions(");
   const end = source.indexOf("export type BrowserStorageCookie", start);
   const compiled = ts.transpileModule(source.slice(start, end).replaceAll("export async", "async"), {
@@ -198,7 +198,7 @@ test("an IndexedDB connection arriving after a blocked open is closed", async ()
 });
 
 test("50 concurrent session reads create one page and the owner tab cap rejects excess pages", async () => {
-  const source = readFileSync(path.join(root, "lib/server-browser.ts"), "utf8");
+  const source = readFileSync(path.join(root, "server/workspaces/server-browser.ts"), "utf8");
   // Extract the tested declarations, independent of neighboring exported helpers.
   const parsed = ts.createSourceFile("server-browser.ts", source, ts.ScriptTarget.ES2022, true);
   const sessionFunctions = parsed.statements.filter((statement): statement is ts.FunctionDeclaration =>
@@ -225,7 +225,7 @@ test("50 concurrent session reads create one page and the owner tab cap rejects 
 });
 
 test("session creation is shared and stale sessions close before removal", () => {
-  const source = readFileSync(path.join(root, "lib/server-browser.ts"), "utf8");
+  const source = readFileSync(path.join(root, "server/workspaces/server-browser.ts"), "utf8");
   assert.match(source, /sessionCreations\.get\(key\)/);
   assert.match(source, /MAX_OWNER_PAGES = 24/);
   assert.match(source, /await closeBrowserResources\(context\.pages\(\)\)/);

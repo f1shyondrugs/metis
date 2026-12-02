@@ -1,6 +1,6 @@
-import { getDatabase } from "@/lib/sqlite";
-import type { Chat, ChatMessage } from "@/lib/store";
-import { compactMessagePartsForPersistence, persistToolsForMessage } from "@/lib/tool-persistence";
+import { getDatabase } from "@/server/db/sqlite";
+import type { Chat, ChatMessage } from "@/server/db/store";
+import { compactMessagePartsForPersistence, persistToolsForMessage } from "@/server/chats/tool-persistence";
 
 const db = getDatabase();
 const rows = db.prepare("SELECT id, data FROM chats ORDER BY created_at ASC").all() as Array<{ id: string; data: string }>;

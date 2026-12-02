@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {researchSearchResults, researchFetchResults} from "../lib/mcp-core/research-web-results.mjs";
+import {researchSearchResults, researchFetchResults} from "../packages/mcp-gateway/src/tools/research/research-web-results.mjs";
 const text = value => ({content:[{type:"text",text:value}]});
 test("canonical search adapters accept structured and textual fallback results without treating snippets as opened pages",()=>{
  const formatted="Title: First\nURL: https://example.org/1\nPublished: 2026\nHighlights:\nSeveral\nlines.\n---\nTitle: Second\nURL: https://example.org/2";

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import { shouldStartQueuedFollowUp } from "../lib/composer-send";
+import { shouldStartQueuedFollowUp } from "../features/chat/composer/composer-send";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-queue-send-now-"));
 process.env.CHAT_DATA_DIR = dataDir;
@@ -14,8 +14,8 @@ delete process.env.AI_CHAT_JOB_ID;
 delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 const loaded = Promise.all([
-  import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/sqlite"),
-  import("../app/api/chat/route"), import("../lib/uploads"),
+  import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/db/sqlite"),
+  import("../app/api/chat/route"), import("../server/chats/uploads"),
 ]);
 let modules!: Awaited<typeof loaded>;
 before(async () => { modules = await loaded; });
@@ -136,7 +136,7 @@ test("a queued stored attachment with no text can be sent", async () => {
 
 test("Send now preserves a pending question and all queued messages", async (t) => {
   const f = fixture();
-  const questions = await import("../lib/db-questions");
+  const questions = await import("../server/db/db-questions");
   const pending = questions.createPendingQuestion([{ question: "Old question" }], f.chat.id, f.ownerId, {
     jobId: f.old!.id, runId: f.old!.id,
   });

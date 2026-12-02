@@ -3,8 +3,8 @@ import {closeSync,mkdtempSync,mkdirSync,readFileSync,renameSync,rmSync,statSync,
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import {copySafeFile,copySafeFileAsync,ensureSafeDirectory,openSafeRead,readSafeFile,unlinkSafeFile,writeSafeFile} from "../lib/safe-file-read";
-import {fileResponse} from "../lib/file-response";
+import {copySafeFile,copySafeFileAsync,ensureSafeDirectory,openSafeRead,readSafeFile,unlinkSafeFile,writeSafeFile} from "../server/workspaces/safe-file-read";
+import {fileResponse} from "../server/workspaces/file-response";
 
 test("Linux file operations reject final/intermediate symlinks and pin readable inodes",{skip:process.platform!=="linux"},async()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),"metis-safe-file-"));

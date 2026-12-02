@@ -1,9 +1,10 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const homeSource = readFileSync(new URL("../components/project-home.tsx", import.meta.url), "utf8");
-const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const homeSource = readFileSync(new URL("../features/projects/project-home.tsx", import.meta.url), "utf8");
+const shellSource = readShellSource();
 
 test("new chat omits the normal helper subtitle and uses a balanced revert icon", () => {
   assert.doesNotMatch(shellSource, /How can I help you today\?/);
@@ -100,23 +101,24 @@ test("project hub uses clickable tiles that open bulky sections in a modal and k
 });
 
 test("project hub notes list shows a notes icon in the note color", () => {
-  const homeClientSource = readFileSync(new URL("../lib/project-home-client.ts", import.meta.url), "utf8");
+  const homeClientSource = readFileSync(new URL("../features/projects/project-home-client.ts", import.meta.url), "utf8");
   assert.match(homeClientSource, /notes: Array<\{ id: string; title: string; color\?: string \}>/);
-  const previewSource = readFileSync(new URL("../components/project-notes-preview.tsx", import.meta.url), "utf8");
+  const previewSource = readFileSync(new URL("../features/projects/project-notes-preview.tsx", import.meta.url), "utf8");
   assert.match(previewSource, /note\.color\|\|"#fef08a"/);
   assert.match(homeSource, /<ProjectNotesPreview notes=\{data.notes\} onOpenNotes=\{onOpenNotes\}/);
 });
 
 test("the unfiltered project chip is labelled All instead of None", () => {
-  const projectNavSource = readFileSync(new URL("../components/project-nav.tsx", import.meta.url), "utf8");
+  const projectNavSource = readFileSync(new URL("../features/projects/project-nav.tsx", import.meta.url), "utf8");
   assert.match(projectNavSource, />\s*All\s*<\/button>/);
   assert.doesNotMatch(projectNavSource, />\s*None\s*<\/button>/);
 });
 
 test("project hub uses a reloadable /?c=project: URL", () => {
-  assert.match(shellSource, /const PROJECT_ROUTE_PREFIX = "project:"/);
-  assert.match(shellSource, /function projectRouteId\(projectId: string\)/);
-  assert.match(shellSource, /function parseProjectRouteId\(routeId: string \| null\)/);
+  const navigation = readFileSync(new URL("../features/chat/session/chat-navigation.ts", import.meta.url), "utf8");
+  assert.match(navigation, /const PROJECT_ROUTE_PREFIX = "project:"/);
+  assert.match(navigation, /function projectRouteId\(projectId: string\)/);
+  assert.match(navigation, /function parseProjectRouteId\(routeId: string \| null\)/);
   assert.match(shellSource, /navigateChat\(projectRouteId\(projectId\)\)/);
   assert.match(shellSource, /const routeProjectId = parseProjectRouteId\(routeChatId\)/);
   assert.match(shellSource, /setProjectHomeId\(routeProjectId\)/);

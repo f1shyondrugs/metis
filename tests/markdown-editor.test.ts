@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { minimalMarkdownChange, replaceEmbeddedSource, toggleMarkdownTask } from "../lib/markdown-editor";
+import { minimalMarkdownChange, replaceEmbeddedSource, toggleMarkdownTask } from "../shared/editor/markdown-editor";
 
 const fence = String.fromCharCode(96).repeat(3);
 

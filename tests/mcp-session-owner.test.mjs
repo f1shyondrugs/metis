@@ -5,12 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
-import {signTrustedMcpSession} from '../lib/mcp-core/session-token.mjs';
+import {signTrustedMcpSession} from '../packages/mcp-gateway/src/policy/session-token.mjs';
 test('real HTTP MCP transport rejects another signed owner/run using a captured session ID',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'metis-mcp-owner-'));
  const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
  const secret='TEST-MCP-OWNER-BOUNDARY-KEY';
- const child=spawn(process.execPath,['lib/mcp-core/gateway-core.mjs','--http'],{cwd:process.cwd(),env:{...process.env,MCP_HOST:'127.0.0.1',MCP_PORT:String(port),MCP_BEARER_TOKEN:secret,AI_CHAT_MCP_STATE_DIR:dir,AI_CHAT_INTERNAL_ORIGIN:'http://127.0.0.1:1'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['packages/mcp-gateway/cli.mjs','--http'],{cwd:process.cwd(),env:{...process.env,MCP_HOST:'127.0.0.1',MCP_PORT:String(port),MCP_BEARER_TOKEN:secret,AI_CHAT_MCP_STATE_DIR:dir,AI_CHAT_INTERNAL_ORIGIN:'http://127.0.0.1:1'},stdio:['ignore','pipe','pipe']});
  child.stdout.resume();let errors='';child.stderr.on('data',v=>errors+=v);
  t.after(async()=>{child.kill('SIGTERM');await new Promise(r=>child.exitCode!==null?r():child.once('exit',r));fs.rmSync(dir,{recursive:true,force:true});});
  const root=`http://127.0.0.1:${port}/mcp`;

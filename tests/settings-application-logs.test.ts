@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { searchSettings, settingsSearchEntries } from "../lib/settings-navigation";
+import { searchSettings, settingsSearchEntries } from "../features/settings/navigation/settings-navigation";
 
 test("application logs are discoverable under General for members and host admins", () => {
   for (const admin of [false, true]) {
@@ -25,7 +25,7 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     CHAT_LEGACY_HEADER_AUTH: "false",
     METIS_AI_BOOTSTRAP_PASSWORD: "",
   });
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const { GET } = await import("../app/api/error-logs/summary/route");
   const { POST } = await import("../app/api/error-logs/route");
   const server = createServer(async (req, res) => {
@@ -50,10 +50,10 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     const origin = "http://127.0.0.1:" + address.port;
-    const { CHAT_COOKIE, createUser, createUserSession } = await import("../lib/auth");
-    const { isHostAdmin } = await import("../lib/user-access");
-    const { captureApiError, logError } = await import("../lib/error-logs");
-    const { upsertUpdateHistoryEntry } = await import("../lib/update-history");
+    const { CHAT_COOKIE, createUser, createUserSession } = await import("../server/auth/auth");
+    const { isHostAdmin } = await import("../server/auth/user-access");
+    const { captureApiError, logError } = await import("../server/runtime/error-logs");
+    const { upsertUpdateHistoryEntry } = await import("../server/updates/update-history");
     const admin = createUser("logs-admin", "synthetic-password");
     const member = createUser("logs-member", "synthetic-password");
     const empty = createUser("logs-empty", "synthetic-password");
@@ -122,7 +122,7 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     assert.deepEqual(await (await read(adminCookie, "?source=api")).json(), { logs: [] });
     assert.equal((await read(undefined, "?details=1")).status, 401);
     assert.equal((await read(memberCookie, "?scope=host&details=1")).status, 403);
-    const { createChat } = await import("../lib/db-store");
+    const { createChat } = await import("../server/db/db-store");
     const ownChat = createChat("Synthetic own chat", undefined, member.id);
     const foreignChat = createChat("Synthetic foreign chat", undefined, admin.id);
     const incognitoChat = createChat("Synthetic incognito", undefined, member.id, undefined, { incognito: true });

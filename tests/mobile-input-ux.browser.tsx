@@ -1,14 +1,14 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {createPortal} from "react-dom";
-import {RichComposerInput} from "../components/rich-composer-input";
-import {Input} from "../components/ui/input";
-import {Textarea} from "../components/ui/textarea";
-import {Button} from "../components/ui/button";
-import {QuestionForm} from "../components/question-form";
-import {SecureBrowserLoginForm} from "../components/secure-browser-login-form";
-import {shouldIgnoreComposerEnter} from "../lib/composer-send";
-import {composerIsComposing} from "../lib/composer-references";
+import {RichComposerInput} from "../features/chat/composer/rich-composer-input";
+import {Input} from "../shared/ui/input";
+import {Textarea} from "../shared/ui/textarea";
+import {Button} from "../shared/ui/button";
+import {QuestionForm} from "../features/chat/transcript/question-form";
+import {SecureBrowserLoginForm} from "../features/auth/secure-browser-login-form";
+import {shouldIgnoreComposerEnter} from "../features/chat/composer/composer-send";
+import {composerIsComposing} from "../shared/references/composer-references";
 
 const noop=()=>{};
 const mirrorProps={underlineMentions:true};

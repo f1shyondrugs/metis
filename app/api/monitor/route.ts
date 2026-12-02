@@ -1,5 +1,5 @@
-import { isAuthenticated } from "@/lib/auth";
-import { getServerMetrics } from "@/lib/server-metrics";
+import { isAuthenticated } from "@/server/auth/auth";
+import { getServerMetrics } from "@/server/runtime/server-metrics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

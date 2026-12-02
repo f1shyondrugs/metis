@@ -1,5 +1,5 @@
-import { requireHostAdmin as requireAdmin } from "@/lib/api-auth";
-import { deleteManagedUser, patchManagedUser } from "@/lib/admin-users";
+import { requireHostAdmin as requireAdmin } from "@/server/auth/api-auth";
+import { deleteManagedUser, patchManagedUser } from "@/server/auth/admin-users";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

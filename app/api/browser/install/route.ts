@@ -1,5 +1,5 @@
-import { getAuthenticatedUser, isAuthenticated } from "@/lib/auth";
-import { installPlaywrightChromium } from "@/lib/playwright-install";
+import { getAuthenticatedUser, isAuthenticated } from "@/server/auth/auth";
+import { installPlaywrightChromium } from "@/server/workspaces/playwright-install";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

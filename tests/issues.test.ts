@@ -8,7 +8,7 @@ import test,{before,after} from "node:test";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-issues-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"issues.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false",NODE_ENV:"test",MCP_BEARER_TOKEN:"synthetic-issues-test-token",AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",AI_CHAT_ISSUES_URL:"http://127.0.0.1:1/api/internal/mcp-issues",AI_CHAT_MCP_STATE_DIR:path.join(root,"mcp-state")});
 delete process.env.AI_CHAT_TEST_BYPASS_LEASE;
-const imports=Promise.all([import("../lib/auth"),import("../lib/projects"),import("../lib/shared-context"),import("../lib/project-sharing"),import("../lib/sqlite"),import("../lib/issues")]);
+const imports=Promise.all([import("../server/auth/auth"),import("../server/projects/projects"),import("../server/agents/shared-context"),import("../server/projects/project-sharing"),import("../server/db/sqlite"),import("../server/notebooks/issues")]);
 let modules:Awaited<typeof imports>;
 let owner:string,member:string,stranger:string,projectId:string,otherProjectId:string,noteId:string,privateNoteId:string,issueId:string,childId:string;
 let tokens:{owner:string;member:string;stranger:string};
@@ -175,7 +175,7 @@ test("authenticated APIs enforce actor identity, malformed input, comments, rela
   assert.equal((await views.PUT(req("/api/issues/views",tokens.stranger,"PUT",{projectId,settings:{layout:"board"}}))).status,404);
   const backlinks=await route.GET(req("/api/issues?noteId="+noteId,tokens.member));
   assert.equal((await backlinks.json()).issues.length,2);
-  const store=await import("../lib/db-store"),settings=store.getGlobalModelSettings(owner);
+  const store=await import("../server/db/db-store"),settings=store.getGlobalModelSettings(owner);
   store.saveGlobalModelSettings({...settings,featureFlags:{...settings.featureFlags,notes:false}},owner);
   try {
     assert.equal((await route.GET(req("/api/issues?projectId="+projectId,tokens.owner))).status,404);
@@ -197,7 +197,7 @@ test("deleting a parent preserves subissues and removes comments and relation re
 });
 
 test("gateway issue tools use the actual bearer, run lease, actor identity and explicit project boundary",async(t)=>{
-  const [chats,jobs,route,gateway,notesRoute]=await Promise.all([import("../lib/db-store"),import("../lib/db-jobs"),import("../app/api/internal/mcp-issues/route"),import("../lib/mcp-core/gateway-core.mjs"),import("../app/api/internal/mcp-notes/route")]);
+  const [chats,jobs,route,gateway,notesRoute]=await Promise.all([import("../server/db/db-store"),import("../server/db/db-jobs"),import("../app/api/internal/mcp-issues/route"),import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs"),import("../app/api/internal/mcp-notes/route")]);
   const chat=chats.createChat("Issue tool run",undefined,owner,undefined,{projectId});
   const job=jobs.enqueueJob({chatId:chat.id,userId:owner,message:"Track release work"});
   const claimed=jobs.claimNextJob({workerId:"issue-test-worker"})!;
@@ -302,8 +302,8 @@ test("issue UI renders an accessible loading state and creation/list/board contr
   const require=createRequire(path.join(root,"render-test.cjs"));
   const previousCss=require.extensions[".css"];
   require.extensions[".css"]=()=>{};
-  let IssuesView:typeof import("../components/notes/issues-view").IssuesView;
-  try {({IssuesView}=await import("../components/notes/issues-view"));}
+  let IssuesView:typeof import("../features/notebooks/issues-view").IssuesView;
+  try {({IssuesView}=await import("../features/notebooks/issues-view"));}
   finally {if(previousCss)require.extensions[".css"]=previousCss;else delete require.extensions[".css"];}
   const html=renderToStaticMarkup(React.createElement(IssuesView,{projectId:null}));
   assert.match(html,/Loading issues/);assert.match(html,/role="status"/);

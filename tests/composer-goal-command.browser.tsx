@@ -1,8 +1,8 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
-import {ComposerCommandPicker, composerCommands, commandResults} from "../components/composer-command-picker";
-import {ChatGoalCommandDialog} from "../components/chat-goal-command-dialog";
-import {consumeSlashTrigger,slashTrigger} from "../lib/slash-commands";
+import {ComposerCommandPicker, composerCommands, commandResults} from "../features/chat/composer/composer-command-picker";
+import {ChatGoalCommandDialog} from "../features/chat/composer/chat-goal-command-dialog";
+import {consumeSlashTrigger,slashTrigger} from "../features/chat/composer/slash-commands";
 
 const fixtureDraft="Keep @Specs /goal and send later.";
 const model={id:"fixture",displayName:"Fixture model"};

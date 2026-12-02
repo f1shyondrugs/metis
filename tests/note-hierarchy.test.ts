@@ -13,20 +13,20 @@ process.env.CHAT_DB_PATH = path.join(dataDir, "test.sqlite");
 process.env.AGENT_CWD = dataDir;
 
 const imports = Promise.all([
-  import("../lib/sqlite"),
-  import("../lib/shared-context"),
+  import("../server/db/sqlite"),
+  import("../server/agents/shared-context"),
   import("../app/api/notes/route"),
   import("../app/api/notes/[id]/route"),
   import("../app/api/notes/[id]/move/route"),
   import("../app/api/notes/[id]/export/route"),
-  import("../lib/db-store"),
-  import("../lib/note-attachments"),
-  import("../lib/note-archive"),
+  import("../server/db/db-store"),
+  import("../server/notebooks/note-attachments"),
+  import("../server/notebooks/note-archive"),
   import("../app/api/notes/export/route"),
   import("../app/api/notes/import/route"),
-  import("../lib/mcp"),
+  import("../server/runtime/mcp"),
   import("../app/api/notes/[id]/duplicate/route"),
-  import("../lib/file-upload-store"),
+  import("../server/workspaces/file-upload-store"),
 ]);
 let modules: Awaited<typeof imports>;
 const owner = randomUUID(), member = randomUUID(), stranger = randomUUID();
@@ -80,7 +80,7 @@ test("duplicate API copies only the selected readable subtree with independent a
   const source = notes.updateNote(root.id, { ownerId: owner, content: "\n[Child](note://" + child.id + "#block)\n[Report](" + attachment.url + ")\n" })!;
   const response = await modules[12].POST(req("/api/notes/" + root.id + "/duplicate", member, { version: source.version, parentId: targetParent.id }, "duplicate-subtree"), params(root.id));
   assert.equal(response.status, 201, await response.clone().text());
-  const body = await response.json() as { rootId: string; notes: import("../lib/store").SharedNote[] };
+  const body = await response.json() as { rootId: string; notes: import("../server/db/store").SharedNote[] };
   assert.equal(body.notes.length, 2);
   const copy = body.notes.find(note => note.id === body.rootId)!, copiedChild = body.notes.find(note => note.title === child.title)!;
   assert.equal(copy.title, "Original (copy).md"); assert.equal(copy.parentId, targetParent.id);

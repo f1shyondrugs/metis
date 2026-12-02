@@ -30,7 +30,7 @@ test("Windows supervisor respawns a failed child, preserves an unrelated process
     writeFileSync(path.join(fixture,"node_modules/tsx/index.mjs"),"");
     writeFileSync(path.join(fixture,".env"),"PORT=44100\nMCP_PORT=44101\nCHAT_DATA_DIR="+fixture+"\nMETIS_NODE_BIN="+process.execPath+"\nNODE_ENV=development\n");
     const source = 'import {writeFileSync} from "node:fs";writeFileSync(new URL("./state-NAME.json",import.meta.url),JSON.stringify({pid:process.pid,env:process.env.NODE_ENV}));console.log("NAME started");setInterval(()=>{},1000);';
-    for(const [name,rel] of [["app","server.mjs"],["worker","worker.ts"],["mcp","lib/mcp-core/gateway-core.mjs"]]){
+    for(const [name,rel] of [["app","server.mjs"],["worker","worker.ts"],["mcp","packages/mcp-gateway/cli.mjs"]]){
       mkdirSync(path.dirname(path.join(fixture,rel)),{recursive:true});
       writeFileSync(path.join(fixture,rel),source.replaceAll("NAME",name));
     }

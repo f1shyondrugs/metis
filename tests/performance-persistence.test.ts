@@ -11,7 +11,7 @@ process.env.CHAT_DATA_DIR = root;
 process.env.CHAT_DB_PATH = path.join(root, "fixture.sqlite");
 process.env.AGENT_CWD = root;
 process.env.AI_CHAT_ROOT = root;
-const modules = Promise.all([import("../lib/sqlite"), import("../lib/db-store"), import("../lib/db-jobs")]);
+const modules = Promise.all([import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/db/db-jobs")]);
 test.after(async () => { (await modules)[0].getDatabase().close(); rmSync(root,{recursive:true,force:true}); });
 
 test("fresh schema and legacy title-lock migration survive repeated process startup", async () => {
@@ -23,7 +23,7 @@ test("fresh schema and legacy title-lock migration survive repeated process star
   db.prepare("DELETE FROM meta WHERE key='chat_list_agent_title_lock_v1'").run();
   db.exec("ALTER TABLE chat_list DROP COLUMN agent_title_locked");
   const startup = () => {
-    const result = spawnSync(process.execPath,["--import","tsx","-e","require('./lib/sqlite.ts').getDatabase().close()"],{
+    const result = spawnSync(process.execPath,["--import","tsx","-e","require('./server/db/sqlite.ts').getDatabase().close()"],{
       cwd:path.resolve(import.meta.dirname,".."),encoding:"utf8",timeout:30_000,
       env:{NODE_ENV:"test",PATH:process.env.PATH,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"fixture.sqlite"),AGENT_CWD:root,AI_CHAT_ROOT:root},
     });
@@ -125,7 +125,7 @@ test("legacy sidebar queue-count backfill runs once and preserves chat activity 
   db.prepare("DELETE FROM meta WHERE key='chat_list_queued_message_count_v1'").run();
   db.exec("ALTER TABLE chat_list DROP COLUMN queued_message_count");
   const startup=()=>{
-    const result=spawnSync(process.execPath,["--import","tsx","-e","require('./lib/sqlite.ts').getDatabase().close()"],{
+    const result=spawnSync(process.execPath,["--import","tsx","-e","require('./server/db/sqlite.ts').getDatabase().close()"],{
       cwd:path.resolve(import.meta.dirname,".."),encoding:"utf8",timeout:30_000,
       env:{NODE_ENV:"test",PATH:process.env.PATH,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"fixture.sqlite"),AGENT_CWD:root,AI_CHAT_ROOT:root},
     });

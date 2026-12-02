@@ -1,7 +1,7 @@
-import {requireProtectedForm,type ProtectedFormControl,type ProtectedLoginReply} from "../lib/protected-login-contract";
+import {requireProtectedForm,type ProtectedFormControl,type ProtectedLoginReply} from "../server/auth/protected-login-contract";
 function controlMatching(reply:ProtectedLoginReply,predicate:(control:ProtectedFormControl)=>boolean){const control=requireProtectedForm(reply).controls.find(predicate);assert(control,"Expected protected form control");return control;}
 function controlById(reply:ProtectedLoginReply,id:string){return controlMatching(reply,control=>control.id===id);}
-import {requireProtectedInput} from "../lib/protected-login-contract";
+import {requireProtectedInput} from "../server/auth/protected-login-contract";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

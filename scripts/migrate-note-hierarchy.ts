@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import path from "node:path";
-import { migrateNoteHierarchy, previewNoteHierarchyMigration, rollbackNoteHierarchyMigration } from "../lib/note-hierarchy-migration";
+import { migrateNoteHierarchy, previewNoteHierarchyMigration, rollbackNoteHierarchyMigration } from "../server/notebooks/note-hierarchy-migration";
 
 const { values } = parseArgs({
   options: {

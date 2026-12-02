@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { filterProjectChats } from "../lib/project-chat-visibility";
+import { filterProjectChats } from "../features/projects/project-chat-visibility";
 
 const chats = [
  { id: "free" }, { id: "a", projectId: "hidden" }, { id: "pinned", projectId: "hidden", pinned: true },
@@ -38,7 +38,7 @@ test("Project chat visibility persists with account isolation and validated HTTP
  delete process.env.AI_CHAT_USER_ID;
  delete process.env.AI_CHAT_JOB_ID;
  const [auth, projectStore, { getDatabase }, { PATCH }] = await Promise.all([
-  import("../lib/auth"), import("../lib/projects"), import("../lib/sqlite"), import("../app/api/projects/[id]/route"),
+  import("../server/auth/auth"), import("../server/projects/projects"), import("../server/db/sqlite"), import("../app/api/projects/[id]/route"),
  ]);
  after(() => rmSync(dataDir, { recursive: true, force: true }));
  const owner = auth.createUser("visibility-owner", "test-only-password").id;

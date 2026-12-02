@@ -1,11 +1,11 @@
-import { runAgentTimedWait } from "@/lib/agent-wait";
-import { parseAgentEventWait, waitForAgentEvent } from "@/lib/agent-event-wait";
-import { internalRunContextAuthorized, internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { cancelAgentJob, getJob, listChildJobs, listRunEvents, updateJob } from "@/lib/db-jobs";
-import { goalCompletionToken } from "@/lib/goal-completion";
-import { transaction } from "@/lib/sqlite";
-import { getChat, getChatMetadata } from "@/lib/db-store";
-import { bearerTokenMatches } from "@/lib/security";
+import { runAgentTimedWait } from "@/server/agents/agent-wait";
+import { parseAgentEventWait, waitForAgentEvent } from "@/server/agents/agent-event-wait";
+import { internalRunContextAuthorized, internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { cancelAgentJob, getJob, listChildJobs, listRunEvents, updateJob } from "@/server/db/db-jobs";
+import { goalCompletionToken } from "@/server/chats/goal-completion";
+import { transaction } from "@/server/db/sqlite";
+import { getChat, getChatMetadata } from "@/server/db/db-store";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
     const target = parseAgentEventWait(body);
     if (!target) return Response.json({ error: "Invalid event, targetId, or timeoutMs (1–30000)" }, { status: 400 });
     const browserEvents = target.event === "browser.download.completed"
-      ? (await import("@/lib/server-browser")).browserEvents : undefined;
+      ? (await import("@/server/workspaces/server-browser")).browserEvents : undefined;
     const result = await waitForAgentEvent({
       ...target,
       ownerId: userId,

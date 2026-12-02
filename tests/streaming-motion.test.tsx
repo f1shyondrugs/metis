@@ -3,12 +3,12 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
-import { mergeChatMessages } from "../lib/tool-call-display";
-import { advanceLiveMessageMotion, initialLiveMessageMotion, toolMotionKey } from "../lib/live-message-motion";
-import { appendStreamingArrival, initialStreamingArrival, initialStreamingText, appendStreamingText, STREAM_STAGGER_MS, STREAM_FADE_MS } from "../lib/streaming-text";
-import rehypeStreamingText from "../lib/rehype-streaming-text";
-import { StreamingSpan } from "../components/streaming-text";
-import { ArrivalFade } from "../components/arrival-fade";
+import { mergeChatMessages } from "../shared/contracts/tool-call-display";
+import { advanceLiveMessageMotion, initialLiveMessageMotion, toolMotionKey } from "../features/chat/run/live-message-motion";
+import { appendStreamingArrival, initialStreamingArrival, initialStreamingText, appendStreamingText, STREAM_STAGGER_MS, STREAM_FADE_MS } from "../shared/editor/streaming-text";
+import rehypeStreamingText from "../shared/editor/rehype-streaming-text";
+import { StreamingSpan } from "../shared/editor/streaming-text-view";
+import { ArrivalFade } from "../shared/ui/arrival-fade";
 Object.assign(globalThis, { React });
 
 test("a stale checkpoint cannot adopt the previous assistant response into a new run", () => {

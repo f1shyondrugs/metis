@@ -10,8 +10,8 @@ test("protected MCP requests preserve account/job/target binding and never store
  const entry={id:"icloud-test",ownerId:"owner-a",kind:"stdio",name:"Test calendar",command:"node",args:[],enabled:false,env:{EXISTING:"old-value"}};
  const registry=path.join(root,"state","registry.json");
  writeFileSync(registry,JSON.stringify({version:1,servers:[entry]}));
- const {prepareMcpInput,fillMcpInput,mcpInputStatus}=await import("../lib/mcp-protected-input");
- const {getDatabase}=await import("../lib/sqlite");
+ const {prepareMcpInput,fillMcpInput,mcpInputStatus}=await import("../server/runtime/mcp-protected-input");
+ const {getDatabase}=await import("../server/db/sqlite");
  try{
   await assert.rejects(()=>prepareMcpInput("owner-b","chat","job",{server:entry.id,fields:["PASSWORD"]}));
   const secure=await prepareMcpInput("owner-a","chat","job",{server:entry.id,fields:["PASSWORD"]});

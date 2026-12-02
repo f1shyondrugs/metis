@@ -10,9 +10,9 @@ process.env.CHAT_DB_PATH = path.join(dir, "test.sqlite");
 process.env.AI_CHAT_ROOT = dir;
 async function setup() {
  return Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/projects"),
-  import("../lib/chat-memory-actions"), import("../lib/chat-memory-view"),
-  import("../lib/providers/prompt-context"), import("../app/api/chats/[id]/memories/route"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/projects/projects"),
+  import("../server/chats/chat-memory-actions"), import("../server/chats/chat-memory-view"),
+  import("../server/providers/prompt-context"), import("../app/api/chats/[id]/memories/route"),
  ]);
 }
 let modules: Awaited<ReturnType<typeof setup>>;

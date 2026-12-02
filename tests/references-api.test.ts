@@ -6,7 +6,7 @@ import path from "node:path";
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-references-test-"));
 Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH:path.join(root,"chat.sqlite"), AGENT_CWD:root,
   CHAT_PASSWORD:"", METIS_AI_BOOTSTRAP_PASSWORD:"", CHAT_LEGACY_HEADER_AUTH:"false" });
-const imports = Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/shared-context"),import("../lib/sqlite"),import("../app/api/references/route"),import("../lib/projects"),import("../lib/project-sharing")]);
+const imports = Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/agents/shared-context"),import("../server/db/sqlite"),import("../app/api/references/route"),import("../server/projects/projects"),import("../server/projects/project-sharing")]);
 let modules: Awaited<typeof imports>;
 let owner: string, foreign: string, token: string, chatId: string;
 before(async () => {
@@ -127,8 +127,8 @@ test("auth, invalid categories and cross-account content stay protected",async()
 });
 test("issue references include private and accepted-project work, rehydrate current data and exclude revoked accounts",async()=>{
  const [auth,db,,, ,projects,sharing]=modules;
- const issues=await import("../lib/issues");
- const {resolveScopeReferences}=await import("../lib/context-scope");
+ const issues=await import("../server/notebooks/issues");
+ const {resolveScopeReferences}=await import("../server/agents/context-scope");
  const privateOwner=issues.createIssue(owner,{title:"Issue visibility owner private",description:"Canonical owner context"});
  const privateForeign=issues.createIssue(foreign,{title:"Issue visibility foreign private"});
  const foreignProject=projects.createProject({ownerId:foreign,name:"Foreign issue project"});

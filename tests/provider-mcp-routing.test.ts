@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildMcpContext } from "../lib/mcp";
+import { buildMcpContext } from "../server/runtime/mcp";
 
 test("buildMcpContext serializes a modePolicy object", () => {
   const context = buildMcpContext({
@@ -32,8 +32,8 @@ test("buildMcpContext keeps a string modePolicy and defaults missing toolOverrid
 });
 
 test("alternative providers prefer the live HTTP MCP gateway over a cold stdio spawn", () => {
-  const source = readFileSync(new URL("../lib/providers/adapters/provider-support.ts", import.meta.url), "utf8");
-  const bridge = readFileSync(new URL("../lib/mcp-bridge.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../server/providers/adapters/provider-support.ts", import.meta.url), "utf8");
+  const bridge = readFileSync(new URL("../server/runtime/mcp-bridge.ts", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../worker.ts", import.meta.url), "utf8");
   assert.match(source, /mcpBridgeHttpTools/);
   assert.match(source, /servers\.gateway\.type === "http"/);

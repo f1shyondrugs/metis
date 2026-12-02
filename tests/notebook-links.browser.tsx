@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";import {createRoot} from "react-dom/client";
-import {NotesBlockEditor} from "../components/notes/block-editor";import {RichUserText} from "../components/rich-user-text";import {Markdown} from "../components/markdown";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
+import {NotesBlockEditor} from "../shared/editor/block-editor";import {RichUserText} from "../features/chat/transcript/rich-user-text";import {Markdown} from "../shared/editor/markdown";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
 type FixtureData={noteId:string;shareToken:string;lockedToken:string;expiredToken:string};
 const opened:string[]=[],notes:string[]=[];const realOpen=window.open.bind(window);
 window.open=((url?:string|URL)=>{opened.push(String(url));return null;})as typeof window.open;

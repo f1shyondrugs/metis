@@ -1,8 +1,8 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {UsageDashboard} from "../components/account/usage-dashboard";
-import {UsageOverviewChart} from "../components/account/usage-overview-chart";
-import type {AccountUsage,UsageDay} from "../lib/account-types";
+import {UsageDashboard} from "../features/account/usage-dashboard";
+import {UsageOverviewChart} from "../features/account/usage-overview-chart";
+import type {AccountUsage,UsageDay} from "../server/account/account-types";
 const days:UsageDay[]=Array.from({length:7},(_,i)=>({date:"2026-11-"+String(i+1).padStart(2,"0"),requests:i===2?3:i===4?7:0,inputTokens:0,outputTokens:0,tokens:0,costUsd:null,costReports:0,estimatedCostUsd:null,estimatedCostReports:0,tokenReports:0,inputReports:0,outputReports:0}));
 const make=(rows:UsageDay[]):AccountUsage=>({from:rows[0]?.date||"2026-11-01",to:rows.at(-1)?.date||"2026-11-07",timezone:"UTC",days:rows,totals:{...days[0],requests:rows.reduce((n,d)=>n+d.requests,0)},models:[],providers:[]});
 window.fetch=async()=>new Response(JSON.stringify({usage:make(days)}),{headers:{"Content-Type":"application/json"}});

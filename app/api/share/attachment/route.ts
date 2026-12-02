@@ -1,10 +1,10 @@
-import { officePreviewResponse } from "@/lib/office-preview";
-import { effectiveFileMime } from "@/lib/file-types";
-import { fileResponse } from "@/lib/file-response";
-import { chatShareCredential } from "@/lib/chat-share-access";
-import { consumeSharePasswordLimit } from "@/lib/share-rate-limit";
-import { getChatByShareId } from "@/lib/db-store";
-import { resolveUploadPath } from "@/lib/uploads";
+import { officePreviewResponse } from "@/server/workspaces/office-preview";
+import { effectiveFileMime } from "@/shared/attachments/file-types";
+import { fileResponse } from "@/server/workspaces/file-response";
+import { chatShareCredential } from "@/server/chats/chat-share-access";
+import { consumeSharePasswordLimit } from "@/server/auth/share-rate-limit";
+import { getChatByShareId } from "@/server/db/db-store";
+import { resolveUploadPath } from "@/server/chats/uploads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

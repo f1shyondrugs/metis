@@ -1,7 +1,7 @@
 import http from "node:http";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { WebSocketServer } from "ws";
-import { importWorkerModule } from "./lib/worker-module.mjs";
+import { importWorkerModule } from "./server/runtime/worker-module.mjs";
 // Normalize TypeScript CJS/ESM exports through one registered module graph.
 const importServerModule = specifier => importWorkerModule(new URL(specifier, import.meta.url).href);
 
@@ -11,19 +11,19 @@ const importServerModule = specifier => importWorkerModule(new URL(specifier, im
 if (!globalThis.AsyncLocalStorage) {
   globalThis.AsyncLocalStorage = AsyncLocalStorage;
 }
-const { browserLoginRequest } = await importServerModule("./lib/browser-login-client.ts");
-const { ProtectedBrowserRouting } = await importServerModule("./lib/protected-browser-routing.ts");
-const { ProtectedLoginError, protectedLoginFailure } = await importServerModule("./lib/protected-login-errors.ts");
-const { createNotebookPresenceServer } = await importServerModule("./lib/notebook-presence-server.ts");
-const { createNoteCollaborationServer, handleNoteCollaborationConnection } = await importServerModule("./lib/note-collaboration-server.ts");
-const { verifyBrowserUserAction } = await importServerModule("./lib/browser-user-capability.ts");
+const { browserLoginRequest } = await importServerModule("./server/workspaces/browser-login-client.ts");
+const { ProtectedBrowserRouting } = await importServerModule("./server/auth/protected-browser-routing.ts");
+const { ProtectedLoginError, protectedLoginFailure } = await importServerModule("./server/auth/protected-login-errors.ts");
+const { createNotebookPresenceServer } = await importServerModule("./server/notebooks/notebook-presence-server.ts");
+const { createNoteCollaborationServer, handleNoteCollaborationConnection } = await importServerModule("./server/notebooks/note-collaboration-server.ts");
+const { verifyBrowserUserAction } = await importServerModule("./server/workspaces/browser-user-capability.ts");
 const {
   initializeRequestNetwork, stampRequestNetwork, browserStreamOriginAllowed,
-} = await importServerModule("./lib/request-network.ts");
+} = await importServerModule("./server/auth/request-network.ts");
 initializeRequestNetwork();
 const { default: next } = await import("next");
-const { getAuthenticatedUser } = await importServerModule("./lib/auth.ts");
-const { updateChatOffThread } = await importServerModule("./lib/chat-page-loader.ts");
+const { getAuthenticatedUser } = await importServerModule("./server/auth/auth.ts");
+const { updateChatOffThread } = await importServerModule("./server/chats/chat-page-loader.ts");
 const {
   captureBrowserFrame,
   closeBrowserSession,
@@ -33,14 +33,14 @@ const {
   getBrowserAgentContext,
   setBrowserViewport,
   browserEvents,
-} = await importServerModule("./lib/server-browser.ts");
+} = await importServerModule("./server/workspaces/server-browser.ts");
 const {
   authenticateClientMessage,
   attachRemoteClient,
-} = await importServerModule("./lib/remote-client-gateway.ts");
-const { logError } = await importServerModule("./lib/error-logs.ts");
-const { startUpdateScheduler } = await importServerModule("./lib/update-schedule.ts");
-const { startNotificationObserver } = await importServerModule("./lib/notification-observer-thread.ts");
+} = await importServerModule("./server/devices/remote-client-gateway.ts");
+const { logError } = await importServerModule("./server/runtime/error-logs.ts");
+const { startUpdateScheduler } = await importServerModule("./server/updates/update-schedule.ts");
+const { startNotificationObserver } = await importServerModule("./server/account/notification-observer-thread.ts");
 
 const port = Number(process.env.PORT || 3100);
 const host = process.env.AI_CHAT_HOST?.trim() || "127.0.0.1";
@@ -489,7 +489,7 @@ remoteClientWebsocketServer.on("connection", (socket, request) => {
   socket.on("error", () => clearTimeout(timer));
 });
 
-const { initializeSetupToken } = await importServerModule("./lib/setup-token.ts");
+const { initializeSetupToken } = await importServerModule("./server/auth/setup-token.ts");
 const setupAccess = initializeSetupToken();
 if (setupAccess.required) {
   console.log(setupAccess.tokenFile
@@ -587,7 +587,7 @@ server.on("upgrade", async (request, socket, head) => {
 });
 
 const stopNotificationObserver = startNotificationObserver();
-const {startCalendarSyncWorker}=await importServerModule("./lib/calendar-sync-thread.ts");
+const {startCalendarSyncWorker}=await importServerModule("./server/calendar/calendar-sync-thread.ts");
 const stopCalendarSync=startCalendarSyncWorker();
 server.listen(port, host, () => {
   const publicUrl = process.env.AI_CHAT_PUBLIC_URL?.trim() || `http://${host}:${port}`;

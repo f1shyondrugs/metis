@@ -13,9 +13,9 @@ process.env.MCP_BEARER_TOKEN = "local-file-test";
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
 async function fixture() {
-  const { getDatabase } = await import("../lib/sqlite");
-  const { createChat, appendMessage } = await import("../lib/db-store");
-  const { enqueueJob, claimNextJob, appendRunEvent } = await import("../lib/db-jobs");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { createChat, appendMessage } = await import("../server/db/db-store");
+  const { enqueueJob, claimNextJob, appendRunEvent } = await import("../server/db/db-jobs");
   const owner = randomUUID(), other = randomUUID();
   const token = randomUUID(), otherToken = randomUUID();
   const db = getDatabase();
@@ -35,10 +35,10 @@ async function fixture() {
 
 test("provide_file registers bytes before returning a URL without relying on provider tool results", async () => {
   const f = await fixture();
-  const { getUserAgentCwd } = await import("../lib/mcp");
+  const { getUserAgentCwd } = await import("../server/runtime/mcp");
   const { POST } = await import("../app/api/internal/mcp-file/route");
   const { GET } = await import("../app/api/uploads/[chatId]/[name]/route");
-  const { getChat, upsertMessage } = await import("../lib/db-store");
+  const { getChat, upsertMessage } = await import("../server/db/db-store");
   const file = path.join(getUserAgentCwd(f.owner), "result.png");
   const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9xkAAAAASUVORK5CYII=", "base64");
   writeFileSync(file, bytes);
@@ -67,8 +67,8 @@ test("provide_file registers bytes before returning a URL without relying on pro
 
 test("registration follows the run's exact assistant message and survives partial checkpoints", async () => {
   const f = await fixture();
-  const { registerProvidedFile } = await import("../lib/provided-files");
-  const { getChat, appendMessage, upsertMessage } = await import("../lib/db-store");
+  const { registerProvidedFile } = await import("../server/workspaces/provided-files");
+  const { getChat, appendMessage, upsertMessage } = await import("../server/db/db-store");
   const lateMessage = randomUUID();
   appendMessage(f.chat.id, { id: lateMessage, role: "assistant", content: "Unrelated message" }, f.owner);
   const first = { id: randomUUID(), name: "first.txt", mimeType: "text/plain", kind: "file" as const, storedName: "first.txt", size: 1 };
@@ -84,8 +84,8 @@ test("registration follows the run's exact assistant message and survives partia
 
 test("foreign owners, mismatched chats and absent run messages cannot register files", async () => {
   const f = await fixture();
-  const { registerProvidedFile } = await import("../lib/provided-files");
-  const { createChat, getChat } = await import("../lib/db-store");
+  const { registerProvidedFile } = await import("../server/workspaces/provided-files");
+  const { createChat, getChat } = await import("../server/db/db-store");
   const empty = createChat("Empty", undefined, f.owner);
   const attachment = { id: randomUUID(), name: "x.txt", mimeType: "text/plain", kind: "file" as const, storedName: "x.txt", size: 1 };
   assert.throws(() => registerProvidedFile(f.chat.id, f.job.id, f.other, attachment), /could not be found/);
@@ -108,8 +108,8 @@ function provideRequest(f: Awaited<ReturnType<typeof fixture>>, file: string, si
 
 test("Unlimited provides 630 MiB and files above 1 GiB without file-sized memory; downloads stream and seek", async () => {
   const f = await fixture();
-  const { getUserAgentCwd } = await import("../lib/mcp");
-  const { saveGlobalModelSettings, getChat } = await import("../lib/db-store");
+  const { getUserAgentCwd } = await import("../server/runtime/mcp");
+  const { saveGlobalModelSettings, getChat } = await import("../server/db/db-store");
   const { POST } = await import("../app/api/internal/mcp-file/route");
   const { GET } = await import("../app/api/uploads/[chatId]/[name]/route");
   saveGlobalModelSettings({ attachmentMaxBytes: 0 }, f.owner);
@@ -157,9 +157,9 @@ test("Unlimited provides 630 MiB and files above 1 GiB without file-sized memory
 
 test("file delivery rejects workspace and upload-directory links to private files", { skip: process.platform !== "linux" }, async () => {
   const f = await fixture();
-  const { getUserAgentCwd } = await import("../lib/mcp");
-  const { chatUploadDir } = await import("../lib/uploads");
-  const { getChat } = await import("../lib/db-store");
+  const { getUserAgentCwd } = await import("../server/runtime/mcp");
+  const { chatUploadDir } = await import("../server/chats/uploads");
+  const { getChat } = await import("../server/db/db-store");
   const { POST } = await import("../app/api/internal/mcp-file/route");
   const workspace = getUserAgentCwd(f.owner);
   const foreign = path.join(root, "private-" + randomUUID());
@@ -185,10 +185,10 @@ test("file delivery rejects workspace and upload-directory links to private file
 
 test("provided files respect saved finite limits and remove files after failed registration or cancellation", async () => {
   const f = await fixture();
-  const { getUserAgentCwd } = await import("../lib/mcp");
-  const { saveGlobalModelSettings, getChat } = await import("../lib/db-store");
-  const { chatUploadDir } = await import("../lib/uploads");
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getUserAgentCwd } = await import("../server/runtime/mcp");
+  const { saveGlobalModelSettings, getChat } = await import("../server/db/db-store");
+  const { chatUploadDir } = await import("../server/chats/uploads");
+  const { getDatabase } = await import("../server/db/sqlite");
   const { POST } = await import("../app/api/internal/mcp-file/route");
   const file = path.join(getUserAgentCwd(f.owner), "limited.txt");
   writeFileSync(file, "12345");

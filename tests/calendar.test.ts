@@ -2,7 +2,7 @@
 import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";import os from "node:os";import path from "node:path";
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-calendar-test-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"calendar.sqlite"),AI_CHAT_SECRETS_KEY:Buffer.alloc(32,7).toString("hex")});
-const {createUser}=require("../lib/auth") as typeof import("../lib/auth");const store=require("../lib/calendar/store") as typeof import("../lib/calendar/store");const ical=require("../lib/calendar/ical") as typeof import("../lib/calendar/ical");const conn=require("../lib/calendar/connections") as typeof import("../lib/calendar/connections");const sync=require("../lib/calendar/sync") as typeof import("../lib/calendar/sync");
+const {createUser}=require("../server/auth/auth") as typeof import("../server/auth/auth");const store=require("../server/calendar/store") as typeof import("../server/calendar/store");const ical=require("../server/calendar/ical") as typeof import("../server/calendar/ical");const conn=require("../server/calendar/connections") as typeof import("../server/calendar/connections");const sync=require("../server/calendar/sync") as typeof import("../server/calendar/sync");
 const owner=createUser("calendar-owner","Synthetic-Calendar-Only").id,other=createUser("calendar-other","Synthetic-Calendar-Other").id;
 const calendar=store.ensureCalendar(owner,"Privat","#aabbcc"),foreign=store.ensureCalendar(other,"Other");
 const input={calendarId:calendar.id,title:"Appointment",start:"2026-11-13T10:00:00+01:00",end:"2026-11-13T11:00:00+01:00",timeZone:"Europe/Berlin",description:"Keep **literal** text",location:"Office"};
@@ -49,7 +49,7 @@ test("credential envelopes bind owner and target; refresh cannot re-enable disco
  conn.disconnectCalendar(owner,c.id);assert.throws(()=>conn.refreshCalendarCredentials(owner,c.id,c.version,{username:"synthetic@example.test",password:"SYNTHETIC"}));
  assert.equal(conn.listConnections(owner).find(v=>v.id===c.id)?.enabled,false);
 });
-type RC=import("../lib/calendar/types").RemoteCalendar;type RO=import("../lib/calendar/types").RemoteObject;type Adapter=import("../lib/calendar/types").CalendarAdapter;
+type RC=import("../shared/contracts/calendar/types").RemoteCalendar;type RO=import("../shared/contracts/calendar/types").RemoteObject;type Adapter=import("../shared/contracts/calendar/types").CalendarAdapter;
 class MemoryProvider implements Adapter{
  calendarsData:RC[]=[];objects=new Map<string,Map<string,RO>>();sequence=0;puts=0;creates=0;removes=0;failPull=false;unknownPut=false;
  async calendars(){return this.calendarsData;}

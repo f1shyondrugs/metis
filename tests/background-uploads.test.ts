@@ -9,17 +9,17 @@ const root = mkdtempSync(path.join(os.tmpdir(), "metis-chunk-uploads-"));
 process.env.CHAT_DATA_DIR = root;
 process.env.CHAT_DB_PATH = path.join(root, "chat.sqlite");
 process.env.AGENT_CWD = root;
-const modules = import("../lib/file-upload-store");
+const modules = import("../server/workspaces/file-upload-store");
 test.after(async () => { await rm(root, { recursive: true, force: true }); });
 function bytes(data: Uint8Array) { return new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(data); controller.close(); } }); }
 test("uploads above 1 GB stream in bounded chunks, attach without copying into memory, and have bounded text previews", async () => {
   const { createUpload, appendUpload, completeUpload, materializeUploads, uploadedFileResponse } = await modules;
-  const { DEFAULT_ATTACHMENT_MAX_BYTES, UPLOAD_CHUNK_BYTES } = await import("../lib/upload-limits");
+  const { DEFAULT_ATTACHMENT_MAX_BYTES, UPLOAD_CHUNK_BYTES } = await import("../shared/attachments/upload-limits");
   const MAX_FILE_BYTES = DEFAULT_ATTACHMENT_MAX_BYTES + UPLOAD_CHUNK_BYTES;
-  const { resolveUploadPath, buildAttachmentPrompt } = await import("../lib/uploads");
+  const { resolveUploadPath, buildAttachmentPrompt } = await import("../server/chats/uploads");
   assert.throws(() => createUpload("one", { name: "too-big", mimeType: "text/plain", size: MAX_FILE_BYTES }), /attachment limit/);
-  const { getDatabase } = await import("../lib/sqlite");
-  const { saveGlobalModelSettings } = await import("../lib/db-store");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { saveGlobalModelSettings } = await import("../server/db/db-store");
   getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)").run("one", "one", "unused", new Date().toISOString());
   saveGlobalModelSettings({ attachmentMaxBytes: 0 }, "one");
   const upload = createUpload("one", { name: "large.txt", mimeType: "text/plain", size: MAX_FILE_BYTES });
@@ -57,12 +57,12 @@ test("offset failures and oversized chunks roll back, incomplete and foreign upl
   assert.equal(completeUpload("alice", upload.id).kind, "image");
 });
 test("authenticated APIs protect upload status, bytes and media notes; resizing retains canonical media identity", async () => {
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const { createUpload, appendUpload, completeUpload } = await modules;
   const { POST: initialize } = await import("../app/api/file-uploads/route");
   const { GET, PUT } = await import("../app/api/file-uploads/[id]/route");
   const { GET: download } = await import("../app/api/file-uploads/[id]/file/route");
-  const { createNote, updateNote, getNote } = await import("../lib/shared-context");
+  const { createNote, updateNote, getNote } = await import("../server/agents/shared-context");
   const db = getDatabase(), owner = randomUUID(), other = randomUUID();
   const token = randomUUID(), otherToken = randomUUID();
   for (const [id, session] of [[owner, token], [other, otherToken]]) {

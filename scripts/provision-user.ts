@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { createUser } from "../lib/auth";
-import { ensureUserAccess } from "../lib/user-access";
-import { getDatabase } from "../lib/sqlite";
+import { createUser } from "../server/auth/auth";
+import { ensureUserAccess } from "../server/auth/user-access";
+import { getDatabase } from "../server/db/sqlite";
 
 const username = process.argv[2]?.trim();
 const workspaceRoot = process.argv[3]?.trim();

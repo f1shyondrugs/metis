@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { QuestionAnswerText, questionAnswerFields } from "../components/question-answer-text";
-import { questionAnswerDisplay, type AgentQuestion } from "../lib/question-contract";
+import { QuestionAnswerText, questionAnswerFields } from "../features/chat/transcript/question-answer-text";
+import { questionAnswerDisplay, type AgentQuestion } from "../features/chat/transcript/question-contract";
 
 Object.assign(globalThis, { React });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { latestPreparingTool, toolPreparationCharacters, toolPreparationTitle } from "../lib/tool-preparation";
+import { latestPreparingTool, toolPreparationCharacters, toolPreparationTitle } from "../shared/contracts/tool-preparation";
 
 test("preparation names the actual tool and MCP transport when available", () => {
   assert.equal(toolPreparationTitle({ name: "execute_command", kind: "shell", source: "mcp" }), "Preparing command · MCP · execute_command");

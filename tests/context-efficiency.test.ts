@@ -3,16 +3,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { selectProjectContextFacts } from "../lib/context-layers";
-import type { AgentJob } from "../lib/jobs";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
+import { selectProjectContextFacts } from "../server/agents/context-layers";
+import type { AgentJob } from "../server/chats/jobs";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-context-efficiency-"));
 Object.assign(process.env, { AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "test.sqlite"), METIS_AI_BOOTSTRAP_PASSWORD: "" });
 after(() => rmSync(root, { recursive: true, force: true }));
 const modules = Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/projects"),
-  import("../lib/providers/prompt-context"), import("../lib/providers/adapters/provider-support"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/projects/projects"),
+  import("../server/providers/prompt-context"), import("../server/providers/adapters/provider-support"),
 ]);
 
 test("project context selects whole relevant facts within budget without changing stored memory", () => {

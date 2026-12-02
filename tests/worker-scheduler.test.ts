@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeQueueWait, parseWorkerConcurrency, waitForSchedulerTick } from "../lib/worker-scheduler";
+import { describeQueueWait, parseWorkerConcurrency, waitForSchedulerTick } from "../server/runtime/worker-scheduler";
 
 test("queue wait is omitted when a worker slot is still free", () => {
   assert.equal(describeQueueWait(0, 0, 2), undefined);

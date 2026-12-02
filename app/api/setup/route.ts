@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
-import { authenticateUser, CHAT_COOKIE, getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { patchManagedUser } from "@/lib/admin-users";
-import { bootstrapSetupAccount, SetupBootstrapError, getSetupStatus, markSetupComplete } from "@/lib/setup";
-import { isHostAdmin, inferOsUsernameForWorkspace, listHostOsUsers } from "@/lib/user-access";
-import { hostPlatform } from "@/lib/user-isolation";
-import { config } from "@/lib/config";
-import { checkEditedPublicBaseUrl, checkPublicBaseUrl } from "@/lib/public-base-check";
-import { getPublicBaseUrl, saveVerifiedPublicBaseUrl } from "@/lib/public-base-settings";
-import { resolvePublicBaseUrl } from "@/lib/public-base-url";
-import { requestIsSecure, requestOriginAllowed } from "@/lib/request-network";
-import { consumeRateLimit } from "@/lib/rate-limit";
-import { setupTokenConsumed, validSetupToken } from "@/lib/setup-token";
+import { authenticateUser, CHAT_COOKIE, getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { patchManagedUser } from "@/server/auth/admin-users";
+import { bootstrapSetupAccount, SetupBootstrapError, getSetupStatus, markSetupComplete } from "@/server/auth/setup";
+import { isHostAdmin, inferOsUsernameForWorkspace, listHostOsUsers } from "@/server/auth/user-access";
+import { hostPlatform } from "@/server/auth/user-isolation";
+import { config } from "@/server/runtime/config";
+import { checkEditedPublicBaseUrl, checkPublicBaseUrl } from "@/server/settings/public-base-check";
+import { getPublicBaseUrl, saveVerifiedPublicBaseUrl } from "@/server/settings/public-base-settings";
+import { resolvePublicBaseUrl } from "@/shared/sharing/public-base-url";
+import { requestIsSecure, requestOriginAllowed } from "@/server/auth/request-network";
+import { consumeRateLimit } from "@/server/auth/rate-limit";
+import { setupTokenConsumed, validSetupToken } from "@/server/auth/setup-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -9,9 +9,9 @@ const root = mkdtempSync(path.join(os.tmpdir(), "metis-note-attachments-"));
 process.env.AGENT_CWD = root;
 process.env.CHAT_DATA_DIR = root;
 process.env.CHAT_DB_PATH = path.join(root, "chat.sqlite");
-const attachmentsModule = import("../lib/note-attachments");
+const attachmentsModule = import("../server/notebooks/note-attachments");
 test.after(async () => { await rm(root, { recursive: true, force: true }); });
-import { noteAttachmentMarkdown } from "../lib/note-scratchpad";
+import { noteAttachmentMarkdown } from "../server/notebooks/note-scratchpad";
 
 test("scratchpad links render images and escape filenames without injecting Markdown", () => {
   assert.equal(noteAttachmentMarkdown([
@@ -21,8 +21,8 @@ test("scratchpad links render images and escape filenames without injecting Mark
 });
 
 test("attachment endpoints enforce authentication and note ownership", async () => {
-  const { getDatabase } = await import("../lib/sqlite");
-  const { createNote } = await import("../lib/shared-context");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { createNote } = await import("../server/agents/shared-context");
   const { POST } = await import("../app/api/notes/[id]/attachments/route");
   const { GET } = await import("../app/api/notes/[id]/attachments/[attachmentId]/route");
   const db = getDatabase();

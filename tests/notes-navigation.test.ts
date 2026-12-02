@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { notesNavigationTarget, subscribeNotesHashNavigation, type NotesNavigationTarget } from "../lib/notes-navigation";
+import { notesNavigationTarget, subscribeNotesHashNavigation, type NotesNavigationTarget } from "../shared/references/notes-navigation";
 
 test("fresh note/issue links and explicit focus preserve the intended initial document",()=>{
   assert.deepEqual(notesNavigationTarget("#note-page-a"),{kind:"note",id:"page-a"});

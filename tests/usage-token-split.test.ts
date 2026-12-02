@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitUsageInput, usageConsumptionTokens, usageTokenValue } from "../lib/usage-token-split";
-import { createAiUsageAccumulator } from "../lib/providers/ai-usage-accumulator";
+import { splitUsageInput, usageConsumptionTokens, usageTokenValue } from "../features/account/usage-token-split";
+import { createAiUsageAccumulator } from "../server/providers/ai-usage-accumulator";
 import type { LanguageModelUsage } from "ai";
 
 test("inclusive and exclusive provider input are disjoint without charging cache twice", () => {
@@ -48,7 +48,7 @@ test("SDK cache measurements sum across rounds; an unreported round stays incomp
 
 
 test("Cursor's registry uses exclusive SDK input; Codex uses inclusive input",async()=>{
- const {getProviderDefinition}=await import("../lib/providers/registry");
+ const {getProviderDefinition}=await import("../server/providers/registry");
  assert.equal(getProviderDefinition("cursor")?.apiPricing?.inputIncludesCache,false);
  assert.equal(getProviderDefinition("codex")?.apiPricing?.inputIncludesCache,true);
  const split=splitUsageInput({input:80,cached:900,cacheWrite:20},getProviderDefinition("cursor")?.apiPricing?.inputIncludesCache);

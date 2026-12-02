@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { publicMermaidCss, publicMermaidSource } from "../lib/public-mermaid";
+import { publicMermaidCss, publicMermaidSource } from "../shared/visualization/public-mermaid";
 
 test("public Mermaid keeps ordinary boxes, labels, arrows and shape notation", () => {
   const source = 'flowchart LR\nA[Planning] --> B{Ready?}\nB -->|Yes| C[(Database)]\nB -->|No| A';

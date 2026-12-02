@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { windowsSetupTokenAclScript, secureWindowsSetupToken } from "../lib/setup-token-windows";
+import { windowsSetupTokenAclScript, secureWindowsSetupToken } from "../server/auth/setup-token-windows";
 
 test("Windows token DACL restricts identities, ownership and inheritance with literal paths", () => {
   const script = windowsSetupTokenAclScript("C:\\fixture\\operator's $token", true);

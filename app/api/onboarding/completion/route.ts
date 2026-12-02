@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getDatabase } from "@/lib/sqlite";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getDatabase } from "@/server/db/sqlite";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

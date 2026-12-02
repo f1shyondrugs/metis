@@ -10,7 +10,7 @@ import {execFileSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {createRequire} from "node:module";
 import {SavedBrowserLogins} from "../services/browser-login/core";
-import {requireProtectedInput} from "../lib/protected-login-contract";
+import {requireProtectedInput} from "../server/auth/protected-login-contract";
 
 test("actual React sign-in: protected preparation, JSON POST login and private screenshots without weakening target checks",async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-signin-protected-"));
@@ -18,7 +18,7 @@ test("actual React sign-in: protected preparation, JSON POST login and private s
  if(process.env.METIS_SIGNIN_FIXTURE)script=fs.readFileSync(process.env.METIS_SIGNIN_FIXTURE,"utf8");
  else{
   const require=createRequire(import.meta.url),{build}=createRequire(require.resolve("tsx"))("esbuild");
-  const result=await build({stdin:{contents:'import React from "react";import{createRoot}from"react-dom/client";import{SignInScreen}from"./components/sign-in-screen";createRoot(document.getElementById("root")).render(<SignInScreen onSignedIn={()=>{document.body.innerHTML="<h1 id=signed-in>Authenticated fixture</h1>";}}/>);',resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,platform:"browser",format:"iife",jsx:"automatic",loader:{".css":"empty"},define:{"process.env.NODE_ENV":'"production"',"process.env":"{}"}});
+  const result=await build({stdin:{contents:'import React from "react";import{createRoot}from"react-dom/client";import{SignInScreen}from"./features/auth/sign-in-screen";createRoot(document.getElementById("root")).render(<SignInScreen onSignedIn={()=>{document.body.innerHTML="<h1 id=signed-in>Authenticated fixture</h1>";}}/>);',resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,platform:"browser",format:"iife",jsx:"automatic",loader:{".css":"empty"},define:{"process.env.NODE_ENV":'"production"',"process.env":"{}"}});
   script=result.outputFiles[0].text;
  }
  const cert=path.join(dir,"cert.pem"),key=path.join(dir,"key.pem");

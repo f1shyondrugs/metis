@@ -4,14 +4,14 @@ import path from "node:path";
 import test from "node:test";
 
 const read = (...parts: string[]) => readFileSync(path.join(process.cwd(), ...parts), "utf8");
-const home = read("components", "project-home.tsx");
-const skills = read("components", "project-skills-manager.tsx");
-const memory = read("components", "project-memory-manager.tsx");
+const home = read("features", "projects", "project-home.tsx");
+const skills = read("features", "projects", "project-skills-manager.tsx");
+const memory = read("features", "projects", "project-memory-manager.tsx");
 const projectApi = read("app", "api", "projects", "[id]", "route.ts");
 const memoryGateway = read("app", "api", "internal", "mcp-memory", "route.ts");
-const projects = read("lib", "projects.ts");
-const worker = read("lib", "worker-runner.ts");
-const providerPrompt = read("lib", "providers", "prompt-context.ts");
+const projects = read("server", "projects", "projects.ts");
+const worker = read("server", "runtime", "worker-runner.ts");
+const providerPrompt = read("server", "providers", "prompt-context.ts");
 
 test("Project Home exposes two-column drag and button controls for per-project skills", () => {
   assert.match(home, /<ProjectSkillsManager/);

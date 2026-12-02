@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { canAccessChat } from "@/lib/project-access";
-import { resolveRecoverySnapshot } from "@/lib/recovery";
-import { isSqliteBusyError } from "@/lib/sqlite";
-import { createSnapshot, SNAPSHOT_SCHEMA_VERSION } from "@/lib/shared-context";
-import type { SessionSnapshot } from "@/lib/store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { canAccessChat } from "@/server/projects/project-access";
+import { resolveRecoverySnapshot } from "@/server/runtime/recovery";
+import { isSqliteBusyError } from "@/server/db/sqlite";
+import { createSnapshot, SNAPSHOT_SCHEMA_VERSION } from "@/server/agents/shared-context";
+import type { SessionSnapshot } from "@/server/db/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,5 +1,5 @@
-import { loadReleaseManifest } from "@/lib/release-manifest";
-import { config } from "@/lib/config";
+import { loadReleaseManifest } from "@/server/updates/release-manifest";
+import { config } from "@/server/runtime/config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

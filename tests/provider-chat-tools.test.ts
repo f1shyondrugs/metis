@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { modelSupportsChatTools } from "../lib/providers/discovery";
-import { toolContractPrompt } from "../lib/agent-control";
-import { codexMcpOnlyConfig } from "../lib/providers/adapters/codex";
+import { modelSupportsChatTools } from "../server/providers/discovery";
+import { toolContractPrompt } from "../server/agents/agent-control";
+import { codexMcpOnlyConfig } from "../server/providers/adapters/codex";
 import {
   GROK_MCP_ONLY_ARGS,
   OPENCODE_MCP_ONLY_CONFIG,
   OPENCODE_MCP_ONLY_ENV,
-} from "../lib/providers/adapters/acp-cli";
+} from "../server/providers/adapters/acp-cli";
 
 test("chat models keep tool support; embeddings/tts/whisper do not", () => {
   assert.equal(modelSupportsChatTools("gpt-5.4"), true);
@@ -22,11 +22,11 @@ test("chat models keep tool support; embeddings/tts/whisper do not", () => {
 });
 
 test("runner dispatches native providers through dedicated MCP-aware adapters", () => {
-  const runner = readFileSync(new URL("../lib/providers/runner.ts", import.meta.url), "utf8");
-  const index = readFileSync(new URL("../lib/providers/adapters/index.ts", import.meta.url), "utf8");
-  const codex = readFileSync(new URL("../lib/providers/adapters/codex.ts", import.meta.url), "utf8");
-  const claude = readFileSync(new URL("../lib/providers/adapters/claude.ts", import.meta.url), "utf8");
-  const antigravity = readFileSync(new URL("../lib/providers/adapters/antigravity.ts", import.meta.url), "utf8");
+  const runner = readFileSync(new URL("../server/providers/runner.ts", import.meta.url), "utf8");
+  const index = readFileSync(new URL("../server/providers/adapters/index.ts", import.meta.url), "utf8");
+  const codex = readFileSync(new URL("../server/providers/adapters/codex.ts", import.meta.url), "utf8");
+  const claude = readFileSync(new URL("../server/providers/adapters/claude.ts", import.meta.url), "utf8");
+  const antigravity = readFileSync(new URL("../server/providers/adapters/antigravity.ts", import.meta.url), "utf8");
 
   assert.match(runner, /providerAdapterForExecution\(providerExecution\(providerKey\)\)\.runTurn/);
   assert.match(index, /"codex-sdk": codexAdapter/);
@@ -42,9 +42,9 @@ test("runner dispatches native providers through dedicated MCP-aware adapters", 
 });
 
 test("grok and opencode stay on the ACP stdio path via registered adapters", () => {
-  const runner = readFileSync(new URL("../lib/providers/runner.ts", import.meta.url), "utf8");
-  const index = readFileSync(new URL("../lib/providers/adapters/index.ts", import.meta.url), "utf8");
-  const acp = readFileSync(new URL("../lib/providers/adapters/acp-cli.ts", import.meta.url), "utf8");
+  const runner = readFileSync(new URL("../server/providers/runner.ts", import.meta.url), "utf8");
+  const index = readFileSync(new URL("../server/providers/adapters/index.ts", import.meta.url), "utf8");
+  const acp = readFileSync(new URL("../server/providers/adapters/acp-cli.ts", import.meta.url), "utf8");
   assert.doesNotMatch(runner, /runAcpStdioAgent/);
   assert.match(index, /"grok-cli": grokAdapter/);
   assert.match(index, /"opencode-cli": opencodeAdapter/);

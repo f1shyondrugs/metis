@@ -2,7 +2,7 @@ import React from "react";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { NoteSubfiles } from "../components/notes/note-subfiles";
+import { NoteSubfiles } from "../features/notebooks/note-subfiles";
 Object.assign(globalThis, { React });
 
 test("subfiles start with five named entries and a disclosure for all remaining items", () => {

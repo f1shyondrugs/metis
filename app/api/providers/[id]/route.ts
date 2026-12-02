@@ -1,11 +1,11 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   deleteProviderConnection,
   getProviderConnection,
   updateProviderConnection,
-} from "@/lib/provider-connections";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { parseModelKey } from "@/lib/providers/types";
+} from "@/server/providers/provider-connections";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { parseModelKey } from "@/shared/model-picker/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

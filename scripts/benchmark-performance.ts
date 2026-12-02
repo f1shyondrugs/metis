@@ -18,7 +18,7 @@ async function main() {
   delete process.env.AI_CHAT_JOB_ID;
   delete process.env.AI_CHAT_WORKER_ID;
   delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   if (startup) {
     const t = performance.now();
     getDatabase();
@@ -33,9 +33,9 @@ async function main() {
     const start = performance.now();
     const db = getDatabase();
     const freshStartMs = performance.now() - start;
-    const store = await import("../lib/db-store");
-    const jobs = await import("../lib/db-jobs");
-    const { waitForSchedulerTick } = await import("../lib/worker-scheduler");
+    const store = await import("../server/db/db-store");
+    const jobs = await import("../server/db/db-jobs");
+    const { waitForSchedulerTick } = await import("../server/runtime/worker-scheduler");
     const now = new Date().toISOString();
     db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES('fixture-owner','fixture-owner','unused',?)").run(now);
     // Mark the same legacy bootstrap state a completed first-user installation has.

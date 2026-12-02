@@ -5,7 +5,7 @@ import {
   isChartSource,
   parseChartDocument,
   serializeChartDocument,
-} from "../lib/chart-spec";
+} from "../shared/visualization/chart-spec";
 
 test("detects chart languages and fenced chart JSON", () => {
   assert.equal(isChartSource("chart", "not JSON"), true);

@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { listDeletedChats, restoreDeletedChat, permanentlyDeleteChat } from "@/lib/chat-trash";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { listDeletedChats, restoreDeletedChat, permanentlyDeleteChat } from "@/server/chats/chat-trash";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getProviderRetryEnabled, saveProviderRetryEnabled } from "@/lib/provider-retry-settings";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getProviderRetryEnabled, saveProviderRetryEnabled } from "@/server/providers/provider-retry-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

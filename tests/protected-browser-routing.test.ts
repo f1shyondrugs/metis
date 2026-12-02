@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProtectedBrowserRouting } from "../lib/protected-browser-routing";
-import { ProtectedLoginError } from "../lib/protected-login-errors";
+import { ProtectedBrowserRouting } from "../server/auth/protected-browser-routing";
+import { ProtectedLoginError } from "../server/auth/protected-login-errors";
 
 test("readiness routes school selection privately and repeated prepare never reads the stale ordinary tab", async () => {
   const calls: Array<{owner:string;chat:string;operation:string;input:Record<string,unknown>}> = [];

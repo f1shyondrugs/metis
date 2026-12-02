@@ -1,6 +1,6 @@
-import { getChatByShareId, unlockChatShare } from "@/lib/db-store";
-import { chatShareAccessCookie } from "@/lib/chat-share-access";
-import { consumeSharePasswordLimit } from "@/lib/share-rate-limit";
+import { getChatByShareId, unlockChatShare } from "@/server/db/db-store";
+import { chatShareAccessCookie } from "@/server/chats/chat-share-access";
+import { consumeSharePasswordLimit } from "@/server/auth/share-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

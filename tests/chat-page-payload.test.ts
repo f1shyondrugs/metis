@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { estimateContextTokens } from "../lib/context-window";
-import { compactChatPageMessages } from "../lib/chat-page-payload";
-import { canvasFromToolPayload, layoutAssistantParts, memoryCardFromPayload, mergeChatMessages, planFromToolPayload } from "../lib/tool-call-display";
-import { reconcileMessageParts } from "../lib/message-parts";
-import type { ChatMessage } from "../lib/store";
+import { estimateContextTokens } from "../shared/model-picker/context-window";
+import { compactChatPageMessages } from "../server/chats/chat-page-payload";
+import { canvasFromToolPayload, layoutAssistantParts, memoryCardFromPayload, mergeChatMessages, planFromToolPayload } from "../shared/contracts/tool-call-display";
+import { reconcileMessageParts } from "../features/chat/transcript/message-parts";
+import type { ChatMessage } from "../server/db/store";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-payload-"));
 process.env.CHAT_DATA_DIR = root;
@@ -169,7 +169,7 @@ test("mutation compaction never promotes submitted identities or adds bulk", () 
 
 test("paged API returns compact tools and owner-only endpoint retrieves full tools and parts", async () => {
   const [{ getDatabase }, store, pageRoute, resultRoute] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"), import("../app/api/chats/[id]/route"),
+    import("../server/db/sqlite"), import("../server/db/db-store"), import("../app/api/chats/[id]/route"),
     import("../app/api/chats/[id]/tool-result/route"),
   ]);
   const db = getDatabase(), owner = randomUUID(), other = randomUUID(), token = randomUUID(), otherToken = randomUUID();
@@ -212,7 +212,7 @@ test("paged API returns compact tools and owner-only endpoint retrieves full too
 
 test("loading a full message keeps text between tool groups after pagination and later polls", async () => {
   const [{ getDatabase }, store, pageRoute, messageRoute] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"), import("../app/api/chats/[id]/route"),
+    import("../server/db/sqlite"), import("../server/db/db-store"), import("../app/api/chats/[id]/route"),
     import("../app/api/chats/[id]/message/route"),
   ]);
   const db = getDatabase(), owner = randomUUID(), token = randomUUID();
@@ -256,7 +256,7 @@ test("loading a full message keeps text between tool groups after pagination and
 });
 
 test("queue lookup uses a partial index and stays current as queues are added and drained", async () => {
-  const [{ getDatabase }, store] = await Promise.all([import("../lib/sqlite"), import("../lib/db-store")]);
+  const [{ getDatabase }, store] = await Promise.all([import("../server/db/sqlite"), import("../server/db/db-store")]);
   const db = getDatabase();
   const chat = store.createChat("Queue index fixture");
   assert.ok(!store.listChatsWithQueuedMessages().some(item => item.id === chat.id));
@@ -272,7 +272,7 @@ test("queue lookup uses a partial index and stays current as queues are added an
 });
 
 test("pagination preserves order and refreshes caches on external revisions without leaking owners", async () => {
-  const [{ getDatabase }, store] = await Promise.all([import("../lib/sqlite"), import("../lib/db-store")]);
+  const [{ getDatabase }, store] = await Promise.all([import("../server/db/sqlite"), import("../server/db/db-store")]);
   const db = getDatabase(), owner = randomUUID(), other = randomUUID();
   for (const id of [owner, other]) db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,?)").run(id, id, "unused", new Date().toISOString());
   const chat = store.createChat("Pagination", undefined, owner);

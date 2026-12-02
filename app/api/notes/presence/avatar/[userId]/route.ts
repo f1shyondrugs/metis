@@ -1,6 +1,6 @@
-import {getAuthenticatedUser} from "@/lib/auth";
-import {getDatabase} from "@/lib/sqlite";
-import {noteParticipantAvatar} from "@/lib/note-participant";
+import {getAuthenticatedUser} from "@/server/auth/auth";
+import {getDatabase} from "@/server/db/sqlite";
+import {noteParticipantAvatar} from "@/server/notebooks/note-participant";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request,{params}:{params:Promise<{userId:string}>}){

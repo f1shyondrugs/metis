@@ -1,12 +1,12 @@
 /** Real field/Ask-User/opaque-embed components with a simulated microphone and speech provider. */
 import React, {useState} from "react";
 import {createRoot} from "react-dom/client";
-import {FieldDictationContext, DictationInput, DictationTextarea} from "../components/field-dictation";
-import {QuestionForm} from "../components/question-form";
-import {HtmlEmbed} from "../components/html-embed";
-import {TooltipProvider} from "../components/ui/tooltip";
-import {VoiceInput} from "../components/voice-input";
-import type {PendingChatQuestion} from "../lib/question-contract";
+import {FieldDictationContext, DictationInput, DictationTextarea} from "../shared/forms/field-dictation-view";
+import {QuestionForm} from "../features/chat/transcript/question-form";
+import {HtmlEmbed} from "../shared/forms/html-embed-view";
+import {TooltipProvider} from "../shared/ui/tooltip";
+import {VoiceInput} from "../shared/forms/voice-input";
+import type {PendingChatQuestion} from "../features/chat/transcript/question-contract";
 
 const host=document.createElement("main"),report=document.createElement("pre");
 document.body.append(host,report);

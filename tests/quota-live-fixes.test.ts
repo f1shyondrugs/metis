@@ -1,9 +1,10 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const planUsage = readFileSync(new URL("../lib/plan-usage.ts", import.meta.url), "utf8");
-const appShell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const planUsage = readFileSync(new URL("../server/providers/plan-usage.ts", import.meta.url), "utf8");
+const appShell = readShellSource();
 
 test("Cursor quota reads a dashboard session, not only the editor state database", () => {
   // crsr_ API keys authenticate api.cursor.com but expose no plan usage, so a
@@ -37,7 +38,7 @@ test("context reading survives a provider switch and plan usage refreshes with i
 });
 
 test("quota warnings fire from official remaining-percent thresholds", () => {
-  const gauges = readFileSync(new URL("../components/quota-gauges.tsx", import.meta.url), "utf8");
+  const gauges = readFileSync(new URL("../features/chat/composer/quota-gauges.tsx", import.meta.url), "utf8");
   assert.match(gauges, /lowQuotaAlerts/);
   assert.match(gauges, /toast\.warning/);
   assert.match(gauges, /metis-quota-alert/);

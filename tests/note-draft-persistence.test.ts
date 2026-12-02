@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNoteDraftPersistence } from "../lib/note-draft-persistence";
-import { clearSavedNoteDraft, type NoteDraft } from "../lib/note-save-state";
+import { createNoteDraftPersistence } from "../features/notebooks/note-draft-persistence";
+import { clearSavedNoteDraft, type NoteDraft } from "../features/notebooks/note-save-state";
 
 function fixture() {
   const storage = new Map<string, string>();

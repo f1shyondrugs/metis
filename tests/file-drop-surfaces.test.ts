@@ -9,7 +9,7 @@ test("OS files route only to the hovered surface and overlays reset between surf
   const page = await browser.newPage();
   try {
     await page.setContent('<aside id="sidebar"></aside><section id="chat" data-file-drop-target><div id="message"></div><div id="note" data-note-drop-target></div></section><section id="browser" data-file-drop-target><div id="page"></div></section><section id="desktop" data-file-drop-target></section>');
-    const code = ts.transpileModule(readFileSync(new URL("../lib/file-drop.ts", import.meta.url), "utf8").replace(/export /g, ""),
+    const code = ts.transpileModule(readFileSync(new URL("../shared/attachments/file-drop.ts", import.meta.url), "utf8").replace(/export /g, ""),
       { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
     await page.addScriptTag({ content: code });
     await page.evaluate(`

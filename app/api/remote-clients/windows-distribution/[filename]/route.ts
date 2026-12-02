@@ -1,4 +1,4 @@
-import { windowsReleaseUrl } from "@/lib/remote-client-release";
+import { windowsReleaseUrl } from "@/server/devices/remote-client-release";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

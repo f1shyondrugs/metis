@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getProviderLimitResumeEnabled, saveProviderLimitResumeEnabled } from "@/lib/provider-rate-limit-settings";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getProviderLimitResumeEnabled, saveProviderLimitResumeEnabled } from "@/server/providers/provider-rate-limit-settings";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const response = (ownerId: string) => Response.json({ enabled: getProviderLimitResumeEnabled(ownerId), defaultEnabled: true }, { headers: { "Cache-Control": "private, no-store" } });

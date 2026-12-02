@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { requestOriginAllowed } from "@/lib/request-network";
-import { acceptanceOverview, createAcceptanceReport, AcceptanceError } from "@/lib/providers/acceptance-service";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { requestOriginAllowed } from "@/server/auth/request-network";
+import { acceptanceOverview, createAcceptanceReport, AcceptanceError } from "@/server/providers/acceptance-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

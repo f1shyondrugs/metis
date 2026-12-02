@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const board = readFileSync(new URL("../components/chart-board.tsx", import.meta.url), "utf8");
+const board = readFileSync(new URL("../shared/visualization/chart-board.tsx", import.meta.url), "utf8");
 
 test("Code remains available when the chart JSON has a parse error", () => {
   const codeBranch = board.indexOf('const body = mode === "code" ? (');

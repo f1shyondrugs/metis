@@ -5,15 +5,15 @@ import {
   parseDiscoveredModel,
   discoverProviderModels,
   readCodexOAuthCredentials,
-} from "../lib/providers/discovery";
+} from "../server/providers/discovery";
 import {
   antigravityCredentialNeedsRefresh,
   codexWindowLabel,
   normalizeCodexWindow,
   preserveUsageOnTransientFailure,
   readCodexUsageOAuthCredentials,
-} from "../lib/plan-usage";
-import type { ProviderConnectionWithSecret } from "../lib/provider-connections";
+} from "../server/providers/plan-usage";
+import type { ProviderConnectionWithSecret } from "../server/providers/provider-connections";
 
 function codexSecret(overrides: Record<string, unknown> = {}) {
   return JSON.stringify({

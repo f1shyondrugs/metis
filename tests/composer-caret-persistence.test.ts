@@ -1,19 +1,15 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
+import { readProductStyles } from "./helpers/product-styles";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const source = readFileSync(
-  new URL("../components/rich-composer-input.tsx", import.meta.url),
+  new URL("../features/chat/composer/rich-composer-input.tsx", import.meta.url),
   "utf8",
 );
-const shellSource = readFileSync(
-  new URL("../components/app-shell.tsx", import.meta.url),
-  "utf8",
-);
-const cssSource = readFileSync(
-  new URL("../app/globals.css", import.meta.url),
-  "utf8",
-);
+const shellSource = readShellSource();
+const cssSource = readProductStyles();
 
 test("composer uses an uncontrolled textarea with an HTML placeholder", () => {
   assert.match(source, /<textarea/);
@@ -53,9 +49,10 @@ test("composer stays typable after a programmatic send clear", () => {
   assert.match(shellSource, /shouldCommitComposerParentState\(previousValue, value\)/);
   assert.match(shellSource, /COMPOSER_STATE_COMMIT_MS/);
   assert.match(shellSource, /inputCommitTimerRef/);
-  const changeHandler = shellSource.slice(
-    shellSource.indexOf("function handleComposerInputChange"),
-    shellSource.indexOf("function openSlashModelPicker"),
+  const actions = readFileSync(new URL("../features/chat/composer/composer-input-actions.tsx", import.meta.url), "utf8");
+  const changeHandler = actions.slice(
+    actions.indexOf("function handleComposerInputChange"),
+    actions.indexOf("function updateComposerReferenceMenu"),
   );
   assert.match(changeHandler, /shouldCommitComposerParentState/);
   assert.doesNotMatch(changeHandler, /startTransition/);

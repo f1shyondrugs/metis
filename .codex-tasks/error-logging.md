@@ -9,8 +9,8 @@ Samuel reports UI bugs he can't precisely reproduce: "absenden fühlt sich weird
 ## Requirements
 
 ### 1. Central error log store (SQLite)
-- New table `error_logs` in lib/sqlite.ts (follow the lazy-ALTER / ensure-table pattern already used, e.g. ensureSSHTargetsTable): columns id, ts (unix ms), level (error|warn|info), source (frontend|api|worker|ws|telegram|browser|system), chatId?, userId?, sessionLabel?, message, stack?, context (JSON: userAgent, url, route, component, extra payload). Index on ts and source.
-- New module `lib/error-logs.ts` with: `logError(entry)`, `logFrontendError`, `queryErrorLogs({since?, source?, level?, chatId?, limit?})`, `pruneErrorLogs(keepDays=14)`. All writes fire-and-forget safe (never throw into the caller).
+- New table `error_logs` in server/db/sqlite.ts (follow the lazy-ALTER / ensure-table pattern already used, e.g. ensureSSHTargetsTable): columns id, ts (unix ms), level (error|warn|info), source (frontend|api|worker|ws|telegram|browser|system), chatId?, userId?, sessionLabel?, message, stack?, context (JSON: userAgent, url, route, component, extra payload). Index on ts and source.
+- New module `server/runtime/error-logs.ts` with: `logError(entry)`, `logFrontendError`, `queryErrorLogs({since?, source?, level?, chatId?, limit?})`, `pruneErrorLogs(keepDays=14)`. All writes fire-and-forget safe (never throw into the caller).
 - Follow references/metis-persistence-pattern.md recipe (lazy import to avoid circular deps).
 
 ### 2. Ingestion API
@@ -18,7 +18,7 @@ Samuel reports UI bugs he can't precisely reproduce: "absenden fühlt sich weird
 - `GET /api/error-logs?since=&source=&level=&limit=` — owner-scoped, newest first.
 - Server-side wrapper: a small `captureApiError(route, err, req)` helper used in existing API routes' catch blocks — start with the highest-value routes: /api/chat (send path!), /api/jobs, /api/chats. Don't refactor every route now.
 
-### 3. Frontend instrumentation (components/app-shell.tsx + global)
+### 3. Frontend instrumentation (features/app-shell/app-shell.tsx + global)
 - Global handlers in the app entry: `window.onerror`, `unhandledrejection`, React error boundary already exists — hook its catch to POST to /api/error-logs (batched, sendBeacon on unload fallback).
 - console.error interceptor (lightweight, capped, deduped by message within 60s) in development-critical components.
 - **Send-path UX telemetry** (the actual complaint — instrument, don't guess):
@@ -26,19 +26,19 @@ Samuel reports UI bugs he can't precisely reproduce: "absenden fühlt sich weird
     - log when a send is rejected/deduped/dropped and WHY (lock held, fingerprint match, empty text, validation fail)
     - log queue-drain retries, onAccepted timing, double-attempt detection
   - **Text-jumping detection**: log when the composer's value is reset/overwritten while non-empty (e.g. state races between streaming updates and composer state), and when messages array re-renders cause scroll anchoring loss if measurable cheaply (focus/selection loss in the textarea during active job = log once per job).
-  - Keep instrumentation overhead negligible; all sends go through one `reportUxEvent(kind, detail)` helper in a new `lib/client-telemetry.ts`.
+  - Keep instrumentation overhead negligible; all sends go through one `reportUxEvent(kind, detail)` helper in a new `features/app-shell/client-telemetry.ts`.
 - IMPORTANT UI constraints: NO new buttons/icons/UI in the chat input bar or anywhere user-facing. Logging is invisible. Do not change visual behavior.
 
 ### 4. Worker + backend logging
-- worker.ts / lib/worker-runner.ts / lib/providers/runner.ts: every job failure path already stores error in jobs.data — additionally write to error_logs via lib/error-logs.ts (source 'worker'). Cover ALL provider paths (runAiSdk, runCodex, runClaude, runAntigravity) — dual-path lesson from the skill.
+- worker.ts / server/runtime/worker-runner.ts / server/providers/runner.ts: every job failure path already stores error in jobs.data — additionally write to error_logs via server/runtime/error-logs.ts (source 'worker'). Cover ALL provider paths (runAiSdk, runCodex, runClaude, runAntigravity) — dual-path lesson from the skill.
 - server.mjs: wrap WebSocket upgrade errors, SSE route errors (source 'ws').
 
-### 5. Agent self-healing tools (gateway-core.mjs — lib/mcp-core/gateway-core.mjs)
+### 5. Agent self-healing tools (gateway-core.mjs — packages/mcp-gateway/src/dispatch/gateway-core.mjs)
 Add core built-in tools (no child server needed), following existing tool def pattern:
 - `list_recent_errors` (args: hours?, source?, level?, limit?) → formatted recent error log entries.
 - `read_error_log_detail` (args: id) → full entry incl. stack + context JSON.
 - `clear_error_logs` (args: older_than_hours?) → prune; gated behind the same permission policy as destructive ops if one exists for core tools.
-System-prompt guidance: add ONE short line to providerPrompt() in lib/providers/runner.ts AND the Cursor-path prompt in worker-runner.ts (mirror in both, keep <40 tokens): when the user reports a UI/UX bug or something feels broken, consult list_recent_errors first, diagnose, fix in repo.
+System-prompt guidance: add ONE short line to providerPrompt() in server/providers/runner.ts AND the Cursor-path prompt in worker-runner.ts (mirror in both, keep <40 tokens): when the user reports a UI/UX bug or something feels broken, consult list_recent_errors first, diagnose, fix in repo.
 
 ### 6. Tests
 - tests/error-logs.test.ts: insert/query/prune, malformed entries rejected, fire-and-forget safety.

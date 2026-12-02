@@ -1,6 +1,6 @@
-import { NOTE_SHARE_DESCRIPTION } from "@/lib/note-share-metadata";
-import { getPublicNoteShareCard } from "@/lib/note-sharing";
-import { shareImageResponse } from "@/lib/share-og-image";
+import { NOTE_SHARE_DESCRIPTION } from "@/server/notebooks/note-share-metadata";
+import { getPublicNoteShareCard } from "@/server/notebooks/note-sharing";
+import { shareImageResponse } from "@/server/chats/share-og-image";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

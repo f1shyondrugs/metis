@@ -1,10 +1,10 @@
 import React,{useState} from "react";import {createRoot} from "react-dom/client";
-import {DocumentConvertItems,DocumentConversionDialog} from "../components/document-conversion";
-import {NotesSpellcheckMenu,useNotesSpellcheck} from "../components/notes/spellcheck-menu";
-import {NotesBlockEditor} from "../components/notes/block-editor";
-import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent} from "../components/ui/dropdown-menu";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
-import type {ConversionSource,ConvertedDocument,DocumentKind} from "../lib/document-conversion-types";
+import {DocumentConvertItems,DocumentConversionDialog} from "../features/workspace/document-conversion";
+import {NotesSpellcheckMenu,useNotesSpellcheck} from "../shared/editor/spellcheck-menu";
+import {NotesBlockEditor} from "../shared/editor/block-editor";
+import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent} from "../shared/ui/dropdown-menu";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
+import type {ConversionSource,ConvertedDocument,DocumentKind} from "../shared/contracts/document-conversion-types";
 const root=createRoot(document.getElementById("root")!);
 const fixture=await(await fetch("/api/fixture")).json();
 const results:string[]=[];const converted:ConvertedDocument[]=[];

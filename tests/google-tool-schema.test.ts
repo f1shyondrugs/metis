@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGoogle } from "@ai-sdk/google";
-import { googleToolSchema, withGoogleToolSchemas } from "../lib/providers/google-tool-schema";
-import { ASK_USER_INPUT_SCHEMA } from "../lib/mcp-core/question-schema.mjs";
-import { sanitizeJsonSchema } from "../lib/providers/tool-schema";
-import { listProviderDefinitions } from "../lib/providers/registry";
-import { normalizeAskUserInput } from "../lib/question-contract";
+import { googleToolSchema, withGoogleToolSchemas } from "../server/providers/google-tool-schema";
+import { ASK_USER_INPUT_SCHEMA } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
+import { sanitizeJsonSchema } from "../server/providers/tool-schema";
+import { listProviderDefinitions } from "../server/providers/registry";
+import { normalizeAskUserInput } from "../features/chat/transcript/question-contract";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -98,7 +98,7 @@ test("the shared ask_user schema is compatible with native Gemini clients and ke
 });
 
 test("Google and Vertex routing apply the same wrapper while other providers keep their schemas", () => {
-  const source = ts.createSourceFile("provider-support.ts", readFileSync("lib/providers/adapters/provider-support.ts", "utf8"), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile("provider-support.ts", readFileSync("server/providers/adapters/provider-support.ts", "utf8"), ts.ScriptTarget.Latest, true);
   let declaration = "";
   function visit(node: ts.Node) {
     if (ts.isFunctionDeclaration(node) && node.name?.text === "aiModel") declaration = node.getText(source);

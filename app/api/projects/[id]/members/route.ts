@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { ProjectSharingError, projectMembers, inviteProjectMember, removeProjectMember } from "@/lib/project-sharing";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { ProjectSharingError, projectMembers, inviteProjectMember, removeProjectMember } from "@/server/projects/project-sharing";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 type Params={params:Promise<{id:string}>};

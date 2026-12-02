@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { requestRemoteClient } from "@/lib/remote-client-gateway";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { requestRemoteClient } from "@/server/devices/remote-client-gateway";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

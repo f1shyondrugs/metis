@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getInternalWorkspace, type InternalWorkspaceTarget } from "@/lib/internal-workspace.server";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getInternalWorkspace, type InternalWorkspaceTarget } from "@/server/workspaces/internal-workspace.server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

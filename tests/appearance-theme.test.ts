@@ -13,7 +13,7 @@ import {
   resolveThemeVariables,
   serializeTheme,
   type ThemeDefinition,
-} from "../lib/appearance-theme";
+} from "../shared/ui/appearance-theme";
 
 function custom(variables: Record<string, string> = {}, mode: "dark" | "light" = "dark"): ThemeDefinition {
   return { format: "metis-theme", version: 1, name: "My theme", mode, variables };

@@ -1,8 +1,8 @@
-import { requireHostAdmin as requireAdmin } from "@/lib/api-auth";
+import { requireHostAdmin as requireAdmin } from "@/server/auth/api-auth";
 import {
   createManagedUser,
   listAdminUsers,
-} from "@/lib/admin-users";
+} from "@/server/auth/admin-users";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -4,9 +4,9 @@ import { getSchema } from "@tiptap/core";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { history, undo } from "@tiptap/pm/history";
 import { type EditorView } from "@tiptap/pm/view";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { parseNotesMarkdown } from "../lib/notes-editor-markdown";
-import { createNotesEditorDropHandler } from "../lib/notes-editor-drop";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { parseNotesMarkdown } from "../shared/editor/notes-editor-markdown";
+import { createNotesEditorDropHandler } from "../shared/editor/notes-editor-drop";
 
 function fixture() {
   const schema = getSchema(notesEditorExtensions());

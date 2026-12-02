@@ -3,9 +3,9 @@ import test from "node:test";
 import React from "react";
 import ReactMarkdown from "react-markdown";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MarkdownSpan } from "../components/markdown-span";
-import { markdownSourceTitle } from "../lib/markdown-source-title";
-import rehypeStreamingText from "../lib/rehype-streaming-text";
+import { MarkdownSpan } from "../shared/editor/markdown-span";
+import { markdownSourceTitle } from "../shared/editor/markdown-source-title";
+import rehypeStreamingText from "../shared/editor/rehype-streaming-text";
 Object.assign(globalThis, { React });
 
 function render(source: string, animate = false) {

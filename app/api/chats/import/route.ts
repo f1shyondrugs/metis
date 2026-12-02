@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { browserLoginSameOrigin } from "@/lib/browser-login-client";
-import { chatTranscriptSchema, encodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING, MAX_TRANSCRIPT_JSON_BYTES } from "@/lib/chat-transcript";
-import { createChat, saveChat } from "@/lib/db-store";
-import { transaction } from "@/lib/sqlite";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
+import { chatTranscriptSchema, encodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING, MAX_TRANSCRIPT_JSON_BYTES } from "@/features/chat/session/chat-transcript";
+import { createChat, saveChat } from "@/server/db/db-store";
+import { transaction } from "@/server/db/sqlite";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };

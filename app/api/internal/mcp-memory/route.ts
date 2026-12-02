@@ -1,16 +1,16 @@
-import { availableMemoryScopes, isMemoryScope } from "@/lib/memory-scopes.mjs";
-import { chatMemoryAction } from "@/lib/chat-memory-actions";
-import { createMemory, deleteMemory, getChat, listMemories, updateMemory } from "@/lib/db-store";
+import { availableMemoryScopes, isMemoryScope } from "@/shared/contracts/memory-scopes.mjs";
+import { chatMemoryAction } from "@/server/chats/chat-memory-actions";
+import { createMemory, deleteMemory, getChat, listMemories, updateMemory } from "@/server/db/db-store";
 import {
   getProject,
   createProjectMemory,
   deleteProjectMemory,
   listProjectMemories,
   updateProjectMemory,
-} from "@/lib/projects";
-import { getJob } from "@/lib/db-jobs";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { bearerTokenMatches } from "@/lib/security";
+} from "@/server/projects/projects";
+import { getJob } from "@/server/db/db-jobs";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { voiceDictionaryPrompt } from "@/lib/voice-dictionary";
-import { completedUploadPath, getCompletedUpload } from "@/lib/file-upload-store";
+import { voiceDictionaryPrompt } from "@/shared/forms/voice-dictionary";
+import { completedUploadPath, getCompletedUpload } from "@/server/workspaces/file-upload-store";
 import { mkdtemp, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getChat, getGlobalModelSettings } from "@/lib/db-store";
-import { featureFlags } from "@/lib/feature-flags";
-import { findActiveConnection, getProviderConnectionSecret } from "@/lib/provider-connections";
-import { fetchWithValidatedRedirects, privateUrlAllowlist } from "@/lib/url-security";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
+import { featureFlags } from "@/server/settings/feature-flags";
+import { findActiveConnection, getProviderConnectionSecret } from "@/server/providers/provider-connections";
+import { fetchWithValidatedRedirects, privateUrlAllowlist } from "@/server/auth/url-security";
 import {
   ALLOWED_AUDIO_MIME_TYPES,
   createVoiceJob,
@@ -17,7 +17,7 @@ import {
   MAX_VOICE_BYTES,
   MAX_VOICE_DURATION_SECONDS,
   updateVoiceJob,
-} from "@/lib/shared-context";
+} from "@/server/agents/shared-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

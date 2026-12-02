@@ -8,7 +8,7 @@ Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "c
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 test("project hub GET preserves account boundaries and returns JSON for query failures", async t => {
   const [api, auth, projects, sqlite, client] = await Promise.all([
-    import("../app/api/projects/[id]/route"), import("../lib/auth"), import("../lib/projects"), import("../lib/sqlite"), import("../lib/project-home-client")
+    import("../app/api/projects/[id]/route"), import("../server/auth/auth"), import("../server/projects/projects"), import("../server/db/sqlite"), import("../features/projects/project-home-client")
   ]);
   const owner = auth.createUser("hub-owner", "test-password"); auth.createUser("hub-other", "test-password");
   const cookie = "ai_chat_auth=" + auth.authenticateUser("hub-owner", "test-password")!.token;

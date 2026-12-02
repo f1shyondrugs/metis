@@ -6,7 +6,7 @@ import test from "node:test";
 import {
   isJobWaitingForUser,
   shouldQueueUserInputResume,
-} from "../lib/user-input-resume";
+} from "../server/agents/user-input-resume";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -29,7 +29,7 @@ test("late answers resume failed or stale paused jobs without duplicating live r
 
 test("interactive MCP waits propagate cancellation and preserve durable pause state", () => {
   const gateway = readFileSync(
-    path.join(root, "lib", "mcp-core", "gateway-core.mjs"),
+    path.join(root, "packages", "mcp-gateway", "src", "dispatch", "gateway-core.mjs"),
     "utf8",
   );
   const questionRoute = readFileSync(
@@ -37,11 +37,11 @@ test("interactive MCP waits propagate cancellation and preserve durable pause st
     "utf8",
   );
   const providerRunner = readFileSync(
-    path.join(root, "lib", "providers", "runner.ts"),
+    path.join(root, "server", "providers", "runner.ts"),
     "utf8",
   );
   const cursorRunner = readFileSync(
-    path.join(root, "lib", "worker-runner.ts"),
+    path.join(root, "server", "runtime", "worker-runner.ts"),
     "utf8",
   );
 

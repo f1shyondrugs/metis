@@ -6,8 +6,8 @@ import path from "node:path";
 import http from "node:http";
 import WebSocket,{WebSocketServer} from "ws";
 import sharp from "sharp";
-import {NotebookPresenceConnection} from "../lib/notebook-presence-connection";
-import {NotebookFollowNavigation,notebookScrollPosition,notebookView,uniqueNotebookPeers,type NotebookSnapshot,type NotebookPeer} from "../lib/notebook-presence";
+import {NotebookPresenceConnection} from "../features/notebooks/notebook-presence-connection";
+import {NotebookFollowNavigation,notebookScrollPosition,notebookView,uniqueNotebookPeers,type NotebookSnapshot,type NotebookPeer} from "../features/notebooks/notebook-presence";
 test("pending follow navigation rejects rapid A-B-A responses, Stop and participant changes",async()=>{
  const navigation=new NotebookFollowNavigation();
  navigation.move("amy","alpha");
@@ -30,7 +30,7 @@ test("pending follow navigation rejects rapid A-B-A responses, Stop and particip
 });
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-notebook-presence-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
-const imports=Promise.all([import("../lib/auth"),import("../lib/projects"),import("../lib/project-sharing"),import("../lib/shared-context"),import("../lib/sqlite"),import("../lib/notebook-presence-server"),import("../lib/account-profile"),import("../lib/note-participant"),import("../app/api/notes/presence/avatar/[userId]/route")]);
+const imports=Promise.all([import("../server/auth/auth"),import("../server/projects/projects"),import("../server/projects/project-sharing"),import("../server/agents/shared-context"),import("../server/db/sqlite"),import("../server/notebooks/notebook-presence-server"),import("../server/account/account-profile"),import("../server/notebooks/note-participant"),import("../app/api/notes/presence/avatar/[userId]/route")]);
 let modules:Awaited<typeof imports>,app:http.Server,wss:WebSocketServer,service:ReturnType<Awaited<typeof imports>[5]["createNotebookPresenceServer"]>,origin:string;
 type User={id:string;username:string};
 let owner:User,member:User,stranger:User,projectId:string,noteA:string,noteB:string,privateNote:string,tokenA:string,tokenB:string,tokenC:string;
@@ -185,7 +185,7 @@ test("following rechecks the target session immediately after logout",async()=>{
  assert.ok(!watcher.packets.slice(offset).some(p=>p.type==="view"));
 });
 test("profile updates invalidate avatar/color identity and crop color uses the selected image area",async()=>{
- const {withImageFraming}=await import("../lib/image-framing");
+ const {withImageFraming}=await import("../shared/attachments/image-framing");
  const image=await sharp({create:{width:100,height:100,channels:4,background:"#ed2424"}})
  .composite([{input:await sharp({create:{width:50,height:100,channels:4,background:"#235ee8"}}).png().toBuffer(),left:50,top:0}]).png().toBuffer();
  const source="data:image/png;base64,"+image.toString("base64");

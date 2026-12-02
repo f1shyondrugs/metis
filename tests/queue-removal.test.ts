@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import { mergeQueuedFollowUps } from "../lib/composer-send";
+import { mergeQueuedFollowUps } from "../features/chat/composer/composer-send";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-queue-removal-"));
 process.env.CHAT_DATA_DIR = dataDir;
@@ -14,7 +14,7 @@ delete process.env.AI_CHAT_JOB_ID;
 delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 
-const loaded = Promise.all([import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/sqlite")]);
+const loaded = Promise.all([import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/db/sqlite")]);
 let modules!: Awaited<typeof loaded>;
 before(async () => { modules = await loaded; });
 after(() => { rmSync(dataDir, { recursive: true, force: true }); });

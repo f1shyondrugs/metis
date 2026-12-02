@@ -1,15 +1,15 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { parseModelKey as parseAccountModelKey } from "../lib/providers/types";
-import { modelForSelection } from "../lib/model-selection";
-import type { ProjectModelSelection } from "../lib/project-model";
-import { modelParametersForModel, sanitizeModelParams } from "../lib/model-params";
-import { createChatModelSettingsQueue } from "../lib/chat-model-settings";
+import { parseModelKey as parseAccountModelKey } from "../shared/model-picker/types";
+import { modelForSelection } from "../shared/model-picker/model-selection";
+import type { ProjectModelSelection } from "../features/projects/project-model";
+import { modelParametersForModel, sanitizeModelParams } from "../shared/model-picker/model-params";
+import { createChatModelSettingsQueue } from "../features/chat/session/chat-model-settings";
 
-const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readShellFixtureSource(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const handlers = new Map<string, ts.FunctionDeclaration>();
 const wanted = ["applyChatModelSelection", "saveChatModelSelection", "applyModelParams", "selectModel"];
 let initialization: ts.IfStatement | undefined;

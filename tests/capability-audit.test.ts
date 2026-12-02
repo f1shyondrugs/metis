@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runCapabilityAudit } from '../lib/providers/capability-audit';
-import { resolveCapabilities } from '../lib/providers/capability-resolver';
-import type { ProviderDefinition } from '../lib/providers/types';
+import { runCapabilityAudit } from '../server/providers/capability-audit';
+import { resolveCapabilities } from '../server/providers/capability-resolver';
+import type { ProviderDefinition } from '../shared/model-picker/types';
 
 test('capability audit does not promote local fallbacks to verification', () => {
   const result = runCapabilityAudit();

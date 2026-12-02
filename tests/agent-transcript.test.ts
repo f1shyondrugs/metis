@@ -5,7 +5,7 @@ import {
   parseAgentTranscript,
   stripTranscriptDump,
   transcriptFromToolPart,
-} from "../lib/agent-transcript";
+} from "../shared/contracts/agent-transcript";
 
 const sample = {
   status: "success",
