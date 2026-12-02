@@ -7,6 +7,7 @@ import { ProtectedLoginError } from "../../server/auth/protected-login-errors";
 import {screenshotPage} from "../../server/workspaces/browser-screenshot-policy";
 import {BROWSER_PUBLIC_URL_VALUE_SELECTOR,BROWSER_NAVIGATION_PARAMETER,createBrowserTextRedactor} from "../../server/workspaces/browser-redaction";
 import { publicBrowserProxy } from "./public-proxy";
+import { fetchProtectedBootstrapAsset, protectedBootstrapAsset } from "./public-bootstrap-assets";
 import { browserSecretRepresentations, loginNavigationOrigins, protectedRequestAllowed, withOperatorReturnOrigins } from "./navigation-policy";
 import {ScopedCredentials} from "./scoped-credentials";
 import {NamedVaultEntries} from "./named-vault";
@@ -169,6 +170,16 @@ export class SavedBrowserLogins {
             // credentials. No live request, cookie or password leaves the process.
             const cached=request.method()==="GET"&&!request.isNavigationRequest()?current.publicResources.get(publicResourceKey(request.url())):undefined;
             if(cached)return route.fulfill({status:200,...cached});
+            if (!request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+              const asset = protectedBootstrapAsset({
+                frameUrl: page.url(), url: request.url(), method: request.method(),
+                resourceType: request.resourceType(), mainFrame: true, hasBody: request.postData() !== null,
+              });
+              if (asset && protectedRequestAllowed(page, request, current.origin, new Set([asset.url.origin]))) {
+                const resource = await fetchProtectedBootstrapAsset(asset);
+                if (resource) return route.fulfill({ status: 200, ...resource });
+              }
+            }
             return route.abort();
           }
           return route.continue();

@@ -137,7 +137,13 @@ Redirect hops and embedded frame navigation remain subject to the guard.
 Unsupported worker targets are closed rather than resumed; failed inspection
 closes the protected context. Pre-login public resources may be replayed locally
 from the bounded session cache instead of making new third-party requests after
-credential entry.
+credential entry. Zoho Mail EU also bootstraps from its public static CDN after
+login. A narrow, cookie-free HTTPS fetch can provide its public scripts and CSS
+to the top-level mail page: only query-free GETs under
+`https://static.zohocdn.com/zmail/` qualify, with a public DNS address, no redirects,
+bounded response size/time, and a matching MIME type. Browser cookies, browser
+headers and request bodies are not forwarded, CDN cookies are not retained, and
+this does not grant the CDN navigation, credential, WebSocket, or API access.
 
 Protected screenshots and frame capture require the deployed credential service to include the screenshot handler, not just an updated web app. After updating its immutable code, restart that service during a coordinated refresh of protected tabs; keep its existing encryption key and state directory. Unsupported downloads, file transfers and batches remain blocked.\n\nThe protected browser exposes a single page. Links and forms targeting a new window, including scripted `window.open`, continue in that already guarded page. This preserves native SSO cookies, redirects and form bodies instead of silently closing the new window. It does not expand allowed origins or bypass request/redirect checks. An unapproved cross-origin link returns `navigation_blocked`; add the reviewed exact SSO destination to the operator-owned return-origin configuration before starting a fresh session.
 
