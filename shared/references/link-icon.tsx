@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, ClipboardList, PanelsTopLeft, FileText, Workflow, CircleDot, Globe, Puzzle, Terminal, Brain, MessageSquare, File, Link2, Mail, Users } from "lucide-react";
+import { CalendarDays, ClipboardList, PanelsTopLeft, FileText, Workflow, CircleDot, Globe, Puzzle, Terminal, Brain, MessageSquare, File, Link2, Mail, Monitor, Users } from "lucide-react";
 import { parseInternalLink } from "@/shared/references/internal-link";
 import { parseReferenceLink } from "@/shared/references/reference-link";
 import { parseWorkspaceFileLink } from "@/shared/attachments/workspace-file-link";
@@ -13,7 +13,7 @@ import { usePublicMarkdownShare } from "@/shared/sharing/public-markdown-context
 import { cn } from "@/shared/ui/utils";
 
 const icons = { skill: Puzzle, "calendar-event":CalendarDays, plan: ClipboardList, canvas: PanelsTopLeft, note: FileText, automation: Workflow, issue: CircleDot,
-  browser: Globe, terminal: Terminal, memory: Brain, chat: MessageSquare, file: File, subagent: Users };
+  browser: Globe, terminal: Terminal, memory: Brain, chat: MessageSquare, file: File, device: Monitor, subagent: Users };
 const pending = new Map<string, Promise<string | null>>();
 function loadNoteIcon(id: string,kind:string) {
   const url = "/api/internal-link-preview?" + new URLSearchParams({ kind, id, view: "icon" });

@@ -18,6 +18,8 @@ import type { ReferenceResult } from "../../shared/references/reference-search";
 import { canAccessChat } from "@/server/projects/project-access";
 import { runSearch } from "@/server/chats/chat-search-engine";
 import { listSkillReferences } from "@/server/skills/skill-reference";
+import { listRemoteClients } from "@/server/devices/remote-clients";
+import { deviceReference } from "@/server/devices/device-reference";
 
 /** Initialize through the same module graph used by collection; avoid duplicate TS module loads. */
 export function initializeReferenceSearch(){initializeReferenceIndex(getDatabase());}
@@ -190,6 +192,13 @@ export async function collectReferences(input: {ownerId:string; query:string; ki
   if (includes("skill")) {
     check();
     for (const item of listSkillReferences(ownerId, currentChatId || undefined, input.projectId)) push(item, item.id);
+  }
+  if (includes("device") && !getChatMetadata(currentChatId, ownerId)?.incognito) {
+    for (const client of listRemoteClients(ownerId)) {
+      check();
+      const item = deviceReference(client);
+      if (item) push(item, client.hostname || "");
+    }
   }
   if(includes("calendar-event")&&!getChatMetadata(currentChatId,ownerId)?.incognito){
     for(const item of searchCalendarReferences(ownerId,query,perKindLimit,check))push(item);

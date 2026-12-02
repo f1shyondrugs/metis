@@ -81,12 +81,14 @@ test("project hub uses clickable tiles that open bulky sections in a modal and k
   assert.match(homeSource, /data-slot="project-home-tiles"/);
   assert.match(homeSource, /data-project-home-tile=\{id\}/);
   assert.match(homeSource, /id="instructions"/);
+  assert.match(homeSource, /id="rules"/);
   assert.match(homeSource, /id="memory"/);
   assert.match(homeSource, /id="skills"/);
   assert.match(homeSource, /id="files"/);
   assert.match(homeSource, /data-slot="project-home-panel-dialog"/);
   assert.match(homeSource, /<Dialog open onOpenChange=/);
   assert.match(homeSource, /data-project-home-panel="instructions"/);
+  assert.match(homeSource, /data-project-home-panel="rules"/);
   assert.match(homeSource, /data-project-home-panel="memory"/);
   assert.match(homeSource, /data-project-home-panel="skills"/);
   assert.match(homeSource, /data-project-home-panel="files"/);

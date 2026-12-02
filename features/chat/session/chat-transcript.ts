@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { projectClaudeSessionTranscript } from "@/shared/contracts/claude-session-transcript";
+import { projectCursorCliTranscript } from "@/shared/contracts/cursor-cli-transcript";
 import { CODEX_JSONL_MAX_BYTES, convertCodexChatText, PORTABLE_CHAT_TRANSCRIPT_FORMAT } from "../../../shared/contracts/codex-chat-transcript.mjs";
 
 export const MAX_TRANSCRIPT_JSON_BYTES = 4 * 1024 * 1024;
@@ -16,12 +18,12 @@ export type PortableChatTranscript = z.infer<typeof chatTranscriptSchema>;
 
 function localTranscriptKind(name: string) {
   const normalized = name.toLowerCase();
-  return normalized.endsWith(".jsonl") ? "codex" : normalized.endsWith(".json") ? "metis" : null;
+  return normalized.endsWith(".jsonl") ? "codex" : normalized.endsWith(".json") ? "json" : null;
 }
 
 export function localChatTranscriptMaxBytes(name: string): number | null {
   const kind = localTranscriptKind(name);
-  return kind === "codex" ? CODEX_JSONL_MAX_BYTES : kind === "metis" ? MAX_TRANSCRIPT_JSON_BYTES : null;
+  return kind === "codex" ? CODEX_JSONL_MAX_BYTES : kind === "json" ? MAX_TRANSCRIPT_JSON_BYTES : null;
 }
 
 /** Raw rollouts stay in the local preview; only this validated text document is submittable. */
@@ -30,9 +32,18 @@ export function parseLocalChatTranscript(fileName: string, source: string): Port
   const maxBytes = localChatTranscriptMaxBytes(fileName);
   if (!kind || !maxBytes || source.length > maxBytes) return null;
   try {
-    if (kind === "metis" && bytes(source) > maxBytes) return null;
-    const input: unknown = kind === "codex" ? convertCodexChatText(source) : JSON.parse(source);
-    const result = chatTranscriptSchema.safeParse(input);
+    if (kind === "json" && bytes(source) > maxBytes) return null;
+    let input: unknown;
+    if (kind === "codex") {
+      try { input = convertCodexChatText(source); }
+      catch {
+        const cursor = projectCursorCliTranscript(source);
+        if (!cursor) return null;
+        input = { format: PORTABLE_CHAT_TRANSCRIPT_FORMAT, ...cursor };
+      }
+    } else input = JSON.parse(source.replace(/^\uFEFF/u, ""));
+    const claude = Array.isArray(input) ? projectClaudeSessionTranscript(input) : null;
+    const result = chatTranscriptSchema.safeParse(claude ? { format: PORTABLE_CHAT_TRANSCRIPT_FORMAT, ...claude } : input);
     return result.success ? result.data : null;
   } catch { return null; }
 }

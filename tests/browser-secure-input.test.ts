@@ -171,6 +171,21 @@ test("real HTTPS browser: secure input, encrypted save, automatic per-owner/per-
   // origins approved when the private context was first created.
   await assert.rejects(call("action",{action:"navigate",url:"https://other.test/after-sso"},false,"unseeded","late-selection"));
   for(const value of [...Object.values(identity),email])assert(!fs.readFileSync(database).includes(Buffer.from(value)));
+
+  // An authenticated owner can view/resize the exact private page. Passive
+  // reconnects must not keep it alive, or turn the preview into an action API.
+  let shift=14*60_000;
+  t.mock.method(Date,"now",()=>realNow()+shift);
+  try {
+    await assert.rejects(call("owner_preview",{action:"screenshot"},false,"unseeded","late-selection"));
+    await assert.rejects(call("owner_preview",{action:"navigate",url:ssoStart},true,"unseeded","late-selection"));
+    await call("owner_preview",{action:"resize",width:800,height:600},true,"unseeded","late-selection");
+    const preview=await call("owner_preview",{action:"screenshot"},true,"unseeded","late-selection");
+    assert.equal(Buffer.from(String(preview.screenshot),"base64").subarray(0,2).toString("hex"),"ffd8");
+    shift=16*60_000;
+    await assert.rejects(call("owner_preview",{action:"screenshot"},true,"unseeded","late-selection"),
+      error => error instanceof Error && "code" in error && error.code==="session_unavailable");
+  } finally { t.mock.restoreAll(); }
 });
 
 test("internal bearer is insufficient to forge authenticated user browser actions",()=>{

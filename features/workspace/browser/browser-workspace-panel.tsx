@@ -340,7 +340,10 @@ export function BrowserWorkspacePanel({ browserState, browserCommands, workspace
                     />
                     <BrowserAgentPointer ref={browserAgentPointerRef} />
                     {browserPhase === "loading" ? <BrowserPageSkeleton /> : null}
-                    {browserPhase === "empty" ? <BrowserPageEmpty /> : null}
+                    {browserPhase === "empty" ? <BrowserPageEmpty
+                      protectedEnded={browserCommands.browserSessionStatus === "protected-ended"}
+                      reopen={browserCommands.browserSessionStatus === "inactive" && /^https?:\/\//i.test(browserUrl) ? () => navigateBrowser(browserUrl) : undefined}
+                    /> : null}
                   </div>
                   <BrowserFrameIndicator updatedAtRef={browserFrameUpdatedAtRef} />
                 </div>

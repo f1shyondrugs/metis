@@ -1,4 +1,5 @@
 import {resolveAutomationReference} from "../automations/automation-reference";
+import { resolveDeviceReference } from "../devices/device-reference";
 import {resolveCalendarReference} from "../calendar/reference";
 import { projectRole } from "@/server/projects/project-access";
 import { getChatMetadata, getChatNotePins, getGlobalModelSettings } from "@/server/db/db-store";
@@ -65,6 +66,7 @@ export function resolveReferences(
         return skill ? { ...skill, source: "explicit" } : null;
       }
       if(reference.kind==="automation")return chat.incognito?null:resolveAutomationReference(resolvedOwnerId,reference.id);
+      if (reference.kind === "device") return chat.incognito ? null : resolveDeviceReference(resolvedOwnerId, reference.id);
       if(reference.kind==="calendar-event")return chat.incognito?null:resolveCalendarReference(resolvedOwnerId,reference.id);
       if (reference.kind !== "note") return { ...reference, source: reference.source || "explicit" };
       const note = accessibleNotes.get(reference.id) || getNote(reference.id, resolvedOwnerId, { chatId });

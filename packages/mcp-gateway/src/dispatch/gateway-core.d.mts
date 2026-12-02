@@ -18,6 +18,7 @@ export type GatewayToolResult = {
 
 export declare const tools: GatewayTool[];
 export declare function modeToolCategory(name: string): string | undefined;
+export declare function runtimeModeRequiresApproval(runtimeMode: string, toolCategory: string | undefined): boolean;
 
 export declare function visibleToolsForContext(...args: unknown[]): unknown;
 

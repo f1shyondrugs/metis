@@ -14,6 +14,7 @@ if (!globalThis.AsyncLocalStorage) {
 const { browserLoginRequest } = await importServerModule("./server/workspaces/browser-login-client.ts");
 const { ProtectedBrowserRouting } = await importServerModule("./server/auth/protected-browser-routing.ts");
 const { ProtectedLoginError, protectedLoginFailure } = await importServerModule("./server/auth/protected-login-errors.ts");
+const { isBrowserCapacityError } = await importServerModule("./server/workspaces/browser-capacity.ts");
 const { createNotebookPresenceServer } = await importServerModule("./server/notebooks/notebook-presence-server.ts");
 const { createNoteCollaborationServer, handleNoteCollaborationConnection } = await importServerModule("./server/notebooks/note-collaboration-server.ts");
 const { verifyBrowserUserAction } = await importServerModule("./server/workspaces/browser-user-capability.ts");
@@ -26,6 +27,7 @@ const { getAuthenticatedUser } = await importServerModule("./server/auth/auth.ts
 const { updateChatOffThread } = await importServerModule("./server/chats/chat-page-loader.ts");
 const {
   captureBrowserFrame,
+  browserIdleSweepMs,
   closeBrowserSession,
   cleanupBrowserSessions,
   performBrowserAction,
@@ -72,7 +74,6 @@ noteWebsocketServer.on("error",error=>logError({level:"error",source:"ws",messag
 const browserStreamSubscribers = new Map();
 const browserContextSignatures = new Map();
 const MAX_BROWSER_CONTEXT_SIGNATURES = 2_000;
-let lastBrowserCleanupAt = 0;
 let browserCleanupInFlight = null;
 // Action-driven stream fanout. This also catches steps inside browser_batch, so
 // the sidebar advances while a long form is being completed instead of only
@@ -85,6 +86,13 @@ browserEvents.on("browser-event", (event) => {
   for (const notify of subscribers) {
     Promise.resolve(notify(event)).catch(() => undefined);
   }
+});
+
+browserEvents.on("browser-session-inactive", ({ ownerId, chatId }) => {
+  const key = `${ownerId}:${chatId}`;
+  browserContextSignatures.delete(key);
+  if (protectedBrowserRouting.has(ownerId, chatId)) return;
+  for (const notify of browserStreamSubscribers.get(key) || []) notify({ inactive: true });
 });
 
 function streamUrl(request) {
@@ -164,14 +172,11 @@ async function performSharedBrowserAction(userId, chatId, action) {
       if(protectedBrowserRouting.has(userId,chatId)&&!["screenshot","snapshot","extract_text","form_state"].includes(action.action))notifyProtectedBrowserStreams(userId,chatId);
       return result;
     }
-    const ordinary=await performBrowserAction(userId,chatId,{action:"select_tab",source:action.source});
-    await persistBrowserContext(userId,chatId,ordinary);
-    return ordinary;
-  }
-  const now = Date.now();
-  if (now - lastBrowserCleanupAt > 60_000) {
-    lastBrowserCleanupAt = now;
-    await cleanupBrowserSessions();
+    try {
+      const ordinary = await getBrowserAgentContext(userId,chatId);
+      await persistBrowserContext(userId,chatId,ordinary);
+      return ordinary;
+    } catch { return {closed:true}; }
   }
   if (action.action === "close") {
     await closeBrowserSession(userId, chatId);
@@ -182,6 +187,8 @@ async function performSharedBrowserAction(userId, chatId, action) {
   // Owner URLs/titles must not re-enter provider context through chat references.
   const agentContext = action.source === "user" ? await getBrowserAgentContext(userId, chatId).catch(() => null) : result;
   if (agentContext) await persistBrowserContext(userId, chatId, agentContext);
+  // A newly opened blank tab may not emit a navigation event just yet.
+  for (const notify of browserStreamSubscribers.get(`${userId}:${chatId}`) || []) notify({ tabId: result.tabId });
   return result;
 }
 
@@ -218,9 +225,13 @@ async function handleBrowserEngine(request, response) {
     });
     response.end(JSON.stringify(result));
   } catch (error) {
-    response.writeHead(400, { "Content-Type": "application/json" });
-    response.end(JSON.stringify({
-      ...(error instanceof ProtectedLoginError ? protectedLoginFailure(error) : {error: error instanceof Error ? error.message : "Browser action failed"}),
+    // tsx and the bundled server can load different class instances. Only the
+    // stable, internal error code crosses this process/transport boundary.
+    const status = isBrowserCapacityError(error) ? 429 : error?.code === "browser_inactive" ? 409 : 400;
+    response.writeHead(status, { "Content-Type": "application/json", ...(status === 429 && { "Retry-After": "2" }) });
+    response.end(JSON.stringify(error instanceof ProtectedLoginError ? protectedLoginFailure(error) : {
+      error: error instanceof Error ? error.message : "Browser action failed",
+      ...((status === 429 || status === 409) && { code: error.code }),
     }));
   }
 }
@@ -228,10 +239,23 @@ async function handleBrowserEngine(request, response) {
 async function sendFrame(socket, context, tabId, quality, streamState, includeMetadata = false) {
   if (socket.readyState !== 1 || socket.bufferedAmount > 2_000_000 || streamState.awaitingAck) return tabId;
   const protectedSession=protectedBrowserRouting.has(context.userId,context.chatId) || tabId === "protected";
-  const frame = protectedSession
-    ? await protectedBrowserRouting.captureFrame(context.userId,context.chatId,quality)
-    : await captureBrowserFrame(context.userId, context.chatId, tabId, quality, includeMetadata);
+  let frame;
+  try {
+    frame = protectedSession
+      ? await protectedBrowserRouting.captureFrame(context.userId,context.chatId,quality)
+      : await captureBrowserFrame(context.userId, context.chatId, tabId, quality, includeMetadata);
+  } catch (error) {
+    if (!protectedSession || error?.code !== "session_unavailable") throw error;
+  }
   if (socket.readyState !== 1) return;
+  if (!frame) {
+    const status = protectedSession ? "protected-ended" : "inactive";
+    if (streamState.sessionStatus !== status) socket.send(JSON.stringify({ type: "session", status }));
+    streamState.sessionStatus = status;
+    streamState.metadataKey = "";
+    return null;
+  }
+  streamState.sessionStatus = "live";
   if (includeMetadata) {
     const metadataKey = JSON.stringify({
       tabId: frame.tabId,
@@ -278,12 +302,13 @@ websocketServer.on("connection", async (socket, request, context, options) => {
   let acknowledgementTimer = null;
   let initialFrameSent = false;
   let initialCaptureRetries = 0;
+  let desiredViewport = options.width && options.height ? {width:options.width,height:options.height} : null;
   const streamState = { metadataKey: "", frameAck: options.frameAck === true, sequence: 0, awaitingAck: 0 };
   const fps = Math.max(1, Math.min(Number(options.fps) || 5, 30));
   const quality = Math.max(35, Math.min(Number(options.quality) || 70, 90));
   const realtime = options.realtime !== false;
   const scheduleNextFrame = () => {
-    if (stopped || timer || streamState.awaitingAck) return;
+    if (stopped || timer || streamState.awaitingAck || (streamState.sessionStatus && streamState.sessionStatus !== "live" && !pendingPush)) return;
     timer = setTimeout(async () => {
       timer = null;
       await push();
@@ -303,9 +328,21 @@ websocketServer.on("connection", async (socket, request, context, options) => {
     pendingPush = pendingMetadata = false;
     inFlight = true;
     try {
+      if (desiredViewport) {
+        const {width,height} = desiredViewport;
+        if (protectedBrowserRouting.has(context.userId,context.chatId) || tabId === "protected") {
+          try {
+            await protectedBrowserRouting.resizePreview(context.userId,context.chatId,width,height);
+            desiredViewport = null;
+          } catch (error) {
+            if (error?.code !== "session_unavailable") throw error;
+          }
+        } else if (await setBrowserViewport(context.userId,context.chatId,width,height)) desiredViewport = null;
+      }
       const sentTabId = await sendFrame(socket, context, tabId, quality, streamState, nextMetadata);
       if (sentTabId !== undefined && !stopped) {
-        tabId = sentTabId;
+        if (sentTabId !== null) tabId = sentTabId;
+        if (sentTabId === null && streamState.sessionStatus === "protected-ended") tabId = undefined;
         initialFrameSent = true;
         if (startupTimer) clearTimeout(startupTimer);
         startupTimer = null;
@@ -355,6 +392,12 @@ websocketServer.on("connection", async (socket, request, context, options) => {
   const notify = (event) => {
     if (stopped) return;
     if (event?.tabId) tabId = event.tabId;
+    if (event?.inactive) {
+      // The ensuing lookup reports inactivity without reopening anything.
+      if (acknowledgementTimer) clearTimeout(acknowledgementTimer);
+      acknowledgementTimer = null;
+      streamState.awaitingAck = 0;
+    }
     streamState.metadataKey = "";
     if (streamState.awaitingAck) {
       pendingPush = pendingMetadata = true;
@@ -428,7 +471,9 @@ websocketServer.on("connection", async (socket, request, context, options) => {
         height: message.height,
       });
       if (stopped || socket.readyState !== 1) return;
+      if (result.closed) { notify({inactive:true}); return; }
       tabId = result.tabId;
+      streamState.sessionStatus = "live";
       socket.send(JSON.stringify({
         type: "meta",
         tabId: result.tabId,
@@ -452,11 +497,6 @@ websocketServer.on("connection", async (socket, request, context, options) => {
   // Close only the image socket so the client can reconnect to the same tabs.
   startupTimer = setTimeout(() => failStream(new Error("Browser image startup timed out")), 30_000);
   try {
-    if (options.width && options.height) {
-      if(protectedBrowserRouting.has(context.userId,context.chatId)||tabId==="protected"){
-        await protectedBrowserRouting.action(context.userId,context.chatId,{action:"resize",tabId:"protected",width:options.width,height:options.height});
-      }else await setBrowserViewport(context.userId, context.chatId, options.width, options.height);
-    }
     await push(true);
   } catch (error) {
     failStream(error);
@@ -506,7 +546,7 @@ const browserCleanupTimer = setInterval(() => {
     .finally(() => {
       browserCleanupInFlight = null;
     });
-}, 60_000);
+}, browserIdleSweepMs);
 browserCleanupTimer.unref?.();
 
 const server = http.createServer(async (request, response) => {

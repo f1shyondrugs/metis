@@ -1,4 +1,5 @@
 import {resolveAutomationReference} from "../automations/automation-reference";
+import { resolveDeviceReference } from "../devices/device-reference";
 import {resolveCalendarReference} from "../calendar/reference";
 import {
   getChatMetadata,
@@ -193,6 +194,10 @@ export function resolveScopeReferences(
         return skill ? { ...skill, source: "explicit" } : null;
       }
       if(reference.kind==="automation"){const resolved=incognito?null:resolveAutomationReference(ownerId,reference.id);return resolved?{...resolved,source:"explicit"}:null;}
+      if (reference.kind === "device") {
+        const device = incognito ? null : resolveDeviceReference(ownerId, reference.id);
+        return device ? { ...device, detail: device.detail + "; target client:" + device.id + " (subject to normal device permissions)" } : null;
+      }
       if(reference.kind==="calendar-event"){
         if(incognito)return null;const resolved=resolveCalendarReference(ownerId,reference.id);return resolved?{...resolved,source:"explicit"}:null;
       }

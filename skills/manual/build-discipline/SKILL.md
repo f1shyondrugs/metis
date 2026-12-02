@@ -1,7 +1,8 @@
 ---
 name: build-discipline
 description: "L3 engineering discipline for Metis build tasks: plan-first, skills-first, proven libraries, no-AI-slop checks, verify-before-claim. Use for any /build or implementation task."
-priority: high
+metadata:
+  priority: high
 ---
 
 # Build Discipline — L3 Standard
@@ -58,8 +59,16 @@ A claim without evidence is a defect. After implementation:
   test command) and cite the real output.
 - If verification fails, say so plainly and fix it — don't restate the claim
   louder.
-- Deploy/restart claims need artifact evidence: BUILD_ID mtime, service
-  ActiveEnterTimestamp, HTTP status — not exit codes alone.
+- Deploy/restart claims need artifact identity, actual serving process or
+  document root, and a live check of the changed flow — not exit codes alone.
+- A separate static website may use an atomic publisher without restarting any
+  service. If its documented publisher expects checkout-relative export/build
+  inputs, an authorized private Linux mount namespace can bind the checked
+  worktree's exact inputs read-only over those paths during publication. Keep
+  the documented publisher and live root unchanged; verify mount isolation,
+  prior release/rollback, public build ID and routes, and unchanged application
+  service generation. Do not use this for an app slot, release broker, or to
+  work around host policy.
 
 ## 5. Parallelism (L3 speed trick)
 
@@ -74,5 +83,5 @@ ALL of these, or it is not done:
 1. Implemented exactly the requested scope
 2. Type check + relevant tests executed and green (cite output)
 3. Verification ledger clean (`verify_work` / equivalent real command)
-4. If deployed: service restarted AND artifact-verified
+4. If deployed: live artifact and changed flow verified; only restart a service if its documented release requires it
 5. Report states what was verified — and what was NOT tested

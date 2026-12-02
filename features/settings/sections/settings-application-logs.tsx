@@ -16,7 +16,7 @@ type Log = ReturnType<typeof queryAccountErrorLogSummary>[number] | Awaited<Retu
 type Snapshot = { state: "loading" } | { state: "error" } | { state: "ready"; logs: Log[] };
 const sourceLabel = {
   frontend: "Web client", api: "Web API", worker: "Runtime worker",
-  ws: "WebSocket", telegram: "Telegram", browser: "Browser tools", system: "System", "remote-audit": "Remote device operations", "agent-runs": "Agent run outcomes",
+  ws: "WebSocket", telegram: "Telegram", browser: "Browser tools", system: "System", "remote-audit": "Remote device operations", "agent-runs": "Agent run outcomes", "automation-runs": "Automation run outcomes",
 } satisfies Record<AccountLogSource, string>;
 const levelLabel = { error: "Error", warn: "Warning", info: "Info" } satisfies Record<ErrorLogLevel, string>;
 const hostLabel = { "update-history": "Update history", "package-updater": "Package updater" };
@@ -133,7 +133,7 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
       <p className="max-w-prose text-sm text-muted-foreground">
         {host
           ? "Server update history and package updater diagnostics. This view does not include account events or host service logs."
-          : "Agent run outcomes, remote device operations, and reports from the web client, API, worker, and other sources attributed to your account."}
+          : "Agent and automation run outcomes, remote device operations, and reports from the web client, API, worker, and other sources attributed to your account."}
         {" "}Showing up to 50 events from the last 7 days.
       </p>
       <div className="flex flex-wrap items-end gap-3">

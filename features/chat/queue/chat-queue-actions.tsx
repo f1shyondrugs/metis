@@ -49,7 +49,7 @@ type createChatQueueActionsBindings = {
   inputCommitTimerRef: React.RefObject<number>;
   setInput: React.Dispatch<React.SetStateAction<string>>;
   setPendingFiles: (next: import("@/shared/contracts/chat-client").PendingFile[] | ((previous: import("@/shared/contracts/chat-client").PendingFile[]) => import("@/shared/contracts/chat-client").PendingFile[])) => void;
-  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: "canvas" | "plan" | "terminal" | "browser" | "memory" | "chat" | "file" | "note" | "issue" | "calendar-event" | "automation" | "skill" | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
   setSlashMenu: React.Dispatch<React.SetStateAction<{ trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null>>;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   draggedQueueId: string | null;

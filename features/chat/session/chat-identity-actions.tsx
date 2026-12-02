@@ -19,7 +19,7 @@ type createChatIdentityActionsBindings = {
   setIncognito: React.Dispatch<React.SetStateAction<boolean>>;
   setReferences: (next: import("@/shared/contracts/chat-client").ReferenceItem[] | ((current: import("@/shared/contracts/chat-client").ReferenceItem[]) => import("@/shared/contracts/chat-client").ReferenceItem[])) => void;
   setReferenceText: React.Dispatch<React.SetStateAction<string>>;
-  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: "canvas" | "plan" | "terminal" | "browser" | "memory" | "chat" | "file" | "note" | "issue" | "calendar-event" | "automation" | "skill" | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
   creatingChatRef: React.RefObject<Promise<string | null> | null>;
   stateRef: React.RefObject<ChatSessionSnapshotState>;
   modeId: string;

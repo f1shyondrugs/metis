@@ -1,4 +1,5 @@
 "use client";
+import { retainComposerDraftReferences } from "@/shared/references/composer-references";
 import type { ReferenceItem } from "@/shared/contracts/chat-client";
 
 
@@ -23,8 +24,7 @@ export function createChatGoalActions({
     const chatId = expectedChatId ?? (goal ? await ensureChatId() : null);
     if (!chatId && goal) throw new Error("Could not create a chat for this goal.");
     if (activeChatIdRef.current !== chatId) throw new Error("The chat changed. Open /goal in the current chat.");
-    const goalReferences = goal ? [...new Map(candidates
-      .filter(reference => goal.includes(`@${reference.label}`))
+    const goalReferences = goal ? [...new Map(retainComposerDraftReferences(goal, candidates)
       .map(reference => [JSON.stringify([reference.kind, reference.id]), reference] as const)).values()].slice(0, 20) : [];
     if (chatId) {
       // This patch owns only goal metadata. Other tabs may edit the draft,

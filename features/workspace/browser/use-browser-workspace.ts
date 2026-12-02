@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { MAX_ATTACHMENTS } from "@/shared/attachments/upload-limits";
 import { startUpload, waitForUpload } from "@/shared/attachments/background-uploads";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { KeyboardEvent, useEffect } from "react";
+import { KeyboardEvent, useEffect, useState } from "react";
 import { createBrowserFramePresenter } from "@/features/workspace/browser/browser-frame-presenter";
 import { fitBrowserFrame } from "@/features/workspace/browser/browser-tab-presentation";
 import type { RefObject } from "react";
@@ -29,6 +29,7 @@ export function useBrowserWorkspace({ browserState, loadingChatId, activeChatId,
   workspaceFullscreen: boolean;
   workspaceWidth: number;
 }) {
+  const [browserSessionStatus, setBrowserSessionStatus] = useState<"inactive" | "protected-ended" | null>(null);
   const {
     browserHasFrameRef,
     setBrowserHasFrame,
@@ -78,6 +79,7 @@ export function useBrowserWorkspace({ browserState, loadingChatId, activeChatId,
   } = browserState;
 
   function markBrowserFrameVisible() {
+    setBrowserSessionStatus(null);
     if (!browserHasFrameRef.current) {
       browserHasFrameRef.current = true;
       setBrowserHasFrame(true);
@@ -130,6 +132,7 @@ export function useBrowserWorkspace({ browserState, loadingChatId, activeChatId,
       const data = await readJsonResponse<{ error?: string; screenshot?: string; url?: string; tabId?: string; tabs?: BrowserTab[]; viewport?: { width: number; height: number } }>(response);
       if (!response.ok) throw new Error(data.error || "Browser action failed");
       if (activeChatIdRef.current !== chatId) return null;
+      if (data.tabId) setBrowserSessionStatus(null);
       if (data.screenshot) showBrowserScreenshot(`data:image/jpeg;base64,${data.screenshot}`);
       if (data.tabs) setBrowserTabs(data.tabs);
       if (data.tabId) setActiveBrowserTabId(data.tabId);
@@ -357,6 +360,8 @@ export function useBrowserWorkspace({ browserState, loadingChatId, activeChatId,
   const browserStreamVisible = workspaceOpen && workspaceMounted && workspaceTab === "browser" &&
     !accountView && !calendarOpen && !notesOpen && !automationsOpen && !projectHomeId && browserDocumentVisible;
 
+  useEffect(() => { setBrowserSessionStatus(null); }, [activeChatId]);
+
   useEffect(() => {
     if (!browserStreamVisible || !browserEnabled || !activeChatId || loadingChatId) return;
     const screenshotNode = browserScreenshotRef.current;
@@ -387,10 +392,24 @@ export function useBrowserWorkspace({ browserState, loadingChatId, activeChatId,
         if (disposed || browserSocketRef.current !== socket) return;
         if (typeof event.data === "string") {
           try {
-            const message = JSON.parse(event.data) as { type?: string; sequence?: number; url?: string; tabId?: string; activeTabId?: string; title?: string; viewport?: { width: number; height: number }; tabs?: BrowserTab[]; message?: string };
+            const message = JSON.parse(event.data) as { type?: string; sequence?: number; url?: string; tabId?: string; activeTabId?: string; title?: string; viewport?: { width: number; height: number }; tabs?: BrowserTab[]; message?: string; status?: string };
             if (message.type === "frame") {
               frameSequence = Number.isSafeInteger(message.sequence) && message.sequence! > 0 ? message.sequence : undefined;
+            } else if (message.type === "session" && (message.status === "inactive" || message.status === "protected-ended")) {
+              const protectedEnded = message.status === "protected-ended";
+              setBrowserSessionStatus(current => protectedEnded || current === "protected-ended" ? "protected-ended" : "inactive");
+              clearBrowserFrame();
+              browserLoadingRef.current = false;
+              setBrowserLoading(false);
+              if (protectedEnded) {
+                browserUrlRef.current = "";
+                setBrowserUrl("");
+                setBrowserInput("");
+              }
+              setActiveBrowserTabId("browser-1");
+              setBrowserTabs([{ id: "browser-1", title: "New tab", url: "" }]);
             } else if (message.type === "meta") {
+              setBrowserSessionStatus(null);
               const url = message.url === "about:blank" ? "" : (message.url || "");
               if (url !== browserUrlRef.current) {
                 browserUrlRef.current = url;
@@ -495,6 +514,7 @@ export function useBrowserWorkspace({ browserState, loadingChatId, activeChatId,
     };
   }, [browserViewport.height, browserViewport.width, workspaceFullscreen, workspaceTab, workspaceWidth]);
   return {
+    browserSessionStatus,
     navigateBrowser,
     uploadFilesToBrowser,
     beginBrowserLoading,

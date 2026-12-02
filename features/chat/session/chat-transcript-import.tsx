@@ -27,7 +27,7 @@ export function ChatTranscriptImport({ onImported, renderTrigger }: { onImported
     setError("");
     if (!file) return;
     const limit = localChatTranscriptMaxBytes(file.name);
-    if (!limit) { setError("Choose a Metis .json or Codex .jsonl file."); return; }
+    if (!limit) { setError("Choose Metis or Claude Code .json, or Codex or Cursor CLI .jsonl."); return; }
     if (file.size > limit) { setError("This file exceeds the " + limit / 1024 / 1024 + " MiB limit."); return; }
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
@@ -62,7 +62,7 @@ export function ChatTranscriptImport({ onImported, renderTrigger }: { onImported
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Import transcript</DialogTitle>
-          <DialogDescription>Choose a Metis text transcript or a Codex rollout. Review the extracted text locally, including any private details. Only the reviewed text is sent when you confirm. No agent run will start.</DialogDescription>
+          <DialogDescription>Choose a Metis transcript, a Codex rollout, a completed Cursor CLI stream, or Claude Code session messages exported with the Agent SDK. Review the extracted text locally before importing. Only the reviewed text is sent when you confirm. No agent run will start.</DialogDescription>
         </DialogHeader>
         <label className="grid gap-2 text-sm">
           Transcript file (.json or .jsonl)

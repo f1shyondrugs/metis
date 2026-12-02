@@ -171,7 +171,7 @@ export function ComposerCommandPicker({ scope, query, rows, index, inputRef, onQ
   const number = scope?.number?.parameter.customNumber;
   const numericHelp = number ? "Enter a whole number from " + number.min.toLocaleString("en-US") + " to " + number.max.toLocaleString("en-US") : undefined;
   return <PickerFrame id={COMMAND_LIST_ID} optionIdPrefix={COMMAND_OPTION_PREFIX} inputRef={inputRef}
-    index={index} count={rows.length} query={query} scope={scope?.label} scopePath={scope?.scopePath} trigger="/" heading="Commands" label="Slash commands"
+    index={index} count={rows.length} query={query} scope={scope?.label} label="Slash commands"
     title={number ? "Enter " + (scope?.label || "value").toLowerCase() : scope ? "Search " + scope.label.toLowerCase() : "Search commands"}
     numeric={Boolean(number && !number.allowMagnitudeSuffix)} onQuery={onQuery} onKeyDown={onKeyDown} onBack={onBack} backLabel="Back"
     status={!rows.length ? <p role="status" className="px-2.5 py-4 text-center text-xs text-muted-foreground">

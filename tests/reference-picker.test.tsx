@@ -9,7 +9,8 @@ const props={id:"picker",kind:null,query:"",results:[],loading:false,indexing:fa
 test("the shared picker offers all categories before searching and exposes accessible result selection",()=>{
  const categories=renderToStaticMarkup(<ReferencePicker {...props}/>);
  assert.equal((categories.match(/role="option"/g)||[]).length,REFERENCE_KINDS.length);
- assert.match(categories,/Search context/);assert.doesNotMatch(categories,/Searching/);
+ assert.match(categories,/Search context/);assert.doesNotMatch(categories,/>Context<|Searching/);
+ assert.match(categories,/aria-label="Devices"/);assert.match(categories,/@devices/);
  const results=renderToStaticMarkup(<ReferencePicker {...props} query="Launch" results={[{kind:"note",id:"child",label:"Launch checklist",detail:"Project / Parent / Subfile"}]}/>);
  assert.match(results,/title="Project \/ Parent \/ Subfile"/);
  assert.match(results,/aria-describedby="picker-option-0-detail"/);

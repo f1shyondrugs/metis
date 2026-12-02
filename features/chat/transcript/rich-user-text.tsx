@@ -9,6 +9,7 @@ import { internalLinkNavigation, parseInternalLink } from "@/shared/references/i
 import { parseWorkspaceFileLink } from "@/shared/attachments/workspace-file-link";
 import { isFileUrl } from "@/shared/attachments/file-types";
 import { parseRichUserText } from "@/shared/references/user-text-links";
+import { composerReferenceLabel, composerReferenceLabels } from "@/shared/references/composer-references";
 import { ReferenceLink } from "@/shared/references/reference-link-view";
 import { parseReferenceLink } from "@/shared/references/reference-link";
 import type { ReferenceResult } from "@/shared/references/reference-search";
@@ -97,19 +98,16 @@ export const RichUserText = memo(function RichUserText({
   content: string;
   references?: Reference[];
 }) {
-  const labels = references
-    .map((reference) => reference.label.trim())
-    .filter(Boolean)
-    .sort((a, b) => b.length - a.length);
+  const labels = references.flatMap(composerReferenceLabels).filter(Boolean);
   const parts = parseRichUserText(content, labels);
 
   return (
     <>
       {parts.map((part, index) => {
         if (part.kind === "mention") {
-          const reference = references.find(
-            (item) => `@${item.label.trim()}` === part.text,
-          );
+          const label = part.text.slice(1);
+          const reference = references.find(item => composerReferenceLabel(item) === label)
+            ?? references.find(item => item.label.trim() === label);
           return reference?.kind && reference.id
             ? <ReferenceLink key={index} reference={reference as ReferenceResult}>{part.text}</ReferenceLink>
             : <span key={index}>{part.text}</span>;

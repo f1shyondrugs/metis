@@ -31,6 +31,18 @@ test("all category shortcuts accept space or colon queries, case insensitive",()
   assert.deepEqual(resolveReferenceQuery("term","chat"),{kind:"chat",query:"term"});
 });
 
+test("the exact @fi shortcut scopes workspace paths without capturing ordinary titles",()=>{
+  assert.deepEqual(resolveReferenceQuery("@fi"),{kind:"file",query:""});
+  assert.deepEqual(resolveReferenceQuery("@FI: /opt/fixture"),{kind:"file",query:"/opt/fixture"});
+  for(const query of ["f","fix plan","filesystem","fi_report"]){
+    assert.deepEqual(resolveReferenceQuery(query),{kind:null,query});
+  }
+  const text="Inspect @fi /opt/fixture later";
+  const mention=composerMentionQuery(text,text.indexOf(" later"))!;
+  assert.deepEqual(resolveReferenceQuery(mention.query),{kind:"file",query:"/opt/fixture"});
+  assert.equal(replaceComposerMention(text,mention,"notes.md")?.value,"Inspect @notes.md later");
+});
+
 test("scoped searches preserve the raw mention range and replace the whole prefix once",()=>{
   for(const raw of ["chats:Mathe","chats Mathe","chats   Mathe"]){
     const text="😀 use @"+raw+" later",end=text.indexOf(" later");

@@ -199,6 +199,7 @@ export function useResolveChatRoute(read: () => UseResolveChatRouteBindings, dep
 }
 
 type UseHandleLinkedViewsBindings = {
+  openReferencedDeviceSettings: () => void;
   workspaceLinkRequestRef: React.RefObject<number>;
   browserEnabled: boolean;
   setWorkspaceTab: React.Dispatch<React.SetStateAction<NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>>>;
@@ -232,7 +233,7 @@ type UseHandleLinkedViewsBindings = {
 export function useHandleLinkedViews(read: () => UseHandleLinkedViewsBindings, dependencies: React.DependencyList) {
   useEffect(() => {
     const {
-      workspaceLinkRequestRef, browserEnabled, setWorkspaceTab, setWorkspaceOpen, openBrowserTabRef,
+      openReferencedDeviceSettings, workspaceLinkRequestRef, browserEnabled, setWorkspaceTab, setWorkspaceOpen, openBrowserTabRef,
       setLinkedSkillId, setMobileNavOpen, setAccountView, activeChatIdRef, loadChat,
       suppressNotesRouteRef, setWorkspaceFullscreen, setAutomationsOpen, setNotesOpen, setFocusedNoteId,
       navigateChat, navigateBrowserRef, terminalTabs, setActiveTerminalTabId, setActiveAttachment,
@@ -259,6 +260,7 @@ export function useHandleLinkedViews(read: () => UseHandleLinkedViewsBindings, d
         setAccountView("agent-hub");
         return;
       }
+      if (reference.kind === "device") { openReferencedDeviceSettings(); return; }
       if(reference.kind==="automation"){window.dispatchEvent(new CustomEvent("ai-chat:open-automations",{detail:{id:reference.id}}));return;}
       if(reference.kind==="calendar-event"){window.dispatchEvent(new CustomEvent("ai-chat:open-calendar-event",{detail:{id:reference.id}}));return;}
       const targetChatId =

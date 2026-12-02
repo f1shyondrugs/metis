@@ -70,6 +70,8 @@ export class SavedBrowserLogins {
   private credentials:ScopedCredentials;
   private namedVault:NamedVaultEntries;
   private sessions = new Map<string, Session>();
+  private expiry: ReturnType<typeof setInterval>;
+  private starting = 0;
   private locks = new Map<string, Promise<unknown>>();
   private inputs = new SecureBrowserInputs();
   private requests = new Map<string, { owner: string; chat: string; origin: string; persist?:boolean }>();
@@ -83,6 +85,19 @@ export class SavedBrowserLogins {
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS website_logins(owner TEXT NOT NULL, origin TEXT NOT NULL, envelope TEXT NOT NULL, PRIMARY KEY(owner,origin));");
     this.credentials=new ScopedCredentials(key,this.db);
     this.namedVault=new NamedVaultEntries(key,this.db);
+    this.expiry = setInterval(() => { void this.cleanupIdleSessions(); }, 60_000);
+    this.expiry.unref();
+  }
+
+  private async cleanupIdleSessions() {
+    await Promise.allSettled([...this.sessions].map(async ([id, session]) => {
+      const owner = id.split(":", 1)[0];
+      if (this.locks.has(owner) || Date.now() - session.used < 15 * 60_000) return;
+      const closing = session.browser.close();
+      this.locks.set(owner, closing);
+      try { await closing; if (this.sessions.get(id) === session) this.sessions.delete(id); }
+      finally { if (this.locks.get(owner) === closing) this.locks.delete(owner); }
+    }));
   }
   private site(value: string | undefined) {
     let url: URL;
@@ -98,21 +113,26 @@ export class SavedBrowserLogins {
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key,item]) => [key,this.scrub(page,item)])) as T;
     return value;
   }
-  private async session(owner: string, chat: string, url?: string, entryOrigin?:string) {
+  private async session(owner: string, chat: string, url?: string, entryOrigin?:string, passive = false) {
     const key = `${owner}:${chat}`;
-    for (const [id, old] of this.sessions) if (Date.now()-old.used > 15*60_000) {
-      this.sessions.delete(id); await old.browser.close();
-    }
     let session = this.sessions.get(key);
+    if (session && Date.now() - session.used >= 15 * 60_000) {
+      await session.browser.close();
+      this.sessions.delete(key);
+      session = undefined;
+    }
     if (!session) {
       if (!url) throw new ProtectedLoginError("session_unavailable");
-      if (this.sessions.size >= 8) throw new ProtectedLoginError("session_limit");
+      if (this.sessions.size + this.starting >= 8 || this.starting >= 1) throw new ProtectedLoginError("session_limit");
       const target = this.site(url);
       if(entryOrigin!==undefined&&this.site(entryOrigin).origin!==entryOrigin)throw new ProtectedLoginError("https_required");
       const declaredOrigins = loginNavigationOrigins(target,entryOrigin?[entryOrigin]:[]);
       const navigationOrigins = withOperatorReturnOrigins(declaredOrigins, this.operatorReturnOrigins[target.origin]);
+      this.starting++;
+      let launched: Browser | undefined;
+      try {
       this.proxy ??= this.testProxy ? undefined : await publicBrowserProxy();
-      const browser = await chromium.launch({ headless:true, chromiumSandbox:true,
+      const browser = launched = await chromium.launch({ headless:true, chromiumSandbox:true,
         proxy:{server:this.testProxy || this.proxy!.url, bypass:"<-loopback>"},
         args:["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] })
         .catch(() => { throw new ProtectedLoginError("protected_service_unavailable"); });
@@ -163,10 +183,16 @@ export class SavedBrowserLogins {
       this.sessions.set(key, session);
       try { await page.goto(target.href, {waitUntil:"domcontentloaded"}); }
       catch { this.sessions.delete(key); await browser.close(); throw new ProtectedLoginError("page_unavailable"); }
+      } catch (error) {
+        this.sessions.delete(key);
+        await launched?.close().catch(() => undefined);
+        throw error;
+      } finally { this.starting--; }
     }
     // A supplied URL seeds a new private context only. Repeated preparation
     // must preserve school selection, identifier steps and authenticated state.
-    session.used = Date.now(); return session;
+    if (!passive) session.used = Date.now();
+    return session;
   }
   private async state(session: Session, ownerView = false):Promise<ProtectedLoginReply> {
     const {page} = session;
@@ -320,7 +346,10 @@ export class SavedBrowserLogins {
       if (!request || request.owner!==owner || request.chat!==chat) throw Error("Request unavailable");
       const supplied=Object.fromEntries(["password","username","email"].filter(key=>input[key]!==undefined).map(key=>[key,input[key]]));
       const values={...this.credentials.get(owner,chat,"browser",request.origin),...supplied} as Partial<Record<CredentialField,string>>;
+      const session = this.sessions.get(`${owner}:${chat}`);
+      if (!session) throw new ProtectedLoginError("session_unavailable");
       await this.inputs.fillValues(owner,chat,requiredText(input.requestId),values);
+      session.used = Date.now();
       this.credentials.saveValues(owner,chat,"browser",request.origin,supplied,input.persist===true);
       request.persist=input.persist===true;
       input.password="";input.username="";input.email="";return {status:input.persist===true?"filled_and_saved":"filled_for_chat"};
@@ -364,9 +393,11 @@ export class SavedBrowserLogins {
       return {status:"input_required",secureInput:request};
     }
     // Only the peer-verified app can request owner output. input.source is not authority.
-    const ownerView = operation === "owner_action" && management;
+    const passive = operation === "owner_preview" && management;
+    const ownerView = (operation === "owner_action" && management) || passive;
     if (operation !== "action" && !ownerView) throw Error("Denied");
-    const session=await this.session(owner,chat),{page}=session;
+    if (passive && input.action !== "screenshot" && input.action !== "resize") throw Error("Denied");
+    const session=await this.session(owner,chat,undefined,undefined,passive),{page}=session;
     if (page.isClosed()) throw new ProtectedLoginError("session_unavailable");
     const action=input.action;
     if (action === "navigate") {
@@ -429,5 +460,5 @@ export class SavedBrowserLogins {
     }
     return result;
   }
-  async close() { for(const s of this.sessions.values())await s.browser.close();this.sessions.clear();this.credentials.clear();this.proxy?.close();this.db.close(); }
+  async close() { clearInterval(this.expiry); for(const s of this.sessions.values())await s.browser.close();this.sessions.clear();this.credentials.clear();this.proxy?.close();this.db.close(); }
 }

@@ -9,6 +9,13 @@ import { getDatabase, transaction } from "@/server/db/sqlite";
 import { listChatProviderConnections } from "@/server/providers/provider-connections";
 
 const SETUP_META_KEY = "setup_complete";
+const SETUP_IMPORT_OWNER_KEY = "setup_import_owner_v1";
+export const SETUP_IMPORT_CODE_KEY = "setup_import_code_v1";
+
+export function getSetupTranscriptOwnerId() {
+  // Legacy installations or interrupted setups from before enrollment never gain upload access.
+  return metaValue(SETUP_META_KEY) === "0" ? metaValue(SETUP_IMPORT_OWNER_KEY) : null;
+}
 
 export type SetupStatus = {
   needed: boolean;
@@ -35,7 +42,10 @@ export function isSetupComplete() {
 }
 
 export function markSetupComplete() {
-  getDatabase().prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(SETUP_META_KEY, "1");
+  transaction(() => {
+    getDatabase().prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(SETUP_META_KEY, "1");
+    getDatabase().prepare("DELETE FROM meta WHERE key IN (?, ?)").run(SETUP_IMPORT_OWNER_KEY, SETUP_IMPORT_CODE_KEY);
+  });
 }
 
 export function markSetupIncomplete() {
@@ -118,6 +128,7 @@ export function bootstrapSetupAccount(input: {
     }
     consumeSetupToken();
     markSetupIncomplete();
+    getDatabase().prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(SETUP_IMPORT_OWNER_KEY, id);
     const access = getUserAccess(id);
     return { id, username, createdAt, isAdmin: true, workspaceRoot: access.workspaceRoot,
       ...(access.osUsername ? { osUsername: access.osUsername } : {}) };

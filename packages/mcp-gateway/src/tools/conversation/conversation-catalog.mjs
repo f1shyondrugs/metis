@@ -296,6 +296,33 @@ export function conversationCatalog() {
     },
   },
   {
+    name: "list_project_rules",
+    description: "Read the current project's active Agent Rules and confirmed decisions, with their IDs and versions. Only the current chat's project is accessible. Set includeArchived to read inactive entries as well.",
+    inputSchema: {
+      type: "object",
+      properties: { includeArchived: { type: "boolean" } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "save_project_rule",
+    description: "In an interactive project-owner run, save a confirmed, durable project rule or decision. List the rules first. Edits or archives require an explicit permanent change from the owner, not a one-time exception. Cannot target a different project.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Exact current project ID from list_project_rules; detects moved chats." },
+        kind: { type: "string", enum: ["rule", "decision"], description: "Required for a new entry." },
+        content: { type: "string", maxLength: 2000, description: "Required for a new entry; concise, confirmed project rule or decision." },
+        id: { type: "string", description: "Omit to add; provide the existing ID to revise, archive or restore." },
+        version: { type: "integer", minimum: 1, description: "Required when editing: use the current version from list_project_rules." },
+        archived: { type: "boolean", description: "For an existing rule: true to archive, false to restore." },
+      },
+      required: ["projectId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "search_chats",
     description: "Search the signed-in user's chats by title, keywords, or message content.",
     inputSchema: {

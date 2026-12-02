@@ -154,7 +154,7 @@ type UseApplyChatSnapshotBindings = {
   setInput: React.Dispatch<React.SetStateAction<string>>;
   setReferences: (next: import("@/shared/contracts/chat-client").ReferenceItem[] | ((current: import("@/shared/contracts/chat-client").ReferenceItem[]) => import("@/shared/contracts/chat-client").ReferenceItem[])) => void;
   setComposerSyncNonce: React.Dispatch<React.SetStateAction<number>>;
-  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: "canvas" | "plan" | "terminal" | "browser" | "memory" | "chat" | "file" | "note" | "issue" | "calendar-event" | "automation" | "skill" | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
   setMessages: React.Dispatch<React.SetStateAction<import("@/shared/contracts/chat-client").Msg[]>>;
   setMessageOffset: React.Dispatch<React.SetStateAction<number>>;
   setHasEarlierMessages: React.Dispatch<React.SetStateAction<boolean>>;

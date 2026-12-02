@@ -248,9 +248,9 @@ function NotesBlockEditorInstance({
   const referenceDismissed=useRef("");
   const referenceResultsRef=useRef<ReferenceResult[]>([]);
   const selectReferenceRef=useRef<(item:ReferenceResult)=>void>(()=>{});
-  const {kind: referenceSearchKind, query: referenceQuery}=resolveReferenceQuery(referenceSearchText ?? reference?.query ?? "", referenceKind);
+  const {kind: referenceSearchKind, query: referenceQuery}=resolveReferenceQuery(referenceSearchText ?? reference?.query ?? "", referenceKind, NOTES_REFERENCE_KINDS);
   const referenceCategories=Boolean(reference&&!referenceSearchKind&&!referenceQuery.trim());
-  const referenceSearch=useReferenceSearch<ReferenceResult>({enabled:Boolean(reference)&&!referenceCategories&&!disabled&&!sourceMode,chatId:workspace?.chatId,kind:referenceSearchKind,query:referenceQuery});
+  const referenceSearch=useReferenceSearch<ReferenceResult>({enabled:Boolean(reference)&&!referenceCategories&&!disabled&&!sourceMode,chatId:workspace?.chatId,kind:referenceSearchKind,kinds:NOTES_REFERENCE_KINDS,query:referenceQuery});
   const referenceResults=useMemo(()=>referenceSearch.results.filter(item=>item.kind!=="note" || item.id!==noteId),[referenceSearch.results,noteId]);
   referenceResultsRef.current=referenceResults;
   const referenceMenuId=useId();

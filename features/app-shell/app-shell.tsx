@@ -407,7 +407,9 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     voiceInsertionRef, setInput, busyRef, draftInputRef, stateRef, inputUpdatedAtRef,
     composerDirtyUntilRef, activeChatIdRef, composerPersistChatRef,
   }), [setInput]);
-  const {kind: referenceSearchKind, query: referenceSearchQuery} = resolveReferenceQuery(referenceMenu?.search ?? referenceMenu?.query ?? "", referenceMenu?.kind);
+  const {kind: referenceSearchKind, query: referenceSearchQuery} = referenceMenu?.kind && referenceMenu.search !== undefined
+    ? { kind: referenceMenu.kind, query: referenceMenu.search }
+    : resolveReferenceQuery(referenceMenu?.search ?? referenceMenu?.query ?? "");
   const referenceCategoriesVisible = Boolean(referenceMenu && !referenceSearchKind && !referenceSearchQuery.trim());
   const { results: referenceResults, loading: referenceLoading, indexing: referenceIndexing, notice: referenceNotice, error: referenceError, retry: retryReferenceSearch } = useReferenceSearch<ReferenceItem>({
     enabled: Boolean(referenceMenu && !referenceCategoriesVisible),
@@ -1308,6 +1310,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   }), [authed, chats, loadChats]);
 
   useHandleLinkedViews(() => ({
+    openReferencedDeviceSettings: () => { setSettingsTab("devices"); setSettingsSectionRequest("settings-remote-clients"); openAccountPage("settings"); },
     workspaceLinkRequestRef, browserEnabled, setWorkspaceTab, setWorkspaceOpen, openBrowserTabRef,
     setLinkedSkillId, setMobileNavOpen, setAccountView, activeChatIdRef, loadChat,
     suppressNotesRouteRef, setWorkspaceFullscreen, setAutomationsOpen, setNotesOpen, setFocusedNoteId,
@@ -1904,7 +1907,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const getComposerInputActions = () => createComposerInputActions({
     inputEpochRef, setInputState, previousComposerInputRef, draftInputRef, stateRef, inputUpdatedAtRef,
     composerDirtyUntilRef, activeChatIdRef, composerPersistChatRef, inputCommitTimerRef,
-    slashDismissedRef, setSlashMenu, setReferenceMenu, slashMenu, setSlashIndex, references,
+    slashDismissedRef, setSlashMenu, setReferenceMenu, slashMenu, setSlashIndex,
     referenceAutocompleteDismissedRef, referenceMenu, setReferenceIndex, textareaRef,
     slashSearchInputRef, setInput, setComposerSyncNonce, slashRows, selectedSlashIndex,
     referenceSearchInputRef, referenceSearchKind, referenceSearchQuery, referenceCategoriesVisible,

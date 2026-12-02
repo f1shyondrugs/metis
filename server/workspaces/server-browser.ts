@@ -9,10 +9,19 @@ import { getUserAgentCwd } from "@/server/runtime/mcp";
 import { isPrivateAddress } from "@/server/auth/url-security";
 import { isPlaywrightBrowserMissing } from "@/server/workspaces/playwright-install";
 import { trackBrowserFileChooser, uploadBrowserFiles } from "@/server/workspaces/browser-file-upload";
-import { closeBrowserResources } from "@/server/workspaces/browser-resource-cleanup";
+import { closeBrowserResources, tryCloseBrowserResource } from "@/server/workspaces/browser-resource-cleanup";
+import { BrowserCapacityError, browserBudget, browserLimit, isBrowserCapacityError, type BrowserReservation } from "@/server/workspaces/browser-capacity";
+import { BrowserProcessOwner } from "@/server/workspaces/browser-process-owner";
 
 const MAX_SNAPSHOT_LENGTH = 120_000;
-const SESSION_IDLE_MS = 15 * 60 * 1000;
+const SESSION_IDLE_MS = browserLimit("METIS_BROWSER_IDLE_MS", 15 * 60_000, 1_000, 3_600_000);
+const PRESSURE_IDLE_MS = Math.min(SESSION_IDLE_MS, 60_000);
+export const browserIdleSweepMs = Math.min(60_000, SESSION_IDLE_MS);
+
+export class BrowserInactiveError extends Error {
+  readonly code = "browser_inactive";
+  constructor() { super("This browser session is inactive. Open a URL or a new tab to resume."); }
+}
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_EPHEMERAL_CACHE_ENTRIES = 2_000;
 const MAX_TABS = 12;
@@ -26,6 +35,7 @@ type BrowserContextState = {
   tabs: Map<string, Page>;
   activeTabId: string;
   lastUsed: number;
+  downloads: Set<Promise<unknown>>;
 };
 
 type BrowserAction = {
@@ -211,13 +221,35 @@ function emitBrowserEvent(payload: BrowserEventPayload) {
 
 const pageMeta = new WeakMap<Page, { ownerId: string; chatId: string; tabId: string }>();
 
-const persistentContexts = new Map<string, Promise<BrowserContext>>();
-const sessions = new Map<string, BrowserContextState>();
-// Only the last explicitly opened HTTPS entry site can join a private SSO flow.
-const loginEntryOrigins = new WeakMap<Page,string>();
-const sessionCreations = new Map<string, Promise<BrowserContextState>>();
-const closingContexts = new Map<string, Promise<void>>();
-const actionLocks = new Map<string, Promise<void>>();
+function createBrowserRegistry() {
+  return {
+    persistentContexts: new Map<string, Promise<BrowserContext>>(),
+    sessions: new Map<string, BrowserContextState>(),
+    // Only the last explicitly opened HTTPS entry site can join a private SSO flow.
+    loginEntryOrigins: new WeakMap<Page,string>(),
+    sessionCreations: new Map<string, Promise<BrowserContextState>>(),
+    closingContexts: new Map<string, Promise<void>>(),
+    closingSessions: new Map<string, { ownerId: string; done: Promise<void> }>(),
+    storageOperations: new Map<string, number>(),
+    clearingProfiles: new Set<string>(),
+    ownerLastUsed: new WeakMap<BrowserContext, number>(),
+    actionLocks: new Map<string, Promise<void>>(),
+    managedContexts: new WeakMap<BrowserContext, {
+      process: BrowserProcessOwner; reservation: BrowserReservation;
+      pendingTabs: number; pagesUnderConstruction: Set<Page>; managedPages: WeakSet<Page>;
+      tabReservations: Set<BrowserReservation>;
+    }>(),
+    cleanup: undefined as Promise<void> | undefined,
+  };
+}
+// Browser storage routes run inside the Next bundle. They must not treat a
+// profile opened (or retired) by server.mjs as an unrelated browser process.
+const browserRuntime = globalThis as typeof globalThis & { __metisBrowserRegistry?: ReturnType<typeof createBrowserRegistry> };
+const registry = browserRuntime.__metisBrowserRegistry ??= createBrowserRegistry();
+const {
+  persistentContexts, sessions, loginEntryOrigins, sessionCreations, closingContexts,
+  closingSessions, storageOperations, clearingProfiles, ownerLastUsed, actionLocks, managedContexts,
+} = registry;
 const allowedAddressCache = new Map<string, { expiresAt: number }>();
 const browserProfilesDir = path.join(config.dataDir, "browser-profiles");
 
@@ -352,43 +384,121 @@ function recordOrigin(ownerId: string, rawUrl: string) {
   }
 }
 
-async function getPersistentContext(ownerId: string) {
-  await closingContexts.get(ownerId);
+async function reserveResource(kind: "context" | "tab") {
+  try { return await browserBudget.reserve(kind); }
+  catch (error) {
+    if (!isBrowserCapacityError(error)) throw error;
+    await cleanupBrowserSessions(true);
+    return browserBudget.reserve(kind);
+  }
+}
+
+async function getPersistentContext(ownerId: string): Promise<BrowserContext> {
+  if (clearingProfiles.has(ownerId)) throw new BrowserCapacityError();
+  const closing = closingContexts.get(ownerId);
+  if (closing) await closing;
+  if (clearingProfiles.has(ownerId)) throw new BrowserCapacityError();
   const existing = persistentContexts.get(ownerId);
   if (existing) return existing;
-  fs.mkdirSync(browserProfilesDir, { recursive: true, mode: 0o700 });
-  const pending = chromium.launchPersistentContext(profilePath(ownerId), {
-    headless: true,
-    viewport: DEFAULT_VIEWPORT,
-  }).then(async (context) => {
-    // Restored/background pages have no chat owner and otherwise bypass idle cleanup.
-    await closeBrowserResources(context.pages());
-    return context;
-  });
-  persistentContexts.set(ownerId, pending);
-  try {
-    const context = await pending;
-    fs.chmodSync(profilePath(ownerId), 0o700);
-    context.on("close", () => {
-      if (persistentContexts.get(ownerId) === pending) persistentContexts.delete(ownerId);
-      // A closed context also invalidates every chat session that used it —
-      // otherwise those sessions keep queueing actions against a dead pipe.
-      for (const [key, state] of sessions) {
-        if (state.context === context) sessions.delete(key);
+  const profile = profilePath(ownerId);
+  const processOwner = new BrowserProcessOwner(profile);
+  const pending: Promise<BrowserContext> = (async () => {
+    const reservation = await reserveResource("context");
+    let context: BrowserContext | undefined;
+    try {
+      fs.mkdirSync(browserProfilesDir, { recursive: true, mode: 0o700 });
+      processOwner.observeStartup();
+      context = await chromium.launchPersistentContext(profile, {
+        headless: true, viewport: DEFAULT_VIEWPORT, timeout: 30_000, args: [processOwner.arg],
+      });
+      await processOwner.finishStartup();
+      if (!await closeBrowserResources(context.pages())) throw new Error("Restored browser tabs could not be closed.");
+      fs.chmodSync(profile, 0o700);
+      const managed = {
+        process: processOwner, reservation, pendingTabs: 0,
+        pagesUnderConstruction: new Set<Page>(), managedPages: new WeakSet<Page>(), tabReservations: new Set<BrowserReservation>(),
+      };
+      managedContexts.set(context, managed);
+      ownerLastUsed.set(context, Date.now());
+      const startedContext = context;
+      await installRequestGuard(context);
+      // Pages opened by the website were never addressable as Metis tabs.
+      // Do not let them survive untracked or bypass global admission.
+      context.on("page", page => {
+        managed.pagesUnderConstruction.add(page);
+        void disposeUnmanagedPages(ownerId, startedContext);
+      });
+      context.on("close", () => { void retireBrowserContext(ownerId, startedContext, pending).catch(logBrowserCleanupError); });
+      reservation.started();
+      return context;
+    } catch (error) {
+      const confirmed = !context || await tryCloseBrowserResource(context);
+      try {
+        await processOwner.reap(!confirmed);
+        reservation.release();
+      } catch (cleanupError) {
+        // Block profile reuse until restart if closure cannot be confirmed.
+        reservation.started();
+        const blocked = Promise.reject<void>(cleanupError);
+        void blocked.catch(logBrowserCleanupError);
+        closingContexts.set(ownerId, blocked);
       }
-    });
-    return context;
-  } catch (error) {
-    if (persistentContexts.get(ownerId) === pending) persistentContexts.delete(ownerId);
-    const message = error instanceof Error ? error.message : String(error);
-    if (isPlaywrightBrowserMissing(error)) {
-      throw new Error("Playwright Chromium is not installed. Click Install browser or run: pnpm exec playwright install chromium");
+      if (isPlaywrightBrowserMissing(error)) {
+        throw new Error("Playwright Chromium is not installed. Click Install browser or run: pnpm exec playwright install chromium");
+      }
+      throw error;
     }
+  })();
+  persistentContexts.set(ownerId, pending);
+  try { return await pending; }
+  catch (error) {
+    if (persistentContexts.get(ownerId) === pending) persistentContexts.delete(ownerId);
     throw error;
   }
 }
 
-async function installRequestGuard(page: Page) {
+function logBrowserCleanupError(error: unknown) {
+  console.warn("[browser] Process closure was not confirmed:", error instanceof Error ? error.message : "unknown failure");
+}
+
+async function disposeUnmanagedPages(ownerId: string, context: BrowserContext) {
+  const managed = managedContexts.get(context);
+  if (!managed || managed.pendingTabs) return;
+  const pages = Array.from(managed.pagesUnderConstruction);
+  managed.pagesUnderConstruction.clear();
+  if (!await closeBrowserResources(pages.filter(page => !managed.managedPages.has(page)))) {
+    const record = persistentContexts.get(ownerId);
+    if (record && !ownerHasBrowserSessions(ownerId)) await retireBrowserContext(ownerId, context, record).catch(logBrowserCleanupError);
+  }
+}
+
+async function createManagedPage(ownerId: string, context: BrowserContext, booked?: BrowserReservation) {
+  const managed = managedContexts.get(context)!;
+  const reservation = booked ?? await reserveResource("tab");
+  if (closingContexts.has(ownerId) || context.pages().length + managed.pendingTabs >= MAX_OWNER_PAGES) {
+    reservation.release();
+    throw new BrowserCapacityError();
+  }
+  managed.pendingTabs++;
+  try {
+    const page = await context.newPage();
+    if (page.isClosed()) throw new Error("Browser tab closed during startup.");
+    managed.managedPages.add(page);
+    managed.pagesUnderConstruction.delete(page);
+    managed.tabReservations.add(reservation);
+    page.once("close", () => { managed.tabReservations.delete(reservation); reservation.release(); });
+    reservation.started();
+    return page;
+  } catch (error) {
+    reservation.release();
+    throw error;
+  } finally {
+    managed.pendingTabs--;
+    void disposeUnmanagedPages(ownerId, context);
+  }
+}
+
+async function installRequestGuard(page: Page | BrowserContext) {
   await page.route("**/*", async (route) => {
     try {
       await assertAllowedUrl(route.request().url());
@@ -421,40 +531,64 @@ function attachPageEventTracking(page: Page, ownerId: string, chatId: string, ta
 }
 
 async function createSession(ownerId: string, chatId: string) {
-  const context = await getPersistentContext(ownerId);
-  if (context.pages().length >= MAX_OWNER_PAGES) {
-    throw new Error(`At most ${MAX_OWNER_PAGES} browser tabs can be open across your chats. Close unused browser tabs and retry.`);
+  // Reserve the first tab before starting a profile: at the global tab cap
+  // a refused navigation must not leave a running, empty context behind.
+  const booked = await reserveResource("tab");
+  try {
+    const context = await getPersistentContext(ownerId);
+    const page = await createManagedPage(ownerId, context, booked);
+    const state: BrowserContextState = {
+      ownerId, chatId, context, tabs: new Map([["browser-1", page]]),
+      activeTabId: "browser-1", lastUsed: Date.now(), downloads: new Set(),
+    };
+    attachSessionPage(state, "browser-1", page);
+    sessions.set(sessionKey(ownerId, chatId), state);
+    return state;
+  } catch (error) {
+    booked.release();
+    throw error;
   }
-  const page = await context.newPage();
-  await installRequestGuard(page);
-  attachPageEventTracking(page, ownerId, chatId, "browser-1");
-  const state: BrowserContextState = {
-    ownerId,
-    chatId,
-    context,
-    tabs: new Map([["browser-1", page]]),
-    activeTabId: "browser-1",
-    lastUsed: Date.now(),
-  };
-  sessions.set(sessionKey(ownerId, chatId), state);
-  return state;
 }
 
-async function getSession(ownerId: string, chatId: string) {
+function attachSessionPage(state: BrowserContextState, tabId: string, page: Page) {
+  attachPageEventTracking(page, state.ownerId, state.chatId, tabId);
+  page.on("download", download => {
+    const pending = download.failure().catch(() => undefined).finally(() => state.downloads.delete(pending));
+    state.downloads.add(pending);
+  });
+}
+
+function lookupSession(ownerId: string, chatId: string) {
+  const state = sessions.get(sessionKey(ownerId, chatId));
+  return state && !closingContexts.has(ownerId) && !clearingProfiles.has(ownerId) && isContextAlive(state) ? state : undefined;
+}
+
+async function ensureSession(ownerId: string, chatId: string) {
   const key = sessionKey(ownerId, chatId);
-  let state = sessions.get(key);
-  if (!state) {
-    let pending = sessionCreations.get(key);
-    if (!pending) {
-      pending = createSession(ownerId, chatId).finally(() => {
-        if (sessionCreations.get(key) === pending) sessionCreations.delete(key);
-      });
-      sessionCreations.set(key, pending);
-    }
-    state = await pending;
+  const current = lookupSession(ownerId, chatId);
+  if (current) return current;
+  const closing = closingSessions.get(key);
+  if (closing) await closing.done;
+  let pending = sessionCreations.get(key);
+  if (!pending) {
+    pending = createSession(ownerId, chatId).then(state => {
+      if (sessionCreations.get(key) === pending) sessionCreations.delete(key);
+      return state;
+    }, async error => {
+      if (sessionCreations.get(key) === pending) sessionCreations.delete(key);
+      // Creation can fail after Chromium started (for example during newPage).
+      const record = persistentContexts.get(ownerId);
+      if (record && !closingContexts.has(ownerId) && !ownerHasBrowserSessions(ownerId)) {
+        const context = await record.catch(() => undefined);
+        if (context && !ownerHasBrowserSessions(ownerId)) {
+          await retireBrowserContext(ownerId, context, record).catch(logBrowserCleanupError);
+        }
+      }
+      throw error;
+    });
+    sessionCreations.set(key, pending);
   }
-  state.lastUsed = Date.now();
-  return state;
+  return pending;
 }
 
 function tabIdFor(state: BrowserContextState, requested?: string) {
@@ -683,7 +817,7 @@ async function pageInfo(state: BrowserContextState, tabId: string, audience: "ag
   const page = state.tabs.get(tabId)!;
   const url = page.url();
   const faviconHref = await withTimeout(
-    page.locator('link[rel~="icon"], link[rel="shortcut icon"]').first().getAttribute("href"),
+    page.evaluate(() => document.querySelector('link[rel~="icon"]')?.getAttribute("href") ?? null),
     5_000,
     "Timed out reading browser page metadata",
   ).catch(() => null);
@@ -695,7 +829,7 @@ async function pageInfo(state: BrowserContextState, tabId: string, audience: "ag
       favicon = undefined;
     }
   } else if (url && url !== "about:blank") {
-    favicon = `${new URL(url).origin}/favicon.ico`;
+    try { favicon = `${new URL(url).origin}/favicon.ico`; } catch { /* No web origin. */ }
   }
   const outputText = audience === "user" ? (text: string) => text : await browserTextRedactor(page);
   return {
@@ -708,21 +842,22 @@ async function pageInfo(state: BrowserContextState, tabId: string, audience: "ag
 
 async function resultFor(state: BrowserContextState, tabId: string, audience: "agent" | "user" = "agent"): Promise<BrowserResult> {
   const page = state.tabs.get(tabId)!;
-  const info = await pageInfo(state, tabId, audience);
+  const tabs = await Promise.all([...state.tabs.keys()].map(id => pageInfo(state, id, audience)));
+  const info = tabs.find(tab => tab.id === tabId)!;
   return {
     sessionId: sessionKey(state.ownerId, state.chatId),
     tabId,
     activeTabId: state.activeTabId,
     url: info.url,
     title: info.title,
-    tabs: await Promise.all([...state.tabs.keys()].map((id) => pageInfo(state, id, audience))),
+    tabs,
     viewport: state.context.pages().find((candidate) => candidate === page)?.viewportSize() || { width: 1280, height: 800 },
   };
 }
 
 // Advisory chat context is used by references/providers: never persist owner-only output.
 export async function getBrowserAgentContext(ownerId: string, chatId: string) {
-  const state = sessions.get(sessionKey(ownerId, chatId));
+  const state = lookupSession(ownerId, chatId);
   if (!state) throw new Error("Browser session required");
   return resultFor(state, state.activeTabId);
 }
@@ -737,7 +872,7 @@ export function getBrowserLoginContext(ownerId:string,chatId:string,requestedTab
 }
 export function getBrowserLoginTarget(ownerId: string, chatId: string, requestedTabId?: string) {
   if (!ownerId || !chatId) throw new ProtectedLoginError("login_target_unavailable");
-  const state = sessions.get(sessionKey(ownerId, chatId));
+  const state = lookupSession(ownerId, chatId);
   const page = state?.tabs.get(requestedTabId || state.activeTabId);
   if (!page || page.isClosed() || page.url() === "about:blank") throw new ProtectedLoginError("login_target_unavailable");
   return page.url();
@@ -750,24 +885,23 @@ export async function captureBrowserFrame(
   quality = 70,
   includeMetadata = true,
 ) {
-  const state = await getSession(ownerId, chatId);
-  const tabId = tabIdFor(state, requestedTabId);
+  const state = lookupSession(ownerId, chatId);
+  if (!state) return null;
+  const tabId = requestedTabId && state.tabs.has(requestedTabId) ? requestedTabId : state.activeTabId;
   const page = state.tabs.get(tabId)!;
   const url = page.url();
-  const info = includeMetadata
-    ? await pageInfo(state, tabId, "user")
-    : { id: tabId, url, title: "" };
-  return {
-    tabId,
-    activeTabId: state.activeTabId,
-    tabs: includeMetadata
-      ? await Promise.all([...state.tabs.keys()].map((id) => pageInfo(state, id, "user")))
-      : [],
-    url: url === "about:blank" ? "" : url,
-    title: info.title,
-    viewport: page.viewportSize() || DEFAULT_VIEWPORT,
-    data: await screenshotPage(page, { type: "jpeg", quality: Math.max(35, Math.min(90, quality)) }),
-  };
+  try {
+    const tabs = includeMetadata ? await Promise.all([...state.tabs.keys()].map(id => pageInfo(state, id, "user"))) : [];
+    const data = await screenshotPage(page, { type: "jpeg", quality: Math.max(35, Math.min(90, quality)) });
+    if (lookupSession(ownerId, chatId) !== state) return null;
+    return {
+      tabId, activeTabId: state.activeTabId, tabs, url: url === "about:blank" ? "" : url,
+      title: tabs.find(tab => tab.id === tabId)?.title || "", viewport: page.viewportSize() || DEFAULT_VIEWPORT, data,
+    };
+  } catch (error) {
+    if (lookupSession(ownerId, chatId) !== state) return null;
+    throw error;
+  }
 }
 
 export async function setBrowserViewport(
@@ -776,32 +910,39 @@ export async function setBrowserViewport(
   width: number,
   height: number,
 ) {
-  const state = await getSession(ownerId, chatId);
+  const state = lookupSession(ownerId, chatId);
+  if (!state) return null;
   const nextWidth = Math.max(320, Math.min(2560, Math.round(width) || DEFAULT_VIEWPORT.width));
   const nextHeight = Math.max(240, Math.min(1600, Math.round(height) || DEFAULT_VIEWPORT.height));
-  await Promise.all(
-    [...state.tabs.values()].map((page) => page.setViewportSize({ width: nextWidth, height: nextHeight })),
-  );
+  try {
+    await Promise.all([...state.tabs.values()].map(page => {
+      const current = page.viewportSize();
+      return current?.width === nextWidth && current.height === nextHeight ? undefined : page.setViewportSize({width:nextWidth,height:nextHeight});
+    }));
+  } catch (error) {
+    if (lookupSession(ownerId, chatId) !== state) return null;
+    throw error;
+  }
   return { width: nextWidth, height: nextHeight };
 }
 
 async function performBrowserActionUnlocked(ownerId: string, chatId: string, action: BrowserAction): Promise<BrowserResult> {
   if (!ownerId || !chatId) throw new Error("Browser actions require an authenticated user and chat");
-  const state = await getSession(ownerId, chatId);
+  const existing = lookupSession(ownerId, chatId);
+  const mayCreate = ["navigate", "new_tab", "select_tab", "batch"].includes(action.action);
+  if (!existing && !mayCreate) throw new BrowserInactiveError();
+  const state = existing ?? await ensureSession(ownerId, chatId);
+  state.lastUsed = Date.now();
   // source is assigned by the authenticated app boundary, never by MCP arguments.
   const audience = action.source === "user" ? "user" : "agent";
   let tabId: string;
   let page: Page;
 
-  if (action.action === "new_tab") {
+  if (action.action === "new_tab" && existing) {
     if (state.tabs.size >= MAX_TABS) throw new Error(`A browser session can have at most ${MAX_TABS} tabs`);
-    if (state.context.pages().length >= MAX_OWNER_PAGES) {
-      throw new Error(`At most ${MAX_OWNER_PAGES} browser tabs can be open across your chats. Close unused browser tabs and retry.`);
-    }
     tabId = `browser-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    page = await state.context.newPage();
-    await installRequestGuard(page);
-    attachPageEventTracking(page, ownerId, chatId, tabId);
+    page = await createManagedPage(ownerId, state.context);
+    attachSessionPage(state, tabId, page);
     state.tabs.set(tabId, page);
     state.activeTabId = tabId;
   } else {
@@ -966,7 +1107,7 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
     if (!action.selector) throw new Error("A selector is required for download");
     const { locator } = await findSelectorLocator(page, action.selector, action.frame);
     const [download] = await Promise.all([
-      page.waitForEvent("download"),
+      page.waitForEvent("download", { timeout: 15_000 }),
       locator.click({ timeout: 15_000 }),
     ]);
     const directory = action.downloadPath || process.cwd();
@@ -1024,37 +1165,33 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
   return result;
 }
 
+function runChatAction<T>(key: string, run: () => Promise<T>) {
+  const previous = actionLocks.get(key) || Promise.resolve();
+  const operation = withTimeout(previous, BROWSER_ACTION_QUEUE_TIMEOUT_MS,
+    "A previous browser action exceeded the queue wait limit.").then(run);
+  // The caller's timeout is not cancellation. Release the lock only when the
+  // underlying action (including download/save) has actually settled.
+  const gate = previous.then(() => operation).then(() => undefined, () => undefined);
+  actionLocks.set(key, gate);
+  void gate.then(() => { if (actionLocks.get(key) === gate) actionLocks.delete(key); });
+  return withTimeout(operation, BROWSER_ACTION_TIMEOUT_MS, "Browser action exceeded the execution time limit.");
+}
+
 export async function performBrowserAction(ownerId: string, chatId: string, action: BrowserAction): Promise<BrowserResult> {
   const key = sessionKey(ownerId, chatId);
-  const previous = actionLocks.get(key) || Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const queued = previous.then(() => gate);
-  actionLocks.set(key, queued);
-  try {
-    await withTimeout(
-      previous,
-      BROWSER_ACTION_QUEUE_TIMEOUT_MS,
-      "A previous browser action exceeded the queue wait limit.",
-    );
-    // A killed Chromium (e.g. OOM or external kill) leaves a zombie session:
-    // process gone, CDP pipe dead, calls resolving never. Detect that up front
-    // and rebuild the session instead of queueing every action behind a corpse.
+  return runChatAction(key, async () => {
     const state = sessions.get(key);
-    if (state && !isContextAlive(state)) {
-      await closeBrowserSession(ownerId, chatId);
+    if (state && !isContextAlive(state)) await closeSessionUnlocked(state);
+    try { return await performBrowserActionUnlocked(ownerId, chatId, action); }
+    catch (error) {
+      if (isBrowserCapacityError(error) || error instanceof BrowserInactiveError || error instanceof ProtectedLoginError
+        || error instanceof Error && error.message.startsWith("Playwright Chromium is not installed.")) throw error;
+      throw new Error("Browser action failed", {cause:error});
+    } finally {
+      const current = sessions.get(key);
+      if (current) current.lastUsed = Date.now();
     }
-    return await withTimeout(
-      performBrowserActionUnlocked(ownerId, chatId, action),
-      BROWSER_ACTION_TIMEOUT_MS,
-      "Browser action exceeded the execution time limit.",
-    );
-  } catch {
-    throw new Error("Browser action failed");
-  } finally {
-    release();
-    if (actionLocks.get(key) === queued) actionLocks.delete(key);
-  }
+  });
 }
 
 function isContextAlive(state: BrowserContextState) {
@@ -1076,50 +1213,93 @@ function isContextAlive(state: BrowserContextState) {
 }
 
 function ownerHasBrowserSessions(ownerId: string) {
-  return [...sessions.values()].some((state) => state.ownerId === ownerId)
-    || [...sessionCreations.keys()].some((key) => key.startsWith(`${ownerId}:`));
+  return Boolean(storageOperations.get(ownerId))
+    || [...sessions.values()].some(state => state.ownerId === ownerId)
+    || [...closingSessions.values()].some(state => state.ownerId === ownerId)
+    || [...sessionCreations.keys()].some(key => key.startsWith(`${ownerId}:`));
 }
 
-async function retireBrowserContext(ownerId: string, context: BrowserContext) {
+function forgetBrowserSession(state: BrowserContextState) {
+  const key = sessionKey(state.ownerId, state.chatId);
+  if (sessions.get(key) !== state) return;
+  sessions.delete(key);
+  browserEvents.emit("browser-session-inactive", { ownerId: state.ownerId, chatId: state.chatId });
+}
+
+function retireBrowserContext(ownerId: string, context: BrowserContext, record: Promise<BrowserContext>) {
   const existing = closingContexts.get(ownerId);
-  if (existing) { await existing; return; }
-  const closing = closeBrowserResources([context]);
-  closingContexts.set(ownerId, closing);
-  persistentContexts.delete(ownerId);
-  try { await closing; } finally {
+  if (existing) return existing;
+  if (persistentContexts.get(ownerId) !== record) return Promise.resolve();
+  const managed = managedContexts.get(context)!;
+  const closing = Promise.resolve().then(async () => {
+    const closed = await tryCloseBrowserResource(context);
+    await managed.process.reap(!closed);
+    for (const reservation of managed.tabReservations) reservation.release();
+    managed.tabReservations.clear();
+    managed.reservation.release();
+    if (persistentContexts.get(ownerId) === record) persistentContexts.delete(ownerId);
     if (closingContexts.get(ownerId) === closing) closingContexts.delete(ownerId);
+  });
+  // Install the barrier before invalidating sessions or calling close().
+  closingContexts.set(ownerId, closing);
+  for (const state of sessions.values()) {
+    if (state.context === context) forgetBrowserSession(state);
   }
+  return closing;
+}
+
+function closeSessionUnlocked(state: BrowserContextState): Promise<void> {
+  const key = sessionKey(state.ownerId, state.chatId);
+  const existing = closingSessions.get(key);
+  if (existing) return existing.done;
+  if (state.downloads.size) return Promise.reject(new Error("A browser download is still in progress. Try again when it finishes."));
+  const done = Promise.resolve().then(async () => {
+    const record = persistentContexts.get(state.ownerId);
+    const sameOwnerStillUsingBrowser = () => [...sessions.values()].some(session => session.ownerId === state.ownerId)
+      || [...sessionCreations.keys()].some(id => id.startsWith(`${state.ownerId}:`))
+      || Boolean(storageOperations.get(state.ownerId))
+      || [...closingSessions].some(([id, closing]) => id !== key && closing.ownerId === state.ownerId);
+    if (record && !sameOwnerStillUsingBrowser()) {
+      await retireBrowserContext(state.ownerId, state.context, record);
+      return;
+    }
+    const closed = await closeBrowserResources(state.tabs.values());
+    if (closingSessions.get(key)?.done === done) closingSessions.delete(key);
+    if (record && !sameOwnerStillUsingBrowser()) await retireBrowserContext(state.ownerId, state.context, record);
+    else if (!closed) console.warn("[browser] Tab closure deferred until its context is idle");
+  }).finally(() => { if (closingSessions.get(key)?.done === done) closingSessions.delete(key); });
+  closingSessions.set(key, { ownerId: state.ownerId, done });
+  forgetBrowserSession(state);
+  return done;
 }
 
 export async function closeBrowserSession(ownerId: string, chatId: string) {
   const key = sessionKey(ownerId, chatId);
-  const state = sessions.get(key);
-  if (!state) return;
-  sessions.delete(key);
-  await closeBrowserResources(state.tabs.values());
-  if (!ownerHasBrowserSessions(ownerId)) await retireBrowserContext(ownerId, state.context);
+  await runChatAction(key, async () => {
+    const state = sessions.get(key);
+    if (state) await closeSessionUnlocked(state);
+    else await closingSessions.get(key)?.done;
+  });
 }
 
-export async function cleanupBrowserSessions() {
-  pruneEphemeralCaches();
-  const cutoff = Date.now() - SESSION_IDLE_MS;
-  for (const [key, state] of [...sessions.entries()]) {
-    if (state.lastUsed >= cutoff || actionLocks.has(key)) continue;
-    sessions.delete(key);
-    await closeBrowserResources(state.tabs.values());
-  }
-  const owners = new Set([...persistentContexts.keys()]);
-  for (const ownerId of owners) {
-    if (ownerHasBrowserSessions(ownerId)) continue;
-    const context = await withTimeout(
-      persistentContexts.get(ownerId) || Promise.resolve(undefined), 5_000,
-      "Browser context cleanup timed out.",
-    ).catch(() => undefined);
-    // A chat can start creating a page while cleanup awaits the context.
-    if (ownerHasBrowserSessions(ownerId)) continue;
-    if (context) await retireBrowserContext(ownerId, context);
-    else persistentContexts.delete(ownerId);
-  }
+export function cleanupBrowserSessions(pressure = false): Promise<void> {
+  if (registry.cleanup) return registry.cleanup;
+  const cleanup = (async () => {
+    pruneEphemeralCaches();
+    const cutoff = Date.now() - (pressure ? PRESSURE_IDLE_MS : SESSION_IDLE_MS);
+    const ready = [...sessions.entries()].filter(([key, state]) =>
+      state.lastUsed <= cutoff && !state.downloads.size && !actionLocks.has(key));
+    await Promise.allSettled(ready.map(([,state]) => closeSessionUnlocked(state)));
+    await Promise.allSettled([...persistentContexts.entries()].map(async ([ownerId, record]) => {
+      if (closingContexts.has(ownerId) || ownerHasBrowserSessions(ownerId)) return;
+      const context = await record;
+      if (!ownerHasBrowserSessions(ownerId) && (ownerLastUsed.get(context) ?? 0) <= cutoff) {
+        await retireBrowserContext(ownerId, context, record);
+      }
+    }));
+  })().finally(() => { if (registry.cleanup === cleanup) registry.cleanup = undefined; });
+  registry.cleanup = cleanup;
+  return cleanup;
 }
 
 export type BrowserStorageCookie = {
@@ -1176,8 +1356,25 @@ function originForCookie(cookie: { domain: string }, origins: Iterable<string>) 
   return [...origins].find((candidate) => storageOriginMatches(candidate, hostname)) || `https://${hostname}`;
 }
 
-export async function listBrowserStorage(ownerId: string): Promise<BrowserStorageOrigin[]> {
-  const context = await getPersistentContext(ownerId);
+async function useStorageContext<T>(ownerId: string, operation: (context: BrowserContext) => Promise<T>) {
+  storageOperations.set(ownerId, (storageOperations.get(ownerId) ?? 0) + 1);
+  let context: BrowserContext | undefined;
+  try {
+    context = await getPersistentContext(ownerId);
+    return await operation(context);
+  } finally {
+    if (context) ownerLastUsed.set(context, Date.now());
+    const remaining = (storageOperations.get(ownerId) ?? 1) - 1;
+    if (remaining) storageOperations.set(ownerId, remaining);
+    else storageOperations.delete(ownerId);
+  }
+}
+
+export function listBrowserStorage(ownerId: string): Promise<BrowserStorageOrigin[]> {
+  return useStorageContext(ownerId, context => listStorageInContext(ownerId, context));
+}
+
+async function listStorageInContext(ownerId: string, context: BrowserContext): Promise<BrowserStorageOrigin[]> {
   const metadata = readMetadata(ownerId);
   const cookies = await context.cookies();
   const origins = new Map<string, BrowserStorageOrigin>();
@@ -1248,14 +1445,20 @@ export async function createBrowserStorageEntry(
   if (!["http:", "https:"].includes(new URL(origin).protocol)) throw new Error("Invalid browser origin");
   const name = input.name.trim();
   if (!name) throw new Error("Storage entry name is required");
-  const context = await getPersistentContext(ownerId);
+  return useStorageContext(ownerId, async context => {
+    await writeStorageInContext(ownerId, context, origin, { ...input, name });
+  });
+}
+
+async function writeStorageInContext(ownerId: string, context: BrowserContext, origin: string,
+  input: { name: string; value: string; type: "cookie" | "localStorage" | "sessionStorage" }) {
+  const { name } = input;
   if (input.type === "cookie") {
     await context.addCookies([{ name, value: input.value, url: origin, path: "/" }]);
   } else {
     const existingPage = context.pages().find((page) => page.url() === origin || page.url().startsWith(`${origin}/`));
-    const page = existingPage || await context.newPage();
+    const page = existingPage || await createManagedPage(ownerId, context);
     if (!existingPage) {
-      await installRequestGuard(page);
       await page.goto(await assertAllowedUrl(origin), { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => undefined);
     }
     await page.evaluate(({ name: key, value, type }) => {
@@ -1269,19 +1472,13 @@ export async function createBrowserStorageEntry(
   writeMetadata(ownerId, metadata);
 }
 
-async function closeOwnerContext(ownerId: string) {
-  const context = persistentContexts.get(ownerId);
-  if (context) await (await context).close().catch(() => undefined);
-  persistentContexts.delete(ownerId);
-  for (const [key, state] of sessions) {
-    if (state.ownerId === ownerId) sessions.delete(key);
-  }
+export function clearBrowserOrigin(ownerId: string, rawOrigin: string) {
+  return useStorageContext(ownerId, context => clearStorageInContext(ownerId, rawOrigin, context));
 }
 
-export async function clearBrowserOrigin(ownerId: string, rawOrigin: string) {
+async function clearStorageInContext(ownerId: string, rawOrigin: string, context: BrowserContext) {
   const origin = new URL(rawOrigin).origin;
   if (!["http:", "https:"].includes(new URL(origin).protocol)) throw new Error("Invalid browser origin");
-  const context = await getPersistentContext(ownerId);
   const cookies = await context.cookies();
   for (const cookie of cookies) {
     const cookieOrigin = `https://${cookie.domain.replace(/^\./, "")}`;
@@ -1292,8 +1489,7 @@ export async function clearBrowserOrigin(ownerId: string, rawOrigin: string) {
   const pages = context.pages();
   let cleanupPage: Page | undefined;
   if (!pages.some((page) => page.url().startsWith(`${origin}/`) || page.url() === origin)) {
-    cleanupPage = await context.newPage();
-    await installRequestGuard(cleanupPage);
+    cleanupPage = await createManagedPage(ownerId, context);
     await cleanupPage.goto(await assertAllowedUrl(origin), { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => undefined);
   }
   for (const page of [...pages, ...(cleanupPage ? [cleanupPage] : [])]) {
@@ -1318,7 +1514,20 @@ export async function clearBrowserOrigin(ownerId: string, rawOrigin: string) {
 }
 
 export async function clearAllBrowserStorage(ownerId: string) {
-  await closeOwnerContext(ownerId);
-  fs.rmSync(profilePath(ownerId), { recursive: true, force: true });
-  fs.rmSync(metadataPath(ownerId), { force: true });
+  if (clearingProfiles.has(ownerId) || storageOperations.has(ownerId) ||
+    [...actionLocks.keys()].some(key => key.startsWith(`${ownerId}:`)) ||
+    [...sessions.values()].some(state => state.ownerId === ownerId && state.downloads.size)) {
+    throw new Error("The browser profile is busy. Wait until current actions and downloads finish, then try again.");
+  }
+  clearingProfiles.add(ownerId);
+  try {
+    const record = persistentContexts.get(ownerId);
+    const closing = closingContexts.get(ownerId);
+    if (closing) await closing;
+    else if (record) await retireBrowserContext(ownerId, await record, record);
+    fs.rmSync(profilePath(ownerId), { recursive: true, force: true });
+    fs.rmSync(metadataPath(ownerId), { force: true });
+  } finally {
+    clearingProfiles.delete(ownerId);
+  }
 }

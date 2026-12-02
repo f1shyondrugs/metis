@@ -2,7 +2,7 @@
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { REFERENCE_KINDS } from "@/shared/references/reference-search";
 import { type ComposerCommand } from "@/features/chat/composer/composer-command-picker";
-import { composerMentionQuery, replaceComposerMention, composerReferenceKeyAction, composerIsComposing, removeComposerReferenceMention } from "@/shared/references/composer-references";
+import { composerMentionQuery, composerReferenceLabel, composerReferenceLabels, replaceComposerMention, replaceComposerMentionCategory, composerReferenceKeyAction, composerIsComposing, removeComposerReferenceItemMention } from "@/shared/references/composer-references";
 import { KeyboardEvent } from "react";
 import { consumeSlashTrigger, slashTrigger, slashTriggerIdentity, type SlashTrigger } from "@/features/chat/composer/slash-commands";
 import { COMPOSER_STATE_COMMIT_MS, composerUserEditMeta, shouldCommitComposerParentState } from "@/features/chat/composer/composer-send";
@@ -22,12 +22,11 @@ type createComposerInputActionsBindings = {
   inputCommitTimerRef: React.RefObject<number>;
   slashDismissedRef: React.RefObject<string | null>;
   setSlashMenu: React.Dispatch<React.SetStateAction<{ trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null>>;
-  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: "canvas" | "plan" | "terminal" | "browser" | "memory" | "chat" | "file" | "note" | "issue" | "calendar-event" | "automation" | "skill" | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
   slashMenu: { trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null;
   setSlashIndex: React.Dispatch<React.SetStateAction<number>>;
-  references: import("@/shared/contracts/chat-client").ReferenceItem[];
   referenceAutocompleteDismissedRef: React.RefObject<number | null>;
-  referenceMenu: { query: string; kind: "canvas" | "plan" | "terminal" | "browser" | "memory" | "chat" | "file" | "note" | "issue" | "calendar-event" | "automation" | "skill" | null; search?: string | undefined; start: number; end: number; } | null;
+  referenceMenu: { query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null;
   setReferenceIndex: React.Dispatch<React.SetStateAction<number>>;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   slashSearchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -36,7 +35,7 @@ type createComposerInputActionsBindings = {
   slashRows: import("@/features/chat/composer/composer-command-picker").ComposerCommand[];
   selectedSlashIndex: number;
   referenceSearchInputRef: React.RefObject<HTMLInputElement | null>;
-  referenceSearchKind: "canvas" | "plan" | "terminal" | "browser" | "memory" | "chat" | "file" | "note" | "issue" | "calendar-event" | "automation" | "skill" | null;
+  referenceSearchKind: import("@/shared/contracts/chat-client").ReferenceKind | null;
   referenceSearchQuery: string;
   referenceCategoriesVisible: boolean;
   referenceResults: import("@/shared/contracts/chat-client").ReferenceItem[];
@@ -52,7 +51,7 @@ type createComposerInputActionsBindings = {
 export function createComposerInputActions({
   inputEpochRef, setInputState, previousComposerInputRef, draftInputRef, stateRef, inputUpdatedAtRef,
   composerDirtyUntilRef, activeChatIdRef, composerPersistChatRef, inputCommitTimerRef,
-  slashDismissedRef, setSlashMenu, setReferenceMenu, slashMenu, setSlashIndex, references,
+  slashDismissedRef, setSlashMenu, setReferenceMenu, slashMenu, setSlashIndex,
   referenceAutocompleteDismissedRef, referenceMenu, setReferenceIndex, textareaRef, slashSearchInputRef,
   setInput, setComposerSyncNonce, slashRows, selectedSlashIndex, referenceSearchInputRef,
   referenceSearchKind, referenceSearchQuery, referenceCategoriesVisible, referenceResults,
@@ -99,7 +98,7 @@ export function createComposerInputActions({
       }
       return;
     }
-    const mention = composerMentionQuery(value, cursorPosition, selectionEnd, references.map(reference => reference.label));
+    const mention = composerMentionQuery(value, cursorPosition, selectionEnd, referencesRef.current.flatMap(composerReferenceLabels));
     if (!mention) {
       referenceAutocompleteDismissedRef.current = null;
       setReferenceMenu(null);
@@ -113,7 +112,7 @@ export function createComposerInputActions({
     referenceAutocompleteDismissedRef.current = null;
     setReferenceMenu(current => {
       if (current?.start === mention.start && current.query === mention.query && current.end === mention.end) return current;
-      return { ...mention, kind: current?.start === mention.start ? current.kind : null, search: undefined };
+      return { ...mention, kind: null };
     });
     if (referenceMenu?.query !== mention.query) setReferenceIndex(0);
   }
@@ -194,10 +193,28 @@ export function createComposerInputActions({
     return false;
   }
 
+  function syncComposerMention(value: string, cursor: number) {
+    handleComposerInputChange(value, cursor);
+    if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
+    inputCommitTimerRef.current = 0;
+    setInput(value);
+    setComposerSyncNonce(current => current + 1);
+  }
+
   function selectReferenceCategory(kind: ReferenceKind | null) {
+    if (!referenceMenu) return;
+    const chatId = activeChatIdRef.current;
+    const live = textareaRef.current?.value ?? draftInputRef.current;
+    const replacement = replaceComposerMentionCategory(live, referenceMenu, kind);
+    if (!replacement) return;
+    syncComposerMention(replacement.value, replacement.cursor);
     setReferenceIndex(0);
-    setReferenceMenu(current => current ? { ...current, kind, search: "" } : current);
-    window.requestAnimationFrame(() => referenceSearchInputRef.current?.focus());
+    setReferenceMenu({ start: referenceMenu.start, end: replacement.cursor, query: replacement.query, kind, search: "" });
+    window.requestAnimationFrame(() => {
+      if (activeChatIdRef.current !== chatId) return;
+      textareaRef.current?.setSelectionRange(replacement.cursor, replacement.cursor);
+      referenceSearchInputRef.current?.focus();
+    });
   }
 
   function handleReferenceKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -216,7 +233,7 @@ export function createComposerInputActions({
       else if (action.type === "dismiss") {
         referenceAutocompleteDismissedRef.current = referenceMenu.start;
         setReferenceMenu(null);
-        window.requestAnimationFrame(() => textareaRef.current?.focus());
+        focusComposerAfterPicker(referenceMenu.end);
       } else if (referenceCategoriesVisible) selectReferenceCategory(REFERENCE_KINDS[action.index]);
       else if (!referenceLoading && !referenceError) void selectReference(referenceResults[action.index]);
       return true;
@@ -230,25 +247,15 @@ export function createComposerInputActions({
     if (!referenceMenu || !reference) return;
     const chatId = activeChatIdRef.current;
     const live = textareaRef.current?.value ?? draftInputRef.current;
-    const replacement = replaceComposerMention(live, referenceMenu, reference.label);
+    const replacement = replaceComposerMention(live, referenceMenu, composerReferenceLabel(reference));
     if (!replacement) return;
     // Select immediately; a slow terminal snapshot cannot overwrite new typing.
     setReferences(current => current.some(item => item.kind === reference.kind && item.id === reference.id)
       ? current : [...current, reference]);
-    handleComposerInputChange(replacement.value, replacement.cursor);
-    if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
-    inputCommitTimerRef.current = 0;
-    setInput(replacement.value);
-    setComposerSyncNonce(current => current + 1);
+    syncComposerMention(replacement.value, replacement.cursor);
     referenceAutocompleteDismissedRef.current = null;
     setReferenceMenu(null);
-    window.requestAnimationFrame(() => {
-      const element = textareaRef.current;
-      if (!element || activeChatIdRef.current !== chatId) return;
-      element.focus();
-      const cursor = Math.min(replacement.cursor, element.value.length);
-      element.setSelectionRange(cursor, cursor);
-    });
+    focusComposerAfterPicker(replacement.cursor);
     if (reference.kind === "terminal" && reference.sessionId && !reference.content) {
       try {
         const response = await fetch(`/api/remote?sessionId=${encodeURIComponent(reference.sessionId)}&cursor=0`, { cache: "no-store" });
@@ -263,16 +270,12 @@ export function createComposerInputActions({
 
   function removeReference(reference: ReferenceItem) {
     const live = textareaRef.current?.value ?? draftInputRef.current;
-    const value = removeComposerReferenceMention(live, reference.label, referencesRef.current.map((item) => item.label));
+    const value = removeComposerReferenceItemMention(live, reference, referencesRef.current);
     setReferences((current) => current.filter(
       (item) => !(item.kind === reference.kind && item.id === reference.id),
     ));
-    handleComposerInputChange(value, Math.min(textareaRef.current?.selectionStart ?? value.length, value.length));
-    if (inputCommitTimerRef.current) window.clearTimeout(inputCommitTimerRef.current);
-    inputCommitTimerRef.current = 0;
-    setInput(value);
+    syncComposerMention(value, Math.min(textareaRef.current?.selectionStart ?? value.length, value.length));
     setReferenceMenu(null);
-    setComposerSyncNonce((current) => current + 1);
   }
 
   function toggleComposerFullscreen() {

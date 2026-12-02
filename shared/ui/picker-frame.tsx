@@ -4,14 +4,13 @@ import { ArrowLeft, Check, ChevronRight, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type Ref, useLayoutEffect, useRef } from "react";
 import { cn } from "@/shared/ui/utils";
 
-export const composerPickerSurfaceClass = "group/composer-picker absolute bottom-full inset-x-2 z-40 mb-2 min-w-0 max-w-[34rem] max-h-[min(24rem,45dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg";
+export const composerPickerSurfaceClass = "composer-picker-enter group/composer-picker absolute bottom-full inset-x-2 z-40 mb-2 min-w-0 max-w-[34rem] max-h-[min(24rem,45dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg";
 export const pickerOptionId = (prefix: string, index: number) => prefix + "-option-" + index;
 
 export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query, index, count, label, title, scope,
-  scopePath, trigger, heading, loading, onBack, backLabel = "All categories", onQuery, onKeyDown, numeric, children, footer, status }: {
+  loading, onBack, backLabel = "All categories", onQuery, onKeyDown, numeric, children, footer, status }: {
   id: string; optionIdPrefix?: string; rootRef?: Ref<HTMLDivElement>; inputRef?: Ref<HTMLInputElement>;
   query: string; index: number; count: number; label: string; title: string; scope?: string; loading?: boolean;
-  scopePath?: readonly string[]; trigger: "@" | "/"; heading: string;
   onBack?: () => void; backLabel?: string; onQuery: (query: string) => void; onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   numeric?: boolean; children: ReactNode; footer?: ReactNode; status?: ReactNode;
 }) {
@@ -28,13 +27,8 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
     else if (row.top < top) surface.scrollTop -= top - row.top;
   }, [count, index, optionIdPrefix, query, scope]);
 
-  const context = [heading, ...(scopePath ?? (scope ? [scope] : []))].join(" / ");
   return <div ref={rootRef} className="reference-picker text-sm">
     <div ref={headerRef} className="sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-1 border-b border-border/50 bg-popover px-2 py-1.5">
-      <div className="hidden min-w-0 items-center gap-2 px-2.5 pb-1 pt-1 group-data-[composer-picker]/composer-picker:flex">
-        <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-md bg-muted font-mono text-xs text-foreground">{trigger}</span>
-        <span className="min-w-0 truncate text-xs font-medium text-popover-foreground" title={context}>{context}</span>
-      </div>
       <div className="flex min-w-0 items-center gap-1">
         {onBack ? <button type="button" aria-label={backLabel} title={backLabel} className="flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           onMouseDown={event => event.preventDefault()} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true"/></button>

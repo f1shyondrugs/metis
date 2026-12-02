@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateUser, CHAT_COOKIE, getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { patchManagedUser } from "@/server/auth/admin-users";
-import { bootstrapSetupAccount, SetupBootstrapError, getSetupStatus, markSetupComplete } from "@/server/auth/setup";
+import { bootstrapSetupAccount, SetupBootstrapError, getSetupStatus, getSetupTranscriptOwnerId, markSetupComplete } from "@/server/auth/setup";
 import { isHostAdmin, inferOsUsernameForWorkspace, listHostOsUsers } from "@/server/auth/user-access";
 import { hostPlatform } from "@/server/auth/user-isolation";
 import { config } from "@/server/runtime/config";
@@ -43,8 +43,9 @@ export async function GET(req: Request) {
   return Response.json({
     ...status,
     platform: hostPlatform(),
+    canImportTranscripts: Boolean(ownerId && canListOsUsers && ownerId === getSetupTranscriptOwnerId()),
     ...(canListOsUsers ? osUserSuggestions() : { osUsers: [], suggestedOsUsername: "", osUsersAvailable: false }),
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(req: Request) {

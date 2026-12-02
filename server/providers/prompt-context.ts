@@ -3,6 +3,7 @@ import { modeById } from "@/shared/contracts/modes";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { memoryWorkingPrompt } from "@/packages/mcp-gateway/src/tools/conversation/memory-instructions.mjs";
 import { agentRulesPrompt } from "@/server/agents/agent-rules";
+import { projectRulesPrompt } from "@/server/projects/project-rules-prompt";
 import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
 import { projectTeamContextBlock } from "@/server/projects/project-team";
 import { projectContextBlock } from "@/server/projects/projects";
@@ -166,6 +167,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
     "Execution efficiency: batch related read-only inspection instead of issuing many tiny calls; reuse the known project/repository cwd instead of rediscovering it; run targeted checks while iterating and the expensive full test/build pass only once after the working tree has stopped changing. Parallelize independent lightweight reads when safe, but do not run competing heavyweight builds. Keep progress narration to short milestone updates rather than one message per tool call.",
     !incognito ? agentRulesPrompt(globalSettings) : "",
     project?.instructions ? `Project instructions override the user\'s global custom instructions while this chat is in the project:\n${project.instructions}` : "",
+    projectRulesPrompt({ projectId: project?.id, userId: ownerId, incognito, job, mode: activeMode }),
     METIS_SHARED_AGENT_CONTROL,
     assistantOriginPrompt(job.userId, job.assistantDeviceId, job),
     toolContractPrompt({

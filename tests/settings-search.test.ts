@@ -122,6 +122,7 @@ test("search respects host-admin visibility and calls the nonadmin area Chats", 
   const transcriptImport = searchSettings(regular, "codex jsonl").find(entry => entry.id === "settings-import-transcript");
   assert.equal(transcriptImport?.tab, "chats");
   assert.equal(transcriptImport.sectionId, "settings-import-transcript");
+  assert.ok(searchSettings(regular, "import transcript").some(entry => entry.id === "settings-import-transcript" && entry.category === "Chats"));
 });
 
 test("Passkeys are a searchable Security overview peer for all account roles", () => {

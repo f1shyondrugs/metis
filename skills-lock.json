@@ -8,10 +8,10 @@
       "computedHash": "da25c27a274ef2b71017c255f95a26350d2519765a75cb54ee1a37872b121dab"
     },
     "build-discipline": {
-      "source": "./manual",
+      "source": "custom",
       "sourceType": "local",
       "skillPath": "skills/manual/build-discipline/SKILL.md",
-      "computedHash": "03b7a3053fcfeedf1e81e0ac3587ceed82709dd4425790f70ae1212704c32edd"
+      "computedHash": "1532bdb059fb3ac9004185b80a8c0ed3687d043bab80e6d4c9c33915fe06ee82"
     },
     "computer-use": {
       "source": "./manual",

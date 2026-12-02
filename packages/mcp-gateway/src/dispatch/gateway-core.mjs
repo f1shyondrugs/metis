@@ -201,6 +201,7 @@ const OWNER_SCOPED_MCP_TOOLS = new Set([
   ...Object.keys(ISSUE_ACTIONS),
   ...Object.keys(CALENDAR_ACTIONS),
   "list_projects", "move_chat_to_project",
+  "list_project_rules", "save_project_rule",
   "notify",
   "desktop_overlay",
   "upsert_mcp_server",
@@ -563,6 +564,8 @@ const TOOL_CATEGORIES = new Map([
   ["search_chats", "read"],
   ["list_projects", "read"],
   ["move_chat_to_project", "write"],
+  ["list_project_rules", "read"],
+  ["save_project_rule", "write"],
   ["context_search", "read"],
   ["context_profile", "read"],
   ["context_remember", "memory"],
@@ -987,6 +990,7 @@ function assertToolPolicy(name, context = {}, args = {}) {
     "wait_for",
     "complete_goal",
     "subagent_status",
+    "save_project_rule",
   ]).has(name)) {
     throw new Error(`${name} is unavailable during an automation run because no user interaction is possible.`);
   }
@@ -1010,6 +1014,7 @@ function assertToolPolicy(name, context = {}, args = {}) {
     "create_canvas", "edit_canvas", "delete_canvas",
     "update_chat_title", "update_chat_keywords", "search_chats",
     "list_projects", "move_chat_to_project",
+  "list_project_rules", "save_project_rule",
   ]).has(name)) {
     throw new Error(`${name} is unavailable in Incognito.`);
   }
@@ -1814,6 +1819,25 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           idempotencyKey: String(args.idempotencyKey || `${jobId}:${name}:${title}`).slice(0, 200),
           ...(name.startsWith("edit_") ? { action: "edit", id: String(args.id || "") } : {}),
         }, context));
+      }
+      if (name === "list_project_rules" || name === "save_project_rule") {
+        if (!context.chatId || !context.jobId || !context.userId) {
+          throw new Error("Project rules require an account-bound active chat run.");
+        }
+        const response = await fetch(INTERNAL_CHAT_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
+            "X-AI-Chat-Id": context.chatId,
+            "X-AI-Chat-User-Id": context.userId,
+            "X-AI-Chat-Job-Id": context.jobId,
+            ...internalLeaseHeaders(context),
+          },
+          body: JSON.stringify({ ...args, action: name === "save_project_rule" ? "save-project-rule" : "list-project-rules" }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        return asText(await readInternalJson(response, "Project rules"));
       }
       if (name === "update_chat_title" || name === "update_chat_keywords" || name === "search_chats" || name === "list_projects" || name === "move_chat_to_project") {
         const chatId = String(context.chatId || "").trim();
