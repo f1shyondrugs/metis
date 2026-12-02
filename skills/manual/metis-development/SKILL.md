@@ -16,6 +16,18 @@ Establish the repository root and read its `AGENTS.md`, then the relevant entry 
 
 Provider capabilities and model metadata come from the typed provider registry and live discovery. Missing metadata stays unknown. Provider adapters use the canonical Metis MCP tool contract; do not add native file, shell, browser, task, or agent fallbacks.
 
+## No hardcoded deployment or site domains
+
+Do not hardcode real domains, origins, CDN hosts, or instance URLs in Metis
+product code, including provider-specific browser exceptions and fallback
+allowlists. Resolve deployment URLs from existing configuration and service
+endpoints from trusted connection settings or validated provider discovery.
+For browser access exceptions, use an explicit operator-controlled policy
+bound to the configured site; do not infer trust from page content or a URL
+supplied by the page. If no approved configuration exists, leave the feature
+unavailable rather than adding a domain fallback. Verify both a configured
+non-default origin and the unconfigured case with synthetic test domains.
+
 ## Modular source ownership
 
 Use `docs/MODULE-ARCHITECTURE.md` when it exists in the checkout. Older releases
