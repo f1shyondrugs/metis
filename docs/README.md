@@ -54,6 +54,22 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 | [APPEARANCE-THEMES.md](./APPEARANCE-THEMES.md) | Current theme presets, custom JSON format, import/export and design variables |
 | [design.md](./design.md) | **Superseded.** Glass/glow is not the live UI target. |
 
+## Chat organization tools
+
+Agents can use `list_chat_titles` to page through visible chats by their actual
+sidebar title without loading transcripts. Pass `projectId: null` for unassigned
+chats or an ID from `list_projects` to restrict the list. Use `nextCursor`
+with the same filter. An agent in a shared chat can only list that project's titles.
+
+Use `move_chat_to_project` with a `chatId` from the title list and a `projectId`
+from the project list. Omit `chatId` to move the calling chat, or use
+`projectId: null` to unassign it. Only move other chats when asked: the source
+run must be in a non-shared chat and the target must belong to the account, be
+unarchived, and have no active or paused run. Incognito, automation and team-agent
+chats cannot be filed this way. For a shared destination, set `allowShared: true`
+only after the user identifies that destination for the chat: moving shares the
+transcript with project members. Moving keeps the original title and transcript.
+
 ## Package docs (stay next to code)
 
 - [`packages/mcp-gateway/README.md`](../packages/mcp-gateway/README.md) — gateway module boundary. Default listen port in `.env.example` is `8787`; a live host may bind a different `MCP_PORT`.

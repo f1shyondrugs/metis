@@ -323,7 +323,7 @@ export function getChatNotePins(chatId: string, userId?: string): Pick<ChatSessi
 
 export function listChatsForUser(
   ownerId?: string,
-  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string; sidebar?: boolean } = {},
+  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string | null; sidebar?: boolean } = {},
 ): ChatIndexEntry[] {
   // Expiry deletion runs in the background worker; sidebar reads never wait for a writer.
   const db = getDatabase();
@@ -345,7 +345,9 @@ export function listChatsForUser(
         (p.owner_id=? OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?))))`);
     params.push(ownerId, ownerId, ownerId);
   }
-  if (options.projectId) {
+  if (options.projectId === null) {
+    conditions.push("(project_id IS NULL OR project_id = '')");
+  } else if (options.projectId) {
     conditions.push("project_id = ?");
     params.push(options.projectId);
   } else if (options.sidebar) {

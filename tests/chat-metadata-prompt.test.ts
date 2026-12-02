@@ -38,6 +38,8 @@ test("normal chats request a concise title and keywords before the first respons
   assert.match(prompt, /2-6 word label in the user's language/);
   assert.match(prompt, /before finishing the first response/);
   assert.match(prompt, /update_chat_keywords/);
+  assert.match(prompt, /When the user asks to organize other chats, read their sidebar titles and IDs with list_chat_titles/);
+  assert.match(prompt, /set allowShared only when the user has identified that exact shared destination/);
 });
 
 test("explicit and legacy title locks protect manual titles but keep keywords", () => {

@@ -282,6 +282,7 @@ export const CORE_MCP_TOOL_ALLOWLIST = [
   "update_chat_title",
   "update_chat_keywords",
   "list_projects",
+  "list_chat_titles",
   "move_chat_to_project",
   "create_plan",
   "edit_plan",
