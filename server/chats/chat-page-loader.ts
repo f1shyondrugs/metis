@@ -23,7 +23,8 @@ function dispatch(chatId:string,extra:Record<string,unknown>={}) {
  if(tasks.size>=16)return Promise.reject(new Error("Chat history preparation is busy. Retry shortly."));
  if(idle)clearTimeout(idle);
  if(!worker){
-  worker=new Worker(path.join(process.env.AI_CHAT_INSTALL_DIR || process.cwd(),"server/chats/chat-page-worker.mjs"),{
+  const sourceDir = process.env.AI_CHAT_SERVER_SOURCE_DIR || process.env.AI_CHAT_INSTALL_DIR || process.cwd();
+  worker=new Worker(path.join(sourceDir,"server/chats/chat-page-worker.mjs"),{
    workerData:{databasePath},resourceLimits:{maxOldGenerationSizeMb:512,maxYoungGenerationSizeMb:16},
   });
   worker.on("message",(reply:{id?:number;error?:string;errorName?:string;value?:unknown})=>{

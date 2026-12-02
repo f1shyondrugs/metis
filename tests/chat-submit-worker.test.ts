@@ -11,7 +11,8 @@ const root = mkdtempSync(path.join(os.tmpdir(), "metis-submit-worker-"));
 Object.assign(process.env, {
   CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
   AI_CHAT_ROOT: root, AGENT_CWD: root,
-  AI_CHAT_INSTALL_DIR: path.resolve(import.meta.dirname, ".."),
+  AI_CHAT_INSTALL_DIR: root,
+  AI_CHAT_SERVER_SOURCE_DIR: path.resolve(import.meta.dirname, ".."),
 });
 delete process.env.AI_CHAT_JOB_ID;
 delete process.env.AI_CHAT_WORKER_ID;
