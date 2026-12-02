@@ -5,7 +5,7 @@ const operation = String.raw`function executeFileIO(fs, crypto, path, input) {
   try {
     const realRoot = fs.realpathSync(input.root), target = fs.realpathSync(input.path);
     const relative = path.relative(realRoot, target);
-    if (!relative || (relative === ".." || relative.startsWith(".." + path.sep)) || path.isAbsolute(relative)) return { status: 403, error: "Path must be inside the agent workspace." };
+    if (!input.osPermissions && (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative))) return { status: 403, error: "Path must be inside the agent workspace." };
     const read = () => {
       const fd = fs.openSync(target, "r");
       try {

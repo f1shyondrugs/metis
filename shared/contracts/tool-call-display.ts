@@ -1176,10 +1176,21 @@ export function adoptOptimisticAssistantId<T extends MergeableChatMessage>(curre
 export function mergeChatMessages<T extends MergeableChatMessage>(current: T[], incoming: T[], streamedAssistantId?: string) {
   const live = adoptOptimisticAssistantId(current, incoming);
   const byId = new Map(live.map((message) => [message.id, message]));
-  const order = new Map(live.map((message, index) => [message.id, index]));
+  const visibleIds = new Set(byId.keys());
+  const insertBefore = new Map<string, string[]>();
+  let unseen: string[] = [];
+  let lastAnchor: string | undefined;
   incoming.forEach((message) => {
     const existing = byId.get(message.id);
-    if (!order.has(message.id)) order.set(message.id, order.size);
+    if (visibleIds.has(message.id)) {
+      if (unseen.length) {
+        insertBefore.set(message.id, unseen);
+        unseen = [];
+      }
+      lastAnchor = message.id;
+    } else if (!existing) {
+      unseen.push(message.id);
+    }
     if (!existing) {
       byId.set(message.id, message);
       return;
@@ -1224,10 +1235,20 @@ export function mergeChatMessages<T extends MergeableChatMessage>(current: T[], 
       byId.set(message.id,{...message,parts:[...(existing.parts || []).slice(0,count),...(message.parts || [])],tools:[...new Map([...(existing.tools || []),...(message.tools || [])].map(tool=>[(tool as {id:string}).id,tool])).values()],eventsUrl:existing.eventsUrl,eventOffset:existing.eventOffset});
     }else byId.set(message.id, message);
   });
-  return [...byId.values()].sort((a, b) => {
-    const sequenceOrder = (a.serverSequence || 0) - (b.serverSequence || 0);
-    if (sequenceOrder) return sequenceOrder;
-    const createdAtOrder = (a.createdAt || "").localeCompare(b.createdAt || "");
-    return createdAtOrder || (order.get(a.id) || 0) - (order.get(b.id) || 0);
-  });
+  // Keep the relative order of messages already on screen. SSE sequences
+  // restart each run, and server timestamps can replace optimistic timestamps
+  // independently for the prompt and the answer. Use checkpoint order only
+  // to insert newly discovered messages alongside matching IDs.
+  const ordered: string[] = [];
+  let emittedTail = false;
+  for (const id of visibleIds) {
+    for (const before of insertBefore.get(id) || []) ordered.push(before);
+    ordered.push(id);
+    if (id === lastAnchor) {
+      for (const remaining of unseen) ordered.push(remaining);
+      emittedTail = true;
+    }
+  }
+  if (!emittedTail) for (const remaining of unseen) ordered.push(remaining);
+  return ordered.map(id => byId.get(id)!);
 }

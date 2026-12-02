@@ -1,6 +1,7 @@
 import { callNativeDevelopmentBroker } from "@/server/devices/native-development-broker";
 import { spawn } from "node:child_process";
 import { buildFileIOProgram } from "@/server/workspaces/file-io-program.mjs";
+import { usesMappedLinuxFileAccess } from "@/shared/contracts/os-file-access.mjs";
 export { buildFileIOProgram } from "@/server/workspaces/file-io-program.mjs";
 export type FileIORequest = { action: "snapshot" | "save"; path: string; root: string; revision?: string; content?: string };
 /** Fixed filesystem program, isolated OS identity; stdin avoids command argument limits. */
@@ -25,7 +26,7 @@ export async function runFileIO(input: FileIORequest, identity: { uid?: number; 
       try { finish(undefined, JSON.parse(output)); } catch { finish(new Error("The file server did not return a complete snapshot.")); }
     });
     child.stdin.on("error", error => finish(error));
-    child.stdin.end(buildFileIOProgram(input));
+    child.stdin.end(buildFileIOProgram({ ...input, osPermissions: usesMappedLinuxFileAccess(identity) }));
   });
 }
 

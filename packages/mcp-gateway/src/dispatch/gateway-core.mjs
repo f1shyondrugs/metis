@@ -55,6 +55,7 @@ import { MEMORY_SCOPE_GUIDANCE } from "../tools/conversation/memory-instructions
 import { researchSearchResults, researchFetchResults } from "../tools/research/research-web-results.mjs";
 import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
 import { isDockerEnv, rewriteDockerServiceUrl } from "../../../../shared/contracts/docker-urls.mjs";
+import { usesMappedLinuxFileAccess } from "../../../../shared/contracts/os-file-access.mjs";
 
 const {
   Client,
@@ -1138,17 +1139,19 @@ async function runShell({ target = "server", command, timeout = 60, cwd, sudo = 
   const identity = currentIdentity();
   const workspace = currentWorkspace();
   const workingDir =
-    cwd ||
-    (target === "server" ? workspace : "") ||
-    t.home;
-  if (target === "server" && workspace && !isInsideWorkspace(workspace, workingDir)) {
+    target === "server" && t.mode === "local"
+      ? path.resolve(workspace || t.home, cwd || ".")
+      : cwd || (target === "server" ? workspace : "") || t.home;
+  if (target === "server" && workspace &&
+      !(t.mode === "local" && usesMappedLinuxFileAccess(identity)) &&
+      !isInsideWorkspace(workspace, workingDir)) {
     throw new Error("Path must be inside the agent workspace.");
   }
   if (target === "server" && !identity &&
       (process.getuid?.() === 0 || currentExecution().context.userId)) {
     throw new Error("Local shell tools require a non-root OS user mapping.");
   }
-  const inner = `cd ${q(workingDir)} && ${command}`;
+  const inner = `cd -- ${q(workingDir)} && ${command}`;
   const allowSudo = sudo && !(identity && identity.uid > 0);
   const finalCmd = allowSudo ? `sudo -n bash -lc ${q(inner)}` : inner;
   if (t.mode === "local") return runSpawn("bash", ["-lc", finalCmd], timeoutSec);
@@ -1640,7 +1643,8 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
       if (
         LOCAL_FILE_TOOLS.has(name) &&
         !String(args.target || "server").startsWith("client:") &&
-        String(args.target || "server") === "server"
+        String(args.target || "server") === "server" &&
+        !(targetInfo("server").mode === "local" && usesMappedLinuxFileAccess(currentIdentity()))
       ) {
         const workspace = currentWorkspace();
         const filePath = typeof args.path === "string" ? args.path : "";
@@ -2327,7 +2331,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         const workspace = currentWorkspace() || ROOT;
         const request = normalizeWorkspaceSearch(name, args);
         request.path = path.resolve(workspace, request.path);
-        request.workspace = workspace;
+        if (!usesMappedLinuxFileAccess(identity)) request.workspace = workspace;
         const result = await runSpawn(process.execPath, ["-"], 10, buildWorkspaceSearchProgram(request), workspace);
         if (result.exit_code !== 0) throw new Error(result.stderr || "Search exceeded its time budget. Narrow the path or pattern.");
         if (result.truncated) throw new Error("Search output exceeded its limit. Narrow the path or lower limit.");
@@ -2653,13 +2657,13 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
       }
       if (name === "list_directory") {
         if (args.target === "pc") return asText(await runShell({ target: "pc", timeout: 60, command: `Get-ChildItem -Force -LiteralPath ${psq(args.path)} | Select-Object Mode,Length,LastWriteTime,Name,FullName | ConvertTo-Json -Depth 3` }));
-        return asText(await runShell({ target: args.target, timeout: 60, command: `ls -la --time-style=long-iso ${q(args.path)}` }));
+        return asText(await runShell({ target: args.target, timeout: 60, command: `ls -la --time-style=long-iso -- ${q(args.path)}` }));
       }
       if (name === "read_file") {
         const offset = Math.max(1, Number(args.offset || 1));
         const limit = Math.max(1, Math.min(Number(args.limit || 200), 5000));
         if (args.target === "pc") return asText(await runShell({ target: "pc", timeout: 60, command: `$lines=Get-Content -LiteralPath ${psq(args.path)}; $start=${offset - 1}; $end=[Math]::Min($lines.Count-1,$start+${limit - 1}); if($start -lt $lines.Count){for($i=$start;$i -le $end;$i++){('{0,6}|{1}' -f ($i+1),$lines[$i])}}` }));
-        return asText(await runShell({ target: args.target, timeout: 60, command: `nl -ba ${q(args.path)} | sed -n ${q(`${offset},${offset + limit - 1}p`)}` }));
+        return asText(await runShell({ target: args.target, timeout: 60, command: `set -o pipefail; nl -ba -- ${q(args.path)} | sed -n ${q(`${offset},${offset + limit - 1}p`)}` }));
       }
       if (name === "write_file" && ["server", "local"].includes(String(args.target || "server"))) {
         if (context.userId && !currentIdentity() &&

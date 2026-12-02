@@ -208,11 +208,12 @@ export function createChatRunLifecycle({
       ...(localAttachments.length ? { attachments: localAttachments } : {}),
       ...(referencesToSend.length ? { references: [...referencesToSend] } : {}),
     };
-    let asstId = `a-${Date.now()}`;
+    const optimisticAssistantId = `a-${Date.now()}`;
+    let asstId = optimisticAssistantId;
     setMessages((m) => [
       ...m,
       userMsg,
-      { id: asstId, role: "assistant", content: "", createdAt: localCreatedAt, parts: [], streaming: true },
+      { id: optimisticAssistantId, role: "assistant", content: "", createdAt: localCreatedAt, parts: [], streaming: true },
     ]);
 
     if (!chatTitle || chatTitle === "New chat") {

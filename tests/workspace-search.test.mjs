@@ -59,7 +59,9 @@ test("search defaults skip hidden, binary, oversized and dependency files and ne
  assert.equal(expanded.data.count,4);assert.ok(!expanded.data.matches.some(m=>m.path.startsWith(".git/")));
  const outside=await call("grep_search",{pattern:"OUTSIDE",include_hidden:true});assert.equal(outside.data.count,0);
  assert.equal((await call("grep_search",{path:"escape",pattern:"PRIVATE"})).result.isError,true);
- assert.equal((await call("grep_search",{path:"../",pattern:"PRIVATE"})).result.isError,true);
+ const explicitOutside = await call("grep_search",{path:"../outside.txt",pattern:"OUTSIDE_PRIVATE"});
+ if (process.platform === "linux") assert.equal(explicitOutside.data.count,1);
+ else assert.equal(explicitOutside.result.isError,true);
 });
 test("file names include dotfiles and non-text entries without reading their contents", async () => {
  const deep = path.join(workspace, "nested", "deeper"); mkdirSync(deep);
@@ -124,7 +126,7 @@ test("serialized searches still execute after production function minification",
    assert.equal(JSON.parse(result.stdout).count,expected);
  }
 });
-test("unprivileged gateway search uses mapped UID and cannot read private files or escape the workspace",{skip:process.platform!=="linux"||process.getuid?.()!==0},async()=>{
+test("Linux search and commands honor mapped UID both inside and outside the default folder",{skip:process.platform!=="linux"||process.getuid?.()!==0},async()=>{
  const fields=readFileSync("/etc/passwd","utf8").split("\n").find(line=>line.startsWith("nobody:")).split(":");
  chmodSync(root,0o711);chmodSync(workspace,0o755);chmodSync(path.join(workspace,"src"),0o755);chmodSync(path.join(workspace,"src","code.ts"),0o644);
  const privateFile=path.join(workspace,"root-only.txt");writeFileSync(privateFile,"ROOT_SECRET",{mode:0o600});
@@ -136,5 +138,34 @@ test("unprivileged gateway search uses mapped UID and cannot read private files 
  assert.ok(!name.text.includes("ROOT_SECRET"));
  const secret=await call("grep_search",{pattern:"ROOT_SECRET"},unprivileged);
  assert.ok(!secret.result.isError,secret.text);assert.equal(secret.data.count,0);assert.ok(secret.data.skipped.unreadable>0);
- assert.equal((await call("grep_search",{pattern:"ROOT_SECRET"},{uid:0,gid:0,isHostAdmin:false,allowRoot:true})).result.isError,true);
+ const external = path.join(root,"permitted");mkdirSync(external,{mode:0o700});chownSync(external,unprivileged.uid,unprivileged.gid);
+ const ownedFile = path.join(external,"visible.txt");writeFileSync(ownedFile,"outside and permitted");chownSync(ownedFile,unprivileged.uid,unprivileged.gid);chmodSync(ownedFile,0o600);
+ const outsideSecret = path.join(external,"private.txt");writeFileSync(outsideSecret,"NOT_FOR_NOBODY",{mode:0o600});
+ const outside = await call("grep_search",{path:external,pattern:"outside and permitted"},unprivileged);
+ assert.equal(outside.data.count,1,outside.text);
+ const list = await call("list_directory",{path:external},unprivileged);
+ assert.equal(list.data.exit_code,0,list.text);
+ const read = await call("read_file",{path:outsideSecret},unprivileged);
+ assert.notEqual(read.data.exit_code,0);
+ assert.doesNotMatch(read.text,/NOT_FOR_NOBODY/);
+ const terminal = {...unprivileged,modePolicy:JSON.stringify({allowedCategories:["terminal"],toolOverrides:{}}),runtimeMode:"full-access"};
+ const implicit = await call("execute_command",{command:"pwd"},terminal);
+ assert.equal(implicit.data.stdout.trim(),workspace);
+ const explicit = await call("execute_command",{cwd:"../permitted",command:"pwd; id -u"},terminal);
+ assert.equal(explicit.data.stdout.trim(),external+"\n"+unprivileged.uid);
+ const approval = await call("execute_command",{cwd:external,command:"pwd"},{...terminal,runtimeMode:"approval-required",chatId:""});
+ assert.equal(approval.result.isError,true);
+ assert.match(approval.text,/session context/);
+ const denied = await call("grep_search",{path:external,pattern:"outside"},{uid:0,gid:0,isHostAdmin:false,allowRoot:true});
+ assert.equal(denied.result.isError,true);
+ const previousDocker = process.env.METIS_DOCKER;
+ process.env.METIS_DOCKER = "1";
+ try {
+  const scoped = await call("grep_search",{path:external,pattern:"outside"},unprivileged);
+  assert.equal(scoped.result.isError,true);
+  assert.match(scoped.text,/inside the agent workspace/);
+ } finally {
+  if(previousDocker===undefined) delete process.env.METIS_DOCKER;
+  else process.env.METIS_DOCKER=previousDocker;
+ }
 });

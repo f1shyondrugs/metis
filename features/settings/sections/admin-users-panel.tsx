@@ -216,6 +216,7 @@ export function AdminUsersPanel() {
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             Admins can create accounts, assign an OS user, set workspace folders, and promote other admins.
+            {platform === "linux" && " Use a dedicated working folder instead of /. It does not grant filesystem access; the assigned Linux account and any sandbox still apply."}
           </p>
         </div>
         <Button type="button" size="xs" variant="ghost" onClick={() => void load()} disabled={loading}>

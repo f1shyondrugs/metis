@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync,readFileSync,writeFileSync,readdirSync,rmSync,symlinkSync,mkdirSync } from "node:fs";
+import { mkdtempSync,readFileSync,writeFileSync,readdirSync,rmSync,symlinkSync,mkdirSync,chmodSync,chownSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
@@ -56,6 +56,30 @@ test("concurrent saves admit one version and symlinks cannot escape the workspac
   assert.equal((await runFileIO({action:"save",path:path.join(root,"inside-link"),root,revision:String(snap.revision),content:"two"},{})).status,200);
   assert.equal(readFileSync(target,"utf8"),"two");
  }finally{rmSync(root,{recursive:true,force:true});rmSync(outside,{recursive:true,force:true})}
+});
+test("mapped Linux editor can save outside its default directory but cannot read a different owner's private file", {
+ skip: process.platform !== "linux" || process.getuid?.() !== 0,
+}, async () => {
+ const base = mkdtempSync(path.join(os.tmpdir(), "metis-mapped-editor-"));
+ try {
+  const passwd = readFileSync("/etc/passwd","utf8").split("\n").find(line => line.startsWith("nobody:"))!.split(":");
+  const uid=Number(passwd[2]), gid=Number(passwd[3]);
+  const root=path.join(base,"starting-dir"), sibling=path.join(base,"separate-dir");
+  chmodSync(base,0o711);
+  for (const dir of [root,sibling]) { mkdirSync(dir,{mode:0o700});chownSync(dir,uid,gid); }
+  const visible=path.join(sibling,"visible.txt"), hidden=path.join(sibling,"hidden.txt");
+  writeFileSync(visible,"before",{mode:0o600});chownSync(visible,uid,gid);
+  writeFileSync(hidden,"private",{mode:0o600});
+  const identity={uid,gid,home:root};
+  const snapshot=await runFileIO({action:"snapshot",root,path:visible},identity);
+  assert.equal(snapshot.content,"before");
+  const saved=await runFileIO({action:"save",root,path:visible,revision:String(snapshot.revision),content:"after"},identity);
+  assert.equal(saved.status,200);
+  assert.equal(readFileSync(visible,"utf8"),"after");
+  const denied=await runFileIO({action:"snapshot",root,path:hidden},identity);
+  assert.equal(denied.status,403);
+  assert.equal(denied.content,undefined);
+ } finally { rmSync(base,{recursive:true,force:true}); }
 });
 test("binary and oversized snapshots fail without truncating the editor's source",async()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),"metis-sync-bounds-"));

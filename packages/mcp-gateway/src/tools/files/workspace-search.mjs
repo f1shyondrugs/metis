@@ -1,7 +1,7 @@
 import { minimatch } from "minimatch";
 
 export const SEARCH_PATH_PROPERTIES = {
-  path: { type: "string", default: ".", description: "File or directory in the server agent workspace. Use the smallest relevant scope." },
+  path: { type: "string", default: ".", description: "File or directory on the server. Relative paths start in the agent workspace. Use the smallest relevant scope." },
   include_hidden: { type: "boolean", default: false },
   include_ignored: { type: "boolean", default: false, description: "Include dependency/build folders normally skipped by this tool. Git metadata is always excluded; symlinks are not followed." },
   limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },

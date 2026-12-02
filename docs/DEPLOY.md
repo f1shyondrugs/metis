@@ -135,7 +135,12 @@ and access by others are not allowed at the workspace root. Effective access
 to another mapped workspace or Metis service data is still checked separately.
 Unsafe nonadmin mappings reject creation, updates and execution. Other Unix
 platforms still require a private workspace; Windows nonadmin runs fail closed.
-An app role alone does not provide an OS sandbox.
+An app role alone does not provide an OS sandbox. On native Linux, ordinary
+agent file/command tools and the local text file editor use the mapped OS
+identity's access. The workspace is the default working directory, not a file
+permission grant. Set it to a dedicated directory rather than `/` so relative
+outputs land there. Docker and development sandboxes, file sharing/downloads,
+and other separately scoped features keep their own boundaries.
 
 Use `pnpm start`/`tsx server.mjs` for socket identity and WebSockets. Direct
 `next dev`/`next start` cannot provide authenticated socket metadata and use a

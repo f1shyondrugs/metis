@@ -1,2 +1,2 @@
 import type { FileIORequest } from "./file-sync-server";
-export function buildFileIOProgram(input: FileIORequest): string;
+export function buildFileIOProgram(input: FileIORequest & { osPermissions?: boolean }): string;
