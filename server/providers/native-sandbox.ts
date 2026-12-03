@@ -44,7 +44,7 @@ function executablePath(command:string,environment:NativeEnv){
   if(!candidate)throw Error("Native executable unavailable");
   return canonical(candidate);
 }
-export function nativeSandboxLaunch(command:string,args:string[],environment:NativeEnv={},extraWritable:string[]=[],scope=nativeRuntimeScope()){
+export function nativeSandboxLaunch(command:string,args:string[],environment:NativeEnv={},extraWritable:string[]=[],scope=nativeRuntimeScope(),managedReadOnly:string[]=[]){
   if (!nativeIsolationEnabled()) return {command,args,env:providerProcessEnv(environment),cwd:undefined};
   if (process.platform !== "linux") throw Error("Native isolation requires Linux");
   if(!scope)throw Error("Native runtime account scope is required");
@@ -65,6 +65,14 @@ export function nativeSandboxLaunch(command:string,args:string[],environment:Nat
     const parts=path.relative(managed,executable).split(path.sep);
     if(parts.length<3)throw Error("Invalid managed native runtime");
     ro.push(canonical(path.join(managed,parts[0],parts[1])));
+  }
+  for (const candidate of managedReadOnly) {
+    const real = canonical(candidate);
+    const parts = path.relative(managed, real).split(path.sep);
+    if (!inside(managed, real) || parts.length !== 2 || parts.some(part => part.startsWith("."))) {
+      throw Error("Invalid managed SDK release mount");
+    }
+    ro.push(real);
   }
   const rw=[scope.workspace,scope.home];
   const approvedSession=(value:string)=>{
@@ -87,8 +95,8 @@ export function nativeSandboxLaunch(command:string,args:string[],environment:Nat
   env.PATH=[path.join(nodeRoot,"bin"),"/usr/local/bin","/usr/bin","/bin"].join(":");
   return {command:"/usr/bin/python3",args:["-I","-S",path.join(runtime,"launch.py"),JSON.stringify(policy),executable,...args],env,cwd:scope.workspace};
 }
-export function spawnNative(command:string,args:string[],options:SpawnOptions&{env?:NodeJS.ProcessEnv}={},extraWritable:string[]=[],scope=nativeRuntimeScope()){
-  const launch=nativeSandboxLaunch(command,args,options.env,extraWritable,scope);
+export function spawnNative(command:string,args:string[],options:SpawnOptions&{env?:NodeJS.ProcessEnv}={},extraWritable:string[]=[],scope=nativeRuntimeScope(),managedReadOnly:string[]=[]){
+  const launch=nativeSandboxLaunch(command,args,options.env,extraWritable,scope,managedReadOnly);
   return spawn(launch.command,launch.args,{...options,shell:false,env:launch.env,cwd:launch.cwd??options.cwd,stdio:["pipe","pipe","pipe"]}) as ChildProcessWithoutNullStreams;
 }
 export function codexNativeExecutable(command:string,environment:NativeEnv){

@@ -54,6 +54,7 @@ import { routeModel, type RoutingModel } from "@/server/providers/model-routing"
 import { routeTask } from "@/server/agents/agent-efficiency";
 import type { Chat } from "@/server/db/store";
 import { compactChatHistoryForPrompt, runAlternativeProviderJob, COMPACTION_MARKER } from "@/server/providers/runner";
+import { prepareProviderRuntimes } from "@/server/providers/runtime-updates";
 import { recoveryTranscript } from "@/server/providers/recovery-transcript";
 import { usageConfiguration } from "@/server/account/usage-configuration";
 import { contextModeOf, contextWindowForSelection } from "@/shared/model-picker/context-window";
@@ -733,6 +734,22 @@ async function runQueuedJobAttempt(job: AgentJob) {
     checkpoint(true);
   }, agent?.agentId);
   try {
+    const runtimeAbort = new AbortController();
+    const runtimeWatcher = setInterval(() => {
+      const current = getJob(job.id);
+      if (!current || current.status !== "running" || hasPendingModelSwitch(current, requestedModelId)) runtimeAbort.abort();
+    }, 350);
+    let runtimeStatusShown = false;
+    try {
+      await prepareProviderRuntimes("cursor", {
+        signal: runtimeAbort.signal,
+        onPhase: (phase, name) => {
+          runtimeStatusShown = true;
+          emit("status", { status: phase, message: `${phase === "installing_runtime" ? "Installing" : "Updating"} ${name}…` });
+        },
+      });
+    } finally { clearInterval(runtimeWatcher); }
+    if (runtimeStatusShown) emit("status", { status: "running", message: "Starting agent session…" });
     const modelParams = stripRemovedModelParams(
       Array.isArray(job.modelParams) ? job.modelParams : chat.modelParams,
     );

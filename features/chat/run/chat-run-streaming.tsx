@@ -583,7 +583,7 @@ export function createChatRunLifecycle({
             }
             const rawStatus = typeof payload.status === "string" ? payload.status : "";
             if (rawStatus === "waiting_provider_limit" && activeChatIdRef.current === chatId) setProviderWaitRevision(value => value + 1);
-            const statusLabel = ["retrying_provider", "waiting_memory", "queued"].includes(rawStatus) ? ""
+            const statusLabel = ["retrying_provider", "waiting_memory", "queued", "installing_runtime", "updating_runtime"].includes(rawStatus) ? ""
               : rawStatus === "waiting_provider_limit" ? "Waiting for provider reset"
               : rawStatus.toLowerCase() === "running" ? "Agent running" : rawStatus;
             const label = [statusLabel, typeof payload.message === "string" ? payload.message : ""]

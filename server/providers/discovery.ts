@@ -1,4 +1,4 @@
-import { Cursor } from "@cursor/sdk";
+import { loadManagedProviderSdk } from "./managed-cli";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
@@ -811,6 +811,7 @@ export async function testProviderConnection(connection: ProviderConnectionWithS
   if (!provider) throw new Error(`Unknown provider: ${connection.providerKey}`);
   if (connection.providerKey === "cursor") {
     if (!connection.secret?.trim()) throw new Error("Cursor requires an API key.");
+    const { Cursor } = await loadManagedProviderSdk("cursor-sdk", () => import("@cursor/sdk"));
     const models = await Cursor.models.list({ apiKey: connection.secret.trim() });
     if (!models.length) throw new Error("Cursor returned no models for this connection.");
     return { ok: true, detail: `${models.length} models available.` };

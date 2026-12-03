@@ -4,8 +4,12 @@ import {createInterface} from 'node:readline';
 import {once} from 'node:events';
 import path from 'node:path';
 import {Console} from 'node:console';
+import {pathToFileURL} from 'node:url';
 globalThis.console=new Console({stdout:process.stderr,stderr:process.stderr});
-const {Agent,JsonlLocalAgentStore}=await import('@cursor/sdk');
+const managedEntry=process.argv[2];
+const {Agent,JsonlLocalAgentStore}=managedEntry
+ ? await import(pathToFileURL(managedEntry).href)
+ : await import('@cursor/sdk');
 let agent;
 const runs=new Map(),acknowledgements=new Map();let sequence=0,pendingDeltas=0;
 const errorRecord=e=>({name:e?.name,message:e?.message||String(e),code:e?.code,status:e?.status,statusCode:e?.statusCode,retryAfter:e?.retryAfter,...(e?.cause?{cause:{message:e.cause.message,code:e.cause.code}}:{})});

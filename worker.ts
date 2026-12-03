@@ -18,6 +18,7 @@ import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission } from 
 import { logError } from "@/server/runtime/error-logs";
 import { persistWorkerFailureMessage } from "@/server/runtime/worker-failure";
 import { checkGatewayHealth } from "@/server/runtime/mcp";
+import { refreshConfiguredProviderRuntimes } from "@/server/providers/runtime-updates";
 import { agentRuntimeDeadline, scheduleRuntimeDeadline, workerRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 
 const pollMs = Number(process.env.AI_CHAT_WORKER_POLL_MS || 500);
@@ -380,6 +381,8 @@ async function main() {
   let lastHandoffExpiry = 0;
   let lastQueueDrain = 0;
   let waitingForMemory = false;
+  let lastRuntimeRefresh = 0;
+  let runtimeRefresh: Promise<void> | undefined;
   while (!stopping) {
     enqueueDueAutomations();
     if (Date.now() - lastQueueDrain > 1_000) {
@@ -402,6 +405,12 @@ async function main() {
       waitingForMemory = memoryBlocked;
     }
     syncQueuedMemoryWait(memoryBlocked);
+    if (!memoryBlocked && !runtimeRefresh && Date.now() - lastRuntimeRefresh >= 20_000) {
+      lastRuntimeRefresh = Date.now();
+      runtimeRefresh = refreshConfiguredProviderRuntimes()
+        .catch(() => { /* first use retries independently; never block queue scheduling */ })
+        .finally(() => { runtimeRefresh = undefined; });
+    }
     while (!stopping && active.size < concurrency) {
       const job = claimNextJob({
         // Only an explicit request for this queued run can bypass RAM admission.

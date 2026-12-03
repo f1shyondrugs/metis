@@ -63,6 +63,7 @@ import { getAgentCwd } from "@/server/runtime/mcp";
 import { isJobWaitingForUser } from "@/server/agents/user-input-resume";
 import { parkEndedUserInputWriter, commitWithUserInputContinuation } from "@/server/db/db-jobs";
 import {withNativeRuntime} from "./native-sandbox";
+import { prepareProviderRuntimes } from "./runtime-updates";
 
 async function runProvider(context: ProviderContext): Promise<ProviderResult> {
   const providerKey =
@@ -173,8 +174,9 @@ async function runAlternativeProviderAttempt(
     abortDetail = "The provider run lost its worker lease and was stopped to prevent duplicate execution.";
     controller.abort();
   }, 30_000);
+  let preparingRuntime = false;
   const progressWatchdog = setInterval(() => {
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || preparingRuntime) return;
     const activeTool = activeInFlightTool(tools);
     const limit = activeTool ? providerToolIdleMs : providerIdleMs;
     const idleFor = Date.now() - lastProviderProgressAt;
@@ -353,6 +355,18 @@ async function runAlternativeProviderAttempt(
   );
 
   try {
+    let runtimeStatusShown = false;
+    preparingRuntime = true;
+    try {
+      await prepareProviderRuntimes(definition.key, {
+        signal: controller.signal,
+        onPhase: (phase, name) => {
+          runtimeStatusShown = true;
+          emit("status", { status: phase, message: `${phase === "installing_runtime" ? "Installing" : "Updating"} ${name}…` });
+        },
+      });
+    } finally { preparingRuntime = false; markProviderProgress(); }
+    if (runtimeStatusShown) emit("status", { status: "running", message: "Starting agent session…" });
     const runParams = (Array.isArray(job.modelParams) ? job.modelParams : chat.modelParams)?.map(param => ({ ...param }));
     const selectedModel = providerModelsForConnection(credential)
       .find((candidate) => candidate.id === parsed.modelId);

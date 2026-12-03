@@ -1,4 +1,4 @@
-import {Agent} from "@cursor/sdk";
+import { effectiveManagedRuntime, loadManagedProviderSdk } from "./managed-cli";
 import {payloadRecord} from "@/shared/contracts/agent-payload";
 import {nativeIsolationEnabled} from "@/server/devices/native-isolation-policy";
 import type {Agent as SdkFactory,SDKAgent as SdkAgent,SDKMessage,RunResult} from "@cursor/sdk";
@@ -44,8 +44,11 @@ class NativeCursorAgent {
  private pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
  private runs=new Map<number,NativeRun>();private deltas=new Map<number,SendOptions["onDelta"]>();
  private child;private lines;
- constructor(private scope:NativeRuntimeScope){
-  this.child=spawnNative(process.execPath,[realpathSync(path.join(config.root,"services/native-runtime/cursor-host.mjs"))],{stdio:["pipe","pipe","pipe"]},[],scope);
+ constructor(private scope:NativeRuntimeScope, sdk: ReturnType<typeof effectiveManagedRuntime>){
+  this.child=spawnNative(process.execPath,[
+    realpathSync(path.join(config.root,"services/native-runtime/cursor-host.mjs")),
+    ...(sdk ? [sdk.artifact] : []),
+  ],{stdio:["pipe","pipe","pipe"]},[],scope,sdk ? [sdk.root] : []);
   if(!this.child.stdin||!this.child.stdout||!this.child.stderr)throw Error("Native stdio unavailable");
   this.child.stderr.resume();
   this.child.stdin.on("error",error=>this.fail(error));this.child.on("error",error=>this.fail(error));
@@ -84,8 +87,17 @@ export function isolatedCursor(owner:string,workspace:string): {
  create: (options: CreateOptions) => Promise<NativeCursorAgent | SdkAgent>;
  resume: (id: string, options: CreateOptions) => Promise<NativeCursorAgent | SdkAgent>;
 } {
- if (!nativeIsolationEnabled()) return Agent;
+ if (!nativeIsolationEnabled()) {
+  let sdk: Promise<typeof import("@cursor/sdk")> | undefined;
+  const load = () => sdk ??= loadManagedProviderSdk("cursor-sdk", () => import("@cursor/sdk"));
+  return {create: async options => (await load()).Agent.create(options), resume: async (id, options) => (await load()).Agent.resume(id, options)};
+ }
  if (process.platform !== "linux") throw Error("Native isolation requires Linux");
  const scope=createNativeRuntimeScope(owner,workspace);
- return {create:(options:CreateOptions)=>new NativeCursorAgent(scope).initialize("create",options),resume:(id:string,options:CreateOptions)=>new NativeCursorAgent(scope).initialize("resume",options,id)};
+ let sdk: ReturnType<typeof effectiveManagedRuntime> | undefined;
+ const selected = () => sdk === undefined ? sdk = effectiveManagedRuntime("cursor-sdk") : sdk;
+ return {
+  create: options => new NativeCursorAgent(scope, selected()).initialize("create",options),
+  resume: (id, options) => new NativeCursorAgent(scope, selected()).initialize("resume",options,id),
+ };
 }

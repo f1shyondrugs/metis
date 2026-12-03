@@ -30,6 +30,7 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 | [RELEASE-TESTING.md](./RELEASE-TESTING.md) | Release and upgrade checks |
 | [NATIVE-UPDATER.md](./NATIVE-UPDATER.md) | Prebuilt native updates, recovery and desktop diagnostics |
 | [PROVIDER-ACCEPTANCE.md](./PROVIDER-ACCEPTANCE.md) | Provider/auth/model test matrix, bounded live probes and evidence reports |
+| [PROVIDER-RUNTIME-UPDATES.md](./PROVIDER-RUNTIME-UPDATES.md) | On-demand CLI/SDK installation, auto-updates, version pins and chat status |
 | [STORAGE-RETENTION.md](./STORAGE-RETENTION.md) | Update retention, compiler caches, and safe cleanup boundaries |
 
 ## Architecture (historical + current)

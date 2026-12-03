@@ -11,6 +11,7 @@ import { getMcpServers, getUserAgentCwd } from "@/server/runtime/mcp";
 import {assertNativeMcpServers,nativeSdkEnvironment,spawnNative} from "../native-sandbox";
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
 import { resolveClaudeAgentModelId } from "@/server/providers/claude-context";
+import { loadManagedProviderSdk } from "../managed-cli";
 import { assertClaudeCliSubscription, claudeCliProfile, isClaudeCliConnection } from "../claude-cli-login";
 import {
   approvalPatternFor,
@@ -201,7 +202,7 @@ function claudeOAuthEnv(secret?: string): Record<string, string> {
 }
 
 async function runClaude(context: ProviderContext): Promise<ProviderResult> {
-  const { query } = await import("@anthropic-ai/claude-agent-sdk");
+  const { query } = await loadManagedProviderSdk("claude", () => import("@anthropic-ai/claude-agent-sdk"));
   const abortController = new AbortController();
   const cli = isClaudeCliConnection(context.connection)
     ? claudeCliProfile(context.job.userId!, context.connection.id)

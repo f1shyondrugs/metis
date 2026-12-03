@@ -8,6 +8,7 @@ import { providerErrorWithCause } from "@/server/providers/provider-rate-limit";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { CodexOptions } from "@openai/codex-sdk";
+import { loadManagedProviderSdk } from "../managed-cli";
 import { config } from "@/server/runtime/config";
 import { createCodexHome } from "@/server/providers/codex-home";
 import { readCodexThreadContext } from "@/server/providers/codex-context";
@@ -215,7 +216,7 @@ async function persistCodexOAuthHome(
 }
 
 async function runCodex(context: ProviderContext): Promise<ProviderResult> {
-  const { Codex } = await import("@openai/codex-sdk");
+  const { Codex } = await loadManagedProviderSdk("codex-sdk", () => import("@openai/codex-sdk"));
   if (
     (context.connection.authType === "account" ||
       context.connection.authType === "oauth") &&
