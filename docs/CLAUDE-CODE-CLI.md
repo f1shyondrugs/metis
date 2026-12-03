@@ -3,7 +3,8 @@
 Each **Settings → Providers → Claude Code → Official CLI login (subscription)**
 connection has its own official Claude Code profile. For example, save separate
 Personal and Work connections and choose the desired connection in the model
-picker. Existing experimental OAuth connections are independent and unchanged.
+picker. This is the default for new Claude Code connections. Experimental OAuth
+remains selectable, and existing connections keep their saved authentication method.
 
 ## Sign in with your own browser and a one-time code
 

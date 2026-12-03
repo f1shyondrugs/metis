@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { preferredAuthType, providerConnectionDraft } from "../features/settings/sections/provider-connection-types";
 import { decryptSecret, encryptSecret, maskSecret } from "../server/auth/secrets";
 import { getProviderDefinition, getProviderModelDefinition, listProviderDefinitions } from "../server/providers/registry";
 import { providerExecution } from "../server/providers/run-kind";
@@ -66,6 +67,24 @@ test("Codex exposes the supported credential paths and official model IDs", () =
     "gpt-5.2",
   ]);
   assert.equal(getProviderModelDefinition("codex", "gpt-6-sol")?.contextWindow, 1_050_000);
+});
+
+test("new Claude Code connections default to the official CLI and saved OAuth keeps its method", () => {
+  const provider = listProviderDefinitions().find((item) => item.key === "claude-code");
+  assert.ok(provider);
+  assert.deepEqual(provider.authTypes, ["local", "oauth"]);
+  assert.equal(preferredAuthType(provider), "local");
+  const saved = providerConnectionDraft({
+    id: "saved-claude-oauth",
+    providerKey: provider.key,
+    slug: "claude-oauth",
+    label: "Existing Claude account",
+    authType: "oauth",
+    enabled: true,
+    hasSecret: true,
+  });
+  assert.equal(saved.id, "saved-claude-oauth");
+  assert.equal(saved.authType, "oauth");
 });
 
 test("Antigravity defaults to the official SDK API key and still offers OAuth", () => {

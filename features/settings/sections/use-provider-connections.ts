@@ -85,11 +85,13 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     setProviderAdding(true);
     setProviderDraft((current) => {
       const definition = providerDefinitions.find((provider) => provider.key === current.providerKey);
+      const authType = definition ? preferredAuthType(definition) : current.authType;
       return {
         ...current,
         ...newProviderConnectionIdentity(current.providerKey, providerConnectionsRef.current),
         label: definition?.name || current.providerKey,
-        baseUrl: current.authType === "vertex_adc" ? "" : definition?.defaultBaseUrl || "",
+        authType,
+        baseUrl: authType === "vertex_adc" ? "" : definition?.defaultBaseUrl || "",
         secret: "",
         project: "",
         location: "",
