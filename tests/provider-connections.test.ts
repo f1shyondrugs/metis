@@ -77,7 +77,7 @@ test("official Claude CLI permits multiple connections per owner without overwri
 test("browser sign-in hand-off is owner-bound and optional; it never exposes secrets", async () => {
   const account = await fixture();
   const other = await fixture();
-  const { GET } = await import("../app/api/providers/[id]/claude-cli-sign-in/route");
+  const { GET, POST } = await import("../app/api/providers/[id]/claude-cli-sign-in/route");
   const { claudeCliSignInUrl } = await import("../server/providers/claude-cli-sign-in");
   const input = { providerKey: "claude-code", slug: "cli-work", label: "Work", authType: "local" as const };
   const cli = account.upsertProviderConnection(account.ownerId, input)!;
@@ -93,6 +93,12 @@ test("browser sign-in hand-off is owner-bound and optional; it never exposes sec
     assert.equal((await invoke(cli.id, other.token)).status, 404);
     assert.equal((await invoke(cli.id)).status, 401);
     assert.equal((await invoke(oauth.id, account.token)).status, 404);
+    const launch = (token: string, origin: string) => POST(new Request("http://localhost/api/providers", {
+      method: "POST", headers: { cookie: "ai_chat_auth=" + token, origin },
+    }), { params: Promise.resolve({ id: cli.id }) });
+    assert.equal((await launch(account.token, "https://foreign.invalid")).status, 403);
+    assert.equal((await launch(other.token, "http://localhost")).status, 404);
+    assert.equal((await launch(account.token, "http://localhost")).status, 503);
     for (const invalid of ["http://enroll.invalid/login", "javascript:alert(1)", "https://u:p@enroll.invalid/login", "https://enroll.invalid/?token=test", "https://enroll.invalid/#data"]) {
       assert.equal(claudeCliSignInUrl(cli.id, invalid), null);
     }
