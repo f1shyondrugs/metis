@@ -1,5 +1,5 @@
 "use client";
-import { composerReferenceLabels } from "@/shared/references/composer-references";
+import { composerReferenceLabels, type ComposerMentionQuery } from "@/shared/references/composer-references";
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { REFERENCE_KINDS } from "@/shared/references/reference-search";
 import { pickerOptionId } from "@/shared/ui/picker-frame";
@@ -19,7 +19,7 @@ type ComposerEditorFieldProps = {
     references: import("@/shared/contracts/chat-client").ReferenceItem[];
     activeChatId: string | null;
     slashMenu: { trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null;
-    referenceMenu: { query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null;
+    referenceMenu: ComposerMentionQuery | null;
     slashRows: import("@/features/chat/composer/composer-command-picker").ComposerCommand[];
     selectedSlashIndex: number;
     referenceIndex: number;

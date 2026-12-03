@@ -67,6 +67,15 @@ test("selected mentions are real icon links, dotted-underlined, and preserve dev
   }
 });
 
+test("new and legacy file mention text links to the same exact workspace path",()=>{
+  const reference={kind:"file" as const,id:"workspace:/fixture/Daily notes.md",label:"Daily notes.md",path:"/fixture/Daily notes.md",target:"server"};
+  for(const mention of ["@Daily notes.md","@files Daily notes.md"]){
+    const html=renderToStaticMarkup(<RichUserText content={mention} references={[reference]}/>);
+    assert.match(html, /data-reference-kind="file"/);
+    assert.match(html, /path=%2Ffixture%2FDaily\+notes.md/);
+  }
+});
+
 test("unselected labels and invalid identities stay inert; prefixes and emails never become mentions",()=>{
   const html=renderToStaticMarkup(<RichUserText content="mail@Road @Roadmap @Road" references={[{kind:"chat",id:"id",label:"Road"}]}/>);
   assert.equal((html.match(/data-reference-kind=/g)||[]).length,1);

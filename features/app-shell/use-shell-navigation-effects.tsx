@@ -311,8 +311,10 @@ export function useHandleLinkedViews(read: () => UseHandleLinkedViewsBindings, d
         setWorkspaceOpen(true);
         return;
       }
-      if (reference.kind === "file" && !targetChatId && reference.target === "server" && reference.path?.startsWith("/")) {
-        window.dispatchEvent(new CustomEvent("ai-chat:open-file", { detail: { path: reference.path } }));
+      // Explicit local paths go straight to the authorized workspace file editor.
+      // Do not fetch chat history or match attachments by name for these references.
+      if (reference.kind === "file" && (reference.target === "server" || reference.target === "local") && reference.path?.startsWith("/")) {
+        openLinkedFile(new CustomEvent("ai-chat:open-file", { detail: { path: reference.path } }));
         return;
       }
       if (reference.kind === "file" && targetChatId) {
@@ -325,11 +327,9 @@ export function useHandleLinkedViews(read: () => UseHandleLinkedViewsBindings, d
         const attachmentId = reference.id.split(":").at(-1);
         const attachment = data.chat?.messages
           .flatMap((message) => message.attachments || [])
-          .find((item) => item.id === attachmentId || item.name === reference.label);
+          .find((item) => item.id === attachmentId);
         if (attachment) {
           setActiveAttachment({ attachment, chatId: targetChatId });
-        } else if(reference.target==="server" && reference.path?.startsWith("/")) {
-          window.dispatchEvent(new CustomEvent("ai-chat:open-file",{detail:{path:reference.path}}));
         } else {
           setWorkspaceTab("files");setWorkspaceOpen(true);
         }

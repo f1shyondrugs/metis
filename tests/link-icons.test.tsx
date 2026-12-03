@@ -29,6 +29,8 @@ test("website links request only the origin favicon and retain their original fa
   assert.match(html, /lucide-globe/);
   assert.match(html, /referrerPolicy="no-referrer"/);
   assert.match(html, /loading="lazy"/);
+  assert.match(html, /filter:drop-shadow\([^)]*var\(--foreground\)/);
+  assert.doesNotMatch(html, /invert\(|crossOrigin=/);
   const custom = renderToStaticMarkup(<WebsiteIcon src="https://example.com/favicon.ico" fallback={<span>original</span>} />);
   assert.match(custom, /original/);
   assert.doesNotMatch(custom, /lucide-globe/);

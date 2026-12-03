@@ -27,7 +27,12 @@ function WebsiteImage({ src, fallback }: { src?: string; fallback: ReactNode }) 
         decoding="async"
         referrerPolicy="no-referrer"
         className="relative size-full rounded-sm object-contain"
-        style={{ opacity: status === "loaded" ? 1 : 0 }}
+        style={{
+          opacity: status === "loaded" ? 1 : 0,
+          // Outline the loaded silhouette with the current app theme, without recoloring brands
+          // or needing pixel access to cross-origin images.
+          filter: "drop-shadow(0 0 0.75px var(--foreground)) drop-shadow(0 0 0.75px var(--foreground))",
+        }}
         onLoad={event => setStatus(event.currentTarget.naturalWidth > 0 ? "loaded" : "failed")}
         onError={() => setStatus("failed")}
       />

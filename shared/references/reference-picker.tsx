@@ -23,7 +23,7 @@ export function ReferencePicker({ id, rootRef, inputRef, kind, query, results, l
   id: string; optionIdPrefix?: string; rootRef?: Ref<HTMLDivElement>; inputRef?: Ref<HTMLInputElement>; kind: ReferenceKind | null;
   query: string; results: readonly ReferenceResult[]; loading: boolean; indexing: boolean; notice?: string; error?: string;
   retry: () => void; index: number; onIndex: (index: number) => void; onCategory: (kind: ReferenceKind | null) => void;
-  onQuery: (query: string) => void; onSelect: (item: ReferenceResult) => void; onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onQuery?: (query: string) => void; onSelect: (item: ReferenceResult) => void; onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const categories = !kind && !query.trim();
   const scope = kind ? referenceLabel(kind) : undefined;

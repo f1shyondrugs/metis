@@ -250,7 +250,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     queuedVoiceToastsRef, offerVoiceDictionaryCorrectionRef, voiceStopSignal, setVoiceStopSignal,
     voiceCancelSignal, setVoiceCancelSignal, voiceWaveformRef, handleVoiceWaveformLevelChange,
     composerSyncNonce, setComposerSyncNonce, input, setInputState, inputEpochRef, setInput, references,
-    referencesRef, setReferences, referenceMenu, setReferenceMenu, referenceSearchInputRef,
+    referencesRef, setReferences, referenceMenu, setReferenceMenu,
     referenceIndex, setReferenceIndex, slashMenu, setSlashMenu, slashIndex, setSlashIndex,
     slashDismissedRef, slashSearchInputRef, composerFormRef, referenceAutocompleteDismissedRef,
     previousComposerInputRef, inputCommitTimerRef, referenceText, setReferenceText, selectionAction,
@@ -407,9 +407,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     voiceInsertionRef, setInput, busyRef, draftInputRef, stateRef, inputUpdatedAtRef,
     composerDirtyUntilRef, activeChatIdRef, composerPersistChatRef,
   }), [setInput]);
-  const {kind: referenceSearchKind, query: referenceSearchQuery} = referenceMenu?.kind && referenceMenu.search !== undefined
-    ? { kind: referenceMenu.kind, query: referenceMenu.search }
-    : resolveReferenceQuery(referenceMenu?.search ?? referenceMenu?.query ?? "");
+  const { kind: referenceSearchKind, query: referenceSearchQuery } = resolveReferenceQuery(referenceMenu?.query ?? "");
   const referenceCategoriesVisible = Boolean(referenceMenu && !referenceSearchKind && !referenceSearchQuery.trim());
   const { results: referenceResults, loading: referenceLoading, indexing: referenceIndexing, notice: referenceNotice, error: referenceError, retry: retryReferenceSearch } = useReferenceSearch<ReferenceItem>({
     enabled: Boolean(referenceMenu && !referenceCategoriesVisible),
@@ -1910,7 +1908,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     slashDismissedRef, setSlashMenu, setReferenceMenu, slashMenu, setSlashIndex,
     referenceAutocompleteDismissedRef, referenceMenu, setReferenceIndex, textareaRef,
     slashSearchInputRef, setInput, setComposerSyncNonce, slashRows, selectedSlashIndex,
-    referenceSearchInputRef, referenceSearchKind, referenceSearchQuery, referenceCategoriesVisible,
+    referenceSearchKind, referenceSearchQuery, referenceCategoriesVisible,
     referenceResults, referenceIndex, referenceLoading, referenceError, setReferences, referencesRef,
     composerFullscreen, setComposerFullscreen, setComposerMotion,
   });
@@ -2115,13 +2113,11 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         ) : null}
         {referenceMenu ? (
           <div id="composer-reference-popover" data-composer-picker="references" className={activeComposerPickerClass}>
-            <ReferencePicker id="composer-reference-list" optionIdPrefix="composer-reference" inputRef={referenceSearchInputRef}
+            <ReferencePicker id="composer-reference-list" optionIdPrefix="composer-reference"
               kind={referenceSearchKind} query={referenceSearchQuery} results={referenceResults}
               loading={referenceLoading} indexing={referenceIndexing} notice={referenceNotice} error={referenceError} retry={retryReferenceSearch}
               index={referenceIndex} onIndex={setReferenceIndex} onCategory={selectReferenceCategory}
-              onQuery={search=>{setReferenceIndex(0);setReferenceMenu(current=>current?{...current,kind:referenceSearchKind,search}:current);}}
               onSelect={reference=>void selectReference(reference)}
-              onKeyDown={event=>{if(handleReferenceKeyDown(event))event.stopPropagation();else if(event.key==="Enter"&&!composerIsComposing(event.nativeEvent))event.preventDefault();}}
             />
           </div>
         ) : null}
@@ -2162,9 +2158,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
                   setInput(next);
                   setComposerSyncNonce((value) => value + 1);
                   dismissSlashMenu();
-                  setReferenceMenu({ query: "", kind: null, start: prefix.length, end: next.length });
+                  setReferenceMenu({ query: "", start: prefix.length, end: next.length });
+                  setReferenceIndex(0);
                   referenceAutocompleteDismissedRef.current = null;
-                  window.requestAnimationFrame(() => textareaRef.current?.focus());
+                  focusComposerAfterPicker(next.length);
                 }} />
           )}
           <ComposerEditorField

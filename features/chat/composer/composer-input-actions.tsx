@@ -2,8 +2,9 @@
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { REFERENCE_KINDS } from "@/shared/references/reference-search";
 import { type ComposerCommand } from "@/features/chat/composer/composer-command-picker";
-import { composerMentionQuery, composerReferenceLabel, composerReferenceLabels, replaceComposerMention, replaceComposerMentionCategory, composerReferenceKeyAction, composerIsComposing, removeComposerReferenceItemMention } from "@/shared/references/composer-references";
-import { KeyboardEvent } from "react";
+import { composerMentionQuery, composerReferenceLabel, composerReferenceLabels, replaceComposerMention, replaceComposerMentionCategory, composerReferenceKeyAction, composerIsComposing, removeComposerReferenceItemMention, type ComposerMentionQuery } from "@/shared/references/composer-references";
+import { resolveReferenceQuery } from "@/shared/references/reference-query";
+import type { KeyboardEvent } from "react";
 import { consumeSlashTrigger, slashTrigger, slashTriggerIdentity, type SlashTrigger } from "@/features/chat/composer/slash-commands";
 import { COMPOSER_STATE_COMMIT_MS, composerUserEditMeta, shouldCommitComposerParentState } from "@/features/chat/composer/composer-send";
 import type { ReferenceItem, ReferenceKind } from "@/shared/contracts/chat-client";
@@ -22,11 +23,11 @@ type createComposerInputActionsBindings = {
   inputCommitTimerRef: React.RefObject<number>;
   slashDismissedRef: React.RefObject<string | null>;
   setSlashMenu: React.Dispatch<React.SetStateAction<{ trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null>>;
-  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setReferenceMenu: React.Dispatch<React.SetStateAction<ComposerMentionQuery | null>>;
   slashMenu: { trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null;
   setSlashIndex: React.Dispatch<React.SetStateAction<number>>;
   referenceAutocompleteDismissedRef: React.RefObject<number | null>;
-  referenceMenu: { query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null;
+  referenceMenu: ComposerMentionQuery | null;
   setReferenceIndex: React.Dispatch<React.SetStateAction<number>>;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   slashSearchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -34,7 +35,6 @@ type createComposerInputActionsBindings = {
   setComposerSyncNonce: React.Dispatch<React.SetStateAction<number>>;
   slashRows: import("@/features/chat/composer/composer-command-picker").ComposerCommand[];
   selectedSlashIndex: number;
-  referenceSearchInputRef: React.RefObject<HTMLInputElement | null>;
   referenceSearchKind: import("@/shared/contracts/chat-client").ReferenceKind | null;
   referenceSearchQuery: string;
   referenceCategoriesVisible: boolean;
@@ -53,7 +53,7 @@ export function createComposerInputActions({
   composerDirtyUntilRef, activeChatIdRef, composerPersistChatRef, inputCommitTimerRef,
   slashDismissedRef, setSlashMenu, setReferenceMenu, slashMenu, setSlashIndex,
   referenceAutocompleteDismissedRef, referenceMenu, setReferenceIndex, textareaRef, slashSearchInputRef,
-  setInput, setComposerSyncNonce, slashRows, selectedSlashIndex, referenceSearchInputRef,
+  setInput, setComposerSyncNonce, slashRows, selectedSlashIndex,
   referenceSearchKind, referenceSearchQuery, referenceCategoriesVisible, referenceResults,
   referenceIndex, referenceLoading, referenceError, setReferences, referencesRef, composerFullscreen, setComposerFullscreen, setComposerMotion,
 }: createComposerInputActionsBindings) {
@@ -86,7 +86,10 @@ export function createComposerInputActions({
   }
 
   function updateComposerReferenceMenu(value: string, cursorPosition: number, selectionEnd = cursorPosition) {
-    const trigger = slashTrigger(value, cursorPosition, selectionEnd);
+    const mention = composerMentionQuery(value, cursorPosition, selectionEnd, referencesRef.current.flatMap(composerReferenceLabels));
+    const scope = mention ? resolveReferenceQuery(mention.query) : null;
+    const filePathQuery = scope?.kind === "file" && scope.query.startsWith("/");
+    const trigger = filePathQuery ? null : slashTrigger(value, cursorPosition, selectionEnd);
     if (!trigger) {
       slashDismissedRef.current = null;
       setSlashMenu(current => current?.trigger ? null : current);
@@ -98,7 +101,6 @@ export function createComposerInputActions({
       }
       return;
     }
-    const mention = composerMentionQuery(value, cursorPosition, selectionEnd, referencesRef.current.flatMap(composerReferenceLabels));
     if (!mention) {
       referenceAutocompleteDismissedRef.current = null;
       setReferenceMenu(null);
@@ -112,7 +114,7 @@ export function createComposerInputActions({
     referenceAutocompleteDismissedRef.current = null;
     setReferenceMenu(current => {
       if (current?.start === mention.start && current.query === mention.query && current.end === mention.end) return current;
-      return { ...mention, kind: null };
+      return mention;
     });
     if (referenceMenu?.query !== mention.query) setReferenceIndex(0);
   }
@@ -203,23 +205,19 @@ export function createComposerInputActions({
 
   function selectReferenceCategory(kind: ReferenceKind | null) {
     if (!referenceMenu) return;
-    const chatId = activeChatIdRef.current;
     const live = textareaRef.current?.value ?? draftInputRef.current;
     const replacement = replaceComposerMentionCategory(live, referenceMenu, kind);
     if (!replacement) return;
     syncComposerMention(replacement.value, replacement.cursor);
     setReferenceIndex(0);
-    setReferenceMenu({ start: referenceMenu.start, end: replacement.cursor, query: replacement.query, kind, search: "" });
-    window.requestAnimationFrame(() => {
-      if (activeChatIdRef.current !== chatId) return;
-      textareaRef.current?.setSelectionRange(replacement.cursor, replacement.cursor);
-      referenceSearchInputRef.current?.focus();
-    });
+    focusComposerAfterPicker(replacement.cursor);
   }
 
   function handleReferenceKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (!referenceMenu || composerIsComposing(event.nativeEvent)) return false;
-    if (event.key === "Backspace" && referenceSearchKind && !referenceSearchQuery && event.target === referenceSearchInputRef.current) {
+    if (event.key === "Backspace" && !event.altKey && !event.ctrlKey && !event.metaKey && referenceSearchKind && !referenceSearchQuery
+      && event.target === textareaRef.current && textareaRef.current?.selectionStart === referenceMenu.end
+      && textareaRef.current.selectionEnd === referenceMenu.end) {
       event.preventDefault(); selectReferenceCategory(null); return true;
     }
     const action = composerReferenceKeyAction({

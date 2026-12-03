@@ -38,7 +38,7 @@ type createChatSubmitBindings = {
   openSlashMenu: (trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null, path?: ("workspace" | "chat" | "mode" | "model" | "model-options" | "access")[]) => void;
   saveComposerGoal: (value: string, expectedChatId: string | null, candidates: readonly import("@/shared/contracts/chat-client").ReferenceItem[]) => Promise<string | null>;
   chatGoalReferences: import("@/shared/contracts/chat-client").ReferenceItem[];
-  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setReferenceMenu: (value: null) => void;
   setComposerFullscreen: React.Dispatch<React.SetStateAction<boolean>>;
   setReferences: (next: import("@/shared/contracts/chat-client").ReferenceItem[] | ((current: import("@/shared/contracts/chat-client").ReferenceItem[]) => import("@/shared/contracts/chat-client").ReferenceItem[])) => void;
   lastSendFingerprintRef: React.RefObject<{ text: string; at: number; }>;

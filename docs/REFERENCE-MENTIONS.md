@@ -10,10 +10,14 @@ The Composer and the shared Notebooks editor accept category shortcuts:
 - Names are case-insensitive; singular names and German aliases (Dateien,
   Notizen, Pläne, Erinnerungen) are also recognized. Unknown prefixes stay
   ordinary search text. These are reserved category words, not a new query language.
-- Typing into the picker retains the resolved category. Back clears it.
-  Existing keyboard selection, composition guards and dismissal remain.
-- Keep the raw mention text/range separate from the parsed search scope:
-  replacing a selection removes the whole `@category query` or `@category:query`, not only the query.
+- In chat, type the query in the Composer itself. The @ menu contains only
+  selectable rows and status; selecting a category leaves the caret in the
+  draft. Backspace on an empty category returns to the category list.
+  Notebooks retain their own picker search. Keyboard selection, composition
+  guards and dismissal remain.
+- Keep the raw mention text/range separate from the parsed search scope.
+  Selecting a file or folder replaces the full query with `@name`, without
+  leaving `@files` behind. Older scoped file mentions still link correctly.
 
 Use `@devices` (or `@geräte`) to select a paired Remote Device by name, hostname or ID.
 Offline devices are included; revoked devices and other accounts' devices are not.
@@ -29,8 +33,8 @@ both runners use the registered skill's instructions and do not trust a client
 path. In Notebooks, the same picker inserts a link to the skill in Agent Hub.
 Deep Research is a mode, so choose it from `/deep-research`, not `@`.
 
-Type `/` at the start of the Composer or use **Add → Commands**. Both pickers
-share the list, search field and highlighted-row behavior. Use Up/Down to
+Type `/` in the Composer or use **Add → Commands**. The pickers share their
+list and highlighted-row behavior; the command picker retains its search field. Use Up/Down to
 navigate, Enter or Tab to select, Backspace on an empty scoped search to go
 back, and Escape to dismiss. Search by name or enter a scoped command directly,
 e.g. `/model`, `/model-options`, `/access` or `/workspace terminal`. The command
@@ -96,7 +100,8 @@ HTTP(S) link icons in chat, citations, the shared Notes/Canvas/Plan editor,
 browser references and profile links use the destination origin’s `/favicon.ico`.
 Images load lazily without a referrer. Until loaded, or if missing, blocked or
 invalid, the existing icon remains. Transparent favicons replace rather than
-overlay that icon. Internal Metis destinations keep their type/note icons;
+overlay that icon. Loaded images get a fine contour in the active theme's
+foreground color, without recoloring brands or reading cross-origin pixels. Internal Metis destinations keep their type/note icons;
 this display-only behavior never edits Markdown, labels or link navigation.
 No third-party favicon service or per-link server-side page fetch is involved.
 Sites that only advertise a nonstandard icon path currently retain the fallback.

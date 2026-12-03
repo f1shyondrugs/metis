@@ -6,6 +6,13 @@ import {ReferencePicker} from "../shared/references/reference-picker";
 import {REFERENCE_KINDS} from "../shared/references/reference-search";
 Object.assign(globalThis,{React});
 const props={id:"picker",kind:null,query:"",results:[],loading:false,indexing:false,retry(){},index:0,onIndex(){},onCategory(){},onQuery(){},onSelect(){},onKeyDown(){}} as const;
+test("a composer-owned query renders only the list, results and status without duplicate input or back button",()=>{
+  for (const kind of [null, "file"] as const) {
+    const markup=renderToStaticMarkup(<ReferencePicker {...props} kind={kind} onQuery={undefined} />);
+    assert.match(markup,/role="listbox" aria-label="Context references"/);
+    assert.doesNotMatch(markup,/<input|All categories|Search context|Search files/);
+  }
+});
 test("the shared picker offers all categories before searching and exposes accessible result selection",()=>{
  const categories=renderToStaticMarkup(<ReferencePicker {...props}/>);
  assert.equal((categories.match(/role="option"/g)||[]).length,REFERENCE_KINDS.length);

@@ -11,7 +11,7 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
   loading, onBack, backLabel = "All categories", onQuery, onKeyDown, numeric, children, footer, status }: {
   id: string; optionIdPrefix?: string; rootRef?: Ref<HTMLDivElement>; inputRef?: Ref<HTMLInputElement>;
   query: string; index: number; count: number; label: string; title: string; scope?: string; loading?: boolean;
-  onBack?: () => void; backLabel?: string; onQuery: (query: string) => void; onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onBack?: () => void; backLabel?: string; onQuery?: (query: string) => void; onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   numeric?: boolean; children: ReactNode; footer?: ReactNode; status?: ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -28,7 +28,7 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
   }, [count, index, optionIdPrefix, query, scope]);
 
   return <div ref={rootRef} className="reference-picker text-sm">
-    <div ref={headerRef} className="sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-1 border-b border-border/50 bg-popover px-2 py-1.5">
+    {onQuery ? <div ref={headerRef} className="sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-1 border-b border-border/50 bg-popover px-2 py-1.5">
       <div className="flex min-w-0 items-center gap-1">
         {onBack ? <button type="button" aria-label={backLabel} title={backLabel} className="flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           onMouseDown={event => event.preventDefault()} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true"/></button>
@@ -40,7 +40,7 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
           onKeyDown={onKeyDown} onChange={event => onQuery(event.target.value)} />
         {scope ? <span className="max-w-[36%] truncate pr-1 text-xs text-muted-foreground group-data-[composer-picker]/composer-picker:hidden" title={scope}>{scope}</span> : null}
       </div>
-    </div>
+    </div> : null}
     <div ref={listRef} id={id} role="listbox" aria-label={label} aria-busy={loading} className="flex flex-col gap-0.5">{children}</div>
     {status}
     {footer}

@@ -2,7 +2,8 @@
 import { useCallback, useRef, useState } from "react";
 import { type SlashTrigger } from "@/features/chat/composer/slash-commands";
 import { createQueuedVoiceCorrections, type ComposerVoiceInsertion } from "@/features/chat/composer/voice-dictionary-correction";
-import type { ReferenceItem, ReferenceKind } from "@/shared/contracts/chat-client";
+import type { ReferenceItem } from "@/shared/contracts/chat-client";
+import type { ComposerMentionQuery } from "@/shared/references/composer-references";
 import { paintVoiceWaveform } from "@/features/chat/composer/attachment-surfaces";
 
 
@@ -52,14 +53,7 @@ export function useComposerInputState() {
     referencesRef.current = typeof next === "function" ? next(referencesRef.current) : next;
     setReferencesState(referencesRef.current);
   }, []);
-  const [referenceMenu, setReferenceMenu] = useState<{
-    query: string;
-    kind: ReferenceKind | null;
-    search?: string;
-    start: number;
-    end: number;
-  } | null>(null);
-  const referenceSearchInputRef = useRef<HTMLInputElement>(null);
+  const [referenceMenu, setReferenceMenu] = useState<ComposerMentionQuery | null>(null);
   const [referenceIndex, setReferenceIndex] = useState(0);
   const [slashMenu, setSlashMenu] = useState<{ trigger: SlashTrigger | null; path: string[]; query: string } | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -97,7 +91,7 @@ export function useComposerInputState() {
     queuedVoiceToastsRef, offerVoiceDictionaryCorrectionRef, voiceStopSignal, setVoiceStopSignal,
     voiceCancelSignal, setVoiceCancelSignal, voiceWaveformRef, handleVoiceWaveformLevelChange,
     composerSyncNonce, setComposerSyncNonce, input, setInputState, inputEpochRef, setInput, references,
-    referencesRef, setReferences, referenceMenu, setReferenceMenu, referenceSearchInputRef,
+    referencesRef, setReferences, referenceMenu, setReferenceMenu,
     referenceIndex, setReferenceIndex, slashMenu, setSlashMenu, slashIndex, setSlashIndex,
     slashDismissedRef, slashSearchInputRef, composerFormRef, referenceAutocompleteDismissedRef,
     previousComposerInputRef, inputCommitTimerRef, referenceText, setReferenceText, selectionAction,

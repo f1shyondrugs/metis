@@ -55,7 +55,7 @@ test("selected categories insert the canonical shortcut without reflowing surrou
   const raw = "Prefix @\nSuffix";
   const mention = { start: 7, end: 8, query: "" };
   const category = replaceComposerMentionCategory(raw, mention, "plan")!;
-  assert.deepEqual(category, { value: "Prefix @plans\nSuffix", cursor: 13, query: "plans" });
+  assert.deepEqual(category, { value: "Prefix @plans \nSuffix", cursor: 14, query: "plans " });
   const retained = { ...mention, end: category.cursor, query: category.query };
   assert.deepEqual(replaceComposerMentionCategory(category.value, retained, null), { value: raw, cursor: 8, query: "" });
   assert.equal(replaceComposerMentionCategory("Changed!", mention, "plan"), null);
@@ -72,6 +72,19 @@ test("selected categories insert the canonical shortcut without reflowing surrou
   assert.equal(removeComposerReferenceItemMention("@notes Release checklist and @plans Release checklist later", plan, [note, plan]),
     "@notes Release checklist and later");
   assert.equal(removeComposerReferenceItemMention("@notes Release checklist", plan, [plan, note]), "@notes Release checklist");
+});
+
+test("file selections discard the scope but legacy scoped mentions remain removable and discoverable", () => {
+  const file = { kind: "file", label: "Daily notes.md" } as const;
+  const draft = "Open @files /opt/fixture/Daily notes.md later";
+  const mention = composerMentionQuery(draft, draft.indexOf(" later"))!;
+  assert.equal(replaceComposerMention(draft, mention, composerReferenceLabel(file))?.value, "Open @Daily notes.md later");
+  assert.deepEqual(composerReferenceLabels(file), ["Daily notes.md", "files Daily notes.md"]);
+  for (const token of ["@Daily notes.md", "@files Daily notes.md"]) {
+    assert.deepEqual(retainComposerDraftReferences(token, [file]), [file]);
+    assert.equal(composerMentionQuery(token, token.length, token.length, composerReferenceLabels(file)), null);
+    assert.equal(removeComposerReferenceItemMention("Open " + token + " later", file, [file]), "Open later");
+  }
 });
 
 test("IME is protected by native composition, lifecycle state and legacy keyCode", () => {

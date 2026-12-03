@@ -215,7 +215,7 @@ export function RemoteFileEditor({ cwd, onCwdChange, onOpenPathChange, fileReque
       const parent = workspaceFileDirectory(location.path);
       const kind = filePreviewKind(location.path);
       let textError = "";
-      const [file, listing] = await Promise.all([
+      const [fileResult, listing] = await Promise.allSettled([
         isBinaryFilePreview(kind) ? Promise.resolve(null) : requestFileSnapshot({ action: "snapshot", path: location.path }).catch(cause => {
           if (cause instanceof FileSyncError && [413, 415].includes(cause.status)) { textError = cause.message; return null; }
           throw cause;
@@ -223,10 +223,20 @@ export function RemoteFileEditor({ cwd, onCwdChange, onOpenPathChange, fileReque
         loadParent ? request({ action: "list", path: parent, cwd }) : Promise.resolve(null),
       ]);
       if (version !== loadVersionRef.current) return;
-      if (listing) {
+      const parentEntries = listing.status === "fulfilled" && listing.value
+        ? parseFileListing(listing.value.output || "", parent) : null;
+      // Older links may not retain a trailing slash. Check the authorized parent listing
+      // before treating the destination as a file, even for names with a file extension.
+      if (parentEntries?.some(entry => entry.directory && entry.path === location.path)) {
+        await loadDirectory(location.path);
+        return;
+      }
+      if (fileResult.status === "rejected") throw fileResult.reason;
+      const file = fileResult.value;
+      if (parentEntries) {
         loadedDirectoryRef.current = parent;
         setDirectorySyncError("");
-        setEntries(parseFileListing(listing.output || "", parent));
+        setEntries(parentEntries);
         onCwdChange(parent); setDirectoryInput(parent); setFilter("");
       }
       setDiffReview(null); setSelectedPath(location.path); setFileTextError(textError);

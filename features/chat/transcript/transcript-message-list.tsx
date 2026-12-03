@@ -205,21 +205,19 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                             className="h-auto min-w-0 justify-start gap-1.5 whitespace-normal text-left text-xs text-muted-foreground hover:text-foreground"
                             aria-label={`Use suggestion: ${suggestion.label}`}
                             title="Use suggestion"
-                            disabled={busy}
                             onClick={(event) => {
-                              const nextInput = event.ctrlKey || event.metaKey
-                                ? input.trim()
-                                  ? `${input.trim()}\n${suggestion.prompt}`
-                                  : suggestion.prompt
-                                : suggestion.prompt;
+                              const append = event.ctrlKey || event.metaKey;
+                              const chatId = activeChatIdRef.current;
+                              const draft = (textareaRef.current?.value ?? input).trim();
+                              const nextInput = append && draft ? `${draft}\n${suggestion.prompt}` : suggestion.prompt;
                               setInput(nextInput);
                               setComposerSyncNonce((current) => current + 1);
                               window.setTimeout(() => {
                                 const editor = textareaRef.current;
-                                if (!editor) return;
+                                if (!editor || activeChatIdRef.current !== chatId) return;
                                 editor.focus();
                                 const end = editor.value.length;
-                                if (event.ctrlKey || event.metaKey) {
+                                if (append) {
                                   editor.setSelectionRange(end, end);
                                   return;
                                 }

@@ -2,15 +2,20 @@ import { REFERENCE_KINDS, type ReferenceKind, type ReferenceResult } from "./ref
 import { REFERENCE_SHORTCUTS } from "./reference-query";
 
 type MentionableReference = { kind?: string; label: string };
-export function composerReferenceLabel(reference: MentionableReference) {
+function scopedComposerReferenceLabel(reference: MentionableReference) {
   const { kind, label } = reference;
   const shortcut = kind && Object.hasOwn(REFERENCE_SHORTCUTS, kind) ? REFERENCE_SHORTCUTS[kind as ReferenceKind] : "";
   const name = label.trim();
   return shortcut && name ? shortcut + " " + name : name;
 }
 
+/** The Files scope is a search prefix, not part of a newly inserted file mention. */
+export function composerReferenceLabel(reference: MentionableReference) {
+  return reference.kind === "file" ? reference.label.trim() : scopedComposerReferenceLabel(reference);
+}
+
 export function composerReferenceLabels(reference: MentionableReference) {
-  return [composerReferenceLabel(reference), reference.label.trim()];
+  return [...new Set([composerReferenceLabel(reference), scopedComposerReferenceLabel(reference), reference.label.trim()])];
 }
 
 /** Keep durable draft links, not cached file contents or terminal output. */
@@ -78,10 +83,12 @@ export function removeComposerReferenceMention(text: string, label: string, labe
 }
 
 export function removeComposerReferenceItemMention(text: string, reference: MentionableReference, references: readonly MentionableReference[]) {
-  const [canonical, legacy] = composerReferenceLabels(reference);
   const labels = references.flatMap(composerReferenceLabels);
-  const updated = removeComposerReferenceMention(text, canonical, labels);
-  return updated === text && canonical !== legacy ? removeComposerReferenceMention(text, legacy, labels) : updated;
+  for (const label of composerReferenceLabels(reference)) {
+    const updated = removeComposerReferenceMention(text, label, labels);
+    if (updated !== text) return updated;
+  }
+  return text;
 }
 
 /** A selection, completed token, email, or new line cannot be an active query. */
@@ -110,7 +117,7 @@ export function replaceComposerMentionCategory(text: string, mention: ComposerMe
   if (!isCurrentMention(text, mention)) return null;
   const {start, end} = mention;
   const suffix = text.slice(end);
-  const inserted = kind ? "@" + REFERENCE_SHORTCUTS[kind] + (/^\s/u.test(suffix) ? "" : " ") : "@";
+  const inserted = kind ? "@" + REFERENCE_SHORTCUTS[kind] + " " : "@";
   return { value: text.slice(0, start) + inserted + suffix, cursor: start + inserted.length, query: inserted.slice(1) };
 }
 

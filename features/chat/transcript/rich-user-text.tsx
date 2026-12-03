@@ -107,7 +107,7 @@ export const RichUserText = memo(function RichUserText({
         if (part.kind === "mention") {
           const label = part.text.slice(1);
           const reference = references.find(item => composerReferenceLabel(item) === label)
-            ?? references.find(item => item.label.trim() === label);
+            ?? references.find(item => composerReferenceLabels(item).includes(label));
           return reference?.kind && reference.id
             ? <ReferenceLink key={index} reference={reference as ReferenceResult}>{part.text}</ReferenceLink>
             : <span key={index}>{part.text}</span>;
