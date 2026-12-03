@@ -123,6 +123,7 @@ async function runAlternativeProviderAttempt(
     definition.kind !== "compatible" &&
     definition.kind !== "antigravity-agent" &&
     definition.kind !== "codex-agent" &&
+    !(definition.kind === "claude-agent" && credential.authType === "local") &&
     !credential.secret
   ) {
     throw new Error(`${definition.name} requires a configured credential.`);

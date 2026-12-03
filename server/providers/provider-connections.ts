@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import { decryptSecret, encryptSecret, maskSecret } from "@/server/auth/secrets";
 import { getProviderDefinition } from "@/server/providers/registry";
+import { isClaudeCliConnection } from "./claude-cli-login";
 import { isVoiceOnlyProviderConnection } from "@/server/providers/voice-connection";
 import type {
   ProviderAuthType,
@@ -145,7 +146,14 @@ function sanitizeConfig(value: Record<string, unknown> | undefined) {
   return result;
 }
 
+function validateCliSettings(input: { secret?: string; baseUrl?: string; config?: Record<string, unknown> }) {
+  if (input.secret?.trim() || input.baseUrl?.trim() || Object.keys(input.config ?? {}).length) {
+    throw new Error("Claude Code CLI uses the server-managed profile; keys, URLs and profile settings are not accepted.");
+  }
+}
+
 function validateInput(input: ProviderConnectionInput) {
+  if (isClaudeCliConnection(input)) validateCliSettings(input);
   const provider = getProviderDefinition(input.providerKey);
   if (!provider) throw new Error(`Unknown provider: ${input.providerKey}`);
   if (!provider.authTypes.includes(input.authType)) {
@@ -243,6 +251,16 @@ export function upsertProviderConnection(ownerId: string, input: ProviderConnect
     if (input.id !== undefined && !existing) {
       throw new Error("Provider connection not found.");
     }
+    const cli = isClaudeCliConnection(input);
+    const wasCli = existing ? isClaudeCliConnection({ providerKey: existing.provider_key, authType: existing.auth_type }) : false;
+    if (existing && wasCli !== cli) {
+      throw new Error("Create a separate connection for Claude Code CLI authentication.");
+    }
+    if (cli && !existing && db.prepare(
+      "SELECT 1 FROM provider_connections WHERE owner_id = ? AND provider_key = 'claude-code' AND auth_type = 'local'",
+    ).get(ownerId)) {
+      throw new Error("This Metis account already has an official Claude Code CLI connection.");
+    }
     let slug = validated.slug;
     if (!existing) {
       const slugExists = db.prepare(
@@ -307,6 +325,7 @@ export function updateProviderConnection(
 ) {
   const existing = getRow(id, ownerId);
   if (!existing) return null;
+  if (isClaudeCliConnection({ providerKey: existing.provider_key, authType: existing.auth_type })) validateCliSettings(patch);
   const secretBlob =
     patch.clearSecret
       ? null

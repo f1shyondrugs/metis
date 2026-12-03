@@ -20,6 +20,7 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 | [MCP-CREDENTIALS.md](./MCP-CREDENTIALS.md) | Protected MCP environment input, encrypted connection settings and session-preserving rollout |
 | [PROTECTED-LOGINS.md](./PROTECTED-LOGINS.md) | Protected credential forms, encrypted browser/console reuse and deployment requirements |
 | [NATIVE-RUNTIME-ISOLATION.md](./NATIVE-RUNTIME-ISOLATION.md) | Native provider isolation and protected file boundaries |
+| [CLAUDE-CODE-CLI.md](./CLAUDE-CODE-CLI.md) | Official Claude Code subscription login with isolated CLI profiles |
 | [RUNTIME-PERMISSIONS.md](./RUNTIME-PERMISSIONS.md) | Confirmed permission changes, live gateway policy and Codex approval delegation |
 | [PROJECT-AGENT-RULES.md](./PROJECT-AGENT-RULES.md) | Project rules, durable decisions, and conflicts |
 | [CONTEXT-EFFICIENCY.md](./CONTEXT-EFFICIENCY.md) | Native Codex instruction replacement and bounded project-memory retrieval |

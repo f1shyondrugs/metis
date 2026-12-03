@@ -32,11 +32,12 @@ function request(token: string, body: unknown, method = "POST") {
 }
 const input = { providerKey: "codex", slug: "codex-main", label: "Personal", authType: "api_key" as const };
 
-test("every provider/auth type creates independent accounts for repeated slugs", async () => {
+test("providers with multi-account authentication create independent accounts for repeated slugs", async () => {
   const f = await fixture();
   const { listProviderDefinitions } = await import("../server/providers/registry");
   for (const provider of listProviderDefinitions()) {
     for (const authType of provider.authTypes) {
+      if (provider.key === "claude-code" && authType === "local") continue;
       const data = { ...input, providerKey: provider.key, slug: provider.key + "-account", authType };
       const first = f.upsertProviderConnection(f.ownerId, { ...data, secret: "fixture-first" })!;
       const second = f.upsertProviderConnection(f.ownerId, { ...data, label: "Work", secret: "fixture-second" })!;
@@ -47,6 +48,26 @@ test("every provider/auth type creates independent accounts for repeated slugs",
       assert.equal(f.getProviderConnectionSecret(second.id, f.ownerId)?.secret, "fixture-second");
     }
   }
+});
+
+test("official Claude CLI permits one profile per owner without overwriting existing OAuth", async () => {
+  const account = await fixture();
+  const other = await fixture();
+  const data = { providerKey: "claude-code", slug: "claude-cli", label: "Official CLI", authType: "local" as const };
+  const existing = account.upsertProviderConnection(account.ownerId, { ...data, authType: "oauth", secret: "fixture-oauth" })!;
+  const local = account.upsertProviderConnection(account.ownerId, data)!;
+  assert.notEqual(local.id, existing.id);
+  assert.notEqual(local.slug, existing.slug);
+  assert.equal(local.hasSecret, false);
+  assert.equal(account.findActiveConnection(account.ownerId, "claude-code")?.id, existing.id);
+  assert.throws(() => account.upsertProviderConnection(account.ownerId, { ...data, slug: "another-cli" }), /already has/);
+  assert.notEqual(other.upsertProviderConnection(other.ownerId, data)?.id, local.id);
+  assert.throws(() => other.upsertProviderConnection(other.ownerId, { ...data, id: local.id }), /not found/);
+  assert.throws(() => account.upsertProviderConnection(account.ownerId, { ...data, id: existing.id }), /separate connection/);
+  assert.throws(() => account.upsertProviderConnection(account.ownerId, { ...data, id: local.id, authType: "oauth" }), /separate connection/);
+  assert.throws(() => account.updateProviderConnection(local.id, account.ownerId, { secret: "fixture-key" }), /not accepted/);
+  assert.throws(() => account.updateProviderConnection(local.id, account.ownerId, { config: { binaryPath: "/tmp/fixture" } }), /not accepted/);
+  assert.equal(account.getProviderConnectionSecret(existing.id, account.ownerId)?.secret, "fixture-oauth");
 });
 
 test("starting another pending OAuth account leaves an existing account visible and intact", async () => {

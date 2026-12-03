@@ -19,6 +19,7 @@ import {
   scheduleProviderModelRefresh,
 } from "@/server/providers/discovery";
 import { modelKey, parseModelKey } from "@/shared/model-picker/types";
+import { isClaudeCliConnection } from "@/server/providers/claude-cli-login";
 import { contextWindowOf as providerContextWindow } from "@/shared/model-picker/context-window";
 import { resolveModelContextMetadata } from "@/server/providers/model-context-metadata";
 import { getProviderDefinition, getVerifiedProviderCapabilities } from "@/server/providers/registry";
@@ -205,7 +206,7 @@ export async function GET(req: Request) {
   if (userId) {
     const emptyRefreshes: Array<Promise<unknown>> = [];
     for (const connection of connections) {
-      if (connection.providerKey === "cursor" || !connection.enabled) continue;
+      if (connection.providerKey === "cursor" || !connection.enabled || isClaudeCliConnection(connection)) continue;
       const state = providerModelCacheState(connection.id);
       if (state === "fresh") continue;
       const secretConnection = getProviderConnectionSecret(connection.id, userId);

@@ -279,7 +279,7 @@ export const PROVIDERS: ProviderDefinition[] = [
     name: "Claude Code",
     description: "Claude Code agent through Anthropic's official Agent SDK.",
     kind: "claude-agent",
-    authTypes: ["oauth"],
+    authTypes: ["oauth", "local"],
     capabilities: agentCapabilities,
     // Mirrors T3 Code's Claude model/context semantics: only models that
     // actually expose a 200K/1M switch get a context option. 4.7/4.8 are
@@ -295,7 +295,7 @@ export const PROVIDERS: ProviderDefinition[] = [
       { id: "claude-sonnet-4-6", displayName: "Claude Sonnet 4.6", tags: ["coding", "agent"], contextWindow: 1_000_000, contextWindowSource: "catalog", parameters: [CLAUDE_CONTEXT_PARAMETER], defaultParams: [{ id: "contextWindow", value: "200k" }] },
       { id: "claude-haiku-4-5", displayName: "Claude Haiku 4.5", tags: ["fast", "agent"], contextWindow: 200_000, contextWindowSource: "catalog" },
     ),
-    setupHint: "Use OAuth to connect your Claude Code account.",
+    setupHint: "Use the existing OAuth connection or an operator-provisioned official Claude Code CLI subscription login.",
   },
   {
     key: "antigravity",

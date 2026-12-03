@@ -123,7 +123,15 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
            <h5 className="pt-6 pb-1 text-sm font-semibold">Authentication</h5>
            <ProviderSettingsRow label="Method">
              <CustomSelect value={providerDraft.authType}
-               onValueChange={authType => setProviderDraft(current => ({ ...current, authType }))}
+               onValueChange={authType => setProviderDraft(current => ({
+                 ...current,
+                 authType,
+                 ...(current.providerKey === "claude-code" && current.label === "Claude Code" && authType === "local"
+                   ? { label: "Claude Code CLI" }
+                   : current.providerKey === "claude-code" && current.label === "Claude Code CLI" && authType === "oauth"
+                     ? { label: "Claude Code" }
+                     : {}),
+               }))}
                ariaLabel="Authentication method" disabled={Boolean(providerDraft.id)} className="w-full"
                options={(selectedProviderDefinition?.authTypes || []).map(authType => ({
                  value: authType,
@@ -133,7 +141,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                      ? (providerDraft.providerKey === "antigravity" ? "OAuth (agy CLI)" : "OAuth")
                      : authType === "vertex_adc" ? "Google Vertex / ADC"
                        : authType === "account" ? "Official account credentials"
-                         : authType === "local" ? "CLI on this machine" : "Local endpoint",
+                         : authType === "local" ? (providerDraft.providerKey === "claude-code" ? "Official CLI login (subscription)" : "CLI on this machine") : "Local endpoint",
                }))} />
            </ProviderSettingsRow>
            {providerDraft.authType !== "local" && providerDraft.authType !== "vertex_adc" && providerDraft.authType !== "oauth" ? (
@@ -170,7 +178,11 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                </ProviderSettingsRow>
              </>
            ) : null}
-           {selectedProviderDefinition?.setupHint ? <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{selectedProviderDefinition.setupHint}</p> : null}
+           {providerDraft.providerKey === "claude-code" && providerDraft.authType === "local" ? (
+             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+               Ask your server operator to prepare your isolated Claude Code profile. Sign in directly in the official CLI, then test this connection. One CLI profile per Metis account; no API key or token is entered here.
+             </p>
+           ) : selectedProviderDefinition?.setupHint ? <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{selectedProviderDefinition.setupHint}</p> : null}
            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
              {providerDraft.authType === "oauth" ? (
                <>

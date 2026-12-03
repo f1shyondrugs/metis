@@ -10,6 +10,7 @@ import { codexCachedContextWindow } from "@/server/providers/codex-context";
 import { codexCliExecutable, codexCliVersion } from "@/server/providers/codex-cli";
 import { providerProcessEnv } from "@/server/providers/process-env";
 import {spawnNative,withNativeRuntime} from "./native-sandbox";
+import { isClaudeCliConnection, testClaudeCliSubscription } from "./claude-cli-login";
 import { ollamaBaseUrls, ollamaModelDetails } from "@/server/providers/ollama";
 import {
   listProviderModels,
@@ -493,6 +494,10 @@ async function discoverOllamaModels(connection: ProviderConnectionWithSecret) {
 export async function discoverProviderModels(connection: ProviderConnectionWithSecret) {
   const provider = getProviderDefinition(connection.providerKey);
   if (!provider) throw new Error(`Unknown provider: ${connection.providerKey}`);
+  if (isClaudeCliConnection(connection)) {
+    await testClaudeCliSubscription(connection.ownerId);
+    return provider.models;
+  }
   if (connection.providerKey === "ollama") return discoverOllamaModels(connection);
   if (connection.providerKey === "codex" && (connection.authType === "oauth" || connection.authType === "account")) {
     try {
@@ -835,9 +840,9 @@ export async function testProviderConnection(connection: ProviderConnectionWithS
     }
     return { ok: true, detail: "Official Codex credentials are configured." };
   }
-  if (provider.kind === "claude-agent") {
-    if (!connection.secret) throw new Error("Claude Code requires an Anthropic API key.");
-    return { ok: true, detail: "Anthropic API key is configured for Claude Code." };
+  if (isClaudeCliConnection(connection)) {
+    await testClaudeCliSubscription(connection.ownerId);
+    return { ok: true, detail: "Official Claude Code subscription login verified." };
   }
   if (provider.kind === "antigravity-agent") {
     if (!connection.secret && connection.authType !== "vertex_adc") {

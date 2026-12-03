@@ -11,6 +11,7 @@ import { getMcpServers, getUserAgentCwd } from "@/server/runtime/mcp";
 import {assertNativeMcpServers,nativeSdkEnvironment,spawnNative} from "../native-sandbox";
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
 import { resolveClaudeAgentModelId } from "@/server/providers/claude-context";
+import { assertClaudeCliSubscription, claudeCliProfile, isClaudeCliConnection } from "../claude-cli-login";
 import {
   approvalPatternFor,
   claudePermissionPolicy,
@@ -202,12 +203,14 @@ function claudeOAuthEnv(secret?: string): Record<string, string> {
 async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const { query } = await import("@anthropic-ai/claude-agent-sdk");
   const abortController = new AbortController();
+  const cli = isClaudeCliConnection(context.connection) ? claudeCliProfile(context.job.userId!) : undefined;
+  if (cli) await assertClaudeCliSubscription(cli, context.signal);
   const sessionBinding = getProviderSessionBinding(
     context.chat,
     "claude-agent",
     context.connection.id,
   );
-  const legacyPreviousId = context.chat.agentId?.startsWith("claude:")
+  const legacyPreviousId = !cli && context.chat.agentId?.startsWith("claude:")
     ? context.chat.agentId.slice("claude:".length)
     : undefined;
   const previousId = sessionBinding?.lastKnownGoodCursor || legacyPreviousId;
@@ -220,9 +223,19 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const modelParams = effectiveModelParams(context.chat, context.job);
   const nativeMcp=getMcpServers(providerMcpContext(context));assertNativeMcpServers(nativeMcp);
   const mcpServers = claudeMcpServers(nativeMcp);
-  const nativeEnv=inheritedEnv({...claudeOAuthEnv(context.connection.secret),CLAUDE_AGENT_SDK_CLIENT_APP:"metis-ai"});
-  const options = {
-    spawnClaudeCodeProcess:(options:import("@anthropic-ai/claude-agent-sdk").SpawnOptions)=>spawnNative(options.command,options.args,{cwd:options.cwd,env:nativeSdkEnvironment(options.env,nativeEnv),signal:options.signal,stdio:["pipe","pipe","pipe"]}),
+  const nativeEnv = cli?.env ?? inheritedEnv({
+    ...claudeOAuthEnv(context.connection.secret),
+    CLAUDE_AGENT_SDK_CLIENT_APP: "metis-ai",
+  });
+  const options: import("@anthropic-ai/claude-agent-sdk").Options = {
+    ...(cli ? { pathToClaudeCodeExecutable: cli.executable, settingSources: [] } : {}),
+    spawnClaudeCodeProcess: (options) => spawnNative(cli?.executable ?? options.command, options.args, {
+      cwd: options.cwd,
+      // Do not recover API keys or OAuth tokens from the SDK's merged host environment.
+      env: cli ? nativeEnv : nativeSdkEnvironment(options.env, nativeEnv),
+      signal: options.signal,
+      stdio: ["pipe", "pipe", "pipe"],
+    }, cli ? [cli.profile] : []),
     cwd: agentCwd,
     model: resolveClaudeAgentModelId(context.modelId, modelParams),
     // Disable Claude Code builtins so Metis MCP is the sole tool surface.
