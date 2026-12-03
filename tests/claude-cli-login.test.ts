@@ -32,14 +32,16 @@ test("CLI auth status accepts only the expected active first-party subscription"
   assert.equal(claudeCliSubscriptionStatus("not JSON", profile, now), false);
 });
 
-test("CLI profiles are owner-scoped, not workspace-overridable, and inherit no provider keys", { skip: process.platform !== "linux" }, async () => {
+test("CLI profiles are connection- and owner-scoped with no inherited provider keys", { skip: process.platform !== "linux" }, async () => {
   const { claudeCliProfile } = await import("../server/providers/claude-cli-login");
   const { nativeSandboxLaunch, withNativeRuntime } = await import("../server/providers/native-sandbox");
   const workspace = path.join(root, "workspace");
   mkdirSync(workspace);
+  const primaryId = "00000000-0000-4000-8000-000000000001";
+  const secondaryId = "00000000-0000-4000-8000-000000000002";
   process.env.METIS_NATIVE_ISOLATION = "0";
   process.env.METIS_CLAUDE_CODE_CLI = "/usr/bin/true"; // trusted executable, never run in this test
-  assert.throws(() => withNativeRuntime("alice", workspace, () => claudeCliProfile("alice")), /isolated runtime/);
+  assert.throws(() => withNativeRuntime("alice", workspace, () => claudeCliProfile("alice", primaryId)), /isolated runtime/);
 
   process.env.METIS_NATIVE_ISOLATION = "1";
   Object.assign(process.env, {
@@ -49,8 +51,8 @@ test("CLI profiles are owner-scoped, not workspace-overridable, and inherit no p
     CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
   });
   const a = withNativeRuntime("alice", workspace, () => {
-    const runtime = claudeCliProfile("alice");
-    assert.throws(() => claudeCliProfile("bob"), /this Metis account/);
+    const runtime = claudeCliProfile("alice", primaryId);
+    assert.throws(() => claudeCliProfile("bob", primaryId), /this Metis account/);
     const launch = nativeSandboxLaunch(runtime.executable, [], runtime.env, [runtime.profile]);
     const policy = JSON.parse(launch.args[3]);
     assert.ok(policy.rw.includes(runtime.profile));
@@ -61,15 +63,27 @@ test("CLI profiles are owner-scoped, not workspace-overridable, and inherit no p
     return runtime;
   });
   const b = withNativeRuntime("bob", workspace, () => {
-    const runtime = claudeCliProfile("bob");
+    const runtime = claudeCliProfile("bob", primaryId);
     assert.throws(() => nativeSandboxLaunch(runtime.executable, [], runtime.env, [a.profile]), /another account/);
     return runtime;
   });
   assert.notEqual(a.profile, b.profile);
-  assert.throws(() => withNativeRuntime("alice", a.profile, () => claudeCliProfile("alice")), /overlap/);
+  const second = withNativeRuntime("alice", workspace, () => {
+    const runtime = claudeCliProfile("alice", secondaryId);
+    const launch = nativeSandboxLaunch(runtime.executable, [], runtime.env, [runtime.profile]);
+    const policy = JSON.parse(launch.args[3]);
+    assert.ok(policy.rw.includes(runtime.profile));
+    assert.ok(!policy.rw.includes(a.profile));
+    assert.ok(!policy.rw.includes(path.dirname(a.profile)));
+    assert.throws(() => claudeCliProfile("alice", "../foreign"), /valid connection ID/);
+    return runtime;
+  });
+  assert.notEqual(a.profile, second.profile);
+  assert.throws(() => withNativeRuntime("alice", a.profile, () => claudeCliProfile("alice", secondaryId)), /overlap/);
+  assert.throws(() => withNativeRuntime("alice", "/", () => claudeCliProfile("alice", secondaryId)), /overlap/);
 
   const invalid = path.join(root, "data", "native-runtime", "invalid");
   mkdirSync(invalid);
   symlinkSync(a.profile, path.join(invalid, "claude-cli"));
-  assert.throws(() => withNativeRuntime("invalid", workspace, () => claudeCliProfile("invalid")));
+  assert.throws(() => withNativeRuntime("invalid", workspace, () => claudeCliProfile("invalid", primaryId)));
 });

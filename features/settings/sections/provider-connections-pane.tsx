@@ -9,6 +9,7 @@ import { cn } from "@/shared/ui/utils";
 import { CustomSelect } from "@/features/settings/navigation/settings-navigation-controls";
 import { Input } from "@/shared/ui/input";
 import { API_KEY_URLS } from "@/features/settings/sections/provider-connection-types";
+import { ClaudeCliSignIn } from "./claude-cli-sign-in";
 import type { useProviderConnections } from "./use-provider-connections";
 import type { ProviderConnection } from "./provider-connection-types";
 export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTarget }: {
@@ -44,6 +45,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
     submitOAuthCode,
     discoverProviderModels,
   } = provider;
+  const claudeCli = providerDraft.providerKey === "claude-code" && providerDraft.authType === "local";
 
   const providerPanel = (
 <SettingsFeaturePane
@@ -92,7 +94,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
            </div>
            {selectedProviderConnection ? (
              <Button type="button" size="sm" variant="outline" disabled={providerBusy || !providersLoaded} onClick={() => void testProviderConnection(selectedProviderConnection)}>
-               <PlugZap aria-hidden="true" className="size-3.5" /> Test
+               <PlugZap aria-hidden="true" className="size-3.5" /> {claudeCli ? "Check sign-in" : "Test"}
              </Button>
            ) : null}
          </div>
@@ -178,10 +180,10 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                </ProviderSettingsRow>
              </>
            ) : null}
-           {providerDraft.providerKey === "claude-code" && providerDraft.authType === "local" ? (
-             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-               Ask your server operator to prepare your isolated Claude Code profile. Sign in directly in the official CLI, then test this connection. One CLI profile per Metis account; no API key or token is entered here.
-             </p>
+           {claudeCli ? (
+             selectedProviderConnection
+               ? <ClaudeCliSignIn key={selectedProviderConnection.id} connectionId={selectedProviderConnection.id} />
+               : <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Name this account and continue to sign in. Each Claude Code connection keeps its own login.</p>
            ) : selectedProviderDefinition?.setupHint ? <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{selectedProviderDefinition.setupHint}</p> : null}
            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
              {providerDraft.authType === "oauth" ? (
@@ -193,7 +195,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                </>
              ) : (
                <Button type="button" onClick={() => void saveProviderConnection()} disabled={providerBusy || !providersLoaded || !providerDraft.label.trim()}>
-                 {providerBusy ? "Saving…" : providerDraft.id ? "Save changes" : "Save connection"}
+                 {providerBusy ? "Saving…" : providerDraft.id ? "Save changes" : claudeCli ? "Save and continue" : "Save connection"}
                </Button>
              )}
              {providerAdding ? (

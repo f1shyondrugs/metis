@@ -495,7 +495,7 @@ export async function discoverProviderModels(connection: ProviderConnectionWithS
   const provider = getProviderDefinition(connection.providerKey);
   if (!provider) throw new Error(`Unknown provider: ${connection.providerKey}`);
   if (isClaudeCliConnection(connection)) {
-    await testClaudeCliSubscription(connection.ownerId);
+    await testClaudeCliSubscription(connection.ownerId, connection.id);
     return provider.models;
   }
   if (connection.providerKey === "ollama") return discoverOllamaModels(connection);
@@ -841,7 +841,7 @@ export async function testProviderConnection(connection: ProviderConnectionWithS
     return { ok: true, detail: "Official Codex credentials are configured." };
   }
   if (isClaudeCliConnection(connection)) {
-    await testClaudeCliSubscription(connection.ownerId);
+    await testClaudeCliSubscription(connection.ownerId, connection.id);
     return { ok: true, detail: "Official Claude Code subscription login verified." };
   }
   if (provider.kind === "antigravity-agent") {

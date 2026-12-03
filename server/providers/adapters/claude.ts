@@ -203,7 +203,9 @@ function claudeOAuthEnv(secret?: string): Record<string, string> {
 async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const { query } = await import("@anthropic-ai/claude-agent-sdk");
   const abortController = new AbortController();
-  const cli = isClaudeCliConnection(context.connection) ? claudeCliProfile(context.job.userId!) : undefined;
+  const cli = isClaudeCliConnection(context.connection)
+    ? claudeCliProfile(context.job.userId!, context.connection.id)
+    : undefined;
   if (cli) await assertClaudeCliSubscription(cli, context.signal);
   const sessionBinding = getProviderSessionBinding(
     context.chat,

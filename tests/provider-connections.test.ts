@@ -50,7 +50,7 @@ test("providers with multi-account authentication create independent accounts fo
   }
 });
 
-test("official Claude CLI permits one profile per owner without overwriting existing OAuth", async () => {
+test("official Claude CLI permits multiple connections per owner without overwriting existing OAuth", async () => {
   const account = await fixture();
   const other = await fixture();
   const data = { providerKey: "claude-code", slug: "claude-cli", label: "Official CLI", authType: "local" as const };
@@ -60,7 +60,11 @@ test("official Claude CLI permits one profile per owner without overwriting exis
   assert.notEqual(local.slug, existing.slug);
   assert.equal(local.hasSecret, false);
   assert.equal(account.findActiveConnection(account.ownerId, "claude-code")?.id, existing.id);
-  assert.throws(() => account.upsertProviderConnection(account.ownerId, { ...data, slug: "another-cli" }), /already has/);
+  const second = account.upsertProviderConnection(account.ownerId, { ...data, label: "Work" })!;
+  assert.notEqual(second.id, local.id);
+  assert.notEqual(second.slug, local.slug);
+  assert.equal(second.hasSecret, false);
+  assert.equal(account.updateProviderConnection(second.id, account.ownerId, { label: "Work renamed" })?.id, second.id);
   assert.notEqual(other.upsertProviderConnection(other.ownerId, data)?.id, local.id);
   assert.throws(() => other.upsertProviderConnection(other.ownerId, { ...data, id: local.id }), /not found/);
   assert.throws(() => account.upsertProviderConnection(account.ownerId, { ...data, id: existing.id }), /separate connection/);
@@ -68,6 +72,41 @@ test("official Claude CLI permits one profile per owner without overwriting exis
   assert.throws(() => account.updateProviderConnection(local.id, account.ownerId, { secret: "fixture-key" }), /not accepted/);
   assert.throws(() => account.updateProviderConnection(local.id, account.ownerId, { config: { binaryPath: "/tmp/fixture" } }), /not accepted/);
   assert.equal(account.getProviderConnectionSecret(existing.id, account.ownerId)?.secret, "fixture-oauth");
+});
+
+test("browser sign-in hand-off is owner-bound and optional; it never exposes secrets", async () => {
+  const account = await fixture();
+  const other = await fixture();
+  const { GET } = await import("../app/api/providers/[id]/claude-cli-sign-in/route");
+  const { claudeCliSignInUrl } = await import("../server/providers/claude-cli-sign-in");
+  const input = { providerKey: "claude-code", slug: "cli-work", label: "Work", authType: "local" as const };
+  const cli = account.upsertProviderConnection(account.ownerId, input)!;
+  const personal = account.upsertProviderConnection(account.ownerId, { ...input, label: "Personal" })!;
+  const oauth = account.upsertProviderConnection(account.ownerId, { ...input, authType: "oauth", secret: "fixture-oauth" })!;
+  const invoke = (id: string, token?: string) => GET(new Request("http://localhost/api/providers", {
+    headers: token ? { cookie: "ai_chat_auth=" + token } : {},
+  }), { params: Promise.resolve({ id }) });
+  const previous = process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
+  try {
+    delete process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
+    assert.deepEqual(await (await invoke(cli.id, account.token)).json(), { url: null });
+    assert.equal((await invoke(cli.id, other.token)).status, 404);
+    assert.equal((await invoke(cli.id)).status, 401);
+    assert.equal((await invoke(oauth.id, account.token)).status, 404);
+    for (const invalid of ["http://enroll.invalid/login", "javascript:alert(1)", "https://u:p@enroll.invalid/login", "https://enroll.invalid/?token=test", "https://enroll.invalid/#data"]) {
+      assert.equal(claudeCliSignInUrl(cli.id, invalid), null);
+    }
+    process.env.METIS_CLAUDE_CLI_SIGN_IN_URL = "https://setup.fixture.invalid/enroll";
+    for (const expected of [cli, personal]) {
+      const response = await invoke(expected.id, account.token);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await response.json(), { url: "https://setup.fixture.invalid/enroll?connection=" + expected.id });
+    }
+  } finally {
+    if (previous === undefined) delete process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
+    else process.env.METIS_CLAUDE_CLI_SIGN_IN_URL = previous;
+  }
 });
 
 test("starting another pending OAuth account leaves an existing account visible and intact", async () => {

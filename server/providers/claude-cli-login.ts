@@ -40,17 +40,25 @@ function configuredClaudeCli(): string {
   }
 }
 
-export function claudeCliProfile(ownerId: string) {
+function containsPath(root: string, value: string): boolean {
+  const relative = path.relative(root, value);
+  return relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+}
+
+export function claudeCliProfile(ownerId: string, connectionId: string) {
   const scope = nativeRuntimeScope();
   if (process.platform !== "linux" || !nativeIsolationEnabled() || !scope || scope.owner !== ownerId) {
     throw new Error("Claude Code CLI requires an isolated runtime for this Metis account.");
   }
-  const executable = configuredClaudeCli();
-  const profile = path.join(scope.state, "claude-cli");
-  if (scope.workspace === profile || scope.workspace.startsWith(profile + path.sep) ||
-      profile.startsWith(scope.workspace + path.sep)) {
-    throw new Error("The agent workspace must not overlap the Claude Code CLI login profile.");
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(connectionId)) {
+    throw new Error("Claude Code CLI requires a valid connection ID.");
   }
+  const executable = configuredClaudeCli();
+  const profilesRoot = path.join(scope.state, "claude-cli");
+  if (containsPath(profilesRoot, scope.workspace) || containsPath(scope.workspace, profilesRoot)) {
+    throw new Error("The agent workspace must not overlap Claude Code CLI login profiles.");
+  }
+  const profile = path.join(profilesRoot, connectionId);
   ensureSafeDirectory(profile);
   const env = providerProcessEnv({
     CLAUDE_CONFIG_DIR: profile,
@@ -86,10 +94,10 @@ export async function assertClaudeCliSubscription(runtime: CliProfile, signal?: 
   });
   signal?.throwIfAborted();
   if (!active) {
-    throw new Error("No active Claude.ai subscription login was verified in this CLI profile. Ask the server operator to set up or renew the official Claude Code login. No API billing fallback was attempted.");
+    throw new Error("No active Claude.ai subscription login was verified for this connection. Open its Claude Code sign-in in Settings → Providers. No API billing fallback was attempted.");
   }
 }
 
-export function testClaudeCliSubscription(ownerId: string) {
-  return withNativeRuntime(ownerId, undefined, () => assertClaudeCliSubscription(claudeCliProfile(ownerId)));
+export function testClaudeCliSubscription(ownerId: string, connectionId: string) {
+  return withNativeRuntime(ownerId, undefined, () => assertClaudeCliSubscription(claudeCliProfile(ownerId, connectionId)));
 }

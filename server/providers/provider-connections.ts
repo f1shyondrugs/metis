@@ -256,11 +256,6 @@ export function upsertProviderConnection(ownerId: string, input: ProviderConnect
     if (existing && wasCli !== cli) {
       throw new Error("Create a separate connection for Claude Code CLI authentication.");
     }
-    if (cli && !existing && db.prepare(
-      "SELECT 1 FROM provider_connections WHERE owner_id = ? AND provider_key = 'claude-code' AND auth_type = 'local'",
-    ).get(ownerId)) {
-      throw new Error("This Metis account already has an official Claude Code CLI connection.");
-    }
     let slug = validated.slug;
     if (!existing) {
       const slugExists = db.prepare(
