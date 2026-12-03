@@ -1479,6 +1479,7 @@ async function audit(tool, args, outcome = "called") {
     const clean = tool==="mcp_request_credentials"?{server:args.server,fields:args.fields}:JSON.parse(JSON.stringify(args || {}));
     for(const name of ["env","headers","configuration","values"]) if(clean[name]) clean[name]="[redacted]";
     if (clean.content) clean.content = `[redacted ${String(clean.content).length} chars]`;
+    if (tool === "list_memories" && clean.query) clean.query = "[redacted]";
     if (clean.token) clean.token = "[redacted]";
     await fs.appendFile(AUDIT_PATH, JSON.stringify({ at: new Date().toISOString(), tool, outcome, args: clean }) + "\n", "utf8");
   } catch {}
@@ -2041,7 +2042,9 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         });
         const body = await response.text();
         if (!response.ok) throw new Error(`Memory endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
-        return asText(JSON.parse(body));
+        const result = JSON.parse(body);
+        const output = asText(result);
+        return result.status === "review_required" ? { ...output, isError: true } : output;
       }
       if (name === "list_recent_errors") {
         const db = await errorLogDb();

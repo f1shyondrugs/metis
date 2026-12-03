@@ -245,6 +245,8 @@ export function updateProject(
  });
 }
 
+export const MAX_PROJECT_MEMORY_CHARS = 10_000;
+
 export function listProjectMemories(projectId: string, ownerId?: string): Memory[] {
  return getProject(projectId, ownerId)?.memories || [];
 }
@@ -252,7 +254,7 @@ export function listProjectMemories(projectId: string, ownerId?: string): Memory
 export function createProjectMemory(projectId: string, content: string, tags?: string[], ownerId?: string): Memory | null {
  return transaction(() => {
   const project = getProject(projectId, ownerId);
-  const normalizedContent = clip(content, 10_000);
+  const normalizedContent = clip(content, MAX_PROJECT_MEMORY_CHARS);
   if (!project || !normalizedContent) return null;
   const timestamp = iso();
   const memory: Memory = {
@@ -277,7 +279,7 @@ export function updateProjectMemory(
   const project = getProject(projectId, ownerId);
   const memory = project?.memories.find((item) => item.id === memoryId);
   if (!project || !memory) return null;
-  const content = patch.content === undefined ? memory.content : clip(patch.content, 10_000);
+  const content = patch.content === undefined ? memory.content : clip(patch.content, MAX_PROJECT_MEMORY_CHARS);
   if (!content) return null;
   const updated: Memory = {
    ...memory,

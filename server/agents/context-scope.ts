@@ -60,7 +60,7 @@ export type ContextScopeInput = {
 
 const MAX_NOTE_CHARS = 8_000;
 const MAX_REFERENCE_CHARS = 8_000;
-const MAX_FACT_CHARS = 2_000;
+export const MAX_CHAT_MEMORY_CHARS = 2_000;
 
 function noteToReference(
   note: SharedNote,
@@ -252,7 +252,7 @@ export function addLearnedFact(
 ): ScopedLearnedFact | null {
   const chat = getChatMetadata(chatId, ownerId);
   if (!chat || chat.incognito) return null;
-  const content = fact.content.trim().slice(0, MAX_FACT_CHARS);
+  const content = fact.content.trim().slice(0, MAX_CHAT_MEMORY_CHARS);
   if (!content) return null;
   // Use the existing durable chat-note store; never promote ordinary chat
   // state into account/global memory. Return the actual persisted identity.

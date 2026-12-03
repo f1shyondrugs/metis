@@ -79,6 +79,130 @@ test("durable owner facts cross chats while task state stays local and correctio
  assert.deepEqual(m[1].listProjectMemories(project.id,owner),[]);
 });
 
+test("fresh installs skip exact repeats and require review for corrections in every scope", async () => {
+ const {project, chat} = fixture();
+ const unrelatedChat = m[0].createChat("Another task", undefined, owner);
+ for (const scope of ["chat", "project", "global"] as const) {
+  const subject = { chat: "Notebook", project: "Workspace", global: "Transcription" }[scope];
+  const initial = `${subject} project output uses dedicated amber folders.`;
+  const revised = `${subject} project output uses dedicated violet folders.`;
+  const attempts = await Promise.all([0, 1].map(() => call(chat.id, {action:"add", scope, content:initial, tags:["verified"]})));
+  assert.deepEqual(attempts.map(result => result.body.status).sort(), ["created", "existing"]);
+  const created = attempts.find(result => result.body.status === "created")!;
+  assert.equal(attempts[0].body.memory.id, attempts[1].body.memory.id);
+  const baseline = (await call(chat.id, {action:"list", scope, id:created.body.memory.id})).body.memory;
+  const [same, repeat] = await Promise.all([0, 1].map(() => call(chat.id, {
+   action:"add", scope, content:`  ${initial}\n`, tags:["do not replace"], distinct_from:[baseline.id],
+  })));
+  for (const result of [same, repeat]) {
+   assert.equal(result.body.status, "existing");
+   assert.equal(result.body.memory.id, baseline.id);
+  }
+  const review = await call(chat.id, {action:"add", scope, content:revised, distinct_from:["unrelated-id"]});
+  assert.equal(review.body.status, "review_required");
+  assert.equal(review.body.memory, undefined);
+  assert.deepEqual(review.body.candidates.map((candidate:{id:string}) => candidate.id), [baseline.id]);
+  assert.deepEqual((await call(chat.id, {action:"list", scope, id:baseline.id})).body.memory, baseline);
+  assert(!(await call(chat.id, {action:"list", scope})).body.memories.some((entry:{content:string}) => entry.content === revised));
+
+  const matches = (await call(chat.id, {action:"list", scope, query:`${subject} dedicated folders`})).body.memories;
+  assert.equal(matches[0].id, baseline.id);
+  assert.equal(matches[0].truncated, false);
+  assert.deepEqual((await call(chat.id, {action:"list", scope, query:"zznomatch"})).body.memories, []);
+  assert.equal((await call(chat.id, {action:"edit", scope, id:baseline.id, content:revised})).body.memory.id, baseline.id);
+  assert.equal((await call(chat.id, {action:"add", scope, content:revised})).body.status, "existing");
+  assert.equal((await call(chat.id, {action:"list", scope, id:baseline.id})).body.memory.content, revised);
+  if (scope === "chat") assert.equal((await call(unrelatedChat.id, {action:"list", scope, id:baseline.id})).status, 404);
+ }
+ assert.equal(m[1].listProjectMemories(project.id, owner).length, 1);
+});
+
+test("bounded previews preserve full entries and distinct facts require candidate-specific review", async () => {
+ const {project, chat} = fixture();
+ const prefix = "Deployment review uses dedicated synthetic canary checks";
+ const entries = ["Amber", "Blue", "Coral", "Gray"].map(color =>
+  m[1].createProjectMemory(project.id, `${prefix} for ${color}. ${"metadata ".repeat(120)}`, [], owner)!,
+ );
+ const baseline = m[1].listProjectMemories(project.id, owner);
+ const search = await call(chat.id, {action:"list", scope:"project", query:prefix});
+ assert.equal(search.body.memories.length, 3);
+ assert(search.body.memories.every((item:{content:string;truncated:boolean}) => item.content.length === 800 && item.truncated));
+ const exact = await call(chat.id, {action:"list", scope:"project", id:entries[0].id, query:"ignored"});
+ assert.equal(exact.body.memory.content, entries[0].content);
+
+ const add = {action:"add", scope:"project", content:`${prefix} for Green. ${"metadata ".repeat(120)}`};
+ const review = await call(chat.id, add);
+ assert.equal(review.body.status, "review_required");
+ assert.equal(review.body.candidates.length, 3);
+ const distinct_from = review.body.candidates.map((item:{id:string}) => item.id);
+ assert.equal((await call(chat.id, {...add, distinct_from:distinct_from.slice(0, 2)})).body.status, "review_required");
+ assert.deepEqual(m[1].listProjectMemories(project.id, owner), baseline);
+ assert.equal((await call(chat.id, {...add, distinct_from})).body.status, "created");
+ assert.deepEqual(m[1].listProjectMemories(project.id, owner).slice(0, 4), baseline);
+});
+
+test("archived and superseded global memories are not resurrected by a new save", async () => {
+ const {chat} = fixture();
+ const original = [
+  {...m[0].createMemory("Archived observability uses a lilac console", [], owner), state:"archived" as const},
+  {...m[0].createMemory("Superseded observability uses a jade console", [], owner), state:"superseded" as const},
+ ];
+ const historyIds = new Set(original.map(memory => memory.id));
+ m[0].saveMemories([...m[0].listMemories(owner).filter(memory => !historyIds.has(memory.id)), ...original], owner);
+ const storedHistory = m[0].listMemories(owner).filter(memory => historyIds.has(memory.id));
+ assert.deepEqual((await call(chat.id, {action:"list", scope:"global", query:"observability console"})).body.memories, []);
+ const saved = await call(chat.id, {action:"add", scope:"global", content:original[0].content});
+ assert.equal(saved.body.status, "created");
+ assert(!historyIds.has(saved.body.memory.id));
+ assert.deepEqual(m[0].listMemories(owner).filter(memory => historyIds.has(memory.id)), storedHistory);
+});
+
+test("search and duplicate review cannot cross an account, project, or Incognito boundary", async () => {
+ const {project, chat} = fixture();
+ const sibling = fixture();
+ const other = m[4].createUser("candidate-other-owner", "test-password").id;
+ const hidden = m[0].createMemory("Guarded family remembers private lavender notebooks", [], other);
+ const projectFact = m[1].createProjectMemory(project.id, hidden.content, [], owner)!;
+ assert.equal((await call(sibling.chat.id, {action:"list", scope:"project", id:projectFact.id})).status, 404);
+ assert.deepEqual((await call(sibling.chat.id, {action:"list", scope:"project", query:"lavender notebooks"})).body.memories, []);
+ assert.equal((await call(sibling.chat.id, {action:"add", scope:"project", content:hidden.content})).body.status, "created");
+ assert.equal((await call(chat.id, {action:"list", scope:"global", id:hidden.id})).status, 404);
+ assert.deepEqual((await call(chat.id, {action:"list", scope:"global", query:"lavender notebooks"})).body.memories, []);
+ assert.equal((await call(chat.id, {action:"add", scope:"global", content:hidden.content})).body.status, "created");
+ const privateChat = m[0].createChat("Private candidate search", undefined, owner, undefined, {incognito:true});
+ for (const action of ["list", "add"]) {
+  const response = await call(privateChat.id, {action, scope:"global", query:"lavender", content:hidden.content});
+  assert.equal(response.status, 403);
+  assert.equal(response.body.candidates, undefined);
+ }
+});
+
+test("gateway transports targeted reads and a review-required response is not a successful save", async (t) => {
+ const gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
+ const { chat } = fixture();
+ const context = {chatId:chat.id,jobId:"explicit-test-job",userId:owner,runtimeMode:"full-access"};
+ // Exercise the real gateway and route contract with an isolated lease from call().
+ t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+  const payload = JSON.parse(String(init.body));
+  const result = await call(chat.id, payload);
+  return Response.json(result.body, {status:result.status});
+ });
+ const dispatch = (name:string, args:Record<string, unknown>) => gateway.dispatchGatewayTool(name,args,{auditCall:false,context});
+ const created = await dispatch("add_memory", {scope:"project",content:"Review tickets use a dedicated sapphire ledger."});
+ const added = JSON.parse(created.content[0].text);
+ assert.equal(added.status, "created");
+ const search = await dispatch("list_memories", {scope:"project",query:"sapphire ledger"});
+ assert.equal(JSON.parse(search.content[0].text).memories[0].id, added.memory.id);
+ const full = await dispatch("list_memories", {scope:"project",id:added.memory.id});
+ assert.deepEqual(JSON.parse(full.content[0].text).memory, added.memory);
+ const review = await dispatch("add_memory", {scope:"project",content:"Review tickets use a dedicated emerald ledger."});
+ assert.equal(review.isError, true);
+ assert.equal(JSON.parse(review.content[0].text).status, "review_required");
+ const retry = await dispatch("add_memory", {scope:"project",content:"Review tickets use a dedicated emerald ledger.",distinct_from:[added.memory.id]});
+ assert.notEqual(retry.isError, true);
+ assert.equal(JSON.parse(retry.content[0].text).status, "created");
+});
+
 test("switch off denies every global action, preserves globals, and permits project CRUD", async () => {
  const {project,chat} = fixture("project_only");
  const global = m[0].createMemory("Secret global fact",[],owner);
@@ -189,8 +313,10 @@ test("one save tool routes all three scopes and returns the same available choic
  const {chat} = fixture();
  for (const scope of ["chat", "project", "global"] as const) {
   const expected = ["chat", "project", "global"];
-  const saved = await call(chat.id, {action:"add", scope, content:`Scoped ${scope} fact`});
+  const content = {chat:"Draft uses a ceramic illustration", project:"Use granite for the demo palette", global:"Owner prefers audio calls on Tuesdays"}[scope];
+  const saved = await call(chat.id, {action:"add", scope, content});
   assert.equal(saved.status, 200);
+  assert.equal(saved.body.status, "created");
   assert.equal(saved.body.scope, scope);
   assert.deepEqual(saved.body.availableScopes, expected);
   const id = saved.body.memory.id;

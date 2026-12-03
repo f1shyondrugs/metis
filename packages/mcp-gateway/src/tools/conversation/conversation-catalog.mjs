@@ -491,19 +491,28 @@ export function conversationCatalog() {
   },
   {
     name: "list_memories",
-    description: `Retrieve durable memories. ${MEMORY_SCOPE_GUIDANCE}`,
-    inputSchema: { type: "object", properties: { scope: { type: "string", enum: [...MEMORY_SCOPES] } }, additionalProperties: false },
+    description: `Find existing memories before writing. Use query to get up to three relevant same-scope previews, or id to read one full entry before editing. ${MEMORY_SCOPE_GUIDANCE}`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        scope: { type: "string", enum: [...MEMORY_SCOPES] },
+        query: { type: "string", minLength: 1, maxLength: 2000, description: "Focused terms for the fact you intend to save." },
+        id: { type: "string", description: "Exact memory ID for a full read; takes precedence over query." },
+      },
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true },
   },
   {
     name: "add_memory",
-    description: `Save a confirmed, reusable fact or preference. Proactively save lasting cross-chat facts when permitted by the user’s memory preferences; a special remember phrase is not required. ${MEMORY_SCOPE_GUIDANCE}`,
+    description: `Create only a new confirmed fact after checking existing memories with list_memories. Exact repeats return an existing ID without writing. Review-required means nothing was saved: update a matching fact with edit_memory, or explicitly acknowledge the reviewed candidate IDs if the new fact is distinct. ${MEMORY_SCOPE_GUIDANCE}`,
     inputSchema: {
       type: "object",
       properties: {
         scope: { type: "string", enum: [...MEMORY_SCOPES] },
         content: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
+        distinct_from: { type: "array", items: { type: "string" }, maxItems: 3, uniqueItems: true, description: "Only after review: IDs of the candidates this genuinely new fact differs from." },
       },
       required: ["content"],
       additionalProperties: false,
