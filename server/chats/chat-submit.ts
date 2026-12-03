@@ -140,19 +140,6 @@ export async function submitChat(req: Request, constraints?: ChatSubmitConstrain
     const assistantDeviceId = assistantOriginId(sendQueuedNow
       ? chat.queuedMessages?.find(item => item.id === requestedMessageId)?.assistantDeviceId ?? body.assistantDeviceId
       : body.assistantDeviceId);
-    const resolvedExplicit = resolveReferences(ownerId, chatId, references);
-    const pinnedReferences = chat.incognito
-      ? []
-      : getPinnedNotes(ownerId, chatId);
-    const seenReferences = new Set<string>();
-    references = [...pinnedReferences, ...resolvedExplicit].filter(
-      (reference) => {
-        const key = `${reference.kind}:${reference.id}`;
-        if (seenReferences.has(key)) return false;
-        seenReferences.add(key);
-        return true;
-      },
-    );
     const occupied = getActiveJob(chatId);
     if(occupied && occupied.userId!==ownerId) return Response.json({error:"Another project member is using this chat. Wait for their run to finish."},{status:409});
     const activeJob = getActiveJob(chatId, ownerId);
@@ -187,6 +174,32 @@ export async function submitChat(req: Request, constraints?: ChatSubmitConstrain
         { status: 409 },
       );
     }
+
+    const resolvedExplicit = resolveReferences(ownerId, chatId, references);
+    const selectedDeviceIds = new Set(resolvedExplicit.filter(ref => ref.kind === "device").map(ref => ref.id));
+    if (references.some(ref => ref.kind === "device" && !selectedDeviceIds.has(ref.id))) {
+      // A retry can arrive after the run finished and its pairing was revoked.
+      const accepted = requestedMessageId ? getJobForMessageId(chatId, requestedMessageId) : null;
+      if (accepted && accepted.userId === ownerId) {
+        return Response.json({
+          jobId: accepted.id, runId: accepted.runId || accepted.id,
+          status: accepted.status, queueMessage: accepted.queueMessage,
+        }, { status: 202 });
+      }
+      return Response.json({ error: "A selected device is no longer available. Remove it or select it again." }, { status: 409 });
+    }
+    const pinnedReferences = chat.incognito
+      ? []
+      : getPinnedNotes(ownerId, chatId);
+    const seenReferences = new Set<string>();
+    references = [...pinnedReferences, ...resolvedExplicit].filter(
+      (reference) => {
+        const key = `${reference.kind}:${reference.id}`;
+        if (seenReferences.has(key)) return false;
+        seenReferences.add(key);
+        return true;
+      },
+    );
 
     const storedAttachments = Array.isArray(body.storedAttachments)
       ? body.storedAttachments

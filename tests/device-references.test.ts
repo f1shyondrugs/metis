@@ -12,9 +12,10 @@ test("device references search, submit and rehydrate only the actor's current de
     AI_CHAT_SERVER_SOURCE_DIR: fileURLToPath(new URL("../", import.meta.url)),
     CHAT_PASSWORD: "", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
   });
-  const [auth, chats, sqlite, api, context, prompt] = await Promise.all([
+  const [auth, chats, sqlite, api, context, prompt, { submitChat }, jobs] = await Promise.all([
     import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
     import("../app/api/references/route"), import("../server/agents/context"), import("../server/agents/context-scope"),
+    import("../server/chats/chat-submit"), import("../server/db/db-jobs"),
   ]);
   const db = sqlite.getDatabase();
   t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
@@ -54,6 +55,46 @@ test("device references search, submit and rehydrate only the actor's current de
     [{ ...expected, label: "Renamed Laptop", detail: "Linux · Offline; target client:device-own (subject to normal device permissions)" }]);
   assert.equal(db.prepare("SELECT policy FROM remote_clients WHERE id=?").get(ownDevice)?.policy, policy);
 
+  const submit = (chatId: string, messageId: string, references: unknown[]) =>
+    submitChat(new Request("http://fixture/api/chat", {
+      method: "POST",
+      headers: { cookie: auth.CHAT_COOKIE + "=" + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ chatId, messageId, message: "Use the selected reference", references }),
+    }));
+  const submissionChat = chats.createChat("Submit fixture", undefined, owner);
+  for (const id of [foreignDevice, "device-revoked", "device-missing"]) {
+    const response = await submit(submissionChat.id, id, [injected, { ...injected, id }]);
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      error: "A selected device is no longer available. Remove it or select it again.",
+    });
+    assert.equal(jobs.getJobForMessageId(submissionChat.id, id), null);
+  }
+  assert.equal(chats.getChat(submissionChat.id, owner)?.messages.length, 0);
+  const privateResponse = await submit(ownPrivate.id, "private-submit", [injected]);
+  assert.equal(privateResponse.status, 202);
+  assert.equal(jobs.getJob((await privateResponse.json()).jobId)?.references, undefined);
+
+  const accepted = await submit(submissionChat.id, "device-submit", [injected]);
+  assert.equal(accepted.status, 202);
+  const { jobId } = await accepted.json();
+  assert.deepEqual(jobs.getJob(jobId)?.references, [{ ...expected, label: "Renamed Laptop" }]);
+
+  const queuedChat = chats.createChat("Queued fixture", undefined, owner);
+  const otherReference = { kind: "file" as const, id: "fixture-file", label: "Keep me" };
+  chats.updateChat(queuedChat.id, { queuedMessages: [{
+    id: "device-queued", text: "Queued with a device", references: [injected, otherReference],
+  }] }, owner);
+  const queued = jobs.drainNextQueuedMessage(queuedChat.id, owner);
+  assert.ok(queued?.references);
+  const currentDevice = {
+    ...expected, label: "Renamed Laptop",
+    detail: "Linux · Offline; target client:device-own (subject to normal device permissions)",
+  };
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, owner, false), [currentDevice, otherReference]);
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, other, false), [otherReference]);
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, owner, true), [otherReference]);
+
   chats.appendMessage(chat.id, { role: "user", content: "@devices Studio Laptop", references: [expected] }, owner);
   const sharedId = chats.updateChatShare(chat.id, { active: true }, owner)?.share?.id;
   assert.ok(sharedId);
@@ -64,5 +105,14 @@ test("device references search, submit and rehydrate only the actor's current de
   assert.equal(link.chat.messages.at(-1)?.content, "@devices Studio Laptop");
 
   db.prepare("UPDATE remote_clients SET status='revoked', revoked_at=? WHERE id=?").run(now, ownDevice);
+  insert.run("device-repaired", owner, "Renamed Laptop", "offline", "studio-host-fixture", policy, now, now, null);
   assert.deepEqual(prompt.resolveScopeReferences(owner, chat.id, [injected]), []);
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, owner, false), [otherReference]);
+  const retry = await submit(submissionChat.id, "device-submit", [injected]);
+  assert.equal(retry.status, 202);
+  assert.equal((await retry.json()).jobId, jobId);
+  jobs.updateJob(jobId, { status: "completed" });
+  const finishedRetry = await submit(submissionChat.id, "device-submit", [injected]);
+  assert.equal(finishedRetry.status, 202);
+  assert.equal((await finishedRetry.json()).jobId, jobId);
 });

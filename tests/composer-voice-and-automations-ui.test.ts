@@ -180,7 +180,9 @@ test("mobile chat actions are touch-sized, edit is reachable, and run status sta
 test("mobile composer uses a centered header model picker and progressive secondary controls", () => {
   assert.match(shellSource, /open=\{mobileModelMenuOpen\}/);
   assert.match(shellSource, /w-\[min\(38vw,18rem\)\][\s\S]*aria-label=\{`Model:/);
-  assert.match(shellSource, /className=\{cn\("flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1"\)\}/);
+  assert.match(shellSource, /className=\{cn\("composer-frame flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1"\)\}/);
+  assert.match(shellSource, /<form\s+ref=\{composerFormRef\}[\s\S]*?data-composer-expanded=\{composerFullscreen \|\| undefined\}/);
+  assert.match(readProductStyles(), /\.composer-frame\s*\{\s*container:\s*composer-width \/ inline-size/);
   assert.match(shellSource, /aria-label=\{`Agent mode:[\s\S]*h-7 min-w-0 max-w-\[11rem\]/);
   assert.match(shellSource, /aria-label=\{`Runtime permissions:[\s\S]*className="hidden size-7[\s\S]*md:flex/);
   assert.match(shellSource, /className="hidden h-7[\s\S]*md:inline-flex"[\s\S]*title=\{`Model:/);

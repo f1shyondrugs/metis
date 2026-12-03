@@ -1,4 +1,3 @@
-import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -117,12 +116,23 @@ test("background work yields, is cancellable before and after idle registration,
 });
 
 test("active view integration deduplicates refreshes and memoizes tool transcript preparation", () => {
-  const shell = readShellSource();
-  assert.ok(shell.includes("acceptServerSnapshot(chatId, data.chat.updatedAt, !activityChanged && !metadataChanged)"));
+  const read = (file: string) => readFileSync(new URL("../features/" + file, import.meta.url), "utf8");
+  const shell = read("app-shell/app-shell.tsx");
+  const refresh = read("chat/session/use-chat-snapshot-lifecycle.tsx");
+  const transcript = read("chat/transcript/transcript-message-list.tsx");
+  const body = read("chat/transcript/assistant-message-body.tsx");
+  const projection = read("chat/transcript/message-projection.ts");
+  const chips = read("chat/transcript/tool-call-chip.tsx");
+
+  assert.match(shell, /const refreshActiveChatFromServer = useRefreshActiveChat\(/);
   // Queue behavior (including replay after an in-flight read) is tested in chat-model-settings-api.test.ts.
-  assert.ok(shell.includes("await chatRefreshQueueRef.current(chatId, async () => {"));
-  assert.ok(shell.includes("deriveAssistantView("));
-  assert.ok(shell.includes("deriveMessageSources(m, [m.content]"));
-  const chips = readFileSync(new URL("../features/chat/transcript/tool-call-chip.tsx", import.meta.url), "utf8");
+  assert.ok(refresh.includes("await chatRefreshQueueRef.current(chatId, async () => {"));
+  assert.ok(refresh.includes("acceptServerSnapshot(chatId, data.chat.updatedAt, !activityChanged && !metadataChanged)"));
+  assert.match(shell, /<TranscriptMessageList\b/);
+  assert.match(transcript, /<AssistantMessageBody\s+message=\{m\}\s+activeChatId=\{activeChatId\}/);
+  assert.match(transcript, /deriveMessageSources\(m,\s*\[m.content\],\s*\(\) => extractMessageSources\(m\)\)/);
+  assert.match(body, /deriveAssistantView\(\s*m,\s*\[m.content, m.parts, m.tools, m.attachments, m.thinking, m.thinkingDone, m.thinkingDurationMs, activeChatId\],\s*\(\) => \{/);
+  assert.match(projection, /deriveAssistantView = createMessageDerivationCache<Msg>\(\)/);
+  assert.match(projection, /deriveMessageSources = createMessageDerivationCache<Msg>\(\)/);
   assert.ok(chips.includes(")), [tools]);"));
 });

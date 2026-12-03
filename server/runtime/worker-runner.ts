@@ -1,3 +1,4 @@
+import { refreshRunDeviceReferences } from "@/server/agents/context";
 import { assistantOriginPrompt } from "@/server/devices/assistant-origin";
 import { modeById } from "@/shared/contracts/modes";
 import { memoryWorkingPrompt } from "@/packages/mcp-gateway/src/tools/conversation/memory-instructions.mjs";
@@ -910,12 +911,13 @@ async function runQueuedJobAttempt(job: AgentJob) {
     updateChat(job.chatId, { agentId: agent.agentId }, job.userId);
     const project = !job.incognito && !chat.incognito && chat.projectId ? getProject(chat.projectId, job.userId) : null;
     const skillSettings = projectSkillSettings(globalModelSettings, project);
-    const turnReferences = (job.references || []).filter(reference => reference.kind !== "skill");
+    const currentReferences = refreshRunDeviceReferences(job.references ?? [], job.userId, Boolean(job.incognito || chat.incognito));
+    const turnReferences = currentReferences.filter(reference => reference.kind !== "skill");
 
     // Build prompt: native resume gets ONLY current turn + context; fresh/recovery gets bootstrap recap once
     let prompt = [
     metisAgentIdentity(),
-    project ? projectContextBlock(project, job.userId, undefined, { query: [job.message, job.referenceText, ...(job.references || []).flatMap(reference => [reference.label, reference.detail, reference.path])].filter(Boolean).join("\n") }) : "",
+    project ? projectContextBlock(project, job.userId, undefined, { query: [job.message, job.referenceText, ...currentReferences.flatMap(reference => [reference.label, reference.detail, reference.path])].filter(Boolean).join("\n") }) : "",
     projectTeamContextBlock(chat.id, job.userId),
     buildSkillContext(job.message, skillSettings, {
       modeId: activeMode.id,

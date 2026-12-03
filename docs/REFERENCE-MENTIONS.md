@@ -6,7 +6,7 @@ The Composer and the shared Notebooks editor accept category shortcuts:
   The existing `@chats:Mathe` syntax is also supported.
 - `@fi` is shorthand for `@files`. For example, `@fi /opt/` searches visible file paths within the permitted workspace roots.
 - Other shortcuts: `@files`, `@canvases`, `@plans`, `@notes`, `@issues`,
-  `@browser`, `@terminals`, `@memories`, `@events`, `@automations`, `@skills`. Each accepts ` search terms` or `:search terms`.
+  `@browser`, `@terminals`, `@memories`, `@events`, `@automations`, `@skills`, `@devices`. Each accepts ` search terms` or `:search terms`.
 - Names are case-insensitive; singular names and German aliases (Dateien,
   Notizen, Pläne, Erinnerungen) are also recognized. Unknown prefixes stay
   ordinary search text. These are reserved category words, not a new query language.
@@ -14,6 +14,13 @@ The Composer and the shared Notebooks editor accept category shortcuts:
   Existing keyboard selection, composition guards and dismissal remain.
 - Keep the raw mention text/range separate from the parsed search scope:
   replacing a selection removes the whole `@category query` or `@category:query`, not only the query.
+
+Use `@devices` (or `@geräte`) to select a paired Remote Device by name, hostname or ID.
+Offline devices are included; revoked devices and other accounts' devices are not.
+Opening the chip shows Remote Devices without connecting or granting control.
+If a selected device is no longer available when you send, remove or reselect it.
+Before a queued turn runs, Metis refreshes the original device ID and omits the
+reference if that pairing is no longer available, even if a new device uses the same name.
 
 Use `@skills` to attach an installed, enabled skill to this turn. Search returns
 the display name and a short description, not package paths or instructions.

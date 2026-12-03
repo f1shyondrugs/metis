@@ -9,7 +9,9 @@ const require=createRequire(import.meta.url);
 const {buildSync}=createRequire(require.resolve("tsx"))("esbuild");
 const result=buildSync({stdin:{contents:workspaceHeadersSource(),loader:"tsx",resolveDir:process.cwd()},bundle:true,platform:"node",format:"cjs",jsx:"automatic",external:["react","react-dom","react/*"],write:false});
 const cjsModule={exports:{} as Record<string,React.ComponentType<Record<string,unknown>>>};
-vm.runInNewContext(result.outputFiles[0].text,{exports:cjsModule.exports,module:cjsModule,require,console});
+// Evaluate the bundled TSX with normal Node globals and the same React instance as the renderer.
+const runBundle=vm.runInThisContext(`(function(exports,module,require){\n${result.outputFiles[0].text}\n})`);
+runBundle(cjsModule.exports,cjsModule,require);
 const exports=cjsModule.exports;
 function render(name:string,props:Record<string,unknown>){return renderToStaticMarkup(React.createElement(exports[name],props));}
 test("every account destination names the current page beside an icon-only accessible back button",()=>{
@@ -23,9 +25,15 @@ test("every account destination names the current page beside an icon-only acces
  }
 });
 test("Calendar, Notebooks and Automations show their titles without inserting another header row",()=>{
- for(const [component,props,title] of [["CalendarHeader",{},"Calendar"],["PrimaryHeader",{section:"notes"},"Notebooks"],["PrimaryHeader",{section:"automations"},"Automations"]] as const){
-  const html=render(component,props);
-  assert.ok(html.includes(">"+title+"</h1>")||html.includes(">\n              "+title),title);
+ const headers=[
+  [render("CalendarHeader",{}),"Calendar"],
+  ...(["notes","automations"] as const).map(section=>[
+   render("PrimaryHeader",{section}),
+   section==="notes"?"Notebooks":"Automations",
+  ]),
+ ];
+ for(const [html,title] of headers){
+  assert.deepEqual([...html.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map(match=>match[1].trim()),[title]);
   assert.equal((html.match(/<header/g)||[]).length,1);
   assert.ok(html.includes('aria-label="Open sidebar"'));
   assert.ok(html.includes('aria-label="Hide sidebar"'));

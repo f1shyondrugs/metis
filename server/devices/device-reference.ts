@@ -18,3 +18,8 @@ export function resolveDeviceReference(ownerId: string | undefined, id: string):
   const current = getRemoteClient(id, ownerId);
   return current ? deviceReference(current) : null;
 }
+
+export function resolveDevicePromptReference(ownerId: string | undefined, id: string, incognito: boolean): DeviceReference | null {
+  const device = incognito ? null : resolveDeviceReference(ownerId, id);
+  return device ? { ...device, detail: `${device.detail}; target client:${device.id} (subject to normal device permissions)` } : null;
+}

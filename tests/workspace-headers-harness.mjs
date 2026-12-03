@@ -12,15 +12,10 @@ export function workspaceHeadersSource(){
  import React from "react";
  import {ArrowLeft, Menu, PanelLeft} from "lucide-react";
  import {Button} from "./shared/ui/button";
+ import {PrimaryHeader} from "./tests/workspace-headers-primary.fixture";
+ export {PrimaryHeader};
  ${titles}
  export function AccountHeader({view,onClose=()=>{},onOpenNav=()=>{}}){return (${header("features/account/account-panel.tsx")});}
  export function CalendarHeader({sidebarOpen=true,onOpenSidebar=()=>{},onToggleSidebar=()=>{}}){return (${header("features/calendar/calendar-workspace.tsx")});}
- export function PrimaryHeader({section,onOpenNav=()=>{},onToggleSidebar=()=>{}}){
-  const notesOpen=section==="notes",automationsOpen=section==="automations",projectHomeId=section==="project"?"fixture-project":null;
-  const sidebarProjects=[{id:"fixture-project",name:"A very long project name that should truncate rather than push navigation controls out of the header"}];
-  const isAgentChat=false,isDraft=true,isEmpty=true,activeChatIncognito=false,desktopSidebarOpen=true;
-  const setMobileNavOpen=onOpenNav,toggleDesktopSidebar=onToggleSidebar;
-  return (${header("features/app-shell/app-shell.tsx")});
- }
  `;
 }

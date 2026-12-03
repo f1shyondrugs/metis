@@ -1,10 +1,11 @@
 import {resolveAutomationReference} from "../automations/automation-reference";
-import { resolveDeviceReference } from "../devices/device-reference";
+import { resolveDevicePromptReference, resolveDeviceReference } from "../devices/device-reference";
 import {resolveCalendarReference} from "../calendar/reference";
 import { projectRole } from "@/server/projects/project-access";
 import { getChatMetadata, getChatNotePins, getGlobalModelSettings } from "@/server/db/db-store";
 import { listNotes, getNote } from "@/server/agents/shared-context";
 import { listSkillReferences } from "../skills/skill-reference";
+import type { AgentJob } from "@/server/chats/jobs";
 
 export type ReferenceKind = import("../../shared/references/reference-search").ReferenceKind;
 
@@ -18,6 +19,19 @@ export type ContextReference = {
   path?: string;
   content?: string;
 };
+
+type RunReference = NonNullable<AgentJob["references"]>[number];
+
+/** Refresh queued device selections before prompting; other reference kinds keep their own lifecycle. */
+export function refreshRunDeviceReferences(
+  references: readonly RunReference[],
+  ownerId: string | undefined,
+  incognito: boolean,
+): RunReference[] {
+  return references.map(reference => reference.kind === "device"
+    ? resolveDevicePromptReference(ownerId, reference.id, incognito)
+    : reference).filter(reference => reference !== null);
+}
 
 export function getPinnedNoteIds(ownerId: string | undefined, chatId: string) {
   const global = getGlobalModelSettings(ownerId).pinnedNoteIds || [];

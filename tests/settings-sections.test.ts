@@ -126,6 +126,24 @@ test("overview sections preserve navigation order and each visible section has a
     for (const row of elements(overview, "SettingsTile")) {
       const onOpen = attribute(row, "onOpen");
       assert.ok(onOpen && ts.isJsxExpression(onOpen) && onOpen.expression);
+      if (literalAttribute(row, "id") === "settings-import-transcript") {
+        // Import opens its own dialog rather than navigating to a settings pane.
+        const importer = elements(overview, "ChatTranscriptImport").find(item => elements(item, "SettingsTile").includes(row));
+        assert.ok(importer, "Import tile belongs to the production transcript importer");
+        const guard = importer.parent;
+        assert.ok(ts.isBinaryExpression(guard) && guard.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
+        assert.equal(guard.left.getText(source), "onTranscriptImported");
+        const onImported = attribute(importer, "onImported");
+        assert.ok(onImported && ts.isJsxExpression(onImported));
+        assert.equal(onImported.expression?.getText(source), "onTranscriptImported");
+        const trigger = attribute(importer, "renderTrigger");
+        assert.ok(trigger && ts.isJsxExpression(trigger) && trigger.expression && ts.isArrowFunction(trigger.expression));
+        assert.equal(trigger.expression.body, row);
+        assert.equal(trigger.expression.parameters.length, 1);
+        assert.ok(ts.isIdentifier(onOpen.expression));
+        assert.equal(onOpen.expression.text, trigger.expression.parameters[0].name.getText(source));
+        continue;
+      }
       assert.ok(nodes(onOpen.expression, ts.isCallExpression).some(call =>
         ts.isIdentifier(call.expression) && call.expression.text === "openSettingsPane"), literalAttribute(row, "id"));
     }
