@@ -19,7 +19,7 @@ export function hostToolCatalog(targetProp) {
       properties: {
         target: targetProp,
         command: { type: "string" },
-        cwd: { type: "string" },
+        cwd: { type: "string", description: "Working directory on the selected host. For native Linux agent sessions with a filesystem-root workspace, pass an absolute cwd; use a dedicated directory for generated output." },
         timeout: { type: "integer", default: 60, maximum: 3600 },
         sudo: { type: "boolean", default: false },
       },
@@ -193,7 +193,7 @@ export function hostToolCatalog(targetProp) {
   },
   {
     name: "write_file",
-    description: "Create or overwrite a UTF-8 text file on the server or a connected remote client. For a client use target client:<remote-client-id>.",
+    description: "Create or overwrite a UTF-8 text file on the server or a connected remote client. Use a dedicated task directory for generated files; filesystem-root workspaces require an explicit destination for files directly under the root. For a client use target client:<remote-client-id>.",
     inputSchema: { type: "object", properties: { target: targetProp, path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"], additionalProperties: false },
   },
   {

@@ -437,6 +437,26 @@ function currentWorkspace() {
   return currentIdentity()?.workspace || process.env.MCP_AGENT_CWD?.trim() || "";
 }
 
+// Make an ambiguous root destination explicit without changing the configured
+// workspace, Linux file permissions, or existing tool approvals.
+async function assertExplicitRootOutput(name, args, context) {
+  const target = String(args.target || "server");
+  if (!context.userId || !["server", "local"].includes(target) ||
+      !["execute_command", "write_file"].includes(name) ||
+      !usesMappedLinuxFileAccess(currentIdentity())) return;
+  const workspace = currentWorkspace();
+  if (!workspace) return;
+  const directory = await fs.realpath(workspace).catch(() => path.resolve(workspace));
+  if (directory !== path.parse(directory).root) return;
+  if (name === "execute_command" && (typeof args.cwd !== "string" || !path.isAbsolute(args.cwd))) {
+    throw new Error("The agent workspace is the filesystem root. Set an absolute cwd for execute_command. Use a dedicated task directory for generated files.");
+  }
+  if (name === "write_file" && typeof args.path === "string" && !path.isAbsolute(args.path) &&
+      path.dirname(path.resolve(directory, args.path)) === directory) {
+    throw new Error("This relative path resolves directly into the filesystem root. Save generated files in a dedicated task directory and use its absolute path.");
+  }
+}
+
 async function provideFile(args, context) {
   const chatId = String(context.chatId || "").trim();
   const jobId = String(context.jobId || "").trim();
@@ -1634,6 +1654,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
       const gate = () => awaitUserQuestionGate({ context, url: INTERNAL_URL, token: String(process.env.MCP_BEARER_TOKEN || "").trim(), leaseHeaders: internalLeaseHeaders(context), signal: options.signal, dispatcher: agentRuntimeDispatcher });
       const policy = await gate();
       if (hostRuleForTool(policy, name) === "block") throw new Error(`${name} is blocked by the host tool policy.`);
+      await assertExplicitRootOutput(name, args, context);
       const approved = await ensureRuntimeApproval(name, args, context, options.signal, policy);
       if (approved && Object.values(HOST_TOOL_GROUPS).some(names => names.includes(name))) {
         const current = await gate();

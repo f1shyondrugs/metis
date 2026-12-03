@@ -15,16 +15,23 @@ test("nonadmin tools inherit operational values without app secrets or shell inj
   });
 });
 
-test("real nonadmin gateway execution drops UID/groups/secrets and cannot edit a protected symlink", { skip: process.platform !== "linux" || process.getuid?.() !== 0 }, async () => {
+test("native gateway and editor honor mapped OS permissions inside and outside the workspace", { skip: process.platform !== "linux" || process.getuid?.() !== 0 }, async () => {
   const fields = readFileSync("/etc/passwd", "utf8").split("\n").find((line) => line.startsWith("nobody:"))?.split(":");
   assert.ok(fields, "Linux fixture requires an existing unprivileged UID");
   const directory = mkdtempSync(path.join(os.tmpdir(), "metis-gateway-isolation-"));
   const workspace = path.join(directory, "workspace");
   const privateFile = path.join(directory, "private");
+  const readableOutside = path.join(directory, "readable");
+  const writableOutsideDir = path.join(directory, "owned-outside-workspace");
+  const adminStart = mkdtempSync(path.join(os.userInfo().homedir, ".metis-admin-workspace-"));
   chmodSync(directory, 0o711);
   mkdirSync(workspace, { mode: 0o700 });
   chownSync(workspace, Number(fields[2]), Number(fields[3]));
   writeFileSync(privateFile, "SYNTHETIC_PRIVATE", { mode: 0o600 });
+  writeFileSync(readableOutside, "SYNTHETIC_READABLE", { mode: 0o600 });
+  chmodSync(readableOutside, 0o644); // Make the fixture readable even with a restrictive service umask.
+  mkdirSync(writableOutsideDir, { mode: 0o700 });
+  chownSync(writableOutsideDir, Number(fields[2]), Number(fields[3]));
   symlinkSync(privateFile, path.join(workspace, "link"));
   Object.assign(process.env, { AI_CHAT_ROOT: directory, AI_CHAT_MCP_STATE_DIR: path.join(directory, "mcp-state"),
     AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1", MCP_BEARER_TOKEN: "synthetic-not-production",
@@ -54,6 +61,41 @@ test("real nonadmin gateway execution drops UID/groups/secrets and cannot edit a
     const adminWorkspace = await call("execute_command", { cwd: "/", command: "pwd", timeout: 5 }, rootAdmin);
     assert.ok(!adminWorkspace.isError, text(adminWorkspace));
     assert.equal(JSON.parse(text(adminWorkspace)).stdout.trim(), "/");
+
+    const normalStart = await call("execute_command", { command: "pwd" });
+    assert.equal(JSON.parse(text(normalStart)).stdout.trim(), workspace);
+    const outsideStart = await call("execute_command", { cwd: writableOutsideDir, command: "pwd; id -u" });
+    assert.equal(JSON.parse(text(outsideStart)).stdout.trim(), `${writableOutsideDir}\n${fields[2]}`);
+    const publicRead = await call("read_file", { path: readableOutside });
+    const publicResult = JSON.parse(text(publicRead));
+    assert.equal(publicResult.exit_code, 0, publicResult.stderr);
+    assert.match(publicResult.stdout, /SYNTHETIC_READABLE/);
+    const privateRead = await call("read_file", { path: privateFile });
+    assert.notEqual(JSON.parse(text(privateRead)).exit_code, 0);
+    assert.doesNotMatch(text(privateRead), /SYNTHETIC_PRIVATE/);
+    const deniedWrite = await call("write_file", { path: readableOutside, content: "must not overwrite" });
+    assert.equal(deniedWrite.isError, true);
+    assert.equal(readFileSync(readableOutside, "utf8"), "SYNTHETIC_READABLE");
+    const outsideFile = path.join(writableOutsideDir, "created.txt");
+    const allowedWrite = await call("write_file", { path: outsideFile, content: "test output" });
+    assert.ok(!allowedWrite.isError, text(allowedWrite));
+    assert.equal(readFileSync(outsideFile, "utf8"), "test output");
+    const explicitRoot = { ...rootAdmin, workspaceRoot: adminStart };
+    const rootRead = await call("read_file", { path: privateFile }, explicitRoot);
+    assert.match(JSON.parse(text(rootRead)).stdout, /SYNTHETIC_PRIVATE/);
+
+    const { runFileIO } = await import("../server/workspaces/file-sync-server.ts");
+    const editorRead = (root, file, identity) => runFileIO({ action: "snapshot", root, path: file }, identity);
+    assert.equal((await editorRead(workspace, readableOutside, context)).content, "SYNTHETIC_READABLE");
+    assert.equal((await editorRead(workspace, privateFile, context)).status, 403);
+    assert.equal((await editorRead(adminStart, privateFile, explicitRoot)).content, "SYNTHETIC_PRIVATE");
+    const snapshot = await editorRead(workspace, outsideFile, context);
+    assert.equal(snapshot.status, 200);
+    const saved = await runFileIO({ action: "save", root: workspace, path: outsideFile,
+      revision: snapshot.revision, content: "editor output" }, context);
+    assert.equal(saved.status, 200, JSON.stringify(saved));
+    assert.equal(readFileSync(outsideFile, "utf8"), "editor output");
+
     assert.equal((await call("execute_command", { cwd: "/", command: "pwd", timeout: 5 }, { ...rootAdmin, allowRoot: false })).isError, true);
     assert.equal((await call("execute_command", { cwd: "/", command: "pwd", timeout: 5 }, { ...rootAdmin, isHostAdmin: false })).isError, true);
     const edit = await call("edit_file", { path: path.join(workspace, "link"), oldText: "SYNTHETIC", newText: "CHANGED" });
@@ -70,7 +112,50 @@ test("real nonadmin gateway execution drops UID/groups/secrets and cannot edit a
     const blockedAdmin = { uid: 0, gid: 0, isHostAdmin: true, allowRoot: false, workspaceRoot: "/root", home: "/root" };
     assert.equal((await call("execute_command", { cwd: "/root", command: "echo BAD", timeout: 5 }, blockedAdmin)).isError, true);
     assert.equal((await call("edit_file", { path: "/root/synthetic-unused", oldText: "a", newText: "b" }, blockedAdmin)).isError, true);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+    rmSync(adminStart, { recursive: true, force: true });
+  }
+});
+
+test("native Linux root workspaces require deliberate output paths without restricting explicit access", { skip: process.platform !== "linux" }, async t => {
+  const user = os.userInfo();
+  // Root mappings may only use the filesystem root or paths under their OS home.
+  const workspace = mkdtempSync(path.join(user.uid === 0 ? user.homedir : os.tmpdir(), "metis-root-output-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  Object.assign(process.env, { AI_CHAT_ROOT: workspace, AI_CHAT_MCP_STATE_DIR: path.join(workspace, "mcp-state"),
+    AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1", MCP_BEARER_TOKEN: "synthetic-root-output-token" });
+  const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
+  const volumeRoot = path.parse(workspace).root;
+  const call = (name, args, workspaceRoot = volumeRoot) => dispatchGatewayTool(name, args, {
+    context: { userId: "synthetic-output", uid: user.uid, gid: user.gid, osUsername: user.username,
+      home: user.homedir, workspaceRoot, isHostAdmin: user.uid === 0, allowRoot: user.uid === 0, runtimeMode: "agent" },
+    auditCall: false,
+  });
+  const text = result => result.content.filter(item => item.type === "text").map(item => item.text).join("\n");
+  for (const cwd of [undefined, ".", "   "]) {
+    const implicit = await call("execute_command", { cwd, command: "pwd", timeout: 5 });
+    assert.equal(implicit.isError, true);
+    assert.match(text(implicit), /Set an absolute cwd/);
+  }
+  const rootAlias = path.join(workspace, "volume-alias");
+  symlinkSync(volumeRoot, rootAlias);
+  const alias = await call("execute_command", { command: "pwd", timeout: 5 }, rootAlias);
+  assert.equal(alias.isError, true);
+  assert.match(text(alias), /Set an absolute cwd/);
+  // Resolves to the root directory itself, so a failed assertion cannot leave a fixture file in it.
+  const implicitWrite = await call("write_file", { path: "placeholder/..", content: "fixture" });
+  assert.equal(implicitWrite.isError, true);
+  assert.match(text(implicitWrite), /resolves directly into the filesystem root/);
+  const output = path.join(workspace, "generated.txt");
+  const allowed = await call("write_file", { path: output, content: "fixture" });
+  assert.ok(!allowed.isError, text(allowed));
+  assert.equal(readFileSync(output, "utf8"), "fixture");
+  for (const [cwd, scope, expected] of [[volumeRoot, volumeRoot, volumeRoot], [workspace, volumeRoot, workspace], [undefined, workspace, workspace]]) {
+    const shell = await call("execute_command", { cwd, command: "pwd", timeout: 5 }, scope);
+    assert.ok(!shell.isError, text(shell));
+    assert.equal(JSON.parse(text(shell)).stdout.trim(), expected);
+  }
 });
 
 test("browser gateway forwards the job lease and never forwards a password", async (t) => {

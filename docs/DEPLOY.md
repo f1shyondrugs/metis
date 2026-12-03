@@ -166,9 +166,17 @@ platforms still require a private workspace; Windows nonadmin runs fail closed.
 An app role alone does not provide an OS sandbox. On native Linux, ordinary
 agent file/command tools and the local text file editor use the mapped OS
 identity's access. The workspace is the default working directory, not a file
-permission grant. Set it to a dedicated directory rather than `/` so relative
-outputs land there. Docker and development sandboxes, file sharing/downloads,
-and other separately scoped features keep their own boundaries.
+permission boundary or a grant. For example, an unprivileged user can read
+world-readable system files, but cannot write protected files. An explicitly
+authorized root mapping uses root's access, subject to the host and tool
+policies. Set the workspace to a dedicated directory so relative outputs land
+there. If an account intentionally uses the filesystem root as its workspace,
+native Linux agent calls to `execute_command` must specify an absolute `cwd`,
+and `write_file` rejects relative paths that would write directly in the root.
+Use a dedicated task directory for outputs. Explicit absolute paths still follow
+the mapped Linux identity and tool approvals. Docker, development sandboxes,
+browser and remote-device sessions, and file sharing/downloads retain their
+separate boundaries.
 
 Use `pnpm start`/`tsx server.mjs` for socket identity and WebSockets. Direct
 `next dev`/`next start` cannot provide authenticated socket metadata and use a
