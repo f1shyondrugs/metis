@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runtimeEventFromRunEvent } from "../lib/runtime/from-run-event";
+import { runtimeEventFromRunEvent } from "../server/runtime/from-run-event";
 
 test("provider context telemetry becomes canonical context.pressure runtime data", () => {
   const event = runtimeEventFromRunEvent({

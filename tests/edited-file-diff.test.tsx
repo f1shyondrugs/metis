@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SnapshotDiff, EditedFileDiff, EditedFileEditorDiff } from "../components/edited-file-diff";
-import { initialEditTool, loadEditSnapshot, snapshotFromDiff, snapshotHunks, toolsForEditedFile } from "../lib/edited-file-diff";
-import type { ToolPart } from "../lib/store";
+import { SnapshotDiff, EditedFileDiff, EditedFileEditorDiff } from "../features/chat/transcript/edited-file-diff-view";
+import { initialEditTool, loadEditSnapshot, snapshotFromDiff, snapshotHunks, toolsForEditedFile } from "../features/chat/transcript/edited-file-diff";
+import type { ToolPart } from "../server/db/store";
 
 Object.assign(globalThis, { React });
 const file = { path: "/workspace/a.ts", target: "server" };

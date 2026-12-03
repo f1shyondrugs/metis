@@ -3,18 +3,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { METIS_NOTE_ICONS_PROMPT, METIS_NOTIFICATIONS_PROMPT, METIS_SHARED_AGENT_CONTROL, METIS_SOURCES_PROMPT } from "../lib/agent-control";
-import { HTML_EMBED_PROMPT } from "../lib/html-embed";
-import { RUNTIME_MODES, RUNTIME_PERMISSION_PROMPT } from "../lib/mcp-core/runtime-permissions.mjs";
+import { METIS_NOTE_ICONS_PROMPT, METIS_NOTIFICATIONS_PROMPT, METIS_SHARED_AGENT_CONTROL, METIS_SOURCES_PROMPT } from "../server/agents/agent-control";
+import { HTML_EMBED_PROMPT } from "../shared/forms/html-embed";
+import { RUNTIME_MODES, RUNTIME_PERMISSION_PROMPT } from "../packages/mcp-gateway/src/policy/runtime-permissions.mjs";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-sources-prompt-"));
 Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"test.sqlite"),AI_CHAT_ROOT:dir,AGENT_CWD:dir});
 after(()=>rmSync(dir,{recursive:true,force:true}));
 
 test("actual provider prompts include sources, HTML previews and notification guidance in every mode and incognito", async () => {
-  const {getDatabase}=await import("../lib/sqlite");
-  const store=await import("../lib/db-store");
-  const {buildProviderPrompt}=await import("../lib/providers/prompt-context");
+  const {getDatabase}=await import("../server/db/sqlite");
+  const store=await import("../server/db/db-store");
+  const {buildProviderPrompt}=await import("../server/providers/prompt-context");
   const now=new Date().toISOString(),userId="sources-owner";
   getDatabase().prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES (?,?,?,?)").run(userId,userId,"unused",now);
   const chat=store.createChat("Sources",undefined,userId);

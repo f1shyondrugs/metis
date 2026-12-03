@@ -6,7 +6,7 @@ import path from "node:path";
 test("notify is a real write tool, enforces owner/mode and forwards the existing internal lease headers",async t=>{
   const dir=mkdtempSync(path.join(os.tmpdir(),"metis-notification-mcp-"));
   Object.assign(process.env,{AI_CHAT_ROOT:dir,AI_CHAT_MCP_STATE_DIR:path.join(dir,"mcp-state"),AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",AI_CHAT_INTERNAL_URL:"http://127.0.0.1:1/api/internal/mcp-question",MCP_BEARER_TOKEN:"fake-token"});
-  const {tools,dispatchGatewayTool,modeToolCategory,visibleToolsForContext}=await import("../lib/mcp-core/gateway-core.mjs");
+  const {tools,dispatchGatewayTool,modeToolCategory,visibleToolsForContext}=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
   assert.equal(tools.filter(t=>t.name==="notify").length,1);
   assert.equal(tools.filter(t=>t.name==="customnotify").length,0);
   const schema=tools.find(t=>t.name==="notify").inputSchema;
@@ -53,7 +53,7 @@ test("notify is a real write tool, enforces owner/mode and forwards the existing
     assert.equal(requests,2);
     assert.equal(notifications,1);
     const manifest={version:1,ownerId:context.userId,workspaceId:dir,runId:context.jobId,attemptId:"attempt",policyVersion:"1",allowedCategories:["read","write"],toolOverrides:{customnotify:false},childMcpGrants:{}};
-    const {capabilityManifestHash}=await import("../lib/capabilities.ts");
+    const {capabilityManifestHash}=await import("../server/providers/capabilities.ts");
     const manifestContext={...context,capabilityManifest:JSON.stringify(manifest),capabilityHash:capabilityManifestHash(manifest)};
     assert(!visibleToolsForContext(manifestContext).some(t=>t.name==="notify"));
     for(const name of ["notify","customnotify"]) {

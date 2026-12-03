@@ -1,16 +1,13 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   COMPOSER_DIRTY_MS,
   composerUserEditMeta,
   shouldPersistComposerSession,
-} from "../lib/composer-send";
+} from "../features/chat/composer/composer-send";
 
-const shellSource = readFileSync(
-  new URL("../components/app-shell.tsx", import.meta.url),
-  "utf8",
-);
+const shellSource = readShellSource();
 
 test("composer session persist waits for hydration or a local user edit", () => {
   assert.equal(

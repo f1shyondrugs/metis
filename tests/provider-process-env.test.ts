@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { providerProcessEnv } from "../lib/providers/process-env";
+import { providerProcessEnv } from "../server/providers/process-env";
 
 test("provider processes inherit only operational environment values", () => {
   const env = providerProcessEnv(

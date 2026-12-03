@@ -8,13 +8,13 @@ import test, { after, afterEach, before } from "node:test";
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-reset-wait-"));
 Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AI_CHAT_ROOT: root, AGENT_CWD: root, AI_CHAT_PROVIDER_LIMIT_WAITER: "1" });
 for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[key];
-let jobs!: typeof import("../lib/db-jobs");
-let store!: typeof import("../lib/db-store");
-let db!: ReturnType<typeof import("../lib/sqlite").getDatabase>;
+let jobs!: typeof import("../server/db/db-jobs");
+let store!: typeof import("../server/db/db-store");
+let db!: ReturnType<typeof import("../server/db/sqlite").getDatabase>;
 let api!: typeof import("../app/api/chat/provider-wait/route");
 before(async () => {
-  jobs = await import("../lib/db-jobs"); store = await import("../lib/db-store");
-  db = (await import("../lib/sqlite")).getDatabase();
+  jobs = await import("../server/db/db-jobs"); store = await import("../server/db/db-store");
+  db = (await import("../server/db/sqlite")).getDatabase();
   api = await import("../app/api/chat/provider-wait/route");
 });
 afterEach(() => { for (const job of jobs.listJobs()) if (["queued", "running"].includes(job.status)) jobs.cancelAgentJob(job.id, job.userId); });

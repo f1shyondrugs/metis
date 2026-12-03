@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { consumeUsageReset, getUsageResets, prepareUsageReset, usageResetCatalog, UsageResetError } from "@/lib/usage-resets";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { consumeUsageReset, getUsageResets, prepareUsageReset, usageResetCatalog, UsageResetError } from "@/server/account/usage-resets";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };

@@ -4,11 +4,11 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { MarkdownSpan } from "../components/markdown-span";
-import { remarkChatIcons } from "../lib/markdown-icons";
-import rehypeStreamingText from "../lib/rehype-streaming-text";
-import { QUESTION_ICONS } from "../lib/mcp-core/question-schema.mjs";
-import { METIS_CHAT_ICONS_PROMPT, METIS_SHARED_AGENT_CONTROL } from "../lib/agent-control";
+import { MarkdownSpan } from "../shared/editor/markdown-span";
+import { remarkChatIcons } from "../shared/editor/markdown-icons";
+import rehypeStreamingText from "../shared/editor/rehype-streaming-text";
+import { QUESTION_ICONS } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
+import { METIS_CHAT_ICONS_PROMPT, METIS_SHARED_AGENT_CONTROL } from "../server/agents/agent-control";
 Object.assign(globalThis, { React });
 
 const render = (source: string, animate = false) => renderToStaticMarkup(

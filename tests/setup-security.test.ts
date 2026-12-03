@@ -15,11 +15,11 @@ delete process.env.METIS_AI_BOOTSTRAP_PASSWORD;
 
 test("real setup route: operator-only bootstrap, one-time consumption, authorization and races", { timeout: 30_000 }, async (t) => {
   const { GET, POST } = await import("../app/api/setup/route");
-  const tokens = await import("../lib/setup-token");
-  const { getDatabase } = await import("../lib/sqlite");
-  const { resetRateLimit } = await import("../lib/rate-limit");
-  const { createManagedUser } = await import("../lib/admin-users");
-  const { authenticateUser, CHAT_COOKIE } = await import("../lib/auth");
+  const tokens = await import("../server/auth/setup-token");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { resetRateLimit } = await import("../server/auth/rate-limit");
+  const { createManagedUser } = await import("../server/auth/admin-users");
+  const { authenticateUser, CHAT_COOKIE } = await import("../server/auth/auth");
   const db = getDatabase();
   const count = () => Number((db.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n);
   const post = (body: object, headers: Record<string, string> = {}) => POST(new Request("http://localhost/api/setup", {
@@ -74,7 +74,7 @@ test("real setup route: operator-only bootstrap, one-time consumption, authoriza
     const response = await post({ action: "os-users", setupToken: secret });
     assert.equal(response.status, 200);
     const body = await response.json();
-    const { listHostOsUsers } = await import("../lib/user-access");
+    const { listHostOsUsers } = await import("../server/auth/user-access");
     assert.deepEqual(body.osUsers, listHostOsUsers().map(({username,home}) => ({username,home})));
     assert.equal(body.osUsersAvailable, true);
     assert.equal(JSON.stringify(body).includes(secret), false);
@@ -88,7 +88,7 @@ test("real setup route: operator-only bootstrap, one-time consumption, authoriza
     assert.equal(missing.status, 400);
     assert.match((await missing.json()).error, /does not exist on this host/);
     if (process.platform === "linux") {
-      const { config } = await import("../lib/config");
+      const { config } = await import("../server/runtime/config");
       const original = config.allowRootAgents;
       Object.assign(config, { allowRootAgents: false });
       try {
@@ -196,7 +196,7 @@ test("real setup route: operator-only bootstrap, one-time consumption, authoriza
     const cookie = winner.cookie!.split(";")[0];
     assert.equal((await post({ action: "complete" })).status, 401);
     const adminGet = await (await GET(new Request("http://localhost/api/setup", { headers: { cookie } }))).json();
-    const { listHostOsUsers } = await import("../lib/user-access");
+    const { listHostOsUsers } = await import("../server/auth/user-access");
     assert.deepEqual(adminGet.osUsers, listHostOsUsers().map(({username,home}) => ({username,home})));
     assert.equal((await post({ action: "os-user", osUsername: null }, { cookie })).status, 200);
     assert.equal((await post({ action: "complete" }, { cookie })).status, 200);

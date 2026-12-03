@@ -8,7 +8,7 @@ import {
   LOGIN_RATE_LIMIT_ERROR,
   LOGIN_SERVER_ERROR,
   loginErrorMessage,
-} from "../lib/login-error";
+} from "../features/auth/login-error";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-auth-"));
 process.env.CHAT_DATA_DIR = dataDir;
@@ -45,7 +45,7 @@ test("auth route keeps credential failures at 401 and maps storage exceptions to
 });
 
 test("legacy header authentication is off unless CHAT_LEGACY_HEADER_AUTH=true", async () => {
-  const { createUser, getAuthenticatedUser, isAuthenticated } = await import("../lib/auth");
+  const { createUser, getAuthenticatedUser, isAuthenticated } = await import("../server/auth/auth");
   const second = createUser("second-user-created", "password-two");
 
   const explicitUsername = new Request("http://localhost", {
@@ -60,7 +60,7 @@ test("legacy header authentication is off unless CHAT_LEGACY_HEADER_AUTH=true", 
 
 test("legacy header authentication requires an explicit existing username when enabled", async () => {
   process.env.CHAT_LEGACY_HEADER_AUTH = "true";
-  const { createUser, getAuthenticatedUser, isAuthenticated } = await import("../lib/auth");
+  const { createUser, getAuthenticatedUser, isAuthenticated } = await import("../server/auth/auth");
   const first = createUser("first-user-created", "password-one");
   const second = createUser("second-user-enabled", "password-two");
 

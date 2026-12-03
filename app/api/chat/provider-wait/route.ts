@@ -1,8 +1,8 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { canAccessChat } from "@/lib/project-access";
-import { getActiveParentJob } from "@/lib/db-jobs";
-import { providerResetWaitFromJob } from "@/lib/provider-reset-wait";
-import { controlProviderResetWait } from "@/lib/provider-reset-wait-control";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { canAccessChat } from "@/server/projects/project-access";
+import { getActiveParentJob } from "@/server/db/db-jobs";
+import { providerResetWaitFromJob } from "@/shared/model-picker/provider-reset-wait";
+import { controlProviderResetWait } from "@/server/providers/provider-reset-wait-control";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

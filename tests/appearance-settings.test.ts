@@ -11,7 +11,7 @@ import {
   createCustomTheme,
   createDefaultAppearanceState,
   type AppearanceState,
-} from "../lib/appearance-storage";
+} from "../shared/ui/appearance-storage";
 
 const directory = mkdtempSync(path.join(os.tmpdir(), "metis-account-appearance-"));
 const databasePath = path.join(directory, "chat.sqlite");
@@ -24,8 +24,8 @@ Object.assign(process.env, {
 });
 delete process.env.CHAT_LEGACY_HEADER_AUTH;
 const modules = Promise.all([
-  import("../lib/sqlite"),
-  import("../lib/appearance-settings"),
+  import("../server/db/sqlite"),
+  import("../server/settings/appearance-settings"),
   import("../app/api/appearance/route"),
 ]);
 test.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -68,7 +68,7 @@ function noStore(response: Response) {
 }
 
 function childSource(body: string) {
-  return 'const {getAppearanceSettings, saveAppearanceSettings} = require("./lib/appearance-settings.ts");\n' + body;
+  return 'const {getAppearanceSettings, saveAppearanceSettings} = require("./server/settings/appearance-settings.ts");\n' + body;
 }
 
 async function runChild(source: string): Promise<unknown> {

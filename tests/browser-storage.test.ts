@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("browser storage reports numeric sizes and origin details", () => {
-  const source = readFileSync(path.join(root, "lib", "server-browser.ts"), "utf8");
+  const source = readFileSync(path.join(root, "server", "workspaces", "server-browser.ts"), "utf8");
   assert.match(source, /sizeBytes: number/);
   assert.match(source, /cookies: BrowserStorageCookie\[\]/);
   assert.match(source, /navigator\.storage\?\.estimate/);
@@ -22,10 +22,10 @@ test("browser storage API exposes POST creation", () => {
 });
 
 test("settings storage inspector expands an origin before showing values", () => {
-  const panel = readFileSync(path.join(root, "components", "settings-panel.tsx"), "utf8");
+  const panel = readFileSync(path.join(root, "features", "settings", "settings-panel.tsx"), "utf8");
   assert.match(panel, /expandedBrowserOrigin === item\.origin/);
   assert.match(panel, /setExpandedBrowserOrigin/);
-  assert.match(panel, /item\.sizeBytes\.toLocaleString\(\)/);
+  assert.match(panel, /item\.sizeBytes\.toLocaleString\("en"\)/);
   assert.match(panel, /Add entry/);
   assert.match(panel, /aria-label=\"Storage entry value\"/);
 });

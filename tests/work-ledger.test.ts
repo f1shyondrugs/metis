@@ -8,8 +8,8 @@ import {
   recordVerified,
   ledgerSummary,
   compactReport,
-} from "../lib/mcp-core/work-ledger.mjs";
-import { CORE_MCP_TOOL_ALLOWLIST } from "../lib/mcp-bridge";
+} from "../packages/mcp-gateway/src/dispatch/work-ledger.mjs";
+import { CORE_MCP_TOOL_ALLOWLIST } from "../server/runtime/mcp-bridge";
 
 test("verify_work + ledger tools are declared in the bridge allowlist", () => {
   assert.ok(CORE_MCP_TOOL_ALLOWLIST.includes("verify_work"));
@@ -82,7 +82,7 @@ test("compactReport summarizes verification outcome", () => {
 type Line = { jsonrpc: string; id?: number; result?: unknown; error?: unknown };
 
 function startGateway() {
-  const child = spawn("node", ["--experimental-vm-modules", "lib/internal-mcp-server.mjs"], {
+  const child = spawn("node", ["--experimental-vm-modules", "server/runtime/internal-mcp-server.mjs"], {
     cwd: process.cwd(),
     env: {
       ...process.env,

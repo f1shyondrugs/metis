@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { createNotification, getNotificationFeed, setNotificationPrefs, notificationDeliverySummary } from "@/lib/notification-store";
-import { listRemoteClients } from "@/lib/remote-clients";
-import { notificationCapability } from "@/lib/notification-remote";
-import { requestOriginAllowed } from "@/lib/request-network";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { createNotification, getNotificationFeed, setNotificationPrefs, notificationDeliverySummary } from "@/server/account/notification-store";
+import { listRemoteClients } from "@/server/devices/remote-clients";
+import { notificationCapability } from "@/server/account/notification-remote";
+import { requestOriginAllowed } from "@/server/auth/request-network";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const response = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });

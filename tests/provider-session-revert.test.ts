@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withoutProviderSessionBindings } from "../lib/providers/session-bindings";
+import { withoutProviderSessionBindings } from "../server/providers/session-bindings";
 
 test("revert invalidates provider-native continuation without erasing UI session state", () => {
   const state = {

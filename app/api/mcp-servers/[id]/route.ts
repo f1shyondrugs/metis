@@ -1,6 +1,6 @@
-import { gatewayToolForRequest as gatewayTool } from "@/lib/gateway-request";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { isHostAdmin } from "@/lib/user-access";
+import { gatewayToolForRequest as gatewayTool } from "@/server/runtime/gateway-request";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

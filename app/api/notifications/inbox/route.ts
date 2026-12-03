@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { notificationInbox, markNotificationsRead } from "@/lib/project-sharing";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { notificationInbox, markNotificationsRead } from "@/server/projects/project-sharing";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store"}});

@@ -8,7 +8,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-inspect-image-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,MCP_BEARER_TOKEN:"fixture-image",AI_CHAT_TEST_BYPASS_LEASE:"0",AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1"});
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 test("image inspection is image content with exact crop geometry and lease/account/chat boundaries",async()=>{
- const {getDatabase}=await import("../lib/sqlite"),store=await import("../lib/db-store"),jobs=await import("../lib/db-jobs"),uploads=await import("../lib/uploads");
+ const {getDatabase}=await import("../server/db/sqlite"),store=await import("../server/db/db-store"),jobs=await import("../server/db/db-jobs"),uploads=await import("../server/chats/uploads");
  const db=getDatabase();for(const id of ["owner","other"])db.prepare("INSERT INTO users(id,username,password_hash,created_at,is_admin) VALUES(?,?,?,?,1)").run(id,id,"fixture",new Date().toISOString());
  const chat=store.createChat("Image",undefined,"owner"),foreign=store.createChat("Other",undefined,"other");
  const pixels=await sharp({create:{width:40,height:20,channels:3,background:"#00ff00"}}).png().toBuffer();
@@ -39,7 +39,7 @@ test("image inspection is image content with exact crop geometry and lease/accou
  assert.equal((await POST(request(body))).status,400);
 });
 test("MCP inspection returns image blocks unchanged and binds IDs to current context",async()=>{
- const {dispatchGatewayTool}=await import("../lib/mcp-core/gateway-core.mjs");
+ const {dispatchGatewayTool}=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  const original=globalThis.fetch;let actual:RequestInit|undefined;
  globalThis.fetch=(async(_url,init)=>{actual=init;return Response.json({content:[{type:"text",text:"geometry"},{type:"image",mimeType:"image/png",data:"fixture-pixels"}]});}) as typeof fetch;
  try{

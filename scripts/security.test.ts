@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bearerTokenMatches, safeEqual } from "../lib/security";
-import { consumeRateLimit, resetRateLimit } from "../lib/rate-limit";
+import { bearerTokenMatches, safeEqual } from "../server/auth/security";
+import { consumeRateLimit, resetRateLimit } from "../server/auth/rate-limit";
 
 test("safeEqual only matches equal strings", () => {
   assert.equal(safeEqual("secret", "secret"), true);

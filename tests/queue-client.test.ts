@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeQueuedFollowUps } from "../lib/composer-send";
-import { removeQueuedFollowUp, saveQueuedFollowUps, updateChatQueue } from "../lib/queue-client";
+import { mergeQueuedFollowUps } from "../features/chat/composer/composer-send";
+import { removeQueuedFollowUp, saveQueuedFollowUps, updateChatQueue } from "../features/chat/queue/queue-client";
 
 test("clicking remove suppresses live-sync echoes before DELETE completes", async () => {
   const message = { id: "q-remove", text: "delete", files: ["attachment"] };

@@ -1,6 +1,6 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getNoteCollaborationSession } from "@/lib/note-collaboration-store";
-import {noteParticipant} from "@/lib/note-participant";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { getNoteCollaborationSession } from "@/server/notebooks/note-collaboration-store";
+import {noteParticipant} from "@/server/notebooks/note-participant";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};

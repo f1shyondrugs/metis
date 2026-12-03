@@ -1,9 +1,9 @@
 import test from "node:test";
-import {ProtectedBrowserRouting} from "../lib/protected-browser-routing";
+import {ProtectedBrowserRouting} from "../server/auth/protected-browser-routing";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
-const source = fs.readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const source = fs.readFileSync(new URL("../features/workspace/browser/use-browser-workspace.ts", import.meta.url), "utf8");
 const tree = ts.createSourceFile("shell.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function find(predicate: (n: ts.Node) => boolean) { let found: ts.Node | undefined; function walk(n: ts.Node) { if (!found && predicate(n)) found = n; ts.forEachChild(n, walk); } walk(tree); assert.ok(found); return found!; }
 function evaluate(fn: ts.Node, context: Record<string, unknown>) { const js = ts.transpileModule("const callback=" + fn.getText(tree), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText; return new Function(...Object.keys(context), js + ";return callback;")(...Object.values(context)); }
@@ -25,7 +25,7 @@ function harness(visible = true) {
     window: { location: { protocol: "http:", host: "test" }, setTimeout: () => 1, clearTimeout: noop },
     URLSearchParams, Blob,
     WebSocket: function () { const socket = { close() { this.closed = true; }, closed: false }; sockets.push(socket); return socket; },
-    setBrowserLoading: noop, setBrowserError: noop,
+    setBrowserLoading: noop, setBrowserError: noop, setBrowserSessionStatus: noop,
   };
   const cleanup = evaluate(effect.arguments[0], context)();
   return { sockets, socketRef, presenterRef, frames, cleanup, get disposed() { return disposed; }, ready: () => ready?.() };
@@ -95,13 +95,13 @@ class StreamSocket {
   errors() { return this.sent.filter(item => !item.binary).map(item => JSON.parse(String(item.data))).filter(message => message.type === "error"); }
   frames() { return this.sent.filter(item => item.binary); }
 }
-function backendHarness(capture: (attempt: number) => Promise<StreamFrame>, action = async () => streamFrame()) {
+function backendHarness(capture: (attempt: number) => Promise<StreamFrame | null>, action = async () => streamFrame()) {
   const timers = new Map<number, { callback: () => unknown; delay: number }>();
   const subscribers = new Map<string, Set<(event: { tabId: string }) => void>>();
   const captures: unknown[][] = [], actions: unknown[][] = [];
   const protectedCaptures:unknown[][]=[];
   const protectedBrowserRouting=new ProtectedBrowserRouting(async(...args)=>{
-    if(args[2]==="owner_action"&&args[3]?.action==="screenshot"&&args[4]===true){
+    if(args[2]==="owner_preview"&&args[3]?.action==="screenshot"&&args[4]===true){
       protectedCaptures.push(args);
       return {...streamFrame(),tabId:"protected",activeTabId:"protected",url:"https://fixture.test/private",screenshot:Buffer.from([9,8,7]).toString("base64")};
     }
@@ -135,6 +135,20 @@ function backendHarness(capture: (attempt: number) => Promise<StreamFrame>, acti
   };
 }
 
+test("inactive preview goes to sleep and resumes only when a browser event arrives", async () => {
+  const h = backendHarness(async index => index === 1 ? null : streamFrame());
+  const {socket,done} = h.connect({ realtime:true, frameAck:true });
+  await done;
+  assert.equal(h.captures.length,1);
+  assert.equal(h.timers.size,0);
+  assert.deepEqual(JSON.parse(String(socket.sent[0].data)),{type:"session",status:"inactive"});
+  h.notify();
+  await h.runTimer(45);
+  assert.equal(socket.frames().length,1);
+  assert.equal(h.captures.length,2);
+  socket.close();
+});
+
 test("vault sessions stream private frames, including restoration by explicit tab identity",async()=>{
   for(const explicitTab of [false,true]){
     const h=backendHarness(async()=>streamFrame());
@@ -143,8 +157,7 @@ test("vault sessions stream private frames, including restoration by explicit ta
     await done;
     assert.equal(h.captures.length,0);
     assert.equal(h.protectedCaptures.length,1);
-    assert.deepEqual(h.protectedCaptures[0],["owner","chat","owner_action",
-      {action:"screenshot",tabId:"protected",includeScreenshot:true,quality:70,source:"user"},true]);
+    assert.deepEqual(h.protectedCaptures[0],["owner","chat","owner_preview",{action:"screenshot",quality:70},true]);
     assert.equal(socket.frames().length,1);
     assert.deepEqual(socket.frames()[0].data,Buffer.from([9,8,7]));
     assert.equal(socket.errors().length,0);

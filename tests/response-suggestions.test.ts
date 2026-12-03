@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractSuggestions, stripSuggestionsFromParts, RESPONSE_SUGGESTIONS_PROMPT } from "../lib/response-suggestions";
-import { METIS_SHARED_AGENT_CONTROL } from "../lib/agent-control";
+import { extractSuggestions, stripSuggestionsFromParts, RESPONSE_SUGGESTIONS_PROMPT } from "../server/agents/response-suggestions";
+import { METIS_SHARED_AGENT_CONTROL } from "../server/agents/agent-control";
 
 test("suggestions preserve labels and composer prompts while cleaning the visible answer", () => {
   assert.deepEqual(extractSuggestions("Die Optionen sind bereit.\n\n```suggestions\n- Beispiel => Zeig mir ein konkretes Beispiel.\n2. Optionen vergleichen\n```"), {

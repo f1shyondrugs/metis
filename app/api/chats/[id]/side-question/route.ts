@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { requestOriginAllowed } from "@/lib/request-network";
-import { startSideQuestion } from "@/lib/chat-side-question";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { requestOriginAllowed } from "@/server/auth/request-network";
+import { startSideQuestion } from "@/server/chats/chat-side-question";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

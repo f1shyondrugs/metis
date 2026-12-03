@@ -1,9 +1,10 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isLegacyCodexNoiseTool } from "../lib/chat-message-parts";
+import { isLegacyCodexNoiseTool } from "../features/chat/transcript/chat-message-parts";
 
-const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const shell = readShellSource() + "\n" + readFileSync(new URL("../features/chat/transcript/transcript-surfaces.tsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/chat/transcript/message-projection.ts", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/workspace/workspace-session.ts", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/chat/transcript/assistant-message-body.tsx", import.meta.url), "utf8");
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 
  test("mobile header gives the model a centered, viewport-bounded lane", () => {
@@ -49,12 +50,23 @@ test("intermediate progress narration is visually quieter than the final answer"
   assert.match(shell, /hasLaterActivity && "text-\[14px\] leading-6 text-foreground\/75"/);
 });
 
-test("assistant response footer copies the raw Markdown beside run metadata", () => {
-  assert.match(shell, /mt-2\.5 flex flex-wrap items-center gap-1\.5 text-\[11px\] tabular-nums/);
-  assert.match(shell, /aria-label="Copy raw Markdown response"/);
+test("assistant Copy and Fork share one completed response row and the user actions use the same style", () => {
+  const assistantStart = shell.indexOf('m.role === "assistant" && !m.streaming && m.runMetadata ? (');
+  const assistantEnd = shell.indexOf('m.role === "assistant" && m.suggestions?.length', assistantStart);
+  assert.ok(assistantStart >= 0 && assistantEnd > assistantStart);
+  const assistantRow = shell.slice(assistantStart, assistantEnd);
+  assert.match(assistantRow, /inline-flex items-center gap-1/);
+  assert.match(assistantRow, /aria-label="Copy raw Markdown response"[\s\S]*?canForkCurrentChat[\s\S]*?<GitFork/);
+  assert.equal(assistantRow.match(/className=\{messageActionButtonClassName\}/g)?.length, 2);
+  assert.equal(shell.match(/title="Fork chat from here"/g)?.length, 2);
+
+  const userStart = shell.indexOf('title="Revert and resend this message"');
+  const userEnd = shell.indexOf("</article>", userStart);
+  assert.ok(userStart >= 0 && userEnd > userStart);
+  const userRow = shell.slice(shell.lastIndexOf('{canRevert ? (', userStart), userEnd);
+  assert.equal(userRow.match(/className=\{messageActionButtonClassName\}/g)?.length, 5);
   assert.match(shell, /await copyText\(raw\)/);
-  const rawMessageCopyHandlers = shell.match(/copyRawMessage\(m\.content \|\| ""\)/g) || [];
-  assert.equal(rawMessageCopyHandlers.length, 2);
+  assert.equal(shell.match(/copyRawMessage\(m\.content \|\| ""\)/g)?.length, 2);
 });
 
 test("legacy Codex diagnostic rows are hidden from existing chat history", () => {
@@ -86,7 +98,7 @@ test("opening a chat pins the transcript to the bottom and does not page history
   assert.match(shell, /layoutResetToTop/);
   assert.match(shell, /if \(el\.scrollTop < 80\) void loadEarlierMessagesRef\.current\(\)/);
   assert.match(shell, /new ResizeObserver\(schedulePinIfStuckToBottom\)/);
-  assert.match(shell, /}, \[activeChatId, paneKey, loadingChatId\]\)/);
+  assert.match(shell, /usePinInitialTranscript\(\(\) => \(\{[\s\S]*?\}\), \[activeChatId, paneKey, loadingChatId\]\)/);
   assert.doesNotMatch(shell, /}, \[activeChatId, paneKey, loadingChatId, messages\]\)/);
   assert.match(shell, /if \(enteringChatRef\.current\) return/);
   assert.match(shell, /visibleTranscriptMessages\(projectedTranscript, transcriptPinned\)/);
@@ -114,14 +126,4 @@ test("mobile chat restore does not auto-open the workspace overlay", () => {
   assert.match(shell, /if \(!isMobileChatViewport\(\)\) setWorkspaceOpen\(true\)/);
 });
 
-test("composer input stays in the action row so wrap width does not jump", () => {
-  assert.doesNotMatch(shell, /composer-single-line/);
-  assert.doesNotMatch(shell, /composerMultiline/);
-  const inputAreaClasses = shell.match(/cn\("(composer-input-area [^"]+)"/)?.[1]?.split(/\s+/) ?? [];
-  for (const className of ["relative", "min-w-0", "flex-1"]) assert.ok(inputAreaClasses.includes(className), "Composer input area keeps " + className);
-  assert.match(shell, /<RichComposerInput[\s\S]*?ref=\{textareaRef\}/);
-  const composer = readFileSync(new URL("../components/rich-composer-input.tsx", import.meta.url), "utf8");
-  assert.match(composer, /element\.style\.height = "auto"/);
-  assert.match(composer, /const overflowing = fullHeight > MAX_COMPOSER_HEIGHT;/);
-  assert.match(composer, /element\.style\.overflowY = overflowing \? "auto" : "hidden"/);
-});
+// Composer reflow is measured on the production UI by composer-reflow.preview.mjs.

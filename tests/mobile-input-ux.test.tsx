@@ -1,15 +1,16 @@
+import { readProductStyles } from "./helpers/product-styles";
 import React from "react";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import postcss from "postcss";
 import {renderToStaticMarkup} from "react-dom/server";
-import {RichComposerInput} from "../components/rich-composer-input";
-import {Input} from "../components/ui/input";
-import {Button} from "../components/ui/button";
+import {RichComposerInput} from "../features/chat/composer/rich-composer-input";
+import {Input} from "../shared/ui/input";
+import {Button} from "../shared/ui/button";
 
 Object.assign(globalThis,{React});
-const sheets = ["app/globals.css","components/notes/block-editor.css"].map(p=>postcss.parse(readFileSync(new URL("../"+p,import.meta.url),"utf8")));
+const sheets = [readProductStyles(), readFileSync(new URL("../shared/editor/block-editor.css", import.meta.url), "utf8")].map(css=>postcss.parse(css));
 function hoverGated(rule:postcss.Rule) {
   for(let p:postcss.Node|undefined=rule.parent;p;p=p.parent)
     if(p.type==="atrule" && (p as postcss.AtRule).name==="media" && /\(hover:\s*hover\)/.test((p as postcss.AtRule).params)) return true;

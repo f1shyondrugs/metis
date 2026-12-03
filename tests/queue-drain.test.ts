@@ -12,8 +12,8 @@ process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 process.env.MCP_BEARER_TOKEN = "queue-drain-test-token";
 
 const modulesPromise = Promise.all([
-  import("../lib/db-store"),
-  import("../lib/db-jobs"),
+  import("../server/db/db-store"),
+  import("../server/db/db-jobs"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 
@@ -89,7 +89,7 @@ test("drainNextQueuedMessage keeps later follow-ups queued until the first job f
 test("claimNextJob does not start a second parent run for the same chat", async () => {
   const { createChat } = modules[0];
   const { enqueueJob, updateJob, claimNextJob } = modules[1];
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const chat = createChat("Queue drain claim lock");
   const first = enqueueJob({ chatId: chat.id, message: "already running" });
   updateJob(first.id, { status: "running" });

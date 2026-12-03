@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {DESKTOP_VISUAL_GUIDANCE_PROMPT,OVERLAY_PRIMITIVE_GUIDANCE} from "../lib/mcp-core/desktop-guidance.mjs";
-import {DEVICE_ROUTING_PROMPT,DEVICE_TOOL_DESCRIPTIONS} from "../lib/mcp-core/device-routing.mjs";
-import {METIS_SHARED_AGENT_CONTROL} from "../lib/agent-control";
-import {DESKTOP_OVERLAY_INPUT_SCHEMA,normalizeDesktopOverlay} from "../lib/mcp-core/desktop-overlay.mjs";
+import {DESKTOP_VISUAL_GUIDANCE_PROMPT,OVERLAY_PRIMITIVE_GUIDANCE} from "../packages/mcp-gateway/src/tools/devices/desktop-guidance.mjs";
+import {DEVICE_ROUTING_PROMPT,DEVICE_TOOL_DESCRIPTIONS} from "../packages/mcp-gateway/src/tools/devices/device-routing.mjs";
+import {METIS_SHARED_AGENT_CONTROL} from "../server/agents/agent-control";
+import {DESKTOP_OVERLAY_INPUT_SCHEMA,normalizeDesktopOverlay} from "../packages/mcp-gateway/src/tools/devices/desktop-overlay.mjs";
 
 test("one visual guidance contract reaches provider instructions and canonical tool metadata",async()=>{
  assert.ok(DEVICE_ROUTING_PROMPT.includes(DESKTOP_VISUAL_GUIDANCE_PROMPT));
@@ -38,6 +38,6 @@ test("model-facing TTL preference does not silently rewrite explicit lifetime or
 });
 test("building guide/schema has no intent executor or automatic desktop side effects",async(t)=>{
  const fetch=t.mock.method(globalThis,"fetch",async()=>{throw Error("Unexpected desktop/network action");});
- for(const value of Object.values(await import("../lib/mcp-core/desktop-guidance.mjs")))assert.notEqual(typeof value,"function");
+ for(const value of Object.values(await import("../packages/mcp-gateway/src/tools/devices/desktop-guidance.mjs")))assert.notEqual(typeof value,"function");
  assert.equal(fetch.mock.callCount(),0);
 });

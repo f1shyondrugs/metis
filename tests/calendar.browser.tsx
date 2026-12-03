@@ -1,10 +1,10 @@
 import React from "react";import {createRoot} from "react-dom/client";
-import {CalendarPanel} from "../components/calendar/calendar-panel";
+import {CalendarPanel} from "../features/calendar/calendar-panel";
 import {DateTime} from "luxon";
-import {calendarTimeZoneKey} from "../lib/calendar/time-zone";
-import {CalendarFilter} from "../components/calendar/calendar-filter";
-import type {CalendarGroup} from "../lib/calendar/types";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
+import {calendarTimeZoneKey} from "../shared/contracts/calendar/time-zone";
+import {CalendarFilter} from "../features/calendar/calendar-filter";
+import type {CalendarGroup} from "../shared/contracts/calendar/types";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
 const results:string[]=[];const wait=(ms=180)=>new Promise(r=>setTimeout(r,ms));const check=(ok:unknown,label:string)=>results.push((ok?"PASS ":"FAIL ")+label);
 applyAppearanceTheme(document.documentElement,getSelectedTheme(createDefaultAppearanceState()),"midnight");
 const nativeFetch=fetch.bind(window);let failSave=false,dropSave=false;

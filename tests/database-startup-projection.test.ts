@@ -8,7 +8,7 @@ const root=mkdtempSync(path.join(tmpdir(),"metis-startup-projection-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,AI_CHAT_ROOT:root});
 delete process.env.AI_CHAT_JOB_ID;delete process.env.AI_CHAT_WORKER_ID;delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 test("warm database startup never extracts metadata from existing large histories; missing activity still backfills",async()=>{
- const [{getDatabase},store]=await Promise.all([import("../lib/sqlite"),import("../lib/db-store")]);
+ const [{getDatabase},store]=await Promise.all([import("../server/db/sqlite"),import("../server/db/db-store")]);
  const db=getDatabase();
  try{
   const chat=store.createChat("Startup fixture");
@@ -24,7 +24,7 @@ test("warm database startup never extracts metadata from existing large historie
     });}
     return original.call(this,sql);
    };
-   require("./lib/sqlite.ts").getDatabase().close();fallback.close();console.log("STARTUP_OK");
+   require("./server/db/sqlite.ts").getDatabase().close();fallback.close();console.log("STARTUP_OK");
   `],{cwd:path.resolve(import.meta.dirname,".."),env:{...process.env},encoding:"utf8",timeout:20000});
   const warm=run(true);
   assert.equal(warm.status,0,warm.stderr);assert.match(warm.stdout,/STARTUP_OK/);

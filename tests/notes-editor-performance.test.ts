@@ -4,9 +4,9 @@ import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
 import { history, undo, redo } from "@tiptap/pm/history";
 import { Text } from "@codemirror/state";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { createNotesMarkdownSerializer, parseNotesMarkdown, serializeNotesMarkdown } from "../lib/notes-editor-markdown";
-import { markdownLengthChangeFitsLimit } from "../lib/shared-markdown-editor";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { createNotesMarkdownSerializer, parseNotesMarkdown, serializeNotesMarkdown } from "../shared/editor/notes-editor-markdown";
+import { markdownLengthChangeFitsLimit } from "../shared/editor/shared-markdown-editor";
 const schema=getSchema(notesEditorExtensions());
 
 test("cached PM serialization preserves source, structure changes and undo/redo",()=>{

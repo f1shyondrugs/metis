@@ -3,8 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { codexResetFromRollout, codexLimitErrorFromRollout } from "../lib/providers/codex-rate-limit";
-import { providerRateLimit } from "../lib/provider-rate-limit";
+import { codexResetFromRollout, codexLimitErrorFromRollout } from "../server/providers/codex-rate-limit";
+import { providerRateLimit } from "../server/providers/provider-rate-limit";
 const now = Date.parse("2026-10-10T10:00:00Z");
 const event = (rate_limits: unknown, at = now) => JSON.stringify({ timestamp: new Date(at).toISOString(), type: "event_msg", payload: { type: "token_count", rate_limits } });
 test("Codex uses only fresh, exhausted native windows and the last snapshot", () => {

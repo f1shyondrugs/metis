@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MessageSources } from "../components/message-sources";
-import { WebsiteIcon } from "../components/website-icon";
-import { extractMessageSources, sourceFaviconUrl } from "../lib/message-sources";
+import { MessageSources } from "../features/chat/transcript/message-sources";
+import { WebsiteIcon } from "../shared/references/website-icon";
+import { extractMessageSources, sourceFaviconUrl } from "../shared/references/message-sources";
 
 Object.assign(globalThis, { React });
 

@@ -1,10 +1,10 @@
-import { getAuthenticatedUserId,isAuthenticated } from "@/lib/auth";
-import { REFERENCE_KINDS,type ReferenceKind } from "@/lib/reference-search";
-import { searchReferences } from "@/lib/reference-search-server";
-import { config } from "@/lib/config";
-import { callRemoteGatewayTool } from "@/lib/remote-gateway";
-import { isHostAdmin, requireUserExecutionIdentity } from "@/lib/user-access";
-import { mergeWorkspaceReferenceFiles, searchWorkspaceReferenceFiles } from "@/lib/workspace-reference-search";
+import { getAuthenticatedUserId,isAuthenticated } from "@/server/auth/auth";
+import { REFERENCE_KINDS,type ReferenceKind } from "@/shared/references/reference-search";
+import { searchReferences } from "@/server/workspaces/reference-search-server";
+import { config } from "@/server/runtime/config";
+import { callRemoteGatewayTool } from "@/server/devices/remote-gateway";
+import { isHostAdmin, requireUserExecutionIdentity } from "@/server/auth/user-access";
+import { mergeWorkspaceReferenceFiles, searchWorkspaceReferenceFiles } from "@/server/workspaces/workspace-reference-search";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

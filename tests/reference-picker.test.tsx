@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ReferencePicker} from "../components/reference-picker";
-import {REFERENCE_KINDS} from "../lib/reference-search";
+import {ReferencePicker} from "../shared/references/reference-picker";
+import {REFERENCE_KINDS} from "../shared/references/reference-search";
 Object.assign(globalThis,{React});
 const props={id:"picker",kind:null,query:"",results:[],loading:false,indexing:false,retry(){},index:0,onIndex(){},onCategory(){},onQuery(){},onSelect(){},onKeyDown(){}} as const;
 test("the shared picker offers all categories before searching and exposes accessible result selection",()=>{
  const categories=renderToStaticMarkup(<ReferencePicker {...props}/>);
  assert.equal((categories.match(/role="option"/g)||[]).length,REFERENCE_KINDS.length);
- assert.match(categories,/Search context/);assert.doesNotMatch(categories,/Searching/);
+ assert.match(categories,/Search context/);assert.doesNotMatch(categories,/>Context<|Searching/);
+ assert.match(categories,/aria-label="Devices"/);assert.match(categories,/@devices/);
  const results=renderToStaticMarkup(<ReferencePicker {...props} query="Launch" results={[{kind:"note",id:"child",label:"Launch checklist",detail:"Project / Parent / Subfile"}]}/>);
  assert.match(results,/title="Project \/ Parent \/ Subfile"/);
  assert.match(results,/aria-describedby="picker-option-0-detail"/);

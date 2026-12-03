@@ -8,7 +8,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-native-vision-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root});
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 async function fixture(){
- const {getDatabase}=await import("../lib/sqlite");const store=await import("../lib/db-store"),uploads=await import("../lib/uploads");
+ const {getDatabase}=await import("../server/db/sqlite");const store=await import("../server/db/db-store"),uploads=await import("../server/chats/uploads");
  const db=getDatabase();for(const id of ["owner","other"])db.prepare("INSERT OR IGNORE INTO users(id,username,password_hash,created_at,is_admin) VALUES(?,?,?,?,1)").run(id,id,"fixture",new Date().toISOString());
  const chat=store.createChat("Vision",undefined,"owner");
  const pixels=await (await import("sharp")).default({create:{width:20,height:10,channels:3,background:"#ff0000"}}).png().toBuffer();
@@ -17,7 +17,7 @@ async function fixture(){
  return {chat,stored,pixels,uploads};
 }
 test("authorized native images are immutable private snapshots, ordered and cleaned",async()=>{
- const f=await fixture(),{prepareCodexInput}=await import("../lib/providers/codex-input");
+ const f=await fixture(),{prepareCodexInput}=await import("../server/providers/codex-input");
  const job={chatId:f.chat.id,userId:"owner",attachments:[...f.stored,...f.stored]};
  const turn=prepareCodexInput("Question",job,{capabilities:{vision:true}},root);
  assert.ok(Array.isArray(turn.input));assert.deepEqual(turn.input.map(x=>x.type),["text","local_image","local_image"]);
@@ -28,7 +28,7 @@ test("authorized native images are immutable private snapshots, ordered and clea
  turn.dispose();turn.dispose();assert.ok(images.every(i=>!fs.existsSync(i.path)));
 });
 test("unknown/non-vision models stay explicit, text-only turns do not allocate files",async()=>{
- const f=await fixture(),{prepareCodexInput}=await import("../lib/providers/codex-input");
+ const f=await fixture(),{prepareCodexInput}=await import("../server/providers/codex-input");
  for(const model of [undefined,{capabilities:{}},{capabilities:{vision:false}}]){
   const turn=prepareCodexInput("Question",{chatId:f.chat.id,userId:"owner",attachments:f.stored},model,root);
   assert.equal(typeof turn.input,"string");assert.match(turn.input as string,/unavailable or unconfirmed/);turn.dispose();
@@ -37,7 +37,7 @@ test("unknown/non-vision models stay explicit, text-only turns do not allocate f
  assert.equal(turn.input,"Text");turn.dispose();
 });
 test("foreign chat and symlink image inputs fail closed and remove partial snapshots",async()=>{
- const f=await fixture(),{prepareCodexInput}=await import("../lib/providers/codex-input");
+ const f=await fixture(),{prepareCodexInput}=await import("../server/providers/codex-input");
  assert.throws(()=>prepareCodexInput("x",{chatId:f.chat.id,userId:"other",attachments:f.stored},{capabilities:{vision:true}},root),/authorized/);
  const before=fs.readdirSync(root).filter(n=>n.startsWith("metis-vision-"));
  const file=f.uploads.resolveUploadPath(f.chat.id,f.stored[0].storedName,"owner")!;
@@ -46,7 +46,7 @@ test("foreign chat and symlink image inputs fail closed and remove partial snaps
  assert.deepEqual(fs.readdirSync(root).filter(n=>n.startsWith("metis-vision-")),before);
 });
 test("real Codex SDK/CLI transmits image pixels initially and on resume with native tools disabled",{timeout:30000,skip:process.platform==="win32"},async(t)=>{
- const f=await fixture(),{prepareCodexInput}=await import("../lib/providers/codex-input"),{Codex}=await import("@openai/codex-sdk");
+ const f=await fixture(),{prepareCodexInput}=await import("../server/providers/codex-input"),{Codex}=await import("@openai/codex-sdk");
  const requests:Array<Record<string,unknown>>=[];
  const server=createServer(async(req,res)=>{
   let body="";for await(const chunk of req)body+=chunk;

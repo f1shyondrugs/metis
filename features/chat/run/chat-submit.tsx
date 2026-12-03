@@ -1,0 +1,300 @@
+"use client";
+import { notifyClientError } from "@/features/app-shell/client-error-notifications";
+import { FormEvent, KeyboardEvent } from "react";
+import { getUploadStatus } from "@/shared/attachments/background-uploads";
+import { toast } from "sonner";
+import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
+import { goalCommandAction, matchSlashCommand, slashTrigger } from "@/features/chat/composer/slash-commands";
+import { composerLiveText, decideComposerSend, hasUnfinishedComposerUploads, isDuplicateComposerSend, shouldIgnoreComposerEnter } from "@/features/chat/composer/composer-send";
+import { voiceDictionaryCorrection } from "@/features/chat/composer/voice-dictionary-correction";
+import { reportClientError, reportUxEvent } from "@/features/app-shell/client-telemetry";
+import type { ReferenceItem, PendingFile, MsgAttachment } from "@/shared/contracts/chat-client";
+
+
+type createChatSubmitBindings = {
+  chainSelectionBusyRef: React.RefObject<boolean>;
+  reverting: boolean;
+  loadingChatId: string | null;
+  activeChatIdRef: React.RefObject<string | null>;
+  activeChatId: string | null;
+  sendInFlightKeysRef: React.RefObject<Set<string>>;
+  pendingFilesRef: React.RefObject<import("@/shared/contracts/chat-client").PendingFile[]>;
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  input: string;
+  setSlashMenu: React.Dispatch<React.SetStateAction<{ trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null>>;
+  incognito: boolean;
+  restoredAttachments: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[];
+  references: import("@/shared/contracts/chat-client").ReferenceItem[];
+  referenceText: string;
+  sideQuestionRequest: React.RefObject<{ chatId: string; question: string; requestId: string; pending: boolean; } | null>;
+  setInputGuarded: (value: string, reason?: "submitted" | "queued" | undefined) => void;
+  setComposerSyncNonce: React.Dispatch<React.SetStateAction<number>>;
+  loadChats: () => Promise<void>;
+  loadChat: (id: string, opts?: { skipNav?: boolean | undefined; forceReload?: boolean | undefined; } | undefined) => Promise<boolean>;
+  slashMenu: { trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null;
+  selectSlashCommand: (item: import("@/features/chat/composer/composer-command-picker").ComposerCommand | undefined) => void;
+  slashRows: import("@/features/chat/composer/composer-command-picker").ComposerCommand[];
+  selectedSlashIndex: number;
+  openSlashMenu: (trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null, path?: ("workspace" | "chat" | "mode" | "model" | "model-options" | "access")[]) => void;
+  saveComposerGoal: (value: string, expectedChatId: string | null, candidates: readonly import("@/shared/contracts/chat-client").ReferenceItem[]) => Promise<string | null>;
+  chatGoalReferences: import("@/shared/contracts/chat-client").ReferenceItem[];
+  setReferenceMenu: React.Dispatch<React.SetStateAction<{ query: string; kind: import("@/shared/contracts/chat-client").ReferenceKind | null; search?: string | undefined; start: number; end: number; } | null>>;
+  setComposerFullscreen: React.Dispatch<React.SetStateAction<boolean>>;
+  setReferences: (next: import("@/shared/contracts/chat-client").ReferenceItem[] | ((current: import("@/shared/contracts/chat-client").ReferenceItem[]) => import("@/shared/contracts/chat-client").ReferenceItem[])) => void;
+  lastSendFingerprintRef: React.RefObject<{ text: string; at: number; }>;
+  runtimeRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatRuntime>>;
+  busy: boolean;
+  busyRef: React.RefObject<boolean>;
+  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestionIdRef: React.RefObject<string | null>;
+  authenticatedOwner: string | undefined;
+  voiceInsertionRef: React.RefObject<import("@/features/chat/composer/voice-dictionary-correction").ComposerVoiceInsertion | null>;
+  queueCurrentMessage: (text: string, files: import("@/shared/contracts/chat-client").PendingFile[], correction?: { ownerId: string; word: string; } | undefined) => void;
+  setBusySynced: (value: boolean) => void;
+  setSendLockTick: React.Dispatch<React.SetStateAction<number>>;
+  sendInner: (e?: React.FormEvent<Element> | React.KeyboardEvent<Element> | undefined, textOverride?: string | undefined, attachmentsOverride?: import("@/shared/contracts/chat-client").PendingFile[] | undefined, force?: boolean, referenceTextOverride?: string | undefined, referencesOverride?: import("@/shared/contracts/chat-client").ReferenceItem[] | undefined, messageIdOverride?: string | undefined, onAccepted?: (() => void) | undefined, storedAttachmentsOverride?: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[] | undefined, asComposerSubmission?: boolean, sendQueuedNow?: boolean, queuedUploadIdsOverride?: string[] | undefined) => Promise<void>;
+  offerVoiceDictionaryCorrection: (word: string, ownerId: string, chatId?: string | undefined) => void;
+};
+export function createChatSubmit({
+  chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
+  pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
+  referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, loadChats, loadChat,
+  slashMenu, selectSlashCommand, slashRows, selectedSlashIndex, openSlashMenu, saveComposerGoal,
+  chatGoalReferences, setReferenceMenu, setComposerFullscreen, setReferences, lastSendFingerprintRef,
+  runtimeRef, busy, busyRef, pendingQuestion, pendingQuestionIdRef, authenticatedOwner,
+  voiceInsertionRef, queueCurrentMessage, setBusySynced, setSendLockTick, sendInner,
+  offerVoiceDictionaryCorrection,
+}: createChatSubmitBindings) {
+
+  async function send(
+    e?: FormEvent | KeyboardEvent,
+    textOverride?: string,
+    attachmentsOverride?: PendingFile[],
+    force = false,
+    referenceTextOverride?: string,
+    referencesOverride?: ReferenceItem[],
+    messageIdOverride?: string,
+    onAccepted?: () => void,
+    storedAttachmentsOverride?: MsgAttachment[],
+    sendQueuedNow = false,
+    queuedUploadIdsOverride?: string[],
+  ) {
+    if (chainSelectionBusyRef.current) { e?.preventDefault(); return; }
+    if (reverting || loadingChatId || activeChatIdRef.current !== activeChatId) return;
+    if (
+      e &&
+      "key" in e &&
+      shouldIgnoreComposerEnter({
+        key: e.key,
+        shiftKey: e.shiftKey,
+        repeat: e.repeat,
+        isComposing: e.nativeEvent.isComposing,
+        keyCode: e.nativeEvent.keyCode,
+      })
+    ) {
+      return;
+    }
+    e?.preventDefault();
+    const isOverride = textOverride !== undefined;
+    if (!isOverride && sendInFlightKeysRef.current.has("queue-edit:" + (activeChatIdRef.current || "__draft__"))) {
+      toast.info("Wait for the queued message to finish moving before sending.");
+      return;
+    }
+    // Read the live task map: Enter/form submission can beat the next React render.
+    if (hasUnfinishedComposerUploads(attachmentsOverride ?? pendingFilesRef.current, getUploadStatus)) return;
+    const live = textOverride ?? composerLiveText(textareaRef.current ? composerPlainText(textareaRef.current, "Message Metis…") : "", input);
+    let text = live.trim();
+    const slashCommand = !isOverride ? matchSlashCommand(text) : null;
+    if (slashCommand?.id === "btw") {
+      setSlashMenu(null);
+      if (!slashCommand.argument) {
+        toast.info("Type /btw followed by a side question.");
+        return;
+      }
+      if (!activeChatId || incognito || pendingFilesRef.current.length || restoredAttachments.length ||
+          references.length || referenceText.trim()) {
+        toast.error("Ask a text-only side question in an active private chat.");
+        return;
+      }
+      const previous = sideQuestionRequest.current;
+      if (previous?.pending) return;
+      const question = slashCommand.argument;
+      const submission = {
+        chatId: activeChatId, question,
+        requestId: previous?.chatId === activeChatId && previous.question === question
+          ? previous.requestId : crypto.randomUUID(),
+        pending: true,
+      };
+      sideQuestionRequest.current = submission;
+      try {
+        const response = await fetch(`/api/chats/${encodeURIComponent(activeChatId)}/side-question`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, requestId: submission.requestId }),
+        });
+        const result = await response.json().catch(() => ({})) as { chatId?: string; error?: string };
+        if (!response.ok || !result.chatId) throw new Error(result.error || "Could not send the side question.");
+        sideQuestionRequest.current = null;
+        if (activeChatIdRef.current === activeChatId &&
+            textareaRef.current && composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {
+          setInputGuarded("", "submitted");
+          setComposerSyncNonce(value => value + 1);
+        }
+        const sideChatId = result.chatId;
+        void loadChats();
+        toast.success("Side question queued", {
+          description: "The original run continues.",
+          action: { label: "Open side chat", onClick: () => { void loadChat(sideChatId); } },
+        });
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not send the side question.");
+      } finally {
+        submission.pending = false;
+      }
+      return;
+    }
+    // An explicitly typed standalone /goal with text keeps the existing
+    // set-and-send shortcut. The menu action, including inline use, never sends.
+    const explicitGoal = slashCommand?.id === "goal" && slashCommand.argument ? slashCommand : null;
+    if (!isOverride && slashMenu?.trigger && !explicitGoal) {
+      selectSlashCommand(slashRows[selectedSlashIndex]);
+      return;
+    }
+    if (!isOverride && !explicitGoal) {
+      const trigger = slashTrigger(live, live.length) ??
+        (slashCommand?.id === "goal" ? slashTrigger(live, live.trimEnd().length) : null);
+      if (trigger && !live.slice(0, trigger.start ?? 0).trim()) { openSlashMenu(trigger); return; }
+      if (/^\/[a-z-]+(?:\s|$)/i.test(text)) { toast.error("Unknown slash command"); return; }
+    }
+    let goalMessage: string | null = null;
+    if (explicitGoal) {
+      const action = goalCommandAction(explicitGoal.argument);
+      const goal = action.kind === "set" ? action.goal : "";
+      try {
+        const goalChatId = await saveComposerGoal(goal, activeChatIdRef.current, [...chatGoalReferences, ...references]);
+        if (activeChatIdRef.current !== goalChatId) return;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not save the chat goal.");
+        return;
+      }
+      setReferenceMenu(null);
+      setSlashMenu(null);
+      if (!goal) {
+        setComposerFullscreen(false);
+        setInputGuarded("", "submitted");
+        setReferences([]);
+        setComposerSyncNonce((current) => current + 1);
+        toast.success("Chat goal cleared");
+        return;
+      }
+      goalMessage = goal;
+      text = goal;
+    }
+    const filesToSend = attachmentsOverride ?? pendingFilesRef.current;
+    const referencesToSend = incognito ? [] : (referencesOverride ?? references);
+    const storedAttachmentsToSend = storedAttachmentsOverride ?? restoredAttachments;
+    const hasComposerContent =
+      Boolean(text) ||
+      filesToSend.length > 0 ||
+      Boolean(queuedUploadIdsOverride?.length) ||
+      storedAttachmentsToSend.length > 0 ||
+      referencesToSend.length > 0 ||
+      !incognito && Boolean((referenceTextOverride ?? referenceText).trim());
+    const duplicate = isDuplicateComposerSend(text, lastSendFingerprintRef.current);
+    const sendLockKey = activeChatIdRef.current || "__draft__";
+    const sendInFlightForChat = sendInFlightKeysRef.current.has(sendLockKey);
+    const activeRuntime = activeChatIdRef.current
+      ? runtimeRef.current.get(activeChatIdRef.current)
+      : undefined;
+    const action = decideComposerSend({
+      force,
+      isOverride,
+      hasContent: hasComposerContent,
+      sendInFlight: sendInFlightForChat,
+      busy: busy || busyRef.current,
+      waitingForQuestion: Boolean(pendingQuestion || pendingQuestionIdRef.current),
+      duplicate,
+      hasActiveRuntime: Boolean(activeRuntime),
+    });
+    if (action === "ignore") return;
+    if (action === "queue") {
+      reportUxEvent("send_rejected", {
+        reason: duplicate ? "duplicate_fingerprint" : decideReasonForAction(action, { sendInFlight: sendInFlightForChat, busy, pendingQuestion, hasComposerContent }),
+      });
+    }
+    if (text) lastSendFingerprintRef.current = { text, at: Date.now() };
+    const correctionOwner = authenticatedOwner;
+    const correction = !isOverride && !explicitGoal ? voiceDictionaryCorrection({
+      insertion: voiceInsertionRef.current, text, ownerId: correctionOwner, chatId: activeChatIdRef.current, incognito,
+    }) : null;
+    if (action === "queue") {
+      queueCurrentMessage(text, filesToSend, correction && correctionOwner ? { ownerId: correctionOwner, word: correction } : undefined);
+      return;
+    }
+    setBusySynced(true);
+    sendInFlightKeysRef.current.add(sendLockKey);
+    const sendStartedAt = Date.now();
+    let submitLockReleased = false;
+    const releaseSubmitLock = () => {
+      if (submitLockReleased) return;
+      submitLockReleased = true;
+      sendInFlightKeysRef.current.delete(sendLockKey);
+      setSendLockTick((value) => value + 1);
+    };
+    let sendSucceeded = false;
+    try {
+      await sendInner(
+        e,
+        goalMessage ?? textOverride,
+        attachmentsOverride,
+        force,
+        referenceTextOverride,
+        referencesOverride,
+        messageIdOverride,
+        () => {
+          // The POST has been accepted. Keep the run itself scoped through
+          // runtimeRef/busy, but do not hold a global composer lock for the
+          // entire SSE stream: that incorrectly queues messages in other chats.
+          releaseSubmitLock();
+          if (correction && correctionOwner) offerVoiceDictionaryCorrection(correction, correctionOwner);
+          onAccepted?.();
+        },
+        storedAttachmentsOverride,
+        Boolean(goalMessage),
+        sendQueuedNow,
+        queuedUploadIdsOverride,
+      );
+      sendSucceeded = true;
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) {
+        notifyClientError(error, { title: "Message could not be sent" });
+        reportClientError(error instanceof Error ? error.message : "Message could not be sent", {
+          stack: error instanceof Error ? error.stack : undefined,
+        });
+      }
+    } finally {
+      releaseSubmitLock();
+      if (!sendSucceeded && !runtimeRef.current.has(activeChatIdRef.current || "")) setBusySynced(false);
+      reportUxEvent("send_stream_completed", {
+        durationMs: Date.now() - sendStartedAt,
+        ok: sendSucceeded,
+      });
+    }
+  }
+
+  function decideReasonForAction(
+    action: string,
+    ctx: {
+      sendInFlight: boolean;
+      busy: boolean;
+      pendingQuestion: unknown;
+      hasComposerContent: boolean;
+    },
+  ): string {
+    if (ctx.sendInFlight) return "lock_held";
+    if (ctx.pendingQuestion) return "pending_question";
+    if (ctx.busy) return "busy";
+    if (!ctx.hasComposerContent) return "empty";
+    return action;
+  }
+  return { send, decideReasonForAction };
+}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SharedSkillImport } from "@/components/shared-skill-import";
+import { SharedSkillImport } from "@/features/skills/shared-skill-import";
 export const metadata = { title: "Shared skill · Metis", robots: { index:false, follow:false } };
 export default async function SharedSkillPage({ params }: { params: Promise<{token:string}> }) {
   const {token}=await params;

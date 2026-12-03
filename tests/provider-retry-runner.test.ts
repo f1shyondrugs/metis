@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-provider-retry-"));
 Object.assign(process.env, {
@@ -14,14 +14,14 @@ for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TO
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 async function fixture(enabled = true, incognito = false) {
-  const sqlite = await import("../lib/sqlite");
-  const connections = await import("../lib/provider-connections");
-  const store = await import("../lib/db-store");
-  const jobs = await import("../lib/db-jobs");
-  const settings = await import("../lib/provider-retry-settings");
-  const sessions = await import("../lib/providers/session-bindings");
-  const { codexAdapter } = await import("../lib/providers/adapters/codex");
-  const { runAlternativeProviderJob } = await import("../lib/providers/runner");
+  const sqlite = await import("../server/db/sqlite");
+  const connections = await import("../server/providers/provider-connections");
+  const store = await import("../server/db/db-store");
+  const jobs = await import("../server/db/db-jobs");
+  const settings = await import("../server/providers/provider-retry-settings");
+  const sessions = await import("../server/providers/session-bindings");
+  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { runAlternativeProviderJob } = await import("../server/providers/runner");
   const userId = crypto.randomUUID();
   sqlite.getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")
     .run(userId, userId, "unused", new Date().toISOString());
@@ -207,7 +207,7 @@ for (const scenario of ["default-off", "permanent", "usage-unknown-reset", "canc
 
 test("stop between retry checkpoint and next attempt prevents any new provider call", async t => {
   const f = await fixture();
-  const retries = await import("../lib/provider-retry-runner");
+  const retries = await import("../server/providers/provider-retry-runner");
   let attempts = 0;
   await retries.runWithProviderRetries(f.job, async job => {
     attempts++;
@@ -220,7 +220,7 @@ test("stop between retry checkpoint and next attempt prevents any new provider c
 
 test("stale worker cannot consume a retry or publish a checkpoint/status", async () => {
   const f = await fixture();
-  const { requestProviderRetry } = await import("../lib/provider-retry-runner");
+  const { requestProviderRetry } = await import("../server/providers/provider-retry-runner");
   let checkpointed = false;
   Object.assign(process.env, {
     AI_CHAT_JOB_ID: f.job.id, AI_CHAT_WORKER_ID: f.job.leaseOwner,
@@ -240,7 +240,7 @@ test("stale worker cannot consume a retry or publish a checkpoint/status", async
 for (const incognito of [false, true]) {
   test(`native provider recovery keeps a never-accepted task and supplied answer (incognito ${incognito})`, async t => {
     const f = await fixture(true, incognito);
-    const { nativeRecoveryPrompt, providerTaskMessage } = await import("../lib/providers/adapters/provider-support");
+    const { nativeRecoveryPrompt, providerTaskMessage } = await import("../server/providers/adapters/provider-support");
     const suppliedAnswer = "The user answered: work only in directory beta.";
     const job = f.jobs.updateJob(f.job.id, { resumePrompt: suppliedAnswer })!;
     let calls = 0;

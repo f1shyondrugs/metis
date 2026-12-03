@@ -13,20 +13,20 @@ process.env.CHAT_DB_PATH = path.join(dataDir, "test.sqlite");
 process.env.AGENT_CWD = dataDir;
 
 const imports = Promise.all([
-  import("../lib/sqlite"),
-  import("../lib/shared-context"),
+  import("../server/db/sqlite"),
+  import("../server/agents/shared-context"),
   import("../app/api/notes/route"),
   import("../app/api/notes/[id]/route"),
   import("../app/api/notes/[id]/move/route"),
   import("../app/api/notes/[id]/export/route"),
-  import("../lib/db-store"),
-  import("../lib/note-attachments"),
-  import("../lib/note-archive"),
+  import("../server/db/db-store"),
+  import("../server/notebooks/note-attachments"),
+  import("../server/notebooks/note-archive"),
   import("../app/api/notes/export/route"),
   import("../app/api/notes/import/route"),
-  import("../lib/mcp"),
+  import("../server/runtime/mcp"),
   import("../app/api/notes/[id]/duplicate/route"),
-  import("../lib/file-upload-store"),
+  import("../server/workspaces/file-upload-store"),
 ]);
 let modules: Awaited<typeof imports>;
 const owner = randomUUID(), member = randomUUID(), stranger = randomUUID();
@@ -80,7 +80,7 @@ test("duplicate API copies only the selected readable subtree with independent a
   const source = notes.updateNote(root.id, { ownerId: owner, content: "\n[Child](note://" + child.id + "#block)\n[Report](" + attachment.url + ")\n" })!;
   const response = await modules[12].POST(req("/api/notes/" + root.id + "/duplicate", member, { version: source.version, parentId: targetParent.id }, "duplicate-subtree"), params(root.id));
   assert.equal(response.status, 201, await response.clone().text());
-  const body = await response.json() as { rootId: string; notes: import("../lib/store").SharedNote[] };
+  const body = await response.json() as { rootId: string; notes: import("../server/db/store").SharedNote[] };
   assert.equal(body.notes.length, 2);
   const copy = body.notes.find(note => note.id === body.rootId)!, copiedChild = body.notes.find(note => note.title === child.title)!;
   assert.equal(copy.title, "Original (copy).md"); assert.equal(copy.parentId, targetParent.id);
@@ -240,6 +240,31 @@ test("chat rewinds preserve workspace tree moves and promote surviving children 
   assert.equal(restored.parentId, root.id); assert.equal(restored.projectId, projectB); assert.equal(restored.archived, true);
   assert.equal(notes.getNote(transient.id, owner), null);
   assert.equal(notes.getNote(survivor.id, owner)?.parentId, null);
+});
+
+test("permanent deletion from Trash is confirmed, scoped, version-bound and retains subfiles", async () => {
+  const [, notes, , route] = modules;
+  const parent = notes.createNote({ title:"Trash parent", ownerId:owner, projectId:projectA });
+  const child = notes.createNote({ title:"Keep child", ownerId:owner, parentId:parent.id });
+  const remove = (userId: string, version: number, confirm = true, origin = "http://localhost") =>
+    route.DELETE(new Request("http://localhost/api/notes/" + parent.id, {
+      method:"DELETE", headers:{ cookie:"ai_chat_auth=" + tokens.get(userId), "content-type":"application/json", origin },
+      body:JSON.stringify({ confirm, trashVersion:version }),
+    }), params(parent.id));
+
+  assert.equal((await remove(owner,parent.version)).status,409);
+  const archived = notes.updateNote(parent.id,{ ownerId:owner, archived:true })!;
+  assert.equal((await remove(owner,archived.version,false)).status,400);
+  assert.equal((await remove(member,archived.version)).status,404);
+  assert.equal((await remove(owner,archived.version,true,"https://outside.example")).status,403);
+  const restored = notes.updateNote(parent.id,{ ownerId:owner, archived:false })!;
+  assert.equal((await remove(owner,archived.version)).status,409);
+  const archivedAgain = notes.updateNote(parent.id,{ ownerId:owner, archived:true, expectedVersion:restored.version })!;
+  assert.equal((await remove(owner,archivedAgain.version)).status,200);
+  assert.equal(notes.getNote(parent.id,owner),null);
+  const kept = notes.getNote(child.id,owner);
+  assert.ok(kept?.archived);
+  assert.equal(kept.parentId,null);
 });
 
 test("archive and restore propagate to descendants and failed subtree writes roll back", () => {

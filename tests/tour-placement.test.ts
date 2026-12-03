@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {tourPlacement} from "../lib/tour-placement";
+import test from "node:test";import assert from "node:assert/strict";import {tourPlacement} from "../features/app-shell/tour-placement";
 test("walkthrough placement follows targets without overlap when space is available and stays within each viewport",()=>{
  for(const width of [390,768,1440])for(const target of [{left:24,top:100,width:60,height:40},{left:width*.5,top:700,width:width*.4,height:44}]){
   const card={width:Math.min(380,width-32),height:260},p=tourPlacement(target,card,{width,height:900});

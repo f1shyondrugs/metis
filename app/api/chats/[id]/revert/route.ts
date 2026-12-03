@@ -1,14 +1,14 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { requestJobCancel } from "@/lib/db-jobs";
-import { getAgentCwd } from "@/lib/mcp";
-import { revertMessages } from "@/lib/revert";
-import { getChat, saveChat } from "@/lib/db-store";
-import { revertChatTitle } from "@/lib/chat-title-revert";
-import { retainDraftAttachmentPreviews } from "@/lib/chat-attachment-preview-store";
-import { transaction } from "@/lib/sqlite";
-import { revertChatNotes } from "@/lib/shared-context";
-import { hydrateToolsForRevert } from "@/lib/tool-persistence";
-import { withoutProviderSessionBindings } from "@/lib/providers/session-bindings";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { requestJobCancel } from "@/server/db/db-jobs";
+import { getAgentCwd } from "@/server/runtime/mcp";
+import { revertMessages } from "@/server/chats/revert";
+import { getChat, saveChat } from "@/server/db/db-store";
+import { revertChatTitle } from "@/server/chats/chat-title-revert";
+import { retainDraftAttachmentPreviews } from "@/server/chats/chat-attachment-preview-store";
+import { transaction } from "@/server/db/sqlite";
+import { revertChatNotes } from "@/server/agents/shared-context";
+import { hydrateToolsForRevert } from "@/server/chats/tool-persistence";
+import { withoutProviderSessionBindings } from "@/server/providers/session-bindings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

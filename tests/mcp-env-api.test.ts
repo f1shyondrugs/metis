@@ -14,7 +14,7 @@ test("environment API authenticates, scopes owners, returns keys only and reject
     { id: "owned", name: "Owned", kind: "stdio", command: "echo", ownerId: "owner", env: { TOKEN: "secret-canary" }, enabled: false },
     { id: "global", name: "Global", kind: "stdio", command: "echo", env: { TOKEN: "secret-canary" }, enabled: false },
   ] }));
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const db = getDatabase();
   try {
     for (const id of ["owner", "stranger"]) {

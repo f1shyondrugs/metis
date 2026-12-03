@@ -4,7 +4,7 @@ import { mkdtempSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { usageConfiguration } from "../lib/usage-configuration";
+import { usageConfiguration } from "../server/account/usage-configuration";
 
 const data=mkdtempSync(path.join(tmpdir(),"metis-model-usage-"));
 process.env.CHAT_DATA_DIR=data;process.env.CHAT_DB_PATH=path.join(data,"chat.sqlite");process.env.AI_CHAT_ROOT=data;process.env.AGENT_CWD=data;
@@ -12,9 +12,9 @@ process.env.CHAT_DATA_DIR=data;process.env.CHAT_DB_PATH=path.join(data,"chat.sql
 const legacy=new DatabaseSync(process.env.CHAT_DB_PATH);
 legacy.exec("CREATE TABLE account_usage(owner_id TEXT NOT NULL,message_id TEXT NOT NULL,model_id TEXT NOT NULL,provider_id TEXT NOT NULL,completed_at TEXT NOT NULL,input_tokens INTEGER,output_tokens INTEGER,total_tokens INTEGER,cost_usd REAL,PRIMARY KEY(owner_id,message_id))");
 legacy.close();
-after(async()=>{const {getDatabase}=await import("../lib/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
+after(async()=>{const {getDatabase}=await import("../server/db/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
 async function owner(name:string) {
-  const auth=await import("../lib/auth");const user=auth.createUser(name,"synthetic-password-123");
+  const auth=await import("../server/auth/auth");const user=auth.createUser(name,"synthetic-password-123");
   return {...user,token:auth.authenticateUser(name,"synthetic-password-123")!.token};
 }
 const base={modelId:"model-example",providerId:"cursor",inputTokens:100,outputTokens:20,completedAt:"2026-05-01T23:59:59.000Z"};
@@ -26,12 +26,12 @@ test("selection snapshots preserve aliases, explicit off/none, advertised tiers 
   assert.deepEqual(usageConfiguration([{id:"fast",value:"maybe"},{id:"effort",value:"bad value"}],-1),{});
 });
 test("old ledger gains detail columns without changing totals",async()=>{
-  const {getDatabase}=await import("../lib/sqlite");
+  const {getDatabase}=await import("../server/db/sqlite");
   const columns=getDatabase().prepare("PRAGMA table_info(account_usage)").all() as Array<{name:string}>;
   for(const name of ["context_window","reasoning_effort","speed_mode"])assert.ok(columns.some(column=>column.name===name));
 });
 test("model history isolates owner/provider, zero-fills UTC days, deduplicates and groups settings",async()=>{
-  const {recordAccountUsage,getAccountModelUsage,getAccountUsage}=await import("../lib/account-usage");
+  const {recordAccountUsage,getAccountModelUsage,getAccountUsage}=await import("../server/account/account-usage");
   const user=await owner("details-first"),other=await owner("details-other");
   const record=(id:string,meta:Partial<typeof base>&ReturnType<typeof usageConfiguration>,ownerId=user.id)=>recordAccountUsage(ownerId,{id,role:"assistant",runMetadata:{...base,...meta}});
   record("a",usageConfiguration([{id:"effort",value:"high"},{id:"fast",value:"true"}],200000));
@@ -53,21 +53,21 @@ test("model history isolates owner/provider, zero-fills UTC days, deduplicates a
   assert.equal(getAccountModelUsage(user.id,"missing",base.modelId,"2026-05-01","2026-05-03"),null);
 });
 test("historical unknowns stay unknown; inferred capacity and context occupancy are not selections",async()=>{
-  const {recordAccountUsage,getAccountModelUsage}=await import("../lib/account-usage");const user=await owner("details-unknown");
+  const {recordAccountUsage,getAccountModelUsage}=await import("../server/account/account-usage");const user=await owner("details-unknown");
   recordAccountUsage(user.id,{id:"unknown",role:"assistant",runMetadata:{...base,contextWindow:1000000,contextWindowSource:"inferred",contextUsedTokens:200000}});
   const details=getAccountModelUsage(user.id,"cursor",base.modelId,"2026-05-01","2026-05-01")!;
   for(const buckets of Object.values(details.configurations))assert.deepEqual(buckets,[{value:null,requests:1}]);
   assert.equal(details.tokens,120);
 });
 test("recorded settings survive an older worker updating the same answer without detail fields",async()=>{
-  const {recordAccountUsage,getAccountModelUsage}=await import("../lib/account-usage");const user=await owner("details-old-worker");
+  const {recordAccountUsage,getAccountModelUsage}=await import("../server/account/account-usage");const user=await owner("details-old-worker");
   recordAccountUsage(user.id,{id:"preserved",role:"assistant",runMetadata:{...base,...usageConfiguration([{id:"fast",value:"true"}],200000)}});
   recordAccountUsage(user.id,{id:"preserved",role:"assistant",runMetadata:{...base,outputTokens:30}});
   const details=getAccountModelUsage(user.id,"cursor",base.modelId,"2026-05-01","2026-05-01")!;
   assert.equal(details.tokens,130);assert.deepEqual(details.configurations.speed,[{value:"fast",requests:1}]);
 });
 test("versioned historical sync uses only the exact owned run's job settings and preserves deleted history",async()=>{
-  const {getDatabase}=await import("../lib/sqlite");const {getAccountModelUsage}=await import("../lib/account-usage");const user=await owner("details-backfill");
+  const {getDatabase}=await import("../server/db/sqlite");const {getAccountModelUsage}=await import("../server/account/account-usage");const user=await owner("details-backfill");
   const db=getDatabase(),created="2026-01-01T00:00:00Z",chatId="details-history";
   const meta={...base,contextWindow:200000};
   const transcript={id:chatId,ownerId:user.id,modelParams:[{id:"effort",value:"low"}],messages:[{id:"historic-answer",role:"assistant",runMetadata:meta},{id:"unbound-answer",role:"assistant",runMetadata:meta}]};
@@ -85,7 +85,7 @@ test("versioned historical sync uses only the exact owned run's job settings and
   assert.equal(details.requests,2);
 });
 test("model endpoint requires authentication, validates filters and never exposes another account",async()=>{
-  const {GET}=await import("../app/api/account-usage/route");const {recordAccountUsage}=await import("../lib/account-usage");
+  const {GET}=await import("../app/api/account-usage/route");const {recordAccountUsage}=await import("../server/account/account-usage");
   const user=await owner("details-api"),other=await owner("details-api-other");
   recordAccountUsage(other.id,{id:"private",role:"assistant",runMetadata:base});
   const url="http://localhost/api/account-usage?from=2026-05-01&to=2026-05-01&modelId=model-example&providerId=cursor";

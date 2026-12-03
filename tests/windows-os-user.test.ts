@@ -5,7 +5,7 @@ import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { mkdtempSync } from "node:fs";
 import path from "node:path";
-import { hostUserFromInfo, windowsOsUserListScript } from "../lib/windows-os-users";
+import { hostUserFromInfo, windowsOsUserListScript } from "../server/auth/windows-os-users";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-windows-user-"));
 process.env.CHAT_DATA_DIR = dir;
@@ -37,10 +37,10 @@ test("Windows account creation binds only the first user by default and rolls ba
   });
   syncBuiltinESMExports();
   try {
-    const { createManagedUser, listAdminUsers } = await import("../lib/admin-users");
-    const { getDatabase } = await import("../lib/sqlite");
+    const { createManagedUser, listAdminUsers } = await import("../server/auth/admin-users");
+    const { getDatabase } = await import("../server/db/sqlite");
     const { currentHostOsUser, inferOsUsernameForWorkspace, listHostOsUsers, getUserAccess,
-      requireUserExecutionIdentity, ensureUserAccess } = await import("../lib/user-access");
+      requireUserExecutionIdentity, ensureUserAccess } = await import("../server/auth/user-access");
     assert.equal(currentHostOsUser()?.uid, undefined);
     assert.equal(inferOsUsernameForWorkspace(), "hostowner");
     process.env.METIS_HOST_OS_USERNAME = "missing-installer";

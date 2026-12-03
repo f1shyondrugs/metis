@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 
 test("Cursor's real completion metadata preserves cache reads, writes and measured zero",()=>{
- const file=ts.createSourceFile("worker-runner.ts",readFileSync(new URL("../lib/worker-runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
+ const file=ts.createSourceFile("worker-runner.ts",readFileSync(new URL("../server/runtime/worker-runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
  let metadata:ts.ObjectLiteralExpression|undefined;
  function find(node:ts.Node){
   if(ts.isObjectLiteralExpression(node)&&node.properties.some(property=>ts.isPropertyAssignment(property)&&property.name.getText(file)==="providerId"&&property.initializer.getText(file)==='"cursor"'))metadata=node;
@@ -23,7 +23,7 @@ test("Cursor's real completion metadata preserves cache reads, writes and measur
 });
 
 test("Antigravity's CLI usage parser retains cache reads instead of dropping them",()=>{
- const file=ts.createSourceFile("official-antigravity.ts",readFileSync(new URL("../lib/providers/official-antigravity.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
+ const file=ts.createSourceFile("official-antigravity.ts",readFileSync(new URL("../server/providers/official-antigravity.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
  let parser:ts.VariableDeclaration|undefined;
  function find(node:ts.Node){if(ts.isVariableDeclaration(node)&&node.name.getText(file)==="usageFrom")parser=node;ts.forEachChild(node,find)}find(file);assert.ok(parser);
  const js=ts.transpileModule("const "+parser.getText(file)+";globalThis.parse=usageFrom;",{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;

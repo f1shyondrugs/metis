@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 const root = mkdtempSync(path.join(tmpdir(), "metis-metadata-performance-"));
 Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AI_CHAT_ROOT: root, AGENT_CWD: root });
-const modules = Promise.all([import("../lib/sqlite"), import("../lib/db-store"), import("../lib/auth"), import("../lib/project-access"), import("../lib/projects"), import("../lib/project-sharing"), import("../lib/context")]);
+const modules = Promise.all([import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/auth/auth"), import("../server/projects/project-access"), import("../server/projects/projects"), import("../server/projects/project-sharing"), import("../server/agents/context")]);
 test.after(async () => { (await modules)[0].getDatabase().close(); rmSync(root, { recursive: true, force: true }); });
 
 test("chat metadata avoids transcript reads while preserving pin and access semantics", async t => {
@@ -78,7 +78,7 @@ test("chat metadata avoids transcript reads while preserving pin and access sema
     const before = db.prepare("SELECT data,updated_at FROM chats WHERE id=?").get(chat.id);
     db.exec("ALTER TABLE chat_list DROP COLUMN note_pins");
     const startup = () => {
-      const result = spawnSync(process.execPath, ["--import", "tsx", "-e", "require('./lib/sqlite.ts').getDatabase().close()"], {
+      const result = spawnSync(process.execPath, ["--import", "tsx", "-e", "require('./server/db/sqlite.ts').getDatabase().close()"], {
         cwd: path.resolve(import.meta.dirname, ".."), encoding: "utf8", timeout: 30_000,
         env: { NODE_ENV: "test", PATH: process.env.PATH, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AI_CHAT_ROOT: root, AGENT_CWD: root },
       });

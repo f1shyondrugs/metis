@@ -1,15 +1,15 @@
-import {getCalendarReference} from "@/lib/calendar/reference";
-import {getAuthenticatedUserId} from "@/lib/auth";
-import {requestOriginAllowed} from "@/lib/request-network";
-import {CalendarError} from "@/lib/calendar/types";
-import {listCalendars,listCalendarEvents,getCalendarEvent,saveCalendarEvent,deleteCalendarEvent,listCalendarConflicts} from "@/lib/calendar/store";
-import {listConnections,disconnectCalendar,saveCalendarCredentials} from "@/lib/calendar/connections";
-import {syncCalendarAccount,resolveCalendarConflict,calendarConflictDetail} from "@/lib/calendar/sync";
-import {importLegacyCalendarConnection} from "@/lib/calendar/migration";
-import {startCalendarOAuth,configureCalendarOAuth,calendarOAuthSetup} from "@/lib/calendar/oauth";
+import {getCalendarReference} from "@/server/calendar/reference";
+import {getAuthenticatedUserId} from "@/server/auth/auth";
+import {requestOriginAllowed} from "@/server/auth/request-network";
+import {CalendarError} from "@/shared/contracts/calendar/types";
+import {listCalendars,listCalendarEvents,getCalendarEvent,saveCalendarEvent,deleteCalendarEvent,listCalendarConflicts} from "@/server/calendar/store";
+import {listConnections,disconnectCalendar,saveCalendarCredentials} from "@/server/calendar/connections";
+import {syncCalendarAccount,resolveCalendarConflict,calendarConflictDetail} from "@/server/calendar/sync";
+import {importLegacyCalendarConnection} from "@/server/calendar/migration";
+import {startCalendarOAuth,configureCalendarOAuth,calendarOAuthSetup} from "@/server/calendar/oauth";
 import {z} from "zod";
 export const runtime="nodejs";export const dynamic="force-dynamic";
-import {calendarResponse,calendarFailure,calendarBody} from "@/lib/calendar/http";
+import {calendarResponse,calendarFailure,calendarBody} from "@/server/calendar/http";
 export async function GET(req:Request){
  const owner=await getAuthenticatedUserId(req);if(!owner)return calendarResponse({error:"Unauthorized"},401);
  try{const url=new URL(req.url);if(url.searchParams.has("reference"))return calendarResponse(getCalendarReference(owner,url.searchParams.get("reference")!,url.searchParams.get("timeZone")||"UTC"));if(url.searchParams.has("conflict"))return calendarResponse({conflict:calendarConflictDetail(owner,url.searchParams.get("conflict")!)});if(url.searchParams.has("id")){const {ics:_,...event}=getCalendarEvent(owner,url.searchParams.get("id")!);return calendarResponse({event});}

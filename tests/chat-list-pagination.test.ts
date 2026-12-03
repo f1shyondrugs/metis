@@ -6,7 +6,7 @@ import path from "node:path";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-list-"));
 Object.assign(process.env, { AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, CHAT_PASSWORD: "", METIS_AI_BOOTSTRAP_PASSWORD: "" });
-const modules = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"), import("../app/api/chats/route")]);
+const modules = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"), import("../app/api/chats/route")]);
 after(async () => { (await modules)[2].getDatabase().close(); rmSync(root, { recursive: true, force: true }); });
 let sequence = 0;
 async function user() {
@@ -76,7 +76,7 @@ test("cursor survives insertion/deletion above the boundary; API input and authe
 
 test("sidebar reports activity of all visible projects without returning their chats or leaking other projects", async () => {
   const [, store, sqlite, route] = await modules, owner = await user(), peer = await user(), outsider = await user();
-  const projects = await import("../lib/projects"), sharing = await import("../lib/project-sharing");
+  const projects = await import("../server/projects/projects"), sharing = await import("../server/projects/project-sharing");
   const here = projects.createProject({ ownerId: owner.id, name: "Selected project" });
   const hidden = projects.createProject({ ownerId: owner.id, name: "Hidden from All" });
   const memberProject = projects.createProject({ ownerId: peer.id, name: "Joined project" });
@@ -115,7 +115,7 @@ test("sidebar reports activity of all visible projects without returning their c
 
 test("project filtering happens before pagination, honors hidden projects and revoked membership", async () => {
   const [, store,, route] = await modules, owner = await user(), member = await user(), other = await user();
-  const projects = await import("../lib/projects"), sharing = await import("../lib/project-sharing");
+  const projects = await import("../server/projects/projects"), sharing = await import("../server/projects/project-sharing");
   const project = projects.createProject({ownerId:owner.id,name:"Hidden pages"});
   projects.updateProject(project.id, {hideChatsFromAll:true}, owner.id);
   const invitation = sharing.inviteProjectMember(project.id, owner.id, member.username);

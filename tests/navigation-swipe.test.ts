@@ -1,11 +1,11 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { ignoresNavigationSwipe } from "../lib/navigation-swipe";
+import { ignoresNavigationSwipe } from "../features/app-shell/navigation-swipe";
 test("the real shell touch handlers leave attachment scrolling alone and retain plain-content navigation", () => {
-  const source=ts.createSourceFile("app-shell.tsx",readFileSync("components/app-shell.tsx","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  const source=ts.createSourceFile("app-shell.tsx",readShellFixtureSource(),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
   const names=new Set(["handleTouchStart","handleTouchMove","handleTouchEnd"]),found:string[]=[];
   function visit(node:ts.Node){if(ts.isFunctionDeclaration(node)&&node.name&&names.has(node.name.text))found.push(node.getText(source));ts.forEachChild(node,visit);}
   visit(source);assert.equal(found.length,3);

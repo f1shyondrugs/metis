@@ -5,9 +5,9 @@ import { isolationFixture } from "./isolation-fixture";
 const fixture = isolationFixture();
 test("managed mappings reject unsafe creation/update atomically", async () => {
   try {
-    const { createManagedUser, patchManagedUser, deleteManagedUser, listAdminUsers } = await import("../lib/admin-users");
-    const { requireUserExecutionIdentity, getUserAccess } = await import("../lib/user-access");
-    const { getDatabase } = await import("../lib/sqlite");
+    const { createManagedUser, patchManagedUser, deleteManagedUser, listAdminUsers } = await import("../server/auth/admin-users");
+    const { requireUserExecutionIdentity, getUserAccess } = await import("../server/auth/user-access");
+    const { getDatabase } = await import("../server/db/sqlite");
     const admin = createManagedUser({ username: "adminone", password: "password1", workspaceRoot: fixture.dir });
     assert.equal(admin.isAdmin, true);
     assert.throws(() => patchManagedUser(admin.id, { isAdmin: false }), /last admin/);

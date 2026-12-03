@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ComposerCommandPicker, composerCommands, commandResults, commandScope, WORKSPACE_COMMAND_TABS,
   type ComposerCommand,
-} from "../components/composer-command-picker";
-import { ReferencePicker } from "../components/reference-picker";
-import { PickerRow } from "../components/picker-frame";
-import { composerReferenceKeyAction } from "../lib/composer-references";
-import type { ModelInfo } from "../components/settings-panel";
+} from "../features/chat/composer/composer-command-picker";
+import { ReferencePicker } from "../shared/references/reference-picker";
+import { PickerRow } from "../shared/ui/picker-frame";
+import { composerReferenceKeyAction } from "../shared/references/composer-references";
+import type { ModelInfo } from "@/shared/model-picker/model-types";
 
 Object.assign(globalThis, { React });
 
@@ -93,7 +93,7 @@ test("Codex shorthand in slash commands applies the canonical value and exposes 
   assert.deepEqual(applied, [[{ id: "context", value: "1050000" }, { id: "effort", value: "low" }]]);
   const markup = renderToStaticMarkup(<ComposerCommandPicker scope={scope} query="1.05m" rows={rows} index={0}
     onIndex={()=>{}} onQuery={()=>{}} onSelect={()=>{}} onKeyDown={()=>{}} />);
-  assert.match(markup, /title="Commands \/ Model options \/ context"/);
+  assert.match(markup, /aria-label="Enter context"/);
   assert.match(markup, /<code>500k<\/code> or <code>1.05m<\/code>/);
   assert.doesNotMatch(markup, /inputMode="numeric"/i);
 });
@@ -109,8 +109,10 @@ test("@ and / render the same accessible picker shell, but only / offers Deep Re
     assert.match(markup, /role="combobox".*aria-activedescendant=/);
     assert.match(markup, /role="listbox"/);
   }
-  assert.match(reference, /title="Context"/);
-  assert.match(slash, /title="Commands"/);
+  assert.doesNotMatch(reference, /title="Context"|>Context</);
+  assert.doesNotMatch(slash, /title="Commands"|>Commands</);
+  assert.match(reference, /aria-label="Search context"/);
+  assert.match(slash, /aria-label="Search commands"/);
   assert.match(reference, /@skills/);
   assert.doesNotMatch(reference, /Deep Research/);
   assert.match(slash, /\/deep-research/);

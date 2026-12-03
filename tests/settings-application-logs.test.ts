@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { searchSettings, settingsSearchEntries } from "../lib/settings-navigation";
+import { searchSettings, settingsSearchEntries } from "../features/settings/navigation/settings-navigation";
 
 test("application logs are discoverable under General for members and host admins", () => {
   for (const admin of [false, true]) {
@@ -25,7 +25,7 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     CHAT_LEGACY_HEADER_AUTH: "false",
     METIS_AI_BOOTSTRAP_PASSWORD: "",
   });
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const { GET } = await import("../app/api/error-logs/summary/route");
   const { POST } = await import("../app/api/error-logs/route");
   const server = createServer(async (req, res) => {
@@ -50,10 +50,10 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     const origin = "http://127.0.0.1:" + address.port;
-    const { CHAT_COOKIE, createUser, createUserSession } = await import("../lib/auth");
-    const { isHostAdmin } = await import("../lib/user-access");
-    const { captureApiError, logError } = await import("../lib/error-logs");
-    const { upsertUpdateHistoryEntry } = await import("../lib/update-history");
+    const { CHAT_COOKIE, createUser, createUserSession } = await import("../server/auth/auth");
+    const { isHostAdmin } = await import("../server/auth/user-access");
+    const { captureApiError, logError } = await import("../server/runtime/error-logs");
+    const { upsertUpdateHistoryEntry } = await import("../server/updates/update-history");
     const admin = createUser("logs-admin", "synthetic-password");
     const member = createUser("logs-member", "synthetic-password");
     const empty = createUser("logs-empty", "synthetic-password");
@@ -120,6 +120,40 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
       { level: "error", source: "api", validTime: true },
     ]);
     assert.deepEqual(await (await read(adminCookie, "?source=api")).json(), { logs: [] });
+    assert.equal((await read(undefined, "?details=1")).status, 401);
+    assert.equal((await read(memberCookie, "?scope=host&details=1")).status, 403);
+    const { createChat } = await import("../server/db/db-store");
+    const ownChat = createChat("Synthetic own chat", undefined, member.id);
+    const foreignChat = createChat("Synthetic foreign chat", undefined, admin.id);
+    const incognitoChat = createChat("Synthetic incognito", undefined, member.id, undefined, { incognito: true });
+    const details = (query: string, session = memberCookie) => read(session, "?details=1&" + query);
+    const privateText = "synthetic unlabelled secret";
+    for (const [at, chatId, context] of [
+      [now + 11, ownChat.id, { route: "/api/chats/[id]/fork", request: privateText }],
+      [now + 12, undefined, { route: "/api/chats/[id]/fork", chatId: foreignChat.id }],
+      [now + 13, incognitoChat.id, { route: "/api/chats/[id]/fork" }],
+      [now + 14, undefined, { route: "https://example.invalid/?password=" + privateText }],
+    ] as const) {
+      assert.ok(logError({
+        ts: at, userId: member.id, level: "error", source: "api", chatId, context,
+        message: at === now + 14 ? privateText : "SQLITE_BUSY: " + privateText,
+        stack: privateText,
+      }));
+    }
+    const detailResponse = await details("source=api&since=" + (now + 11) + "&userId=" + admin.id);
+    assert.equal(detailResponse.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await detailResponse.json(), { logs: [
+      { ts: apiLogs[0].ts, level: "error", source: "api", detail: {
+        operation: "Load projects", message: "This action failed. A more specific diagnostic is not available.",
+      } },
+      ...[now + 14, now + 13, now + 12].map(ts => ({ ts, level: "error", source: "api" })),
+      { ts: now + 11, level: "error", source: "api", detail: {
+        operation: "Fork conversation",
+        message: "The database was busy. Try the action again in a moment.", code: "DATABASE_BUSY",
+      } },
+    ] });
+    assert.deepEqual(await (await details("source=api&userId=" + member.id, adminCookie)).json(), { logs: [] });
+    assert.deepEqual(await (await details("source=api&userId=" + member.id, cookie(empty.id))).json(), { logs: [] });
 
     const posted = await fetch(origin + "/api/error-logs", {
       method: "POST", headers: { cookie: memberCookie, "Content-Type": "application/json" },
@@ -155,6 +189,11 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
       logs: [memberInfo, memberWarning, memberError],
     });
     assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=warn")).json(), { logs: [memberWarning] });
+    assert.deepEqual(await (await details("source=remote-audit")).json(), { logs: [
+      { ...memberInfo, detail: { message: "The remote device operation completed." } },
+      { ...memberWarning, detail: { message: "The remote device operation was denied." } },
+      { ...memberError, detail: { message: "The remote device operation failed. Raw device output is not shown." } },
+    ] });
     assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=error")).json(), { logs: [memberError] });
     assert.deepEqual(await (await read(memberCookie, "?source=remote-audit&level=info&userId=" + admin.id)).json(), {
       logs: [memberInfo],

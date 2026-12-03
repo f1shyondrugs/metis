@@ -4,8 +4,8 @@ import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import type { AgentJob } from "../lib/jobs";
-import { selectChatContinuityFacts } from "../lib/context-layers";
+import type { AgentJob } from "../server/chats/jobs";
+import { selectChatContinuityFacts } from "../server/agents/context-layers";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-chat-continuity-"));
 process.env.CHAT_DATA_DIR = dir;
@@ -13,9 +13,9 @@ process.env.CHAT_DB_PATH = path.join(dir, "chat.sqlite");
 process.env.AI_CHAT_ROOT = dir;
 process.env.AGENT_CWD = dir;
 const pending = Promise.all([
-  import("../lib/db-store"), import("../lib/context-scope"),
-  import("../lib/providers/prompt-context"), import("../lib/auth"),
-  import("../lib/shared-context"), import("../lib/context"),
+  import("../server/db/db-store"), import("../server/agents/context-scope"),
+  import("../server/providers/prompt-context"), import("../server/auth/auth"),
+  import("../server/agents/shared-context"), import("../server/agents/context"),
 ]);
 let m: Awaited<typeof pending>;
 let owner: string;

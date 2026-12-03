@@ -9,9 +9,9 @@ after(() => rmSync(directory, { recursive: true, force: true }));
 
 test("optional project model governs model and params, while modes remain selectable", async t => {
   const [projects, store, team, jobs, auth, api, detail, chatApi, policy, sqlite, keys] = await Promise.all([
-    import("../lib/projects"), import("../lib/db-store"), import("../lib/project-team"), import("../lib/db-jobs"),
-    import("../lib/auth"), import("../app/api/projects/route"), import("../app/api/projects/[id]/route"),
-    import("../app/api/chats/[id]/route"), import("../lib/project-model-server"), import("../lib/sqlite"), import("../lib/providers/types"),
+    import("../server/projects/projects"), import("../server/db/db-store"), import("../server/projects/project-team"), import("../server/db/db-jobs"),
+    import("../server/auth/auth"), import("../app/api/projects/route"), import("../app/api/projects/[id]/route"),
+    import("../app/api/chats/[id]/route"), import("../server/projects/project-model-server"), import("../server/db/sqlite"), import("../shared/model-picker/types"),
   ]);
   const owner = auth.createUser("model-owner", "test-password").id;
   const stranger = auth.createUser("model-stranger", "test-password").id;

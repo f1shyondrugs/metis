@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { METIS_SHARED_AGENT_CONTROL } from "../lib/agent-control";
+import { METIS_SHARED_AGENT_CONTROL } from "../server/agents/agent-control";
 import {
   compileGraphExpression,
   isGraphSource,
   parseGraphDocument,
   serializeGraphDocument,
-} from "../lib/graph-spec";
+} from "../shared/visualization/graph-spec";
 
 test("agent prompt graph example parses and its function evaluates", () => {
   const example = METIS_SHARED_AGENT_CONTROL.match(/Example: (\{.*?\})\. bounds/s)?.[1];

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import type { WorkspaceItem } from "../lib/store";
+import type { WorkspaceItem } from "../server/db/store";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-internal-workspace-"));
 Object.assign(process.env, {
@@ -12,10 +12,10 @@ Object.assign(process.env, {
 });
 
 const modulesPromise = Promise.all([
-  import("../lib/auth"),
-  import("../lib/db-store"),
-  import("../lib/sqlite"),
-  import("../lib/internal-workspace.server"),
+  import("../server/auth/auth"),
+  import("../server/db/db-store"),
+  import("../server/db/sqlite"),
+  import("../server/workspaces/internal-workspace.server"),
   import("../app/api/internal-workspace/route"),
 ]);
 let modules: Awaited<typeof modulesPromise>;

@@ -18,9 +18,9 @@ delete process.env.METIS_AI_BOOTSTRAP_PASSWORD;
 test("native root default supports first admin discovery, bootstrap and execution identity",
   {skip:process.platform !== "linux" || process.getuid?.() !== 0}, async t => {
     const { GET, POST } = await import("../app/api/setup/route");
-    const tokens = await import("../lib/setup-token");
-    const { getDatabase } = await import("../lib/sqlite");
-    const { getUserExecutionIdentity, ensureUserAccess } = await import("../lib/user-access");
+    const tokens = await import("../server/auth/setup-token");
+    const { getDatabase } = await import("../server/db/sqlite");
+    const { getUserExecutionIdentity, ensureUserAccess } = await import("../server/auth/user-access");
     const db = getDatabase();
     tokens.initializeSetupToken();
     const secret = readFileSync(tokens.setupTokenFile, "utf8").trim();

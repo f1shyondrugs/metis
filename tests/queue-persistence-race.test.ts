@@ -14,8 +14,8 @@ delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test("browser queue snapshots retain explicit reordering and field edits", async () => {
-  const store = await import("../lib/db-store");
-  const { updateChatOffThread } = await import("../lib/chat-page-loader");
+  const store = await import("../server/db/db-store");
+  const { updateChatOffThread } = await import("../server/chats/chat-page-loader");
   const chat = store.createChat("Queue order");
   const first = { id: randomUUID(), text: "first" };
   const second = { id: randomUUID(), text: "second" };
@@ -27,9 +27,9 @@ test("browser queue snapshots retain explicit reordering and field edits", async
 });
 
 test("delayed empty and partial autosaves cannot lose a busy chat's queued follow-ups", async () => {
-  const store = await import("../lib/db-store");
-  const jobs = await import("../lib/db-jobs");
-  const { updateChatOffThread } = await import("../lib/chat-page-loader");
+  const store = await import("../server/db/db-store");
+  const jobs = await import("../server/db/db-jobs");
+  const { updateChatOffThread } = await import("../server/chats/chat-page-loader");
   const chat = store.createChat("Queue persistence race");
   const active = jobs.enqueueJob({ chatId: chat.id, message: "running fixture" });
   jobs.updateJob(active.id, { status: "running" });

@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { transferFileToDesktop } from "@/lib/remote-file-transfer";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { transferFileToDesktop } from "@/server/workspaces/remote-file-transfer";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {

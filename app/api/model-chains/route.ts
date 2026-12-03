@@ -1,5 +1,5 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { deleteModelChain, listModelChains, ModelChainError, saveModelChain } from "@/lib/model-chains";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { deleteModelChain, listModelChains, ModelChainError, saveModelChain } from "@/server/providers/model-chains";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};

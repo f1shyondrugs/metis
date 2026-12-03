@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getPlanUsage } from "@/lib/plan-usage";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getPlanUsage } from "@/server/providers/plan-usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

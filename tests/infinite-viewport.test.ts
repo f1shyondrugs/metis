@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { viewAfterWheel, viewAfterPinch } from "../lib/infinite-viewport";
-import { viewAfterZoom } from "../lib/notes-gestures";
+import { viewAfterWheel, viewAfterPinch } from "../shared/ui/infinite-viewport";
+import { viewAfterZoom } from "../shared/ui/notes-gestures";
 
 const wheel = { deltaX: 60, deltaY: 120, deltaMode: 0, ctrlKey: false, metaKey: false };
 test("wheel pans both axes without bounding the infinite surface or changing zoom", () => {

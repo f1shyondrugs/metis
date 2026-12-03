@@ -9,7 +9,7 @@ const dir = mkdtempSync(path.join(os.tmpdir(), "metis-question-flow-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AGENT_CWD: dir, AI_CHAT_ROOT: dir, MCP_BEARER_TOKEN: "question-test-token" });
 delete process.env.AI_CHAT_JOB_ID; delete process.env.AI_CHAT_WORKER_ID; delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 const loaded = Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/db-questions"), import("../lib/sqlite"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/db/db-questions"), import("../server/db/sqlite"),
   import("../app/api/chat/answer/route"), import("../app/api/internal/mcp-question/route"),
 ]);
 let auth!: Awaited<typeof loaded>[0]; let store!: Awaited<typeof loaded>[1]; let jobs!: Awaited<typeof loaded>[2];
@@ -123,7 +123,7 @@ test("wrapped ask_user answers persist their exact transcript boundary before th
   } finally { pending.stop(); }
 });
 test("opaque provider questions persist their submission cursor and stay before later streamed text", async () => {
-  const { projectQuestionTranscript } = await import("../lib/question-transcript");
+  const { projectQuestionTranscript } = await import("../features/chat/transcript/question-transcript");
   const chat = store.createChat("Opaque form flow", undefined, owner.id);
   const pending = questions.createPendingQuestion([{ question: "Choice", key: "choice", type: "text" }], chat.id, owner.id);
   store.appendMessage(chat.id, {
@@ -203,7 +203,7 @@ test("gateway exposes only ask_user and forwards the complete shared form contra
     tools: Array<{ name: string; inputSchema: Record<string, unknown> }>;
     dispatchGatewayTool: (name: string, input: unknown, options: unknown) => Promise<{ isError?: boolean; content: Array<{ type: string; text?: string }> }>;
   };
-  const { ASK_USER_INPUT_SCHEMA } = await import("../lib/mcp-core/question-schema.mjs");
+  const { ASK_USER_INPUT_SCHEMA } = await import("../packages/mcp-gateway/src/tools/conversation/question-schema.mjs");
   assert.equal(gateway.tools.filter(tool => tool.name === "ask_user").length, 1);
   assert.deepEqual(gateway.tools.find(tool => tool.name === "ask_user")!.inputSchema, ASK_USER_INPUT_SCHEMA);
   const input = { title: "Monitor test", columns: 2, submitLabel: "Diagnose", responseTemplate: "Rate {{hz}}", questions: [{ key: "hz", question: "Rate", type: "select", options: [{ label: "60 Hz", value: 60 }] }] };
@@ -223,7 +223,7 @@ test("gateway exposes only ask_user and forwards the complete shared form contra
     assert.deepEqual(forwarded, input);
     assert.deepEqual(JSON.parse(result.content.find(item => item.type === "text")!.text!).values, { hz: 60 });
   } finally { globalThis.fetch = originalFetch; }
-  const compatible = await import("../lib/questions");
+  const compatible = await import("../server/agents/questions");
   assert.equal(compatible.createPendingQuestion, questions.createPendingQuestion);
 });
 

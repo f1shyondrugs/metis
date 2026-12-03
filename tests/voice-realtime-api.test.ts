@@ -15,8 +15,8 @@ Object.assign(process.env, {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 async function fixture() {
-  const { getDatabase } = await import("../lib/sqlite");
-  const { upsertProviderConnection } = await import("../lib/provider-connections");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { upsertProviderConnection } = await import("../server/providers/provider-connections");
   const { POST } = await import("../app/api/voice/realtime/route");
   const ownerId = randomUUID();
   getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")

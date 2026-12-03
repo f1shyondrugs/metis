@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated data is configured before server imports. */
 import assert from "node:assert/strict";import test from "node:test";import fs from "node:fs";import os from "node:os";import path from "node:path";import {DateTime} from "luxon";
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-calendar-reference-test-"));Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"test.sqlite"),AI_CHAT_SECRETS_KEY:Buffer.alloc(32,7).toString("hex")});
-const auth=require("../lib/auth") as typeof import("../lib/auth"),store=require("../lib/calendar/store") as typeof import("../lib/calendar/store"),refs=require("../lib/calendar/reference") as typeof import("../lib/calendar/reference"),db=require("../lib/db-store") as typeof import("../lib/db-store"),ical=require("../lib/calendar/ical") as typeof import("../lib/calendar/ical");
-const{calendarEventToolId,calendarEventEmbedId}=require("../lib/calendar-event-link") as typeof import("../lib/calendar-event-link");
-const{parseInternalLink,internalLinkNavigation}=require("../lib/internal-link") as typeof import("../lib/internal-link");
-const{resolveReferenceQuery}=require("../lib/reference-query") as typeof import("../lib/reference-query");
+const auth=require("../server/auth/auth") as typeof import("../server/auth/auth"),store=require("../server/calendar/store") as typeof import("../server/calendar/store"),refs=require("../server/calendar/reference") as typeof import("../server/calendar/reference"),db=require("../server/db/db-store") as typeof import("../server/db/db-store"),ical=require("../server/calendar/ical") as typeof import("../server/calendar/ical");
+const{calendarEventToolId,calendarEventEmbedId}=require("../shared/references/calendar-event-link") as typeof import("../shared/references/calendar-event-link");
+const{parseInternalLink,internalLinkNavigation}=require("../shared/references/internal-link") as typeof import("../shared/references/internal-link");
+const{resolveReferenceQuery}=require("../shared/references/reference-query") as typeof import("../shared/references/reference-query");
 const owner=auth.createUser("reference-owner","SYNTHETIC-ONLY").id,other=auth.createUser("reference-other","SYNTHETIC-ONLY").id,calendar=store.ensureCalendar(owner,"Work","#12a456");
 const input={calendarId:calendar.id,title:"Weekly review",start:"2026-03-22T10:00:00+01:00",end:"2026-03-22T11:00:00+01:00",timeZone:"Europe/Berlin",recurrence:"FREQ=WEEKLY;COUNT=6",location:"Room 2",description:"Agenda"};
 test("calendar references are searchable, account-checked and rehydrated rather than trusting submitted data",async()=>{
@@ -12,8 +12,8 @@ test("calendar references are searchable, account-checked and rehydrated rather 
  assert.equal(search[0].id,event.id);assert.equal(search[0].kind,"calendar-event");assert.ok(!JSON.stringify(search).includes("BEGIN:VCALENDAR"));
  assert.deepEqual(refs.searchCalendarReferences(other,"",80,()=>{}),[]);assert.equal(refs.resolveCalendarReference(other,event.id),null);assert.throws(()=>refs.getCalendarReference(other,event.id),/not found/);
  const chat=db.createChat("Synthetic references",undefined,owner);db.saveChat(chat);
- const{resolveReferences}=require("../lib/context") as typeof import("../lib/context");
- const{resolveScopeReferences}=require("../lib/context-scope") as typeof import("../lib/context-scope");
+ const{resolveReferences}=require("../server/agents/context") as typeof import("../server/agents/context");
+ const{resolveScopeReferences}=require("../server/agents/context-scope") as typeof import("../server/agents/context-scope");
  const forged={kind:"calendar-event" as const,id:event.id,label:"Forged",content:"Forged"};
  assert.equal(resolveReferences(owner,chat.id,[forged])[0].label,event.title);
  assert.equal(resolveScopeReferences(owner,chat.id,[{...forged,source:"explicit"}])[0].label,event.title);

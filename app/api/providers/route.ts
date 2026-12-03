@@ -1,12 +1,12 @@
-import { getVerifiedProviderCapabilities } from "@/lib/providers/registry";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { getVerifiedProviderCapabilities } from "@/server/providers/registry";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   listChatProviderConnections,
   upsertProviderConnection,
   type ProviderConnectionInput,
-} from "@/lib/provider-connections";
-import { listProviderDefinitions } from "@/lib/providers/registry";
-import type { ProviderAuthType } from "@/lib/providers/types";
+} from "@/server/providers/provider-connections";
+import { listProviderDefinitions } from "@/server/providers/registry";
+import type { ProviderAuthType } from "@/shared/model-picker/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { transaction } from "@/lib/sqlite";
-import { getAttachmentMaxBytes } from "@/lib/attachment-settings";
-import { DEFAULT_ATTACHMENT_MAX_BYTES, isAttachmentMaxBytes } from "@/lib/upload-limits";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { transaction } from "@/server/db/sqlite";
+import { getAttachmentMaxBytes } from "@/server/settings/attachment-settings";
+import { DEFAULT_ATTACHMENT_MAX_BYTES, isAttachmentMaxBytes } from "@/shared/attachments/upload-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

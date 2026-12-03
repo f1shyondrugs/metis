@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MICROPHONE_STORAGE_KEY, readLocalMicrophone, saveLocalMicrophone, microphoneConstraints, microphoneInputs, openSelectedMicrophone } from "../lib/local-microphone";
+import { MICROPHONE_STORAGE_KEY, readLocalMicrophone, saveLocalMicrophone, microphoneConstraints, microphoneInputs, openSelectedMicrophone } from "../shared/forms/local-microphone";
 
 function localStore() {
   const values = new Map<string, string>();

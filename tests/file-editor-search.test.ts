@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { minimatch } from "minimatch";
-import { fileNameSearchPattern } from "../lib/file-editor-search";
+import { fileNameSearchPattern } from "../server/workspaces/file-editor-search";
 test("plain filename queries match nested paths and case without treating brackets as patterns", () => {
  for (const [query, good, bad] of [
    ["config", "plugins/Example/Config.yml", "plugins/example/data.yml"],

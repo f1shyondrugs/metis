@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { browserLoginRequest } from "../lib/browser-login-client";
-import { ProtectedLoginError, protectedLoginFailure } from "../lib/protected-login-errors";
+import { browserLoginRequest } from "../server/workspaces/browser-login-client";
+import { ProtectedLoginError, protectedLoginFailure } from "../server/auth/protected-login-errors";
 
 test("protected-login diagnostics discard untrusted codes and raw exception messages", () => {
   const secret = "TEST-PRIVATE-DIAGNOSTIC";

@@ -3,12 +3,12 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import {canonicalizeToolPart} from "../lib/providers/tool-events";
-import {classifyToolKind,innerToolName,todosFromToolPayload} from "../lib/tool-call-display";
-import type {ToolPart,MessagePart} from "../lib/store";
+import {canonicalizeToolPart} from "../server/providers/tool-events";
+import {classifyToolKind,innerToolName,todosFromToolPayload} from "../shared/contracts/tool-call-display";
+import type {ToolPart,MessagePart} from "../server/db/store";
 
 test("actual Cursor partial input reports preparation without exposing input or snapshotting edits",()=>{
- const source=ts.createSourceFile("worker-runner.ts",readFileSync(new URL("../lib/worker-runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
+ const source=ts.createSourceFile("worker-runner.ts",readFileSync(new URL("../server/runtime/worker-runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);
  let callback:ts.VariableDeclaration|undefined;
  const walk=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==="ingestTool")callback=node;ts.forEachChild(node,walk)};walk(source);assert.ok(callback);
  const js=ts.transpileModule("const "+callback.getText(source)+";\nglobalThis.handle=ingestTool;",{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;

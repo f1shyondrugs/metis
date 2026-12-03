@@ -23,13 +23,13 @@ async function until(predicate: () => boolean, timeout = 10000) {
 }
 
 test("two isolated native clients ACK through the worker without blocking each other; replay stays idempotent", async () => {
-  const store = await import("../lib/notification-store");
-  const { getDatabase } = await import("../lib/sqlite");
-  const { startNotificationObserver } = await import("../lib/notification-observer-thread");
-  const { createEnrollmentToken, registerRemoteClient } = await import("../lib/remote-clients");
-  const { authenticateClientMessage, attachRemoteClient } = await import("../lib/remote-client-gateway");
-  const { readyNotificationSessions } = await import("../lib/notification-remote");
-  const { stopRemotePresenceWriter } = await import("../lib/remote-presence");
+  const store = await import("../server/account/notification-store");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { startNotificationObserver } = await import("../server/account/notification-observer-thread");
+  const { createEnrollmentToken, registerRemoteClient } = await import("../server/devices/remote-clients");
+  const { authenticateClientMessage, attachRemoteClient } = await import("../server/devices/remote-client-gateway");
+  const { readyNotificationSessions } = await import("../server/account/notification-remote");
+  const { stopRemotePresenceWriter } = await import("../server/devices/remote-presence");
   const db = getDatabase();
   store.notificationDatabase();
   const now = new Date().toISOString();

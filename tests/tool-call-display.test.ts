@@ -20,14 +20,14 @@ import {
  toolGroupLabel,
   truncateToolText,
   workspaceIdFromLink,
-} from "../lib/tool-call-display";
+} from "../shared/contracts/tool-call-display";
 import {
   appendTextMessagePart,
   reconcileMessageParts,
   updateThinkingMessagePart,
   upsertToolMessagePart,
   type MessagePartLike,
-} from "../lib/message-parts";
+} from "../features/chat/transcript/message-parts";
 
 test("timed waits use explicit request fields and the actual MCP completion deadline", () => {
   const input = JSON.stringify({ durationMs: 1250, reason: "Allow the export to finish" });

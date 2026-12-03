@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { chatProgramEventsChanged, handoffRecipientAgent, legacyHandoffActivity, projectChatTranscript } from "../lib/chat-program-events";
-import type { ChatMessage } from "../lib/store";
+import { chatProgramEventsChanged, handoffRecipientAgent, legacyHandoffActivity, projectChatTranscript } from "../features/chat/run/chat-program-events";
+import type { ChatMessage } from "../server/db/store";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-activity-"));
 process.env.CHAT_DATA_DIR = root;
@@ -87,8 +87,8 @@ test("activity refresh detects job state changes independently of the chat check
 
 test("API activity is derived from owned jobs and handoffs while durable model instructions stay intact", async () => {
   const [{ getDatabase }, store, { createProject }, { createProjectAgent }, { withChatProgramEvents }, { GET }] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"), import("../lib/projects"), import("../lib/project-team"),
-    import("../lib/chat-program-events-server"), import("../app/api/chats/[id]/route"),
+    import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/projects/projects"), import("../server/projects/project-team"),
+    import("../server/chats/chat-program-events-server"), import("../app/api/chats/[id]/route"),
   ]);
   const db = getDatabase(), owner = randomUUID(), other = randomUUID(), token = randomUUID();
   const now = new Date().toISOString();

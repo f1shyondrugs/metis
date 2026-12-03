@@ -21,6 +21,7 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 | [PROTECTED-LOGINS.md](./PROTECTED-LOGINS.md) | Protected credential forms, encrypted browser/console reuse and deployment requirements |
 | [NATIVE-RUNTIME-ISOLATION.md](./NATIVE-RUNTIME-ISOLATION.md) | Native provider isolation and protected file boundaries |
 | [RUNTIME-PERMISSIONS.md](./RUNTIME-PERMISSIONS.md) | Confirmed permission changes, live gateway policy and Codex approval delegation |
+| [PROJECT-AGENT-RULES.md](./PROJECT-AGENT-RULES.md) | Project rules, durable decisions, and conflicts |
 | [CONTEXT-EFFICIENCY.md](./CONTEXT-EFFICIENCY.md) | Native Codex instruction replacement and bounded project-memory retrieval |
 | [LONG-CHAT-PERFORMANCE.md](./LONG-CHAT-PERFORMANCE.md) | Long-history pagination, data preservation and performance measurements |
 | [NOTE-PIN-PERFORMANCE.md](./NOTE-PIN-PERFORMANCE.md) | Note pinning with many chats: measured bottlenecks and changed-only writes |
@@ -34,6 +35,7 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 
 | Doc | Status |
 | --- | --- |
+| [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md) | Current source ownership, sharing rules and runtime entry points |
 | [METIS_ARCHITECTURE_AUDIT.md](./METIS_ARCHITECTURE_AUDIT.md) | Snapshot 21 Aug 2026 — do not treat as live open-bug list |
 | [METIS_MODERNIZATION_PLAN.md](./METIS_MODERNIZATION_PLAN.md) | Snapshot 21 Aug 2026 — sequencing still useful |
 | [FINAL_STABILITY_REPORT.md](./FINAL_STABILITY_REPORT.md) | Snapshot 20 Aug 2026 — what that wave actually shipped |

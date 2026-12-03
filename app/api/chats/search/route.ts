@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { searchOffThread } from "@/lib/chat-search";
-import { getGlobalModelSettings } from "@/lib/db-store";
-import { featureFlags } from "@/lib/feature-flags";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { searchOffThread } from "@/server/chats/chat-search";
+import { getGlobalModelSettings } from "@/server/db/db-store";
+import { featureFlags } from "@/server/settings/feature-flags";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {

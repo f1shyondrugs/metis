@@ -1,9 +1,9 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getChatMetadata, updateChat } from "@/lib/db-store";
-import { getActiveJob, requestJobModelSwitch } from "@/lib/db-jobs";
-import { chatModelChain, getModelChain, ModelChainError, resolveChainStep, setChatModelChain, snapshotModelChain } from "@/lib/model-chains";
-import { projectModelOverride } from "@/lib/project-model-server";
-import { transaction } from "@/lib/sqlite";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { getChatMetadata, updateChat } from "@/server/db/db-store";
+import { getActiveJob, requestJobModelSwitch } from "@/server/db/db-jobs";
+import { chatModelChain, getModelChain, ModelChainError, resolveChainStep, setChatModelChain, snapshotModelChain } from "@/server/providers/model-chains";
+import { projectModelOverride } from "@/server/projects/project-model-server";
+import { transaction } from "@/server/db/sqlite";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store"};

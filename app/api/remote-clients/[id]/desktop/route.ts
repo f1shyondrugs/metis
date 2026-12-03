@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { captureRemoteDesktop, listRemoteDesktopMonitors, validDesktopMonitorId, DesktopPreviewError } from "@/lib/remote-desktop-capture";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { captureRemoteDesktop, listRemoteDesktopMonitors, validDesktopMonitorId, DesktopPreviewError } from "@/server/devices/remote-desktop-capture";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

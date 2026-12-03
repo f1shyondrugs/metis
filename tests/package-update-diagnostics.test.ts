@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sanitizePackageDiagnostics} from "../lib/package-update-diagnostics";
+import {sanitizePackageDiagnostics} from "../server/updates/package-update-diagnostics";
 test("package diagnostics export only allowlisted metadata",()=>{
   const input={tag:"v1.2.3",platform:"linux",arch:"x64",secret:"PRIVATE",
     events:[{time:"2026-11-17T12:00:00.000Z",phase:"failed",code:"DISK_FULL",token:"PRIVATE",url:"https://private.test"},

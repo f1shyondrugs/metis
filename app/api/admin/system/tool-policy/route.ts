@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { isHostAdmin } from "@/lib/user-access";
-import { requestOriginAllowed } from "@/lib/request-network";
-import { isHostToolPolicy } from "@/lib/mcp-core/host-tool-policy.mjs";
-import { getHostToolPolicy, saveHostToolPolicy } from "@/lib/host-tool-policy-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { isHostAdmin } from "@/server/auth/user-access";
+import { requestOriginAllowed } from "@/server/auth/request-network";
+import { isHostToolPolicy } from "@/packages/mcp-gateway/src/policy/host-tool-policy.mjs";
+import { getHostToolPolicy, saveHostToolPolicy } from "@/server/devices/host-tool-policy-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

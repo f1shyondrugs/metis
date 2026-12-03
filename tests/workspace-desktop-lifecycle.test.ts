@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { chooseDesktopClient, desktopUnavailableReason } from "../lib/remote-desktop-view";
-import type { RemoteClient } from "../lib/remote-clients";
+import { chooseDesktopClient, desktopUnavailableReason } from "../features/workspace/desktops/remote-desktop-view";
+import type { RemoteClient } from "../server/devices/remote-clients";
 
 // Execute the real effect callbacks and their real dependency arrays. The fake
 // clock advances thousands of frames without opening a device or retaining
 // image history in the test fixture.
 const source = ts.createSourceFile("workspace-desktops-panel.tsx",
-  readFileSync("components/workspace-desktops-panel.tsx", "utf8"),
+  readFileSync("features/workspace/desktops/workspace-desktops-panel.tsx", "utf8"),
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const effects: ts.CallExpression[] = [];
 let responseError = "";

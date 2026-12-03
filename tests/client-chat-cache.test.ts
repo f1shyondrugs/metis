@@ -6,7 +6,7 @@ import {
   MAX_SNAPSHOTS,
   pruneMemoryChatCache,
   shouldPersistClientChatSnapshot,
-} from "../lib/client-chat-cache";
+} from "../features/chat/session/client-chat-cache";
 
 test("in-memory chat snapshots stay capped and keep the active chat", () => {
   const cache = new Map<string, number>();

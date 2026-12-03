@@ -1,27 +1,27 @@
 import { Cursor } from "@cursor/sdk";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { filterAllowedModels } from "@/lib/model-access";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { filterAllowedModels } from "@/server/providers/model-access";
 import {
   defaultParamsForModel,
   modelParametersForModel,
-} from "@/lib/model-params";
+} from "@/shared/model-picker/model-params";
 import {
   getProviderConnectionSecret,
   findActiveConnection,
   listChatProviderConnections,
   listProviderModels,
   providerAuthPriority,
-} from "@/lib/provider-connections";
+} from "@/server/providers/provider-connections";
 import {
   persistDiscoveredModels,
   providerModelCacheState,
   providerModelsForConnection,
   scheduleProviderModelRefresh,
-} from "@/lib/providers/discovery";
-import { modelKey, parseModelKey } from "@/lib/providers/types";
-import { contextWindowOf as providerContextWindow } from "@/lib/context-window";
-import { resolveModelContextMetadata } from "@/lib/model-context-metadata";
-import { getProviderDefinition, getVerifiedProviderCapabilities } from "@/lib/providers/registry";
+} from "@/server/providers/discovery";
+import { modelKey, parseModelKey } from "@/shared/model-picker/types";
+import { contextWindowOf as providerContextWindow } from "@/shared/model-picker/context-window";
+import { resolveModelContextMetadata } from "@/server/providers/model-context-metadata";
+import { getProviderDefinition, getVerifiedProviderCapabilities } from "@/server/providers/registry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export type ModelParamValue = {
   displayName?: string;
 };
 
-export type ModelParameter = import("@/lib/model-params").ModelParameter;
+export type ModelParameter = import("@/shared/model-picker/model-params").ModelParameter;
 
 export type ModelParamSelection = {
   id: string;

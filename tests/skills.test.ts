@@ -13,8 +13,8 @@ import {
   skillEnabled,
  addManualSkill,
   skillsCatalogPrompt,
-} from "../lib/skills";
-import { autoSkillActivationPrompt, isVisualDesignTask } from "../lib/skill-routing";
+} from "../server/skills/skills";
+import { autoSkillActivationPrompt, isVisualDesignTask } from "../server/skills/skill-routing";
 
 test("installed skills come from the lockfile and default to enabled", () => {
   const skills = listInstalledSkills();
@@ -127,7 +127,7 @@ test("skill settings expose frontmatter titles and extra metadata", () => {
 });
 
 test("skills settings UI lists titles, descriptions, and always-on inside a collapsible", () => {
-  const source = readFileSync(path.join(process.cwd(), "components", "skills-settings.tsx"), "utf8");
+  const source = readFileSync(path.join(process.cwd(), "features", "skills", "skills-settings.tsx"), "utf8");
   assert.match(source, /skill\.title/);
   assert.match(source, /skill\.description/);
   assert.match(source, /SkillFacts/);

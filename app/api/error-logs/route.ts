@@ -1,12 +1,12 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { requestClientAddress } from "@/lib/rate-limit";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { requestClientAddress } from "@/server/auth/rate-limit";
 import {
   isErrorLogLevel,
   isErrorLogSource,
   logError,
   queryErrorLogs,
   type ErrorLogEntry,
-} from "@/lib/error-logs";
+} from "@/server/runtime/error-logs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

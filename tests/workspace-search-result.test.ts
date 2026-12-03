@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { workspaceSearchResult, workspaceSearchCount } from "../lib/workspace-search-result";
-import { toolCallHeadline, activityGroupLabel } from "../lib/tool-call-display";
-import { toolContractPrompt } from "../lib/agent-control";
+import { workspaceSearchResult, workspaceSearchCount } from "../features/workspace/files/workspace-search-result";
+import { toolCallHeadline, activityGroupLabel } from "../shared/contracts/tool-call-display";
+import { toolContractPrompt } from "../server/agents/agent-control";
 const result={type:"text_search",root:"/workspace",pattern:"needle",count:1,matches:[{path:"src/code.ts",absolutePath:"/workspace/src/code.ts",line:4,column:2,text:"needle",context:[{line:3,text:"before"}]}],truncated:false,limits:[],skipped:{binary:1}};
 test("structured and wrapped MCP search payloads retain file positions and context",()=>{
  for(const payload of [result,JSON.stringify(result),{content:[{type:"text",text:JSON.stringify(result)}]},{structuredContent:result},{result:{content:[{type:"text",text:JSON.stringify(result)}]}}]){

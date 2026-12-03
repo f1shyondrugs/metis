@@ -1,10 +1,10 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { checkGatewayHealth } from "@/lib/mcp";
-import { listChatProviderConnections } from "@/lib/provider-connections";
-import { getUserAgentCwd } from "@/lib/mcp";
-import { getSetupStatus } from "@/lib/setup";
-import { readWorkerHeartbeat } from "@/lib/worker-health";
-import { isHostAdmin } from "@/lib/user-access";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { checkGatewayHealth } from "@/server/runtime/mcp";
+import { listChatProviderConnections } from "@/server/providers/provider-connections";
+import { getUserAgentCwd } from "@/server/runtime/mcp";
+import { getSetupStatus } from "@/server/auth/setup";
+import { readWorkerHeartbeat } from "@/server/runtime/worker-health";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

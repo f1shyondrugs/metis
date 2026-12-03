@@ -4,8 +4,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createResearchWorkflow } from "../lib/mcp-core/research-workflow.mjs";
-import { researchProgressFromTool, researchTracks } from "../lib/research-progress";
+import { createResearchWorkflow } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
+import { researchProgressFromTool, researchTracks } from "../features/chat/transcript/research-progress";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-research-boundaries-"));
 Object.assign(process.env, {
@@ -69,7 +69,7 @@ test("Metis routing wrappers preserve progress without trusting external or argu
 });
 
 test("server compaction preserves a long report wrapper's route and progress through reload", async () => {
-  const { compactToolForPersistence, compactMessagePartsForPersistence } = await import("../lib/tool-persistence");
+  const { compactToolForPersistence, compactMessagePartsForPersistence } = await import("../server/chats/tool-persistence");
   const completed = {
     ...progress("report-run", "Long report"), status: "report_attached", discoveredCount: 200, openedCount: 200, readCount: 200,
     steps: input.plan.map((content, index) => ({ id: index + 1, content, status: "completed" })), downloadUrl: artifact.downloadUrl,
@@ -195,7 +195,7 @@ test("denial and cancellation cannot re-open approval within the same run", asyn
 
 test("completion stops denied or cancelled investigations and revises only on the user's revision request", async () => {
   const [{ createUser }, store, jobs, { researchContinuationForJob }] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/research-completion"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/agents/research-completion"),
   ]);
   const owner = createUser("research-boundary-owner-" + randomUUID(), "test-password");
   for (const decision of ["deny", "cancel", "revise"]) {

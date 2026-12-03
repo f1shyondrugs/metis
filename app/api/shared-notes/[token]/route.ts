@@ -1,6 +1,6 @@
-import { getSharedNote, getSharedNotePreview, getSharedNoteAccess, noteShareCookieName, noteShareCredential, unlockSharedNote } from "@/lib/note-sharing";
-import { consumeSharePasswordLimit } from "@/lib/share-rate-limit";
-import { requestIsSecure } from "@/lib/request-network";
+import { getSharedNote, getSharedNotePreview, getSharedNoteAccess, noteShareCookieName, noteShareCredential, unlockSharedNote } from "@/server/notebooks/note-sharing";
+import { consumeSharePasswordLimit } from "@/server/auth/share-rate-limit";
+import { requestIsSecure } from "@/server/auth/request-network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

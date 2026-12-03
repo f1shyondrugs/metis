@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { fileResponse } from "@/lib/file-response";
-import { getNote } from "@/lib/shared-context";
-import { resolveNoteFile } from "@/lib/note-attachments";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { fileResponse } from "@/server/workspaces/file-response";
+import { getNote } from "@/server/agents/shared-context";
+import { resolveNoteFile } from "@/server/notebooks/note-attachments";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

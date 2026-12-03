@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { AdminToolPolicyPanel } from "../components/admin-tool-policy-panel";
-import { isHostToolPolicy, type HostToolPolicy } from "../lib/mcp-core/host-tool-policy.mjs";
+import { AdminToolPolicyPanel } from "../features/settings/sections/admin-tool-policy-panel";
+import { isHostToolPolicy, type HostToolPolicy } from "../packages/mcp-gateway/src/policy/host-tool-policy.mjs";
 
 let saved: HostToolPolicy = { revision: 0, rules: { terminal: "inherit", files: "inherit" } };
 const fail = new URLSearchParams(location.search).get("scenario") === "conflict";

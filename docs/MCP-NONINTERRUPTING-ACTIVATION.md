@@ -4,7 +4,7 @@ Inspected 2026-11-12 without reading credential configuration. No service change
 
 ## Observed topology and limits
 
-- `metis-ai-mcp.service` runs `run-service.sh lib/mcp-core/gateway-core.mjs`; observed PID 699 binds loopback port **8798** (allowlisted process environment inspection).
+- `metis-ai-mcp.service` runs `run-service.sh packages/mcp-gateway/src/dispatch/gateway-core.mjs`; observed PID 699 binds loopback port **8798** (allowlisted process environment inspection).
 - Port 8787 is an unrelated Python Discord activity proxy, not a standby MCP gateway. Do not use it.
 - `run-service.sh` sources the application .env before launching Node. A shell-level MCP_PORT override before calling this wrapper can be overwritten. Apply overrides **after** environment loading.
 - Gateway core lines 4181–4256 keep transport sessions and credential fingerprints in process-local Maps; SIGTERM/SIGINT exit immediately. No transferable session store, drain API, or hot module activation was found.

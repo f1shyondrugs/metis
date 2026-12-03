@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
-import type { SharedNote } from "../lib/store";
+import type { SharedNote } from "../server/db/store";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -15,7 +15,7 @@ after(() => rmSync(root, { recursive: true, force: true }));
 const revisionOf = (note: SharedNote) => createHash("sha256").update(JSON.stringify([note.id, note.version, note.updatedAt, note.title, note.content])).digest("hex");
 
 const loaded = Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/shared-context"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/agents/shared-context"),
   import("../app/api/chats/[id]/share/route"), import("../app/api/share/route"),
 ]);
 
@@ -177,7 +177,7 @@ test("a share is bounded to six selected notes without truncating the others", a
 
 test("project notes and project chat publication are not added to the personal-note allowlist", async () => {
   const { owner, create, pin, patch, db, get } = await setup("projects");
-  const { createProject } = await import("../lib/projects");
+  const { createProject } = await import("../server/projects/projects");
   const project = createProject({ ownerId: owner.id, name: "Synthetic team" });
   const teamNote = create("Project page", "Never public", { projectId: project.id });
   const personal = create("Personal page", "Never shared by project chat");

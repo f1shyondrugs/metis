@@ -4,14 +4,14 @@ import {mkdtempSync, rmSync, readdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import {MAX_INLINE_IMAGE_BYTES} from "../lib/upload-limits";
-import {withImageFraming} from "../lib/image-framing";
+import {MAX_INLINE_IMAGE_BYTES} from "../shared/attachments/upload-limits";
+import {withImageFraming} from "../shared/attachments/image-framing";
 const root = mkdtempSync(path.join(tmpdir(), "metis-profile-banner-"));
 Object.assign(process.env, {CHAT_DATA_DIR:root, CHAT_DB_PATH:path.join(root,"test.sqlite"), AI_CHAT_ROOT:root, AGENT_CWD:root});
-after(async()=>{(await import("../lib/sqlite")).getDatabase().close();rmSync(root,{recursive:true,force:true});});
+after(async()=>{(await import("../server/db/sqlite")).getDatabase().close();rmSync(root,{recursive:true,force:true});});
 const base={displayName:"Banner test",bio:"",avatar:null,links:[],sharing:false,shareActivity:false};
 async function owner(name:string) {
-  const auth=await import("../lib/auth");
+  const auth=await import("../server/auth/auth");
   const user=auth.createUser(name,"banner-fixture-password");
   return {...user,token:auth.authenticateUser(name,"banner-fixture-password")!.token};
 }
@@ -32,12 +32,12 @@ test("upload authenticates, preserves original bytes, and isolates unpublished b
   assert.equal((await image(banner)).status,404);assert.equal((await image(banner,other.token)).status,404);
   const saved=await image(banner,user.token);assert.equal(saved.headers.get("content-type"),"image/png");
   assert.deepEqual(Buffer.from(await saved.arrayBuffer()),bytes);
-  const {saveAccountProfile}=await import("../lib/account-profile");
+  const {saveAccountProfile}=await import("../server/account/account-profile");
   assert.throws(()=>saveAccountProfile(other.id,{...base,banner}));
 });
 test("fit and crop persist, legacy saves retain the banner, public access rechecks revocation",async()=>{
   const user=await owner("banner-persistence"),{PUT}=await import("../app/api/profile/banner/route");
-  const {saveAccountProfile,getAccountProfile,getSharedProfile}=await import("../lib/account-profile");
+  const {saveAccountProfile,getAccountProfile,getSharedProfile}=await import("../server/account/account-profile");
   const {banner}=await (await PUT(upload(await png(),user.token))).json();
   const modes=[{mode:"fit" as const},{mode:"crop" as const,area:{x:10,y:20,width:70,height:35}},{mode:"fit" as const,bannerStyle:"fade" as const},{mode:"crop" as const,area:{x:10,y:20,width:70,height:35},bannerStyle:"fade" as const}];
   for(const mode of modes) {
@@ -59,7 +59,7 @@ test("fit and crop persist, legacy saves retain the banner, public access rechec
 });
 test("replacement retains saved banner until profile save and cleans discarded drafts",async()=>{
   const user=await owner("banner-replace"),{PUT}=await import("../app/api/profile/banner/route");
-  const {saveAccountProfile}=await import("../lib/account-profile");
+  const {saveAccountProfile}=await import("../server/account/account-profile");
   const bytes=await png();
   const first=(await (await PUT(upload(bytes,user.token))).json()).banner;
   saveAccountProfile(user.id,{...base,banner:first});
@@ -80,7 +80,7 @@ test("GIF banners preserve animation bytes",async()=>{
 });
 test("invalid types, spoofed content, malformed framing and oversized streams are rejected",async()=>{
   const user=await owner("banner-invalid"),{PUT}=await import("../app/api/profile/banner/route");
-  const {saveAccountProfile}=await import("../lib/account-profile");
+  const {saveAccountProfile}=await import("../server/account/account-profile");
   const count=()=>readdirSync(path.join(root,"profile-banners")).length,before=count();
   assert.equal((await PUT(upload(await png(),user.token,"image/svg+xml"))).status,415);
   assert.equal((await PUT(upload(await png(),user.token,"image/gif"))).status,400);

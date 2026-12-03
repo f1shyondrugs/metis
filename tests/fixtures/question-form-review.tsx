@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
-import { QuestionForm } from "@/components/question-form";
-import { Markdown } from "@/components/markdown";
-import { Button } from "@/components/ui/button";
-import { normalizeAskUserInput, initialQuestionAnswers, questionSummary, type AgentQuestion, type AskUserInput, type QuestionAnswers } from "@/lib/question-contract";
+import { QuestionForm } from "@/features/chat/transcript/question-form";
+import { Markdown } from "@/shared/editor/markdown";
+import { Button } from "@/shared/ui/button";
+import { normalizeAskUserInput, initialQuestionAnswers, questionSummary, type AgentQuestion, type AskUserInput, type QuestionAnswers } from "@/features/chat/transcript/question-contract";
 const monitor: AskUserInput = {
   title: "Eine wichtige Frage habe ich noch",
   description: "Welche Bildwiederholraten haben die beiden Monitore an deiner RTX 4060 Ti?",

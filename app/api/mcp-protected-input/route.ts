@@ -1,9 +1,9 @@
-import {getAuthenticatedUserId} from "@/lib/auth";
-import {getPendingQuestion} from "@/lib/db-questions";
-import {getJob} from "@/lib/db-jobs";
-import {getChat} from "@/lib/db-store";
-import {browserLoginSameOrigin} from "@/lib/browser-login-client";
-import {fillMcpInput} from "@/lib/mcp-protected-input";
+import {getAuthenticatedUserId} from "@/server/auth/auth";
+import {getPendingQuestion} from "@/server/db/db-questions";
+import {getJob} from "@/server/db/db-jobs";
+import {getChat} from "@/server/db/db-store";
+import {browserLoginSameOrigin} from "@/server/workspaces/browser-login-client";
+import {fillMcpInput} from "@/server/runtime/mcp-protected-input";
 import {z} from "zod";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

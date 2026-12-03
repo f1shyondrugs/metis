@@ -1,3 +1,4 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -25,9 +26,9 @@ test("logo assets contain outlines without font or external resource dependencie
 });
 
 test("sidebar and favicon use the vector assets with theme-aware color and accessible name", () => {
-  const shell = readFileSync(path.join(root, "components/app-shell.tsx"), "utf8");
+  const shell = readShellSource();
   const layout = readFileSync(path.join(root, "app/layout.tsx"), "utf8");
-  const css = readFileSync(path.join(root, "app/globals.css"), "utf8");
+  const css = readFileSync(path.join(root, "features/app-shell/shell-layout.css"), "utf8");
   assert.match(shell, /role="img" aria-label="Metis" className="metis-wordmark/);
   assert.match(css, /mask: url\("\/metis-wordmark.svg"\)/);
   assert.match(css, /background-color: currentColor/);

@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { listRunEvents } from "@/lib/db-jobs";
-import { canAccessChat } from "@/lib/project-access";
-import { captureApiError } from "@/lib/error-logs";
-import { runtimeEventFromRunEvent, type DurableRunEvent } from "@/lib/runtime/from-run-event";
-import { encodeRuntimeSseEvent, SSE_HEADERS } from "@/lib/sse";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { listRunEvents } from "@/server/db/db-jobs";
+import { canAccessChat } from "@/server/projects/project-access";
+import { captureApiError } from "@/server/runtime/error-logs";
+import { runtimeEventFromRunEvent, type DurableRunEvent } from "@/server/runtime/from-run-event";
+import { encodeRuntimeSseEvent, SSE_HEADERS } from "@/server/chats/sse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

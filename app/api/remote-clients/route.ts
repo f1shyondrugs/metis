@@ -1,11 +1,11 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   createEnrollmentToken,
   getGlobalRemoteAllowlist,
   listRemoteAudit,
   listRemoteClients,
-} from "@/lib/remote-clients";
-import { latestWindowsInstallerUrl, remoteDesktopDownloads } from "@/lib/remote-client-release";
+} from "@/server/devices/remote-clients";
+import { latestWindowsInstallerUrl, remoteDesktopDownloads } from "@/server/devices/remote-client-release";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

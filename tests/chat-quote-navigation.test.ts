@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findQuoteMatches } from "../lib/chat-quote-navigation";
+import { findQuoteMatches } from "../features/chat/transcript/chat-quote-navigation";
 
 test("locates a quote across inline markdown and block boundaries using real offsets", () => {
   const spans = [{ text: "Before: " }, { text: "quoted word" }, { text: "\tword" }, { text: "Last paragraph.", breakBefore: true }];

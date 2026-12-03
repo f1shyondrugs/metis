@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TaskListInput } from "../components/task-list-input";
-import { researchPlanForm, RESEARCH_WORKFLOW_TOOLS } from "../lib/mcp-core/research-workflow.mjs";
-import { normalizeAskUserInput, normalizeStoredQuestions, initialQuestionAnswers, normalizeQuestionAnswers, questionSummary, restoreQuestionDraft } from "../lib/question-contract";
+import { TaskListInput } from "../shared/forms/task-list-input";
+import { researchPlanForm, RESEARCH_WORKFLOW_TOOLS } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
+import { normalizeAskUserInput, normalizeStoredQuestions, initialQuestionAnswers, normalizeQuestionAnswers, questionSummary, restoreQuestionDraft } from "../features/chat/transcript/question-contract";
 Object.assign(globalThis, { React });
 
 function fixture() {

@@ -1,8 +1,8 @@
 /** Actual component in the Metis browser; synthetic telemetry, no live data changes. */
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ServerMonitorView } from "../components/server-monitor";
-import type { ServerMetric } from "../lib/server-metrics-history";
+import { ServerMonitorView } from "../features/settings/sections/server-monitor";
+import type { ServerMetric } from "../shared/contracts/server-metrics-history";
 const now=Date.now(),host=document.createElement("main"),report=document.createElement("pre");
 host.style.cssText="max-width:760px;margin:0 auto;padding:16px";report.style.cssText="padding:16px;white-space:pre-wrap;font-size:12px";
 document.body.append(host,report);

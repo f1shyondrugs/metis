@@ -5,15 +5,15 @@ import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 Object.assign(globalThis,{React});
 createRequire(import.meta.url).extensions[".css"]=()=>{};
-let CanvasWorkspaceCard:typeof import("../components/canvas-workspace-card").CanvasWorkspaceCard;
-let PlanWorkspaceCard:typeof import("../components/plan-workspace-card").PlanWorkspaceCard;
-before(async()=>{({CanvasWorkspaceCard}=await import("../components/canvas-workspace-card"));({PlanWorkspaceCard}=await import("../components/plan-workspace-card"));});
-import {OverlayCloseButton} from "../components/ui/overlay-close-button";
-import {LoadError} from "../components/load-error";
-import {AutomationCard} from "../components/automation-card";
-import {CalendarEventCard} from "../components/calendar/calendar-event-card";
-import {PublicMarkdownContext} from "../components/public-markdown-context";
-import {visibleSettingsTabs,settingsSearchEntries} from "../lib/settings-navigation";
+let CanvasWorkspaceCard:typeof import("../features/workspace/canvas-workspace-card").CanvasWorkspaceCard;
+let PlanWorkspaceCard:typeof import("../features/workspace/plan-workspace-card").PlanWorkspaceCard;
+before(async()=>{({CanvasWorkspaceCard}=await import("../features/workspace/canvas-workspace-card"));({PlanWorkspaceCard}=await import("../features/workspace/plan-workspace-card"));});
+import {OverlayCloseButton} from "../shared/ui/overlay-close-button";
+import {LoadError} from "../shared/ui/load-error";
+import {AutomationCard} from "../features/automations/automation-card";
+import {CalendarEventCard} from "../shared/references/calendar-event-card";
+import {PublicMarkdownContext} from "../shared/sharing/public-markdown-context";
+import {visibleSettingsTabs,settingsSearchEntries} from "../features/settings/navigation/settings-navigation";
 
 test("workspace cards keep complete titles, have one open action and do not expose technical links",()=>{
   const title="A complete title with a very long project name",content="# Kept text\n\nAn original paragraph.";

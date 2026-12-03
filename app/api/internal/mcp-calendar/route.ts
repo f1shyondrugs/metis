@@ -1,11 +1,11 @@
-import {getChat} from "@/lib/db-store";
-import {getJob} from "@/lib/db-jobs";
-import {internalRunLeaseAuthorized} from "@/lib/internal-run-lease";
-import {bearerTokenMatches} from "@/lib/security";
-import {calendarResponse,calendarFailure,calendarBody} from "@/lib/calendar/http";
-import {listCalendars,listCalendarEvents,getCalendarEvent,saveCalendarEvent,deleteCalendarEvent} from "@/lib/calendar/store";
-import {listConnections} from "@/lib/calendar/connections";
-import {CalendarError} from "@/lib/calendar/types";
+import {getChat} from "@/server/db/db-store";
+import {getJob} from "@/server/db/db-jobs";
+import {internalRunLeaseAuthorized} from "@/server/runtime/internal-run-lease";
+import {bearerTokenMatches} from "@/server/auth/security";
+import {calendarResponse,calendarFailure,calendarBody} from "@/server/calendar/http";
+import {listCalendars,listCalendarEvents,getCalendarEvent,saveCalendarEvent,deleteCalendarEvent} from "@/server/calendar/store";
+import {listConnections} from "@/server/calendar/connections";
+import {CalendarError} from "@/shared/contracts/calendar/types";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function POST(req:Request){
  if(!bearerTokenMatches(req,process.env.MCP_BEARER_TOKEN))return calendarResponse({error:"Unauthorized"},401);

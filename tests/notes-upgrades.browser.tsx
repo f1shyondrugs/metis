@@ -2,7 +2,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import type {Editor} from "@tiptap/core";
-import {NotesWorkspace} from "../components/notes/notes-workspace";
+import {NotesWorkspace} from "../features/notebooks/notes-workspace";
 Object.assign(globalThis,{React});
 document.body.style.cssText="margin:0;background:#141414;color:#eee;font:14px system-ui";
 document.documentElement.style.cssText="--background:#141414;--foreground:#eee;--muted:#252525;--muted-foreground:#aaa;--border:#444;--popover:#242424;--popover-foreground:#eee;--primary:#ddd;--ring:#aaa;--card:#141414;--accent:#2b2b2b;--secondary:#252525";

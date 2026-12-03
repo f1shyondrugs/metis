@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flushNoteEditors, registerNoteEditorFlush } from "../lib/note-editor-lifecycle";
+import { flushNoteEditors, registerNoteEditorFlush } from "../features/notebooks/note-editor-lifecycle";
 test("logout waits for editors and preserves sessions when drafts cannot save", async () => {
   let resolve!: (value: boolean) => void;
   const unregister = registerNoteEditorFlush(() => new Promise<boolean>(done => { resolve = done; }));

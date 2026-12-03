@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { resolveActionApproval } from "@/lib/remote-approval-flow";
-import { getPendingApprovalForChat } from "@/lib/db-approvals";
-import { queueUserInputResume, releaseUserInputWait } from "@/lib/db-jobs";
-import { getChat, updateChat } from "@/lib/db-store";
-import { isHostApprovalScope } from "@/lib/mcp-core/host-tool-approval.mjs";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { resolveActionApproval } from "@/server/devices/remote-approval-flow";
+import { getPendingApprovalForChat } from "@/server/db/db-approvals";
+import { queueUserInputResume, releaseUserInputWait } from "@/server/db/db-jobs";
+import { getChat, updateChat } from "@/server/db/db-store";
+import { isHostApprovalScope } from "@/packages/mcp-gateway/src/policy/host-tool-approval.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

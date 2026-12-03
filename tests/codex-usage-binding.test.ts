@@ -8,12 +8,12 @@ process.env.CHAT_DATA_DIR=data;
 process.env.CHAT_DB_PATH=path.join(data,"chat.sqlite");
 process.env.AI_CHAT_ROOT=data;
 process.env.AGENT_CWD=data;
-after(async()=>{const {getDatabase}=await import("../lib/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
+after(async()=>{const {getDatabase}=await import("../server/db/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
 
 test("cumulative baselines survive same-cursor updates and reset when the native thread changes", async()=>{
-  const {createUser}=await import("../lib/auth");
-  const {createChat}=await import("../lib/db-store");
-  const {updateProviderSessionBinding}=await import("../lib/providers/session-bindings");
+  const {createUser}=await import("../server/auth/auth");
+  const {createChat}=await import("../server/db/db-store");
+  const {updateProviderSessionBinding}=await import("../server/providers/session-bindings");
   const owner=createUser("baseline-fixture","synthetic-password-123");
   const chat=createChat("baseline fixture",undefined,owner.id);
   const base={chatId:chat.id,ownerId:owner.id,execution:"codex-sdk" as const,connectionId:"conn-one",contextOwner:"native" as const,promoteCursor:true};

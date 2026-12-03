@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { IssueError } from "@/lib/issues";
-import { logError } from "@/lib/error-logs";
-import { featureFlags } from "@/lib/feature-flags";
-import { getGlobalModelSettings } from "@/lib/db-store";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { IssueError } from "@/server/notebooks/issues";
+import { logError } from "@/server/runtime/error-logs";
+import { featureFlags } from "@/server/settings/feature-flags";
+import { getGlobalModelSettings } from "@/server/db/db-store";
 export const issueHeaders={"Cache-Control":"private, no-store"};
 export async function issueUser(req:Request) {
   const userId=await getAuthenticatedUserId(req);

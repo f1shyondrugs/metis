@@ -1,10 +1,10 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { canAccessChat } from "@/lib/project-access";
-import { ensureChatPage } from "@/lib/chat-page-loader";
-import { getDatabase } from "@/lib/sqlite";
-import { readMessageEvents } from "@/lib/chat-page-store";
-import { compactChatPageMessages } from "@/lib/chat-page-payload";
-import type { ChatMessage } from "@/lib/store";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { canAccessChat } from "@/server/projects/project-access";
+import { ensureChatPage } from "@/server/chats/chat-page-loader";
+import { getDatabase } from "@/server/db/sqlite";
+import { readMessageEvents } from "@/server/chats/chat-page-store";
+import { compactChatPageMessages } from "@/server/chats/chat-page-payload";
+import type { ChatMessage } from "@/server/db/store";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}) {

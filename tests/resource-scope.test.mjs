@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {spawn, execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
-import {resourceScopePlan, signalResourceScope} from "../lib/mcp-core/resource-scope.mjs";
+import {resourceScopePlan, signalResourceScope} from "../packages/mcp-gateway/src/dispatch/resource-scope.mjs";
 
 const options={cwd:"/tmp",env:{PATH:"/usr/bin:/bin",SYNTHETIC_VALUE:"test-only"},stdio:["pipe","pipe","pipe"]};
 const fixture={platform:"linux",systemd:true,uid:0,config:{},memory:32*1024**3,id:"synthetic"};

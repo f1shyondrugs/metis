@@ -6,7 +6,7 @@ import {
   initializeRequestNetwork, stampRequestNetwork, requestClientAddress,
   socketClientAddress, socketRequestProtocol, isTrustedProxy,
   browserStreamOriginAllowed, requestIsSecure,
-} from "../lib/request-network";
+} from "../server/auth/request-network";
 
 const previousTrust = process.env.AI_CHAT_TRUSTED_PROXIES;
 const previousPublic = process.env.AI_CHAT_PUBLIC_URL;

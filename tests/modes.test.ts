@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allModes, modeById, normalizeMode } from "../lib/modes";
+import { allModes, modeById, normalizeMode } from "../shared/contracts/modes";
 
 test("built-in modes have the intended permission boundaries", () => {
   const modes = allModes();
   assert.deepEqual(modeById("agent").allowedCategories.sort(), [
     "browser", "memory", "plan", "read", "remote", "subagent", "terminal", "write",
   ]);
-  assert.equal(modes.filter((mode) => mode.id === "gauntlet").length, 1);
-  assert.equal(modeById("gauntlet").builtIn, true);
-  assert.deepEqual(modeById("gauntlet").allowedCategories.sort(), modeById("agent").allowedCategories.sort());
+  assert.deepEqual(modes.map((mode) => mode.id), ["agent", "deep-research", "plan", "ask"]);
   assert.deepEqual(modeById("plan").allowedCategories.sort(), ["browser", "memory", "plan", "read", "subagent"]);
   assert.deepEqual(modeById("ask").allowedCategories.sort(), ["browser", "read"]);
+});
+
+test("retired mode IDs fall back without exposing the old mode or a custom shadow", () => {
+  const agent = modeById("agent");
+  for (const id of ["gauntlet", " Gauntlet "]) {
+    const shadow = { ...agent, id, name: "Custom shadow", builtIn: false, allowedCategories: [] };
+    assert.deepEqual(allModes([shadow]), allModes());
+    assert.deepEqual(modeById(id, [shadow]), agent);
+  }
 });
 
 test("custom mode permissions normalize categories and overrides", () => {

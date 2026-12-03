@@ -1,16 +1,17 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { mergeQueuedFollowUps } from "../lib/composer-send";
-import { saveQueuedFollowUps, updateChatQueue } from "../lib/queue-client";
+import { mergeQueuedFollowUps } from "../features/chat/composer/composer-send";
+import * as queueClient from "../features/chat/queue/queue-client";
 
-const file = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const file = ts.createSourceFile("app-shell.tsx", readShellFixtureSource() + readFileSync("features/chat/composer/attachment-surfaces.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = ["queueCurrentMessage", "persistQueuedFollowUps", "applyServerQueuedMessages", "clearPendingFiles", "completedPendingUpload"];
 const handlers: string[] = [];
 function visit(node: ts.Node) {
-  if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? "")) handlers.push(node.getText(file));
+  if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? "")) handlers.push(node.getText(file).replace(/^export /, ""));
   ts.forEachChild(node, visit);
 }
 visit(file);
@@ -35,7 +36,7 @@ function fixture() {
     setInputGuarded: () => { cleared++; }, setComposerFullscreen: () => {}, setComposerSyncNonce: () => {}, setReferenceText: () => {},
     setReferences: () => {}, setRestoredAttachments: () => {},
     fileInputRef: { current: null }, toast: { error: (s: string) => errors.push(s) },
-    mergeQueuedFollowUps, saveQueuedFollowUps, updateChatQueue,
+    mergeQueuedFollowUps, ...queueClient,
   };
   const methods = vm.runInNewContext(js + "; ({queueCurrentMessage, persistQueuedFollowUps, applyServerQueuedMessages})", context);
   return { context, saved, errors, queue: () => queue, cleared: () => cleared, ...methods };

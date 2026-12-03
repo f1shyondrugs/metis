@@ -1,6 +1,6 @@
-import { createAccount } from "@/lib/accounts";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { isHostAdmin } from "@/lib/user-access";
+import { createAccount } from "@/server/auth/accounts";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 

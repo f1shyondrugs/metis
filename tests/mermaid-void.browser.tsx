@@ -2,9 +2,9 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
-import { MermaidDiagram } from "../components/mermaid-diagram";
-import { NotesBlockEditor } from "../components/notes/block-editor";
-import { EditableMarkdown } from "../components/editable-markdown";
+import { MermaidDiagram } from "../shared/visualization/mermaid-diagram";
+import { NotesBlockEditor } from "../shared/editor/block-editor";
+import { EditableMarkdown } from "../shared/editor/editable-markdown";
 Object.assign(globalThis, { React });
 const code = "flowchart LR\n A[Capture idea] --> B[Notebook]\n B --> C{Ready?}\n C -->|Yes| D[Canvas]\n C -->|Plan| E[Plan]\n E --> F[Build]\n D --> F";
 const fence = String.fromCharCode(96).repeat(3);

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { assistantGalleryImages, prepareAssistantMarkdown } from "../lib/assistant-images";
+import { assistantGalleryImages, prepareAssistantMarkdown } from "../features/devices/assistant-images";
 
 Object.assign(globalThis, { React });
 createRequire(import.meta.url).extensions[".css"] = () => {};
@@ -43,7 +43,7 @@ test("only actual inline image sources are excluded from the bare attachment gal
 });
 
 test("assistant Markdown renders generated, uploaded and external images in text order", async () => {
-  const { StreamingMarkdown } = await import("../components/markdown");
+  const { StreamingMarkdown } = await import("../shared/editor/markdown");
   const content = [
     'Before ![Generated chart](' + generated + ' "Chart title") after.',
     '[![Linked upload][asset]](https://example.com/report)',
@@ -60,7 +60,7 @@ test("assistant Markdown renders generated, uploaded and external images in text
 });
 
 test("assistant flag never widens a public Markdown asset projection", async () => {
-  const { Markdown } = await import("../components/markdown");
+  const { Markdown } = await import("../shared/editor/markdown");
   const projected = "/api/share/attachment?id=shared&name=figure.png";
   const html = renderToStaticMarkup(React.createElement(Markdown, {
     inlineAssistantImages: true,

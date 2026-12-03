@@ -13,11 +13,11 @@ process.env.AI_CHAT_ROOT = dataDir;
 process.env.CHAT_PASSWORD = "";
 
 const modulesPromise = Promise.all([
-  import("../lib/auth"),
-  import("../lib/db-store"),
-  import("../lib/db-jobs"),
-  import("../lib/db-questions"),
-  import("../lib/shared-context"),
+  import("../server/auth/auth"),
+  import("../server/db/db-store"),
+  import("../server/db/db-jobs"),
+  import("../server/db/db-questions"),
+  import("../server/agents/shared-context"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 

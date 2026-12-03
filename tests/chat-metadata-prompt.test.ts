@@ -5,8 +5,8 @@ import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chatMetadataPrompt } from "../lib/chat-metadata-prompt";
-import type { AgentJob } from "../lib/jobs";
+import { chatMetadataPrompt } from "../server/chats/chat-metadata-prompt";
+import type { AgentJob } from "../server/chats/jobs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-chat-metadata-"));
@@ -16,9 +16,9 @@ process.env.AI_CHAT_ROOT = dataDir;
 process.env.AGENT_CWD = dataDir;
 
 const modulesPromise = Promise.all([
-  import("../lib/db-store"),
-  import("../lib/providers/prompt-context"),
-  import("../lib/auth"),
+  import("../server/db/db-store"),
+  import("../server/providers/prompt-context"),
+  import("../server/auth/auth"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 let ownerId: string;
@@ -78,9 +78,9 @@ test("actual alternative-provider prompts omit metadata maintenance in incognito
 });
 
 test("Cursor and alternative prompts use the same shared metadata policy", () => {
-  for (const file of ["lib/worker-runner.ts", "lib/providers/prompt-context.ts"]) {
+  for (const file of ["server/runtime/worker-runner.ts", "server/providers/prompt-context.ts"]) {
     const source = readFileSync(path.join(root, file), "utf8");
-    assert.match(source, /import \{ chatMetadataPrompt \} from "@\/lib\/chat-metadata-prompt"/);
+    assert.match(source, /import \{ chatMetadataPrompt \} from "@\/server\/chats\/chat-metadata-prompt"/);
     assert.match(source, /chatMetadataPrompt\(chat,/);
   }
 });

@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { resetMetisData } from "@/lib/metis-reset";
-import { isHostAdmin } from "@/lib/user-access";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { resetMetisData } from "@/server/runtime/metis-reset";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { moveNote, notePageInputFromBody, NoteConflictError, NoteValidationError } from "@/lib/shared-context";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { moveNote, notePageInputFromBody, NoteConflictError, NoteValidationError } from "@/server/agents/shared-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

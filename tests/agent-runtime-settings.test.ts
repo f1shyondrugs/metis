@@ -13,7 +13,7 @@ delete process.env.CHAT_LEGACY_HEADER_AUTH;
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test("runtime settings authenticate, isolate accounts, validate and preserve other preferences", async () => {
-  const [auth, store, api] = await Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../app/api/agent-settings/route")]);
+  const [auth, store, api] = await Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../app/api/agent-settings/route")]);
   const owner = auth.createUser("runtime-preference-owner", "test-password");
   const other = auth.createUser("runtime-preference-other", "test-password");
   const session = auth.authenticateUser(owner.username, "test-password")!;

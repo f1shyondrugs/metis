@@ -17,6 +17,34 @@ directly; there is no global Cursor API-key fallback or configurable base URL.
 Build and run the application with the package manager configured for the
 deployment (`pnpm`).
 
+## Local service ports
+
+Set the app listener with `PORT` (default 3100) and the standard MCP gateway
+listener with `MCP_PORT` (default 8787). Configure `MCP_PUBLIC_URL` only if a
+different advertised origin is needed. A separately managed reverse proxy
+still needs to route to the selected app port.
+
+For local services, set `METIS_SEARCH_PORT` (8888), `METIS_SCRAPER_PORT` (8890)
+and `METIS_CONTEXT_HUB_PORT` (18083). The gateway and app derive loopback
+targets from these values. `MCP_LOCAL_SEARCH_URL`, `MCP_LOCAL_SCRAPER_URL`,
+`MCP_LOCAL_SCRAPER_SEARCH_URL` and `CONTEXT_HUB_URL` deliberately override
+the derived targets; remove old explicit overrides to use port-only settings.
+Search and Context Hub deployments outside this repo still have to listen on
+the configured ports.
+
+For the dedicated scraper unit, the operator runs
+`node scripts/render-scraper-network-env.mjs /path/to/.env` and installs the
+output as the root-owned `/etc/metis-scraper/network.env` before restarting
+that unit in a maintenance window. The renderer exports **only** the validated
+IPv4 loopback host and port. Never point the scraper's EnvironmentFile at the
+full app .env. Regenerate the allowlist when changing the scraper settings.
+
+Dedicated A/B/ingress deployments have their own operator-approved port
+admission and health checks. Do not equate changing the app .env with a live
+port migration: update the matching enrolled reverse-proxy upstream and check
+the selected MCP endpoint first. Protected credential and console services
+use Unix sockets, not TCP ports.
+
 ## MCP gateway
 
 The gateway module is `packages/mcp-gateway/`.
@@ -135,7 +163,12 @@ and access by others are not allowed at the workspace root. Effective access
 to another mapped workspace or Metis service data is still checked separately.
 Unsafe nonadmin mappings reject creation, updates and execution. Other Unix
 platforms still require a private workspace; Windows nonadmin runs fail closed.
-An app role alone does not provide an OS sandbox.
+An app role alone does not provide an OS sandbox. On native Linux, ordinary
+agent file/command tools and the local text file editor use the mapped OS
+identity's access. The workspace is the default working directory, not a file
+permission grant. Set it to a dedicated directory rather than `/` so relative
+outputs land there. Docker and development sandboxes, file sharing/downloads,
+and other separately scoped features keep their own boundaries.
 
 Use `pnpm start`/`tsx server.mjs` for socket identity and WebSockets. Direct
 `next dev`/`next start` cannot provide authenticated socket metadata and use a

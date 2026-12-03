@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   resolveClaudeAgentContextWindow,
   resolveClaudeAgentModelId,
-} from "../lib/providers/claude-context";
+} from "../server/providers/claude-context";
 
 test("Claude Code 1M context uses the official [1m] model variant", () => {
   assert.equal(resolveClaudeAgentModelId("claude-opus-5", [{ id: "context", value: "1m" }]), "claude-opus-5[1m]");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEditorValueSync } from "../lib/editor-value-sync";
+import { createEditorValueSync } from "../shared/editor/editor-value-sync";
 
 test("delayed local echoes never overwrite newer live input",()=>{
  const sync=createEditorValueSync("saved");

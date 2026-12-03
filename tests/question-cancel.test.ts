@@ -6,7 +6,7 @@ import test from "node:test";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-question-cancel-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,MCP_BEARER_TOKEN:"cancel-test-token"});
 test.after(()=>rmSync(root,{recursive:true,force:true}));
-const loaded=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/db-jobs"),import("../lib/db-questions"),import("../app/api/chat/answer/route"),import("../app/api/internal/mcp-question/route"),import("../lib/user-question-wait")]);
+const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/db-questions"),import("../app/api/chat/answer/route"),import("../app/api/internal/mcp-question/route"),import("../server/agents/user-question-wait")]);
 async function fixture(){
  const [auth,store,jobs,questions,answer,internal,gate]=await loaded;
  const username=crypto.randomUUID(),owner=auth.createUser(username,"fixture-password"),token=auth.authenticateUser(username,"fixture-password")!.token;

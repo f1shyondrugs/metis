@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anthropicProviderOptionsForSelection, compatibleProviderOptionsForSelection } from "../lib/providers/runner";
+import { anthropicProviderOptionsForSelection, compatibleProviderOptionsForSelection } from "../server/providers/runner";
 
 test("Anthropic 1M beta is sent only for explicit compatible selections", () => {
   assert.deepEqual(

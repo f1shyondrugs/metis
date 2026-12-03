@@ -1,15 +1,15 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { createChatModelSettingsQueue } from "../lib/chat-model-settings";
-import { readClientChatSnapshot, writeClientChatSnapshot } from "../lib/client-chat-cache";
-import { mergeQueuedFollowUps, shouldAcceptRemoteComposerInput } from "../lib/composer-send";
-import { createQueuedVoiceCorrections } from "../lib/voice-dictionary-correction";
-import { removeQueuedFollowUp, saveQueuedFollowUps } from "../lib/queue-client";
+import { createChatModelSettingsQueue } from "../features/chat/session/chat-model-settings";
+import { readClientChatSnapshot, writeClientChatSnapshot } from "../features/chat/session/client-chat-cache";
+import { mergeQueuedFollowUps, shouldAcceptRemoteComposerInput } from "../features/chat/composer/composer-send";
+import { createQueuedVoiceCorrections } from "../features/chat/composer/voice-dictionary-correction";
+import * as queueClient from "../features/chat/queue/queue-client";
 
-const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readShellFixtureSource(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const callbacks: string[] = [];
 const setters = new Set<string>();
 function visit(node: ts.Node) {
@@ -54,7 +54,7 @@ function fixture() {
     offerVoiceDictionaryCorrectionRef: { current: (word: string, ownerId: string, chatId: string) => correctionOffers.push({ word, ownerId, chatId }) },
     stateRef: { current: { chatId: "old", queueChatId: "old", messages: [], loadingChatId: null } },
     removedIdsFor: (id: string) => { if (!removed.has(id)) removed.set(id, new Set()); return removed.get(id); },
-    mergeQueuedFollowUps, shouldAcceptRemoteComposerInput, saveQueuedFollowUps, removeQueuedFollowUp: (options: Parameters<typeof removeQueuedFollowUp>[0]) => removeQueuedFollowUp({ ...options, request: c.fetch }), toast: { error: (message: string) => { throw new Error(message); } },
+    mergeQueuedFollowUps, shouldAcceptRemoteComposerInput, ...queueClient, removeQueuedFollowUp: (options: Parameters<typeof queueClient.removeQueuedFollowUp>[0]) => queueClient.removeQueuedFollowUp({ ...options, request: c.fetch }), toast: { error: (message: string) => { throw new Error(message); } },
     deleteClientChatSnapshot: async () => {},
     acceptServerSnapshot: () => true, clearUnread: () => {},
     normalizeBrowserContext: () => ({ tabs: [], activeTabId: "" }), normalizeRuntimeMode: () => "agent",
@@ -64,7 +64,7 @@ function fixture() {
     chatCacheRef: { current: new Map() }, chatCacheScope: "account",
     chatModelSettingsRef: { current: createChatModelSettingsQueue(async (_chatId, selection) => selection) },
     readClientChatSnapshot: async () => null, writeClientChatSnapshot: async () => {},
-    fetchReadWithRetry: () => new Promise(() => {}), CHAT_MESSAGE_LOAD_LIMIT: 30,
+    readChatPage: () => new Promise(() => {}),
     isMobileChatViewport: () => false, navigateChat: () => {}, persistActiveSnapshot: () => {},
     fetch: async (url: string, options: any) => { saved.push({ url, body: JSON.parse(options.body) }); return Response.json({}); },
     setActiveChatId: (id: string) => { state.active = id; c.stateRef.current.chatId = id; },

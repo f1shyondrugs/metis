@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {searchDirectory,knownDirectorySkill} from "../lib/skills-directory";
+import {searchDirectory,knownDirectorySkill} from "../server/skills/skills-directory";
 test("public search validates results, separates equal slugs and caches requests",async()=>{
   const original=globalThis.fetch;let calls=0;
   delete process.env.VERCEL_OIDC_TOKEN;

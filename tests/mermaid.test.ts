@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mermaidSvgDimensions, fitMermaidSvg, isMermaidErrorSvg, isMermaidSource, prepareMermaidSource, wrapBareMermaid } from "../lib/mermaid";
+import { mermaidSvgDimensions, fitMermaidSvg, isMermaidErrorSvg, isMermaidSource, prepareMermaidSource, wrapBareMermaid } from "../shared/visualization/mermaid";
 
 test("mermaid fences and flowchart sources are detected", () => {
   assert.equal(isMermaidSource("mermaid", "flowchart TD\n  a-->b"), true);

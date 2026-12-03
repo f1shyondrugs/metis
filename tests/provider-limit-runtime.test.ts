@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import test, { after, afterEach, before } from "node:test";
-import { providerRateLimit } from "../lib/provider-rate-limit";
-import { waitForSchedulerTick } from "../lib/worker-scheduler";
+import { providerRateLimit } from "../server/providers/provider-rate-limit";
+import { waitForSchedulerTick } from "../server/runtime/worker-scheduler";
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-limit-runtime-"));
 process.env.CHAT_DATA_DIR = dir;
 process.env.CHAT_DB_PATH = path.join(dir, "chat.sqlite");
@@ -13,14 +13,14 @@ process.env.AI_CHAT_ROOT = dir;
 process.env.AI_CHAT_PROVIDER_LIMIT_WAITER = "1";
 process.env.AGENT_CWD = dir;
 for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[key];
-let jobs!: typeof import("../lib/db-jobs");
-let store!: typeof import("../lib/db-store");
-let sqlite!: typeof import("../lib/sqlite");
-let settings!: typeof import("../lib/provider-rate-limit-settings");
-let sessions!: typeof import("../lib/providers/session-bindings");
+let jobs!: typeof import("../server/db/db-jobs");
+let store!: typeof import("../server/db/db-store");
+let sqlite!: typeof import("../server/db/sqlite");
+let settings!: typeof import("../server/providers/provider-rate-limit-settings");
+let sessions!: typeof import("../server/providers/session-bindings");
 before(async () => { [jobs, store, sqlite, settings, sessions] = await Promise.all([
-  import("../lib/db-jobs"), import("../lib/db-store"), import("../lib/sqlite"),
-  import("../lib/provider-rate-limit-settings"), import("../lib/providers/session-bindings"),
+  import("../server/db/db-jobs"), import("../server/db/db-store"), import("../server/db/sqlite"),
+  import("../server/providers/provider-rate-limit-settings"), import("../server/providers/session-bindings"),
 ]); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 afterEach(() => { for (const job of jobs.listJobs()) if (["queued", "running"].includes(job.status)) jobs.updateJob(job.id, { status: "cancelled" }); });
@@ -53,7 +53,7 @@ test("five-hour durable pause frees capacity, survives another process and resum
   assert.ok(store.getChat(f.chat.id)?.queueMessage?.includes(new Date(reset).toISOString()));
   assert.equal(jobs.claimNextJob(), null);
   const child = spawnSync(process.execPath, ["--import", "tsx", "-e",
-    `const {getJob,recoverStaleJobs}=require('./lib/db-jobs.ts'); const j=getJob('${f.job.id}'); if(j.status!=='queued'||j.providerRateLimit.resetAt!=='${new Date(reset).toISOString()}')process.exit(1); recoverStaleJobs(0); console.log('DURABLE_WAIT_RELOADED');`],
+    `const {getJob,recoverStaleJobs}=require('./server/db/db-jobs.ts'); const j=getJob('${f.job.id}'); if(j.status!=='queued'||j.providerRateLimit.resetAt!=='${new Date(reset).toISOString()}')process.exit(1); recoverStaleJobs(0); console.log('DURABLE_WAIT_RELOADED');`],
     { cwd: process.cwd(), env: process.env, encoding: "utf8" });
   assert.equal(child.status, 0, child.stderr);
   assert.match(child.stdout, /DURABLE_WAIT_RELOADED/);

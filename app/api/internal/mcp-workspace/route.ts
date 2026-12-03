@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { getChat, updateChat, type WorkspaceItem } from "@/lib/db-store";
-import { bearerTokenMatches } from "@/lib/security";
-import { getIdempotentResponse, saveIdempotentResponse } from "@/lib/shared-context";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { getJob } from "@/lib/db-jobs";
-import { isResearchReportCanvas, workspaceContentError } from "@/lib/workspace-limits";
+import { getChat, updateChat, type WorkspaceItem } from "@/server/db/db-store";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { getIdempotentResponse, saveIdempotentResponse } from "@/server/agents/shared-context";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { getJob } from "@/server/db/db-jobs";
+import { isResearchReportCanvas, workspaceContentError } from "@/shared/contracts/workspace-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

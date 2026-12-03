@@ -1,5 +1,5 @@
-import {automationIconPatch} from "@/lib/automation-icon";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
+import {automationIconPatch} from "@/server/automations/automation-icon";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
   createAutomation,
   listAutomations,
@@ -7,7 +7,7 @@ import {
   extendedModelParamsPatchFromBody,
   deleteAfterCompletionPatchFromBody,
   type AutomationSchedule,
-} from "@/lib/automations";
+} from "@/server/automations/automations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

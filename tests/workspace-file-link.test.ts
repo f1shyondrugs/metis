@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseWorkspaceFileLink as parse, workspaceFileHref, workspaceFileDirectory } from "../lib/workspace-file-link";
-import { toolContractPrompt } from "../lib/agent-control";
+import { parseWorkspaceFileLink as parse, workspaceFileHref, workspaceFileDirectory } from "../shared/attachments/workspace-file-link";
+import { toolContractPrompt } from "../server/agents/agent-control";
 
 test("legacy absolute file paths keep paths and line/column positions", () => {
   assert.deepEqual(parse("/root/xy"), { path: "/root/xy" });

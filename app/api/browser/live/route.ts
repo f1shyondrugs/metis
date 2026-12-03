@@ -1,6 +1,6 @@
-import { getAuthenticatedUser, isAuthenticated } from "@/lib/auth";
-import { browserEvents, type BrowserEventPayload } from "@/lib/server-browser";
-import { matchesBrowserLiveEvent } from "@/lib/browser-live-filter";
+import { getAuthenticatedUser, isAuthenticated } from "@/server/auth/auth";
+import { browserEvents, type BrowserEventPayload } from "@/server/workspaces/server-browser";
+import { matchesBrowserLiveEvent } from "@/server/workspaces/browser-live-filter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

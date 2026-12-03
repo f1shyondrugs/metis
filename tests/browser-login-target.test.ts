@@ -12,7 +12,7 @@ Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sq
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
 
 test("public return URLs remain visible without exposing another user's trusted login target",async t=>{
-  const {performBrowserAction,getBrowserLoginTarget,closeBrowserSession}=await import("../lib/server-browser");
+  const {performBrowserAction,getBrowserLoginTarget,closeBrowserSession}=await import("../server/workspaces/server-browser");
   const server=http.createServer((req,res)=>{res.setHeader("Content-Type","text/html");res.end(`<form><input type="hidden" name="return_to" value="http://${req.headers.host}/login"><input name="username" value="public-handle"><input type="password" value="FIXTURE-PASSWORD"></form><a href="/public-handle">http://${req.headers.host}/public-handle</a>`);});
   await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   t.after(async()=>{await closeBrowserSession("owner-a","chat-a");await new Promise<void>(resolve=>{server.closeAllConnections();server.close(()=>resolve());});});
@@ -40,7 +40,7 @@ test("the trusted SSO context retains only the last explicitly opened HTTPS entr
   return context;
  });
  t.mock.method(dns,"lookup",async()=>[{address:"8.8.8.8",family:4}] as never);
- const {performBrowserAction,getBrowserLoginContext}=await import("../lib/server-browser");
+ const {performBrowserAction,getBrowserLoginContext}=await import("../server/workspaces/server-browser");
  t.after(async()=>{for(const context of contexts)await context.close();});
  const initial=await performBrowserAction("entry-owner","entry-chat",{action:"select_tab",includeScreenshot:false});
  await pages[0].route("**/*",route=>route.request().url().startsWith("https://entry.test")?
@@ -71,7 +71,7 @@ test("trusted HTTPS target preserves query and fragment while form metadata dist
     return context;
   });
   t.after(async()=>{for(const context of contexts)await context.close();});
-  const {performBrowserAction,getBrowserLoginTarget,collectFormState}=await import("../lib/server-browser");
+  const {performBrowserAction,getBrowserLoginTarget,collectFormState}=await import("../server/workspaces/server-browser");
   // Create the ordinary tab through its existing public action contract. The
   // trusted getter itself never creates sessions for a missing owner or chat.
   const result=await performBrowserAction("https-owner","https-chat",{action:"select_tab",source:"agent",includeScreenshot:false});

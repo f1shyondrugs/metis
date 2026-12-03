@@ -1,7 +1,7 @@
-import fs from "node:fs";import path from "node:path";import http from "node:http";import os from "node:os";import {createRequire} from "node:module";import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../lib/worker-module.mjs";
+import fs from "node:fs";import path from "node:path";import http from "node:http";import os from "node:os";import {createRequire} from "node:module";import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../server/runtime/worker-module.mjs";
 const data=fs.mkdtempSync(path.join(os.tmpdir(),"metis-passkey-ui-"));
 Object.assign(process.env,{AI_CHAT_ROOT:data,CHAT_DATA_DIR:data,CHAT_DB_PATH:path.join(data,"chat.sqlite"),AI_CHAT_INSTALL_DIR:process.cwd(),AI_CHAT_PUBLIC_URL:"http://localhost:3283",AGENT_CWD:data});
-const auth=await importWorkerModule("../lib/auth.ts"),pk=await importWorkerModule("../lib/passkeys.ts"),login=await importWorkerModule("../app/api/auth/route.ts");
+const auth=await importWorkerModule("../auth/auth.ts"),pk=await importWorkerModule("../auth/passkeys.ts"),login=await importWorkerModule("../../app/api/auth/route.ts");
 auth.createUser("synthetic-demo","Synthetic-local-test-only-2026");
 const session=auth.authenticateUser("synthetic-demo","Synthetic-local-test-only-2026");
 const out="data/artifacts/assistant-passkeys-20261112/browser";fs.mkdirSync(out,{recursive:true});

@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { createAccount } from "@/lib/accounts";
+import { createAccount } from "@/server/auth/accounts";
 
 const readline = createInterface({ input, output });
 

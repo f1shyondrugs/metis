@@ -1,4 +1,4 @@
-import { addIssueComment, getIssueDetail } from "@/lib/issues";
+import { addIssueComment, getIssueDetail } from "@/server/notebooks/issues";
 import { issueBody, issueFailure, issueResponse, issueUser } from "../../_shared";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

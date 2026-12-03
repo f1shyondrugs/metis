@@ -1,0 +1,20 @@
+/* Only the selected agent and working teammates glance and blink. */
+.team-agent-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.team-agent-eyes-active {
+  animation: team-agent-glance 7s ease-in-out infinite;
+}
+@keyframes team-agent-glance {
+  0%, 6%, 44%, 100% { transform: translate(0, 0) scaleY(1); }
+  12%, 20% { transform: translate(3.5px, -1.5px) scaleY(1); }
+  28%, 36% { transform: translate(-3px, 1px) scaleY(1); }
+  48%, 52% { transform: translate(0, 0) scaleY(1); }
+  50% { transform: translate(0, 0) scaleY(0.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-agent-eyes-active { animation: none; transform: none; }
+}
+
+

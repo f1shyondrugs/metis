@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMarkdownFile } from "../lib/markdown-file";
-import { effectiveFileMime, fileViewKind } from "../lib/file-types";
+import { isMarkdownFile } from "../shared/attachments/markdown-file";
+import { effectiveFileMime, fileViewKind } from "../shared/attachments/file-types";
 
 test("Markdown file identity accepts case-insensitive extensions and explicit MIME parameters", () => {
   for (const [path, mime] of [

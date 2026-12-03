@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { initializeChatVersionIndexes, readChatVersion } from "../lib/chat-version-index";
+import { initializeChatVersionIndexes, readChatVersion } from "../server/chats/chat-version-index";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-targeted-reads-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AI_CHAT_ROOT: dir });
-const loaded = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"), import("../lib/chat-memory-view"), import("../lib/db-questions"), import("../app/api/chat/answer/route")]);
+const loaded = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"), import("../server/chats/chat-memory-view"), import("../server/db/db-questions"), import("../app/api/chat/answer/route")]);
 let modules: Awaited<typeof loaded>;
 before(async () => { modules = await loaded; });
 after(() => rmSync(dir, { recursive: true, force: true }));

@@ -8,7 +8,7 @@ Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sq
 delete process.env.AI_CHAT_JOB_ID; delete process.env.AI_CHAT_WORKER_ID; delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 after(()=>rmSync(dir,{recursive:true,force:true}));
 test("team GET always returns owned JSON or an explicit JSON error",async t=>{
- const [api,auth,projects,sqlite]=await Promise.all([import("../app/api/projects/[id]/agents/route"),import("../lib/auth"),import("../lib/projects"),import("../lib/sqlite")]);
+ const [api,auth,projects,sqlite]=await Promise.all([import("../app/api/projects/[id]/agents/route"),import("../server/auth/auth"),import("../server/projects/projects"),import("../server/db/sqlite")]);
  const owner=auth.createUser("team-read-owner","test-password"),other=auth.createUser("team-read-other","test-password");
  const cookie="ai_chat_auth="+auth.authenticateUser("team-read-owner","test-password")!.token;
  const otherCookie="ai_chat_auth="+auth.authenticateUser("team-read-other","test-password")!.token;

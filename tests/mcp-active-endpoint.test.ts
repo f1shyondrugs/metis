@@ -3,7 +3,7 @@ import test from "node:test";
 import {mkdtempSync,writeFileSync,rmSync,chmodSync} from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import {activeMcpEndpoint} from "../lib/mcp-active-endpoint";
+import {activeMcpEndpoint} from "../server/runtime/mcp-active-endpoint";
 test("new connection routing accepts only protected loopback config and preserves existing values",()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),"metis-mcp-active-")),file=path.join(root,"active-endpoint.json"),fallback="http://127.0.0.1:8798";
  try{

@@ -1,0 +1,30 @@
+/** Current in-memory chat view mirrored for async callbacks, not a second store. */
+export type ChatSessionSnapshotState = {
+  chatId: string | null;
+  incognito: boolean;
+  queueChatId: string | null;
+  loadingChatId: string | null;
+  messages: import("@/shared/contracts/chat-client").Msg[];
+  chatTitle: string;
+  agentId: string | undefined;
+  modelId: string;
+  defaultModelId: string;
+  defaultModelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
+  modelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
+  modeId: string;
+  queuedMessages: import("@/shared/contracts/chat-client").QueuedMessage[];
+  workspaces: import("@/server/db/store").WorkspaceItem[];
+  browserTabs: import("@/shared/contracts/chat-client").BrowserTab[];
+  activeBrowserTabId: string;
+  remoteTerminalCwd: string;
+  remoteFileCwd: string;
+  terminalTabs: import("@/shared/contracts/chat-client").TerminalTab[];
+  activeTerminalTabId: string | null;
+  workspaceTab: NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>;
+  activeWorkspaceId: string | null;
+  workspaceOpen: boolean;
+  workspaceWidth: number;
+  messageOffset: number;
+  hasEarlierMessages: boolean;
+  input: string;
+};

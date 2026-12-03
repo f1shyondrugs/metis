@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { desktopShortcutFromEvent, desktopShortcutLabel } from "../lib/desktop-shortcuts";
-import { searchSettings, settingsSearchEntries, visibleSettingsTabs } from "../lib/settings-navigation";
-import { desktopCaptureContext, type DesktopCapture } from "../lib/desktop-assistant";
-import { partsFromFlat } from "../lib/chat-message-parts";
+import { desktopShortcutFromEvent, desktopShortcutLabel } from "../features/devices/desktop-shortcuts";
+import { searchSettings, settingsSearchEntries, visibleSettingsTabs } from "../features/settings/navigation/settings-navigation";
+import { desktopCaptureContext, type DesktopCapture } from "../features/devices/desktop-assistant";
+import { partsFromFlat } from "../features/chat/transcript/chat-message-parts";
 test("shared chat fallback retains canonical tool identity, deferred payload links and actual status",()=>{
   const parts=partsFromFlat({content:"Answer",thinking:"Reasoning",tools:[
     {id:"one",name:"execute_command",status:"running",inputUrl:"/api/tool/input",source:"mcp"},
@@ -14,7 +14,7 @@ test("shared chat fallback retains canonical tool identity, deferred payload lin
   const tool=parts.find(p=>p.type==="tool")!;
   assert.equal(tool.id,"one");assert.equal(tool.status,"completed");assert.equal(tool.inputUrl,"/api/tool/input");assert.equal(tool.resultUrl,"/api/tool/result");
 });
-import { latestClientModelSelection, rememberClientModelSelection, MODEL_STORAGE_KEY, PARAMS_STORAGE_KEY } from "../lib/client-model-selection";
+import { latestClientModelSelection, rememberClientModelSelection, MODEL_STORAGE_KEY, PARAMS_STORAGE_KEY } from "../shared/model-picker/client-model-selection";
 const availableModels=[
   {id:"first/account/model",displayName:"First",parameters:[],defaultParams:[]},
   {id:"recent/account/model",displayName:"Recent",legacyIds:["old/recent"],parameters:[{id:"effort",values:[{value:"high"},{value:"low"}]}],defaultParams:[{id:"effort",value:"low"}]},
@@ -40,13 +40,13 @@ test("run status endpoint returns the submitted job's terminal state without exp
   const {mkdtempSync,rmSync}=await import("node:fs");const os=await import("node:os");const path=await import("node:path");const {createHash}=await import("node:crypto");
   const root=mkdtempSync(path.join(os.tmpdir(),"metis-assistant-run-"));
   Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,METIS_AI_BOOTSTRAP_PASSWORD:""});
-  const {getDatabase}=await import("../lib/sqlite");const db=getDatabase();
+  const {getDatabase}=await import("../server/db/sqlite");const db=getDatabase();
   for(const id of ["owner","other"]){
     db.prepare("INSERT INTO users(id,username,password_hash,created_at,is_admin) VALUES(?,?,?,?,?)").run(id,id,"fixture",new Date().toISOString(),0);
     db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run(createHash("sha256").update(id).digest("hex"),id,new Date(Date.now()+60000).toISOString());
   }
   try{
-    const store=await import("../lib/db-store"),jobs=await import("../lib/db-jobs"),api=await import("../app/api/runs/route");
+    const store=await import("../server/db/db-store"),jobs=await import("../server/db/db-jobs"),api=await import("../app/api/runs/route");
     const chat=store.createChat("Assistant test",undefined,"owner");
     const job=jobs.enqueueJob({chatId:chat.id,userId:"owner",message:"private fixture payload"});
     jobs.updateJob(job.id,{status:"error",error:"No model selected."});

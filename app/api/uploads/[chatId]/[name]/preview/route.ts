@@ -1,8 +1,8 @@
-import { officePreviewResponse } from "@/lib/office-preview";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getChat } from "@/lib/db-store";
-import { findChatAttachmentForPreview } from "@/lib/chat-attachment-preview-store";
-import { resolveUploadPath } from "@/lib/uploads";
+import { officePreviewResponse } from "@/server/workspaces/office-preview";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getChat } from "@/server/db/db-store";
+import { findChatAttachmentForPreview } from "@/server/chats/chat-attachment-preview-store";
+import { resolveUploadPath } from "@/server/chats/uploads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

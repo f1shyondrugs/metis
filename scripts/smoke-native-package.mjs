@@ -50,7 +50,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,500));
   }
   if(!bootstrapped)throw Error("Packaged cold bootstrap did not finish: "+output);
-  start(["lib/mcp-core/gateway-core.mjs"]);
+  start(["packages/mcp-gateway/cli.mjs"]);
   start(["--import","tsx","worker.ts"]);
   const end=Date.now()+90000;let healthy=false;
   while(Date.now()<end){

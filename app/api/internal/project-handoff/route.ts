@@ -1,9 +1,9 @@
-import { getChat } from "@/lib/db-store";
-import { getJob, updateJob } from "@/lib/db-jobs";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { cancelProjectHandoff, createProjectHandoff, stopProjectAgent, manageProjectAgent, ProjectAgentManagementDenied, getProjectAgentForChat, getProjectHandoff, listProjectAgents, syncProjectHandoffStatuses, TEAM_LIMITS } from "@/lib/project-team";
-import { bearerTokenMatches } from "@/lib/security";
-import { agentRuntimeDeadline, normalizeAgentRuntimeMs } from "@/lib/agent-runtime-policy.mjs";
+import { getChat } from "@/server/db/db-store";
+import { getJob, updateJob } from "@/server/db/db-jobs";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { cancelProjectHandoff, createProjectHandoff, stopProjectAgent, manageProjectAgent, ProjectAgentManagementDenied, getProjectAgentForChat, getProjectHandoff, listProjectAgents, syncProjectHandoffStatuses, TEAM_LIMITS } from "@/server/projects/project-team";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { agentRuntimeDeadline, normalizeAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

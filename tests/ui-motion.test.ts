@@ -1,3 +1,4 @@
+import { readProductStyles } from "./helpers/product-styles";
 import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
@@ -8,11 +9,11 @@ import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
-import rehypeStreamingText from "../lib/rehype-streaming-text";
-import { appendStreamingText, initialStreamingText, STREAM_FADE_MS } from "../lib/streaming-text";
-import { StreamingSpan } from "../components/streaming-text";
-import { AnimatedNumber } from "../components/animated-number";
-import { ChartBoundary } from "../components/chart-boundary";
+import rehypeStreamingText from "../shared/editor/rehype-streaming-text";
+import { appendStreamingText, initialStreamingText, STREAM_FADE_MS } from "../shared/editor/streaming-text";
+import { StreamingSpan } from "../shared/editor/streaming-text-view";
+import { AnimatedNumber } from "../shared/ui/animated-number";
+import { ChartBoundary } from "../shared/visualization/chart-boundary";
 
 // tsx follows this repository's preserved JSX configuration.
 Object.assign(globalThis, { React });
@@ -103,7 +104,7 @@ test("chart failure stays local, recovers on a new selection, and logs the stack
 });
 
 test("motion ends naturally and reduced motion disables tickers, fades and distributions", () => {
-  const css=postcss.parse(readFileSync(new URL("../app/globals.css",import.meta.url),"utf8"));
+  const css=postcss.parse(readProductStyles());
   const overrides=new Map<string,string>();
   css.walkAtRules("media",media=>{
     if(media.params!=="(prefers-reduced-motion: reduce)")return;

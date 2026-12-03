@@ -6,8 +6,8 @@ import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type {BrowserContext,Page} from "playwright";
-import {createBrowserTextRedactor} from "../lib/browser-redaction";
-import {browserInputSecrets,browserUrlSecrets,retainBrowserSecrets} from "../lib/browser-secure-input";
+import {createBrowserTextRedactor} from "../server/workspaces/browser-redaction";
+import {browserInputSecrets,browserUrlSecrets,retainBrowserSecrets} from "../server/workspaces/browser-secure-input";
 import {browserSecretRepresentations} from "../services/browser-login/navigation-policy";
 
 function pageFor(context={} as BrowserContext) {
@@ -70,7 +70,7 @@ test("ordinary browser snapshots and form results preserve profile links but con
   const dir=mkdtempSync(path.join(os.tmpdir(),"metis-profile-redaction-"));
   Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,AI_CHAT_ROOT:dir});
   try {
-    const {collectFrameText,collectFormState}=await import("../lib/server-browser");
+    const {collectFrameText,collectFormState}=await import("../server/workspaces/server-browser");
     const url="https://github.com/public-handle";
     const groups={all:["public-handle","/public-handle","SESSION-TOKEN"],urlSecrets:["SESSION-TOKEN"],credentials:["SESSION-TOKEN"],identities:["public-handle"],navigation:["/public-handle"]};
     const frame={

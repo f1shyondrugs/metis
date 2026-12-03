@@ -1,15 +1,15 @@
 /** Real component geometry regression; run in the Metis in-app browser. */
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
-import {Markdown} from "../components/markdown";
-import {ChartBoard} from "../components/chart-board";
-import {GraphBoard} from "../components/graph-board";
-import {MermaidDiagram} from "../components/mermaid-diagram";
-import {FileEmbed} from "../components/file-embed";
-import {NotesBlockEditor} from "../components/notes/block-editor";
-import {DictationTextarea,FieldDictationContext} from "../components/field-dictation";
-import {HtmlEmbed} from "../components/html-embed";
-import {TooltipProvider} from "../components/ui/tooltip";
+import {Markdown} from "../shared/editor/markdown";
+import {ChartBoard} from "../shared/visualization/chart-board";
+import {GraphBoard} from "../shared/visualization/graph-board";
+import {MermaidDiagram} from "../shared/visualization/mermaid-diagram";
+import {FileEmbed} from "../shared/attachments/file-embed";
+import {NotesBlockEditor} from "../shared/editor/block-editor";
+import {DictationTextarea,FieldDictationContext} from "../shared/forms/field-dictation-view";
+import {HtmlEmbed} from "../shared/forms/html-embed-view";
+import {TooltipProvider} from "../shared/ui/tooltip";
 
 const host=document.createElement("main"),report=document.createElement("pre");
 document.body.append(host,report);host.style.cssText="max-width:900px;margin:16px auto;padding:12px";report.style.cssText="white-space:pre-wrap;padding:12px;font-size:12px";

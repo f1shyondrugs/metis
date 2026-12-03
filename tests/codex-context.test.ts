@@ -7,8 +7,8 @@ import {
   codexCachedContextWindow,
   codexContextFromRollout,
   readCodexThreadContext,
-} from "../lib/providers/codex-context";
-import { contextWindowOf } from "../lib/context-window";
+} from "../server/providers/codex-context";
+import { contextWindowOf } from "../shared/model-picker/context-window";
 
 function tokenEvent(input = 118_700, output = 5_072, window = 258_400) {
   return JSON.stringify({ type: "event_msg", payload: {

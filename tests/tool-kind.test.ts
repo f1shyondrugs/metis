@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyTool, parseAutomationCard, resolveMcpToolName, toolDetailFromArgs } from "../lib/tool-kind";
+import { classifyTool, parseAutomationCard, resolveMcpToolName, toolDetailFromArgs } from "../shared/contracts/tool-kind";
 
 test("subagent status and wait tools are not classified as subagents", () => {
   assert.equal(classifyTool("subagent_status"), "mcp");

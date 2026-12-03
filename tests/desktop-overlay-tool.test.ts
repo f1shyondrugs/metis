@@ -6,7 +6,7 @@ import path from "node:path";
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-overlay-tool-"));
 Object.assign(process.env,{AI_CHAT_ROOT:dir,AI_CHAT_MCP_STATE_DIR:dir,AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",MCP_BEARER_TOKEN:"fixture"});
 test("MCP tool uses explicit account-scoped remote request and canonical display_id",async()=>{
-  const gateway=await import("../lib/mcp-core/gateway-core.mjs");
+  const gateway=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
   const original=globalThis.fetch;
   const requests:Array<{url:string;init?:RequestInit}>=[];
   globalThis.fetch=(async(url,init)=>{

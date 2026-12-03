@@ -1,73 +1,118 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normalizeComposerDraftReferences, removeComposerReferenceMention, retainComposerDraftReferences } from "../lib/composer-references";
-import type { ReferenceResult } from "../lib/reference-search";
-import { resolveReferenceQuery } from "../lib/reference-query";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-const root = mkdtempSync(path.join(os.tmpdir(), "metis-device-mentions-"));
-Object.assign(process.env, { AI_CHAT_ROOT: root, AI_CHAT_INSTALL_DIR: process.cwd(), AI_CHAT_SERVER_SOURCE_DIR: process.cwd(),
-  CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, CHAT_LEGACY_HEADER_AUTH: "false" });
-after(() => rmSync(root, { recursive: true, force: true }));
-
-test("device picker, draft, submit and queued context retain only the actor's current paired identity", async () => {
-  const [auth, store, projects, sharing, devices, api, submit, jobs, ctx, scoped, prompt] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/projects"), import("../lib/project-sharing"),
-    import("../lib/remote-clients"), import("../app/api/references/route"), import("../lib/chat-submit"), import("../lib/db-jobs"),
-    import("../lib/context"), import("../lib/context-scope"), import("../lib/providers/prompt-context"),
+test("device references search, submit and rehydrate only the actor's current devices without passing access", async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "metis-device-refs-"));
+  Object.assign(process.env, {
+    AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root,
+    AI_CHAT_SERVER_SOURCE_DIR: fileURLToPath(new URL("../", import.meta.url)),
+    CHAT_PASSWORD: "", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
+  });
+  const [auth, chats, sqlite, api, context, prompt, { submitChat }, jobs] = await Promise.all([
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
+    import("../app/api/references/route"), import("../server/agents/context"), import("../server/agents/context-scope"),
+    import("../server/chats/chat-submit"), import("../server/db/db-jobs"),
   ]);
-  const account = (name: string) => {
-    const id = auth.createUser(name, "synthetic-test-only").id;
-    return { id, cookie: "ai_chat_auth=" + auth.authenticateUser(name, "synthetic-test-only")!.token };
-  };
-  const owner = account("device-ref-owner"), guest = account("device-ref-member");
-  const project = projects.createProject({name:"Shared fixture", ownerId: owner.id});
-  sharing.respondProjectInvitation(sharing.inviteProjectMember(project.id, owner.id, "device-ref-member").id, guest.id, "accept");
-  const chat = store.createChat("Shared chat", undefined, owner.id);
-  chat.projectId = project.id; store.saveChat(chat);
-  const enroll = (id: string, hostname: string) => devices.registerRemoteClient(devices.createEnrollmentToken(id).token,
-    {name:"Laptop", hostname, os:"Linux"})!.client!;
-  const a = enroll(owner.id, "desk-a"), b = enroll(owner.id, "desk-b"), foreign = enroll(guest.id, "desk-a");
-  const search = async (q: string, kind = "device", cookie = owner.cookie, chatId = chat.id): Promise<ReferenceResult[]> => {
-    const params = new URLSearchParams({ q, chatId });
-    if (kind) params.set("kind", kind);
-    const res = await api.GET(new Request("http://fixture/api/references?" + params, {headers:{cookie}}));
-    assert.equal(res.status, 200); return (await res.json()).results;
-  };
-  const entries = await search("Laptop");
-  assert.deepEqual(new Set(entries.map(x => x.id)), new Set([a.id, b.id]));
-  assert.notEqual(entries[0].label, entries[1].label);
-  assert.deepEqual(Object.keys(entries[0]).sort(), ["detail", "id", "kind", "label"]);
-  assert.deepEqual((await search("desk-b", "")).filter(x=>x.kind==="device").map(x=>x.id), [b.id]);
-  assert.deepEqual((await search("desk-a", "device", guest.cookie)).map(x=>x.id), [foreign.id]);
-  assert.deepEqual(resolveReferenceQuery("Geräte Laptop"), {kind:"device",query:"Laptop"});
-  const [first, second] = normalizeComposerDraftReferences(entries.map(item => ({...item, path:"ignored", target:"ignored"})));
-  const text = removeComposerReferenceMention("@" + first.label + " @" + second.label, first.label, [first.label,second.label]);
-  assert.deepEqual(retainComposerDraftReferences(text,[first,second]), [second]);
-  assert.deepEqual(Object.keys(second).sort(), ["id","kind","label"]);
+  const db = sqlite.getDatabase();
+  t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
+  const owner = auth.createUser("device-owner", "synthetic-password").id;
+  const other = auth.createUser("device-other", "synthetic-password").id;
+  const token = auth.createUserSession(owner).token;
+  const chat = chats.createChat("Device reference fixture", undefined, owner);
+  const ownPrivate = chats.createChat("Incognito fixture", undefined, owner, undefined, { incognito: true });
+  const foreignDevice = "device-foreign", ownDevice = "device-own";
+  const now = new Date().toISOString();
+  const insert = db.prepare("INSERT INTO remote_clients(id,owner_id,name,status,os,hostname,address,policy,created_at,updated_at,revoked_at) VALUES (?,?,?,?,'linux',?,'do-not-expose-address',?,?,?,?)");
+  const policy = JSON.stringify({ mode: "restricted", allowlist: ["do-not-expose-policy"], permissions: [] });
+  insert.run(ownDevice, owner, "Studio Laptop", "offline", "studio-host-fixture", policy, now, now, null);
+  insert.run(foreignDevice, other, "Other Laptop", "offline", "other-host-fixture", policy, now, now, null);
+  insert.run("device-revoked", owner, "Revoked Laptop", "revoked", "revoked-host-fixture", policy, now, now, now);
+  const query = (q: string, chatId = chat.id, session = token, kinds = "kind=device") =>
+    api.GET(new Request("http://fixture/api/references?" + kinds + "&" + new URLSearchParams({ q, chatId }),
+      { headers: session ? { cookie: auth.CHAT_COOKIE + "=" + session } : {} }));
+  assert.equal((await query("laptop", chat.id, "")).status, 401);
+  const response = await query("laptop");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") || "", /no-store/);
+  const item = { kind: "device", id: ownDevice, label: "Studio Laptop", detail: "Linux · Offline", source: "explicit" };
+  const expected = { ...item, kind: "device" as const, source: "explicit" as const };
+  assert.deepEqual((await response.json()).results, [expected]);
+  assert.deepEqual((await (await query("studio-host-fixture")).json()).results, [expected]);
+  assert.deepEqual((await (await query("laptop", ownPrivate.id)).json()).results, []);
+  assert.deepEqual((await (await query("laptop", chat.id, token, "kinds=plan")).json()).results, []);
 
-  const makeRef = (id: string) => ({ kind:"device" as const, id, label:"FORGED", path:"/FORGED", content:"FORGED", source:"explicit" as const });
-  const send = (id: string) => submit.submitChat(new Request("http://fixture/api/chat", { method:"POST", headers:{cookie:owner.cookie},
-    body:JSON.stringify({chatId:chat.id, message:"Inspect the selected device", references:[makeRef(id)]}) }));
-  assert.equal((await send(foreign.id)).status,409);
-  assert.deepEqual(ctx.resolveReferences(undefined,chat.id,[makeRef(a.id)]), []);
-  const privateChat = store.createChat("Private fixture",undefined,owner.id); privateChat.incognito = true; store.saveChat(privateChat);
-  assert.deepEqual(await search("", "device",owner.cookie,privateChat.id),[]);
-  assert.deepEqual(scoped.resolveScopeReferences(owner.id,chat.id,[makeRef(a.id)],true),[]);
-  devices.updateRemoteClient(a.id,owner.id,{name:"Renamed laptop"});
-  const sent = await send(a.id); assert.equal(sent.status,202);
-  const job = jobs.getJob((await sent.json()).jobId)!;
-  const ref = job.references![0];
-  assert.equal(ref.id, a.id); assert.equal(ref.label, "Renamed laptop"); assert.equal(job.assistantDeviceId, undefined);
-  assert.equal(ref.path, undefined); assert.doesNotMatch(JSON.stringify(ref), /FORGED/);
-  assert.deepEqual(store.getChat(chat.id,owner.id)!.messages.at(-1)?.references,[ref]);
-  assert.match(prompt.buildProviderPrompt({job}),new RegExp("client_id=" + a.id));
-  devices.revokeRemoteClient(a.id,owner.id);
-  assert.deepEqual(await search(a.id), []);
-  assert.doesNotMatch(prompt.buildProviderPrompt({job}), new RegExp("client_id=" + a.id));
-  devices.deleteRemoteClient(a.id,owner.id); enroll(owner.id,"desk-a");
-  assert.deepEqual(scoped.resolveScopeReferences(owner.id,chat.id,[makeRef(a.id)]),[]);
-  assert.equal((await send(a.id)).status,409);
+  const injected = { ...expected, label: "Spoofed name", detail: "Injected access", path: "untrusted target", content: "foreign clipboard" };
+  assert.deepEqual(context.resolveReferences(owner, chat.id, [injected, { ...injected, id: foreignDevice }]), [expected]);
+  assert.deepEqual(context.resolveReferences(owner, ownPrivate.id, [injected]), []);
+  assert.deepEqual(prompt.resolveScopeReferences(other, chat.id, [injected]), []);
+  assert.deepEqual(prompt.resolveScopeReferences(owner, ownPrivate.id, [injected], true), []);
+  db.prepare("UPDATE remote_clients SET name='Renamed Laptop' WHERE id=?").run(ownDevice);
+  assert.deepEqual(prompt.resolveScopeReferences(owner, chat.id, [injected]),
+    [{ ...expected, label: "Renamed Laptop", detail: "Linux · Offline; target client:device-own (subject to normal device permissions)" }]);
+  assert.equal(db.prepare("SELECT policy FROM remote_clients WHERE id=?").get(ownDevice)?.policy, policy);
+
+  const submit = (chatId: string, messageId: string, references: unknown[]) =>
+    submitChat(new Request("http://fixture/api/chat", {
+      method: "POST",
+      headers: { cookie: auth.CHAT_COOKIE + "=" + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ chatId, messageId, message: "Use the selected reference", references }),
+    }));
+  const submissionChat = chats.createChat("Submit fixture", undefined, owner);
+  for (const id of [foreignDevice, "device-revoked", "device-missing"]) {
+    const response = await submit(submissionChat.id, id, [injected, { ...injected, id }]);
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      error: "A selected device is no longer available. Remove it or select it again.",
+    });
+    assert.equal(jobs.getJobForMessageId(submissionChat.id, id), null);
+  }
+  assert.equal(chats.getChat(submissionChat.id, owner)?.messages.length, 0);
+  const privateResponse = await submit(ownPrivate.id, "private-submit", [injected]);
+  assert.equal(privateResponse.status, 202);
+  assert.equal(jobs.getJob((await privateResponse.json()).jobId)?.references, undefined);
+
+  const accepted = await submit(submissionChat.id, "device-submit", [injected]);
+  assert.equal(accepted.status, 202);
+  const { jobId } = await accepted.json();
+  assert.deepEqual(jobs.getJob(jobId)?.references, [{ ...expected, label: "Renamed Laptop" }]);
+
+  const queuedChat = chats.createChat("Queued fixture", undefined, owner);
+  const otherReference = { kind: "file" as const, id: "fixture-file", label: "Keep me" };
+  chats.updateChat(queuedChat.id, { queuedMessages: [{
+    id: "device-queued", text: "Queued with a device", references: [injected, otherReference],
+  }] }, owner);
+  const queued = jobs.drainNextQueuedMessage(queuedChat.id, owner);
+  assert.ok(queued?.references);
+  const currentDevice = {
+    ...expected, label: "Renamed Laptop",
+    detail: "Linux · Offline; target client:device-own (subject to normal device permissions)",
+  };
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, owner, false), [currentDevice, otherReference]);
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, other, false), [otherReference]);
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, owner, true), [otherReference]);
+
+  chats.appendMessage(chat.id, { role: "user", content: "@devices Studio Laptop", references: [expected] }, owner);
+  const sharedId = chats.updateChatShare(chat.id, { active: true }, owner)?.share?.id;
+  assert.ok(sharedId);
+  const link = chats.getChatByShareId(sharedId);
+  assert.equal(link.status, "ok");
+  if (link.status !== "ok") throw new Error("Missing shared fixture");
+  assert.deepEqual(link.chat.messages.at(-1)?.references, []);
+  assert.equal(link.chat.messages.at(-1)?.content, "@devices Studio Laptop");
+
+  db.prepare("UPDATE remote_clients SET status='revoked', revoked_at=? WHERE id=?").run(now, ownDevice);
+  insert.run("device-repaired", owner, "Renamed Laptop", "offline", "studio-host-fixture", policy, now, now, null);
+  assert.deepEqual(prompt.resolveScopeReferences(owner, chat.id, [injected]), []);
+  assert.deepEqual(context.refreshRunDeviceReferences(queued.references, owner, false), [otherReference]);
+  const retry = await submit(submissionChat.id, "device-submit", [injected]);
+  assert.equal(retry.status, 202);
+  assert.equal((await retry.json()).jobId, jobId);
+  jobs.updateJob(jobId, { status: "completed" });
+  const finishedRetry = await submit(submissionChat.id, "device-submit", [injected]);
+  assert.equal(finishedRetry.status, 202);
+  assert.equal((await finishedRetry.json()).jobId, jobId);
 });

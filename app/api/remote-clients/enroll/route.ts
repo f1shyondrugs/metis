@@ -1,6 +1,6 @@
-import { registerRemoteClient } from "@/lib/remote-clients";
-import { getNotificationPrefs, setNotificationPrefs } from "@/lib/notification-store";
-import { transaction } from "@/lib/sqlite";
+import { registerRemoteClient } from "@/server/devices/remote-clients";
+import { getNotificationPrefs, setNotificationPrefs } from "@/server/account/notification-store";
+import { transaction } from "@/server/db/sqlite";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

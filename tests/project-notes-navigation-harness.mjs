@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import ts from 'typescript';
-const file=ts.createSourceFile('app-shell.tsx',fs.readFileSync(new URL('../components/app-shell.tsx',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const file=ts.createSourceFile('app-shell.tsx',fs.readFileSync(new URL('../features/app-shell/app-shell.tsx',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 let handler,effect;
 function visit(node){
  if(ts.isJsxSelfClosingElement(node)&&node.tagName.getText(file)==='ProjectHome'){

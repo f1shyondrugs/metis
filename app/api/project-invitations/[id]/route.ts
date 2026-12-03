@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { ProjectSharingError, respondProjectInvitation } from "@/lib/project-sharing";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { ProjectSharingError, respondProjectInvitation } from "@/server/projects/project-sharing";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function POST(req:Request,{params}:{params:Promise<{id:string}>}) {

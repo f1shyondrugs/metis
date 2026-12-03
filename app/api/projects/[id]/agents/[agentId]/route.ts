@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getProject } from "@/lib/projects";
-import { archiveProjectAgent, listProjectAgents, updateProjectAgent } from "@/lib/project-team";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getProject } from "@/server/projects/projects";
+import { archiveProjectAgent, listProjectAgents, updateProjectAgent } from "@/server/projects/project-team";
 
 export const runtime = "nodejs";
 type Params = { params: Promise<{ id: string; agentId: string }> };

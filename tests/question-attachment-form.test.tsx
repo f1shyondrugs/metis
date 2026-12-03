@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
-import { QuestionForm } from "../components/question-form";
-import type { PendingChatQuestion } from "../lib/question-contract";
+import { QuestionForm } from "../features/chat/transcript/question-form";
+import type { PendingChatQuestion } from "../features/chat/transcript/question-contract";
 
 Object.assign(globalThis, { React });
 

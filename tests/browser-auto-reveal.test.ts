@@ -1,10 +1,10 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import ts from "typescript";
-import { canAutoRevealBrowser, WORKSPACE_BROWSER_IDLE_MS } from "../lib/browser-auto-reveal";
+import { canAutoRevealBrowser, WORKSPACE_BROWSER_IDLE_MS } from "../features/workspace/browser/browser-auto-reveal";
 
-const source = fs.readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const source = readShellFixtureSource();
 const tree = ts.createSourceFile("app-shell.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function find(predicate: (node: ts.Node) => boolean) {
   let result: ts.Node | undefined;

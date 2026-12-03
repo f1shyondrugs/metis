@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { browserLoginRequest, browserLoginSameOrigin } from "@/lib/browser-login-client";
-import { namedVaultMutation, namedVaultSummarySchema } from "@/lib/named-vault-contract";
-import { ProtectedLoginError } from "@/lib/protected-login-errors";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { browserLoginRequest, browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
+import { namedVaultMutation, namedVaultSummarySchema } from "@/features/settings/sections/named-vault-contract";
+import { ProtectedLoginError } from "@/server/auth/protected-login-errors";
 import { z } from "zod";
 
 export const runtime = "nodejs";

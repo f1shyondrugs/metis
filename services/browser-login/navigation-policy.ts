@@ -1,4 +1,4 @@
-import { browserPasswordSecrets } from "../../lib/browser-secure-input";
+import { browserPasswordSecrets } from "../../server/workspaces/browser-secure-input";
 import type { Page, Request } from "playwright";
 import { MAX_OPERATOR_RETURN_ORIGINS } from "./operator-return-origins";
 

@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getChat } from "@/lib/db-store";
-import { getRemoteClient, authorizeRemoteAction } from "@/lib/remote-clients";
-import { matchesDesktopEvent, remoteDesktopEvents, type RemoteDesktopEvent } from "@/lib/remote-desktop-events";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getChat } from "@/server/db/db-store";
+import { getRemoteClient, authorizeRemoteAction } from "@/server/devices/remote-clients";
+import { matchesDesktopEvent, remoteDesktopEvents, type RemoteDesktopEvent } from "@/server/devices/remote-desktop-events";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

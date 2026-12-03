@@ -22,9 +22,9 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 const fixture = (async () => {
   const [jobs, store, auth, route, browser, gateway, sqlite] = await Promise.all([
-    import("../lib/db-jobs"), import("../lib/db-store"), import("../lib/auth"),
-    import("../app/api/internal/mcp-agent-state/route"), import("../lib/server-browser"),
-    import("../lib/mcp-core/gateway-core.mjs"), import("../lib/sqlite"),
+    import("../server/db/db-jobs"), import("../server/db/db-store"), import("../server/auth/auth"),
+    import("../app/api/internal/mcp-agent-state/route"), import("../server/workspaces/server-browser"),
+    import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), import("../server/db/sqlite"),
   ]);
   const owner = auth.createUser("event-wait-owner", "unused-fixture-password");
   const outsider = auth.createUser("event-wait-outsider", "unused-fixture-password");

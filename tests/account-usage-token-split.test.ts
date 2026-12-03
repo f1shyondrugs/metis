@@ -3,14 +3,14 @@ import test,{after} from "node:test";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {usageCsv} from "../lib/account-usage-export";
-import {usageModelContributions} from "../lib/usage-model-contributions";
+import {usageCsv} from "../features/account/account-usage-export";
+import {usageModelContributions} from "../features/account/usage-model-contributions";
 const data=mkdtempSync(path.join(tmpdir(),"metis-token-split-"));
 process.env.CHAT_DATA_DIR=data;process.env.CHAT_DB_PATH=path.join(data,"chat.sqlite");process.env.AI_CHAT_ROOT=data;process.env.AGENT_CWD=data;
-after(async()=>{const {getDatabase}=await import("../lib/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
+after(async()=>{const {getDatabase}=await import("../server/db/sqlite");getDatabase().close();rmSync(data,{recursive:true,force:true});});
 test("API totals, days, models, details, filters and CSV use the same separate counters",async()=>{
- const {createUser}=await import("../lib/auth");
- const {recordAccountUsage,getAccountUsage,getAccountModelUsage}=await import("../lib/account-usage");
+ const {createUser}=await import("../server/auth/auth");
+ const {recordAccountUsage,getAccountUsage,getAccountModelUsage}=await import("../server/account/account-usage");
  const owner=createUser("split-owner","synthetic-pass-123"),other=createUser("split-other","synthetic-pass-123");
  const record=(id:string,meta:Record<string,unknown>,ownerId=owner.id)=>recordAccountUsage(ownerId,{id,role:"assistant",runMetadata:{modelId:"fixture",completedAt:"2026-10-01T12:00:00Z",...meta}});
  const codex={providerId:"codex",inputTokens:1000,outputTokens:50,cachedInputTokens:900,cacheWriteInputTokens:20};
@@ -42,8 +42,8 @@ test("API totals, days, models, details, filters and CSV use the same separate c
  assert.equal(row[header.indexOf("Cache write tokens")],"20");
 });
 test("upsert retains missing cache only for the same input measurement",async()=>{
- const {createUser}=await import("../lib/auth"),{getDatabase}=await import("../lib/sqlite");
- const {recordAccountUsage}=await import("../lib/account-usage");
+ const {createUser}=await import("../server/auth/auth"),{getDatabase}=await import("../server/db/sqlite");
+ const {recordAccountUsage}=await import("../server/account/account-usage");
  const owner=createUser("split-upsert","synthetic-pass-123");
  const meta={providerId:"codex",modelId:"fixture",inputTokens:100,outputTokens:5,cachedInputTokens:90,cacheWriteInputTokens:0,completedAt:"2026-10-01T12:00:00Z"};
  const record=(runMetadata:NonNullable<Parameters<typeof recordAccountUsage>[1]["runMetadata"]>)=>recordAccountUsage(owner.id,{id:"run",role:"assistant",runMetadata});

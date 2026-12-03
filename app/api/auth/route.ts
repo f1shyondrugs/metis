@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { authenticateUser, CHAT_COOKIE, revokeRequestSession } from "@/lib/auth";
-import { requestIsSecure } from "@/lib/request-network";
-import { config } from "@/lib/config";
-import { consumeRateLimit, requestClientAddress, resetRateLimit } from "@/lib/rate-limit";
+import { authenticateUser, CHAT_COOKIE, revokeRequestSession } from "@/server/auth/auth";
+import { requestIsSecure } from "@/server/auth/request-network";
+import { config } from "@/server/runtime/config";
+import { consumeRateLimit, requestClientAddress, resetRateLimit } from "@/server/auth/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createChatModelSettingsQueue, type ChatModelSettingsSelection } from "../lib/chat-model-settings";
+import { createChatModelSettingsQueue, type ChatModelSettingsSelection } from "../features/chat/session/chat-model-settings";
 
 const selection = (modelId: string, effort: string, context: string, fast: string): ChatModelSettingsSelection => ({
   modelId, modelParams: [{ id: "effort", value: effort }, { id: "context", value: context }, { id: "fast", value: fast }],

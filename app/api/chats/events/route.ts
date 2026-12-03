@@ -1,11 +1,11 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { captureApiError } from "@/lib/error-logs";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { captureApiError } from "@/server/runtime/error-logs";
 import {
   latestChatSyncEventId,
   listChatSyncEvents,
   subscribeToDatabaseChanges,
-} from "@/lib/chat-sync";
-import { SSE_HEADERS } from "@/lib/sse";
+} from "@/server/chats/chat-sync";
+import { SSE_HEADERS } from "@/server/chats/sse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

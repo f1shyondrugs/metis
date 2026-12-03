@@ -1,0 +1,91 @@
+.composer-frame { container: composer-width / inline-size; }
+
+.composer-frame form[data-composer-expanded] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: 3.25rem;
+}
+
+.composer-frame form[data-composer-expanded][data-composer-rail] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.composer-frame form[data-composer-expanded] > [data-composer-attachment-rail] {
+  justify-self: end;
+  width: min(100%, 16rem);
+  max-height: min(26dvh, 10rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@container composer-width (min-width: 580px) {
+  .composer-frame form[data-composer-expanded][data-composer-rail] {
+    grid-template-columns: minmax(0, 1fr) minmax(11rem, 24%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .composer-frame form[data-composer-expanded] > [data-composer-attachment-rail] {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    max-height: none;
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: .5rem;
+  }
+  .composer-frame form[data-composer-expanded] > [data-composer-entry] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-composer-motion="expand"] {
+    animation: composer-expand 210ms cubic-bezier(.2,.8,.2,1) both;
+    transform-origin: top right;
+  }
+  [data-composer-motion="collapse"] {
+    animation: composer-collapse 165ms cubic-bezier(.2,.8,.2,1) both;
+    transform-origin: top right;
+  }
+}
+
+@keyframes composer-expand {
+  from { opacity: .6; transform: translateY(8px) scale(.99); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes composer-collapse {
+  from { opacity: .7; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.composer-placeholder {
+  user-select: none;
+}
+
+.rich-composer-input {
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 38%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+.rich-composer-input::-webkit-scrollbar {
+  width: 7px;
+}
+
+.rich-composer-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rich-composer-input::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--muted-foreground) 38%, transparent);
+  background-clip: padding-box;
+}
+
+@media (hover: hover) {
+.rich-composer-input::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 58%, transparent);
+  background-clip: padding-box;
+}
+}
+

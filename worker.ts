@@ -1,24 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { spawn } from "node:child_process";
-import { writeWorkerHeartbeat } from "@/lib/worker-health";
-import { appendRunEvent, cancelAgentJob, cancelChildJobs, claimNextJob, drainNextQueuedMessage, enqueueJob, getActiveParentJob, getJob, listChildJobs, reapExpiredJobLeases, recoverStaleJobs, requeueSwitchingJob, syncQueuedMemoryWait, updateJob } from "@/lib/db-jobs";
-import { snapshotInterruptedJob } from "@/lib/recovery";
-import { appendMessage, appendMessageInTransaction, getChat, listChatsWithQueuedMessages, updateChat } from "@/lib/db-store";
-import { expireProjectHandoffs, getProjectAgentForChat } from "@/lib/project-team";
+import { writeWorkerHeartbeat } from "@/server/runtime/worker-health";
+import { appendRunEvent, cancelAgentJob, cancelChildJobs, claimNextJob, drainNextQueuedMessage, enqueueJob, getActiveParentJob, getJob, listChildJobs, reapExpiredJobLeases, recoverStaleJobs, requeueSwitchingJob, syncQueuedMemoryWait, updateJob } from "@/server/db/db-jobs";
+import { snapshotInterruptedJob } from "@/server/runtime/recovery";
+import { appendMessage, appendMessageInTransaction, getChat, listChatsWithQueuedMessages, updateChat } from "@/server/db/db-store";
+import { expireProjectHandoffs, getProjectAgentForChat } from "@/server/projects/project-team";
 import {
   claimDueAutomations,
   failAutomationClaim,
   finalizeAutomationRunForJob,
   queueAutomationRun,
   reconcileTerminalAutomationRuns,
-} from "@/lib/automations";
-import { parseWorkerConcurrency, waitForSchedulerTick } from "@/lib/worker-scheduler";
-import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission } from "@/lib/worker-memory";
-import { logError } from "@/lib/error-logs";
-import { persistWorkerFailureMessage } from "@/lib/worker-failure";
-import { checkGatewayHealth } from "@/lib/mcp";
-import { agentRuntimeDeadline, scheduleRuntimeDeadline, workerRuntimeMs } from "@/lib/agent-runtime-policy.mjs";
+} from "@/server/automations/automations";
+import { parseWorkerConcurrency, waitForSchedulerTick } from "@/server/runtime/worker-scheduler";
+import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission } from "@/server/runtime/worker-memory";
+import { logError } from "@/server/runtime/error-logs";
+import { persistWorkerFailureMessage } from "@/server/runtime/worker-failure";
+import { checkGatewayHealth } from "@/server/runtime/mcp";
+import { agentRuntimeDeadline, scheduleRuntimeDeadline, workerRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 
 const pollMs = Number(process.env.AI_CHAT_WORKER_POLL_MS || 500);
 const concurrency = parseWorkerConcurrency(process.env.AI_CHAT_WORKER_CONCURRENCY);

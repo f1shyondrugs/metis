@@ -1,5 +1,5 @@
-import { isAuthenticated } from "@/lib/auth";
-import { fetchWithValidatedRedirects, readResponseTextBounded } from "@/lib/url-security";
+import { isAuthenticated } from "@/server/auth/auth";
+import { fetchWithValidatedRedirects, readResponseTextBounded } from "@/server/auth/url-security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -11,10 +11,10 @@ process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 process.env.MCP_BEARER_TOKEN = "recovery-test-token";
 
 const modulesPromise = Promise.all([
-  import("../lib/db-store"),
-  import("../lib/db-jobs"),
-  import("../lib/recovery"),
-  import("../lib/shared-context"),
+  import("../server/db/db-store"),
+  import("../server/db/db-jobs"),
+  import("../server/runtime/recovery"),
+  import("../server/agents/shared-context"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 
@@ -174,7 +174,7 @@ test("a second chat can start immediately while a worker slot is free", () => {
 test("claimNextJob skips an unreadable queued row instead of stalling the queue", async () => {
   const { createChat } = modules[0];
   const { enqueueJob, claimNextJob, getJob } = modules[1];
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const blocked = enqueueJob({ chatId: createChat("Corrupt").id, message: "blocked" });
   const next = enqueueJob({ chatId: createChat("Healthy").id, message: "healthy" });
   getDatabase().prepare("UPDATE jobs SET data = ? WHERE id = ?").run("{not-json", blocked.id);
@@ -294,7 +294,7 @@ test("worker leases fence stale processes, events, and expired claims", async ()
   const { createChat } = modules[0];
   const { appendRunEvent, enqueueJob, claimNextJob, getJob, reapExpiredJobLeases, touchJob, updateJob } = modules[1];
   const { appendMessage, createChat: createProjectionChat, updateChat, upsertMessage } = modules[0];
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const job = enqueueJob({ chatId: createChat("Lease fencing").id, message: "run" });
   let claimed = claimNextJob({ workerId: "worker-a", leaseMs: 60_000 });
   while (claimed && claimed.id !== job.id) {
@@ -308,7 +308,7 @@ test("worker leases fence stale processes, events, and expired claims", async ()
   const previousWorker = process.env.AI_CHAT_WORKER_ID;
   const previousToken = process.env.AI_CHAT_JOB_LEASE_TOKEN;
   const previousJob = process.env.AI_CHAT_JOB_ID;
-  const { internalRunLeaseAuthorized } = await import("../lib/internal-run-lease");
+  const { internalRunLeaseAuthorized } = await import("../server/runtime/internal-run-lease");
   try {
     process.env.AI_CHAT_WORKER_ID = "worker-a";
     process.env.AI_CHAT_JOB_LEASE_TOKEN = claimed?.leaseToken;

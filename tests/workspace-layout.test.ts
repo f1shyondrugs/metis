@@ -1,5 +1,5 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CHAT_MIN_WIDTH,
@@ -7,9 +7,9 @@ import {
   maxWorkspaceWidthWithSidebar,
   workspaceCrowdsSidebar,
   workspaceWidthAfterReopeningSidebar,
-} from "../lib/workspace-layout";
+} from "../features/workspace/workspace-layout";
 
-const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const shellSource = readShellSource();
 
 test("reopening the sidebar shrinks an oversized workspace instead of leaving both overflowing", () => {
   const viewport = 1400;

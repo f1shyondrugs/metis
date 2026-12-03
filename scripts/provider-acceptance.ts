@@ -7,8 +7,8 @@ import { mkdirSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { parseArgs } from "node:util";
-import { listProviderDefinitions } from "../lib/providers/registry";
-import { buildAcceptanceMatrix, renderAcceptanceMarkdown, renderAcceptanceHtml, summarizeAcceptanceReport, type AcceptanceReport } from "../lib/providers/acceptance";
+import { listProviderDefinitions } from "../server/providers/registry";
+import { buildAcceptanceMatrix, renderAcceptanceMarkdown, renderAcceptanceHtml, summarizeAcceptanceReport, type AcceptanceReport } from "../server/providers/acceptance";
 
 const { values } = parseArgs({ options: { out: { type: "string" }, strict: { type: "boolean", default: false }, help: { type: "boolean", default: false } } });
 if (values.help) {

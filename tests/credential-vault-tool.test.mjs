@@ -7,7 +7,7 @@ import path from "node:path";
 test("the real credential vault tool is read-only and forwards only authenticated lease context",async t=>{
  const dir=mkdtempSync(path.join(os.tmpdir(),"metis-vault-tool-"));
  Object.assign(process.env,{AI_CHAT_ROOT:dir,AI_CHAT_MCP_STATE_DIR:path.join(dir,"state"),AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",AI_CHAT_INTERNAL_URL:"http://127.0.0.1:1/api/internal/mcp-question",MCP_BEARER_TOKEN:"TEST-Vault-Tool"});
- const {tools,dispatchGatewayTool,modeToolCategory}=await import("../lib/mcp-core/gateway-core.mjs");
+ const {tools,dispatchGatewayTool,modeToolCategory}=await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  const definitions=tools.filter(tool=>tool.name==="credential_vault_list");assert.equal(definitions.length,1);assert.equal(definitions[0].annotations.readOnlyHint,true);assert.equal(modeToolCategory("credential_vault_list"),"read");
  assert.equal(definitions[0].inputSchema.additionalProperties,false);assert.deepEqual(definitions[0].inputSchema.properties,{});
  const context={chatId:"test-chat",userId:"test-owner",jobId:"test-job",workerId:"test-worker",leaseToken:"test-lease"};

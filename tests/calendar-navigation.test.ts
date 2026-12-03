@@ -1,10 +1,11 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import {calendarNavigationHarnessSource} from "./calendar-navigation-harness.mjs";
-import {METIS_SHARED_AGENT_CONTROL} from "../lib/agent-control";
-const source=fs.readFileSync(new URL("../components/app-shell.tsx",import.meta.url),"utf8");
+import {METIS_SHARED_AGENT_CONTROL} from "../server/agents/agent-control";
+const source=readShellSource();
 function harness(initial="/?c=calendar"){
  const history=[new URL(initial,"https://fixture")];let index=0;
  const window={get location(){return history[index];},history:{
@@ -41,7 +42,7 @@ test("calendar to the same chat, another chat and new draft retains correct dest
  h.openCalendar();h.openDraft();assert.equal(url(),"");assert.equal(h.calendarOpen,false);assert.equal(h.chatId,null);
 });
 test("calendar remains outside account pages and preserves native policy and sidebar order",()=>{
- const account=fs.readFileSync(new URL("../components/account/account-panel.tsx",import.meta.url),"utf8");
+ const account=fs.readFileSync(new URL("../features/account/account-panel.tsx",import.meta.url),"utf8");
  assert.ok(!account.includes('"calendar"'));
  assert.ok(source.includes("</AccountPanel> : calendarOpen ? <CalendarWorkspace"));
  assert.ok(source.indexOf(">Notebooks</span>")<source.indexOf(">Calendar</span>"));

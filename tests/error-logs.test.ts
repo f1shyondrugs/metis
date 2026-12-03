@@ -7,8 +7,8 @@ import {
   logFrontendError,
   pruneErrorLogs,
   queryErrorLogs,
-} from "../lib/error-logs";
-import { getDatabase } from "../lib/sqlite";
+} from "../server/runtime/error-logs";
+import { getDatabase } from "../server/db/sqlite";
 
 test("error logs insert, query, and filter", () => {
   ensureErrorLogsTable();

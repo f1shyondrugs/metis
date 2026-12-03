@@ -1,10 +1,10 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getGlobalModelSettings } from "@/lib/db-store";
-import { featureFlags } from "@/lib/feature-flags";
-import { noteMarkdownDownload } from "@/lib/note-markdown-download";
-import { cloneSharedNotePage, getSharedNoteMarkdown, noteShareCredential } from "@/lib/note-sharing";
-import { NoteValidationError } from "@/lib/shared-context";
-import { requestOriginAllowed } from "@/lib/request-network";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getGlobalModelSettings } from "@/server/db/db-store";
+import { featureFlags } from "@/server/settings/feature-flags";
+import { noteMarkdownDownload } from "@/server/notebooks/note-markdown-download";
+import { cloneSharedNotePage, getSharedNoteMarkdown, noteShareCredential } from "@/server/notebooks/note-sharing";
+import { NoteValidationError } from "@/server/agents/shared-context";
+import { requestOriginAllowed } from "@/server/auth/request-network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

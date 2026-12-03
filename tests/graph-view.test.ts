@@ -5,7 +5,7 @@ import {
   panGraphWindow,
   windowToBoundingBox,
   zoomGraphWindow,
-} from "../lib/graph-view";
+} from "../shared/visualization/graph-view";
 
 test("zooms a graph window around the pointer", () => {
   const win = defaultGraphWindow([-6, 6, -4, 4]);

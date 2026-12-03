@@ -5,7 +5,7 @@ import {
   windowsClientCommand,
   windowsClientJobResult,
   windowsScreenshotScript,
-} from "../lib/mcp-core/windows-client-bridge.mjs";
+} from "../packages/mcp-gateway/src/tools/devices/windows-client-bridge.mjs";
 
 test("selectWindowsClient selects one online Windows device and rejects ambiguity", () => {
   const windows = { id: "win-1", os: "windows 10.0", status: "online" };

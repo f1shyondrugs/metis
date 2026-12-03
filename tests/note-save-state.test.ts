@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { SharedNote } from "../lib/store.ts";
+import type { SharedNote } from "../server/db/store.ts";
 import {
   commitNoteDraft,
   flushScheduledNoteSaves,
@@ -11,7 +11,7 @@ import {
   mergeTodoDraft,
   noteConflictFields,
   stableNoteIdempotencyKey,
-} from "../lib/note-save-state.ts";
+} from "../features/notebooks/note-save-state.ts";
 
 const note = (overrides = {}) => ({
   id: "n1",

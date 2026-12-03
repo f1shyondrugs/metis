@@ -1,8 +1,9 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const shell = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const shell = readShellSource();
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 
 test("mobile chat navigation does not autofocus the composer", () => {

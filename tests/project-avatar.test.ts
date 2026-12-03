@@ -1,9 +1,10 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const avatarSource = readFileSync(new URL("../components/project-avatar.tsx", import.meta.url), "utf8");
-const shellSource = readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8");
+const avatarSource = readFileSync(new URL("../shared/references/project-avatar.tsx", import.meta.url), "utf8");
+const shellSource = readShellSource();
 
 test("logo avatars expose a non-empty alt when a label is passed", () => {
   assert.match(avatarSource, /label\?: string/);

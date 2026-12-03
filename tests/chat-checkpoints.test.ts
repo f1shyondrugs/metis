@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 const root=mkdtempSync(path.join(tmpdir(),"metis-stream-checkpoint-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"fixture.sqlite"),AGENT_CWD:root,AI_CHAT_INSTALL_DIR:path.resolve(import.meta.dirname,"..")});
 delete process.env.AI_CHAT_JOB_ID;delete process.env.AI_CHAT_WORKER_ID;delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
-const modules=Promise.all([import("../lib/sqlite"),import("../lib/db-store"),import("../lib/chat-page-store")]);
+const modules=Promise.all([import("../server/db/sqlite"),import("../server/db/db-store"),import("../server/chats/chat-page-store")]);
 test.after(async()=>{(await modules)[0].getDatabase().close();rmSync(root,{recursive:true,force:true});});
 
 test("indexed submission preserves durable deltas and never hydrates history for context or metadata",async()=>{
@@ -16,7 +16,7 @@ test("indexed submission preserves durable deltas and never hydrates history for
  const chat=store.createChat("Append delta");
  store.upsertMessage(chat.id,{id:"assistant",role:"assistant",content:"Old"});
  store.checkpointAssistantMessage(chat.id,{id:"assistant",role:"assistant",content:"Latest"});
- const {getPinnedNotes,resolveReferences}=await import("../lib/context");
+ const {getPinnedNotes,resolveReferences}=await import("../server/agents/context");
  const prepare=db.prepare.bind(db);
  db.prepare=((sql:string)=>{assert.doesNotMatch(sql,/SELECT data FROM chats WHERE id/,"Submission must not hydrate history");return prepare(sql);}) as typeof db.prepare;
  try{
@@ -39,7 +39,7 @@ test("search rebuild correlates each durable delta with its own message",async()
   store.upsertMessage(chat.id,{id,role:"assistant",content});
  store.checkpointAssistantMessage(chat.id,{id:"a",role:"assistant",content:"New alpha"});
  store.checkpointAssistantMessage(chat.id,{id:"b",role:"assistant",content:"New beta"});
- const {prepareLegacySearch}=await import("../lib/chat-search-engine");
+ const {prepareLegacySearch}=await import("../server/chats/chat-search-engine");
  const revision=Number(db.prepare("SELECT revision FROM chat_page_state WHERE chat_id=?").get(chat.id)!.revision);
  assert.equal(prepareLegacySearch(db,chat.id,revision),true);
  const rows=db.prepare("SELECT message_id,body FROM chat_search_messages WHERE chat_id=? ORDER BY position").all(chat.id);
@@ -62,7 +62,7 @@ test("streaming checkpoints leave large canonical JSON untouched and update inde
  assert.equal(store.getChat(chat.id)!.messages.at(-1)!.content,"Progress 5");
  assert.equal(store.getChatPage(chat.id,undefined,10,0)!.chat.messages.at(-1)!.content,"Progress 5");
  assert.equal(store.getChatMetadata(chat.id)!.updatedAt,store.getChat(chat.id)!.updatedAt);
- const restarted=spawnSync(process.execPath,["--import","tsx","-e",`const s=require("./lib/db-store.ts"); console.log(s.getChat(${JSON.stringify(chat.id)}).messages.at(-1).content)`],{cwd:path.resolve(import.meta.dirname,".."),encoding:"utf8",env:{...process.env},timeout:20000});
+ const restarted=spawnSync(process.execPath,["--import","tsx","-e",`const s=require("./server/db/db-store.ts"); console.log(s.getChat(${JSON.stringify(chat.id)}).messages.at(-1).content)`],{cwd:path.resolve(import.meta.dirname,".."),encoding:"utf8",env:{...process.env},timeout:20000});
  assert.equal(restarted.status,0,restarted.stderr);assert.match(restarted.stdout,/Progress 5/);
  // External/old writers may invalidate the index. Preparation must include deltas.
  db.prepare("UPDATE chats SET data=json_set(data,\'$.title\',\'Changed externally\') WHERE id=?").run(chat.id);

@@ -8,7 +8,7 @@ Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:pat
 let owner:string,token:string,chatId:string;
 let route:typeof import("../app/api/references/route");
 before(async()=>{
- const auth=await import("../lib/auth"),store=await import("../lib/db-store"),notes=await import("../lib/shared-context");
+ const auth=await import("../server/auth/auth"),store=await import("../server/db/db-store"),notes=await import("../server/agents/shared-context");
  owner=auth.createUser("coverage-owner","synthetic-test-password").id;
  token=auth.authenticateUser("coverage-owner","synthetic-test-password")!.token;
  const foreign=auth.createUser("coverage-other","synthetic-test-password").id;
@@ -47,7 +47,7 @@ test("plans search beyond their preview boundary",async()=>{
  const found=await search("plan","tailplanneedle");assert.equal(found.length,1);assert.equal(found[0].id,"long-plan");assert((found[0].content?.length??0)<=6000);
 });
 test("legacy compact metadata is refreshed without requiring a file reindex",async()=>{
- const store=await import("../lib/db-store"),{getDatabase}=await import("../lib/sqlite"),index=await import("../lib/reference-file-index");
+ const store=await import("../server/db/db-store"),{getDatabase}=await import("../server/db/sqlite"),index=await import("../server/workspaces/reference-file-index");
  const chat=store.createChat("Legacy metadata",undefined,owner),stamp=new Date().toISOString();
  chat.workspaces=[{id:"legacy-plan",type:"plan",name:"Legacy plan",content:"x".repeat(9000)+" legacytailneedle",createdAt:stamp,updatedAt:stamp}];
  store.saveChat(chat);const db=getDatabase();index.initializeReferenceIndex(db);

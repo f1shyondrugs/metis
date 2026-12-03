@@ -1,7 +1,8 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {suggestedAppPlatform,onboardingStorageKey,parseOnboardingState,PRODUCT_TOUR} from "../lib/client-onboarding";
+import {suggestedAppPlatform,onboardingStorageKey,parseOnboardingState,PRODUCT_TOUR} from "../features/devices/client-onboarding";
 test("OS suggestions handle desktop, mobile and iPad desktop-mode without claiming architecture",()=>{
  for(const [input,expected] of [
   [{platform:"Win32",userAgent:"Mozilla Windows NT 10.0"},"windows"],
@@ -27,8 +28,8 @@ test("resume records accept only current bounded steps and do not persist creden
 });
 test("production wiring uses authenticated stable user ID and native bridge, not UA app branding",()=>{
  const status=readFileSync(new URL("../app/api/status/route.ts",import.meta.url),"utf8");
- const shell=readFileSync(new URL("../components/app-shell.tsx",import.meta.url),"utf8");
- const client=readFileSync(new URL("../components/client-onboarding.tsx",import.meta.url),"utf8");
+ const shell=readShellSource();
+ const client=readFileSync(new URL("../features/devices/client-onboarding-view.tsx",import.meta.url),"utf8");
  assert.match(status,/userId: user\?\.id/);assert.match(shell,/<ClientOnboarding key={status.userId}/);
  assert.match(client,/desktopBridge\(\)/);assert.doesNotMatch(client,/metis-onboarding-completed/);
  assert.match(client,/onboardingStorageKey\(userId,id\)/);

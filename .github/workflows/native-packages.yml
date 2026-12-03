@@ -1,7 +1,7 @@
 name: Native server packages
 on:
   pull_request:
-    paths: ['.github/workflows/native-packages.yml', 'scripts/*package*.mjs', 'scripts/run-installed-service.cjs', 'scripts/prepare-native-runtime.mjs', 'tests/native-runtime-config.test.mjs', 'install/**', 'lib/installer-update.ts', 'package.json', 'pnpm-lock.yaml', 'tests/package-update*']
+    paths: ['.github/workflows/native-packages.yml', 'scripts/*package*.mjs', 'scripts/run-installed-service.cjs', 'scripts/prepare-native-runtime.mjs', 'tests/native-runtime-config.test.mjs', 'install/**', 'server/updates/installer-update.ts', 'package.json', 'pnpm-lock.yaml', 'tests/package-update*']
   push:
     tags: ['v*']
   workflow_dispatch:

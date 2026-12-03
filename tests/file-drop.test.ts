@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasDraggedFiles, registerFileDrop, type FileTransfer } from "../lib/file-drop";
+import { hasDraggedFiles, registerFileDrop, type FileTransfer } from "../shared/attachments/file-drop";
 
 function drag(type: string, transfer: FileTransfer, relatedTarget: EventTarget | null = null) {
   const event = new Event(type, { cancelable: true, bubbles: true });

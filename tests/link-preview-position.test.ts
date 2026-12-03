@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { positionLinkPreview } from "../lib/link-preview-position";
+import { positionLinkPreview } from "../shared/references/link-preview-position";
 
 const rect = (left: number, top: number, width: number, height: number) => ({
   left,

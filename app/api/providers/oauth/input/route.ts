@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { submitOAuthManualCode } from "@/lib/oauth-flows";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { submitOAuthManualCode } from "@/server/providers/oauth-flows";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

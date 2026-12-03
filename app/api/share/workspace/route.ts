@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { getChatByShareId } from "@/lib/db-store";
-import { chatShareCredential } from "@/lib/chat-share-access";
-import { sharedChatWorkspaces } from "@/lib/shared-workspace";
-import { documentExportResponse } from "@/lib/document-export-response";
+import { getChatByShareId } from "@/server/db/db-store";
+import { chatShareCredential } from "@/server/chats/chat-share-access";
+import { sharedChatWorkspaces } from "@/features/workspace/shared-workspace";
+import { documentExportResponse } from "@/server/workspaces/document-export-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

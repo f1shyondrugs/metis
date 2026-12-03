@@ -14,17 +14,17 @@ delete process.env.AI_CHAT_JOB_ID;
 delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 const loaded = Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"),
-  import("../lib/db-approvals"), import("../lib/sqlite"), import("../app/api/chat/approval/route"),
-  import("../lib/db-questions"), import("../app/api/chat/answer/route"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"),
+  import("../server/db/db-approvals"), import("../server/db/sqlite"), import("../app/api/chat/approval/route"),
+  import("../server/db/db-questions"), import("../app/api/chat/answer/route"),
 ]);
-let auth!: typeof import("../lib/auth");
-let store!: typeof import("../lib/db-store");
-let jobs!: typeof import("../lib/db-jobs");
-let approvals!: typeof import("../lib/db-approvals");
-let sqlite!: typeof import("../lib/sqlite");
+let auth!: typeof import("../server/auth/auth");
+let store!: typeof import("../server/db/db-store");
+let jobs!: typeof import("../server/db/db-jobs");
+let approvals!: typeof import("../server/db/db-approvals");
+let sqlite!: typeof import("../server/db/sqlite");
 let route!: typeof import("../app/api/chat/approval/route");
-let questions!: typeof import("../lib/db-questions");
+let questions!: typeof import("../server/db/db-questions");
 let answerRoute!: typeof import("../app/api/chat/answer/route");
 before(async () => { [auth, store, jobs, approvals, sqlite, route, questions, answerRoute] = await loaded; });
 after(() => rmSync(dataDir, { recursive: true, force: true }));

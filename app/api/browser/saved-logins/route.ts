@@ -1,7 +1,7 @@
-import {getAuthenticatedUserId} from "@/lib/auth";
-import {browserLoginRequest,browserLoginSameOrigin} from "@/lib/browser-login-client";
-import {ProtectedLoginError} from "@/lib/protected-login-errors";
-import {consoleConnectionSchema} from "@/lib/credential-vault";
+import {getAuthenticatedUserId} from "@/server/auth/auth";
+import {browserLoginRequest,browserLoginSameOrigin} from "@/server/workspaces/browser-login-client";
+import {ProtectedLoginError} from "@/server/auth/protected-login-errors";
+import {consoleConnectionSchema} from "@/shared/contracts/credential-vault";
 import {z} from "zod";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

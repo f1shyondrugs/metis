@@ -1,9 +1,9 @@
 import React,{useState,useEffect,useRef} from "react";
 import {createRoot} from "react-dom/client";
-import {useNotebookPresence} from "../components/notes/use-notebook-presence";
-import {NotebookPresenceBar,NotebookFollowFrame} from "../components/notes/notebook-presence-bar";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
-import type {NotebookPeer,NotebookPerson} from "../lib/notebook-presence";
+import {useNotebookPresence} from "../features/notebooks/use-notebook-presence";
+import {NotebookPresenceBar,NotebookFollowFrame} from "../features/notebooks/notebook-presence-bar";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
+import type {NotebookPeer,NotebookPerson} from "../features/notebooks/notebook-presence";
 const self:NotebookPerson={id:"self",username:"amy",name:"Amy",avatar:null,color:"#aa7733"};
 const peer=(id:string,noteId="alpha",sessionId=id):NotebookPeer=>({sessionId,user:{...self,id,username:id,name:id,color:"#3388aa"},note:{id:noteId,title:noteId},view:{scroll:0}});
 let latest:NotebookPeer[]=[];

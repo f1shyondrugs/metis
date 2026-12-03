@@ -9,10 +9,10 @@ import {renderToStaticMarkup} from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import {getSchema} from "@tiptap/core";
-import {protectMathTablePipes,restoreMathTablePipes,remarkMathTablePipes} from "../lib/markdown-math-tables";
-import {normalizeMath} from "../lib/math";
-import {parseNotesMarkdown,createNotesMarkdownSerializer} from "../lib/notes-editor-markdown";
-import {notesEditorExtensions} from "../lib/notes-editor-extensions";
+import {protectMathTablePipes,restoreMathTablePipes,remarkMathTablePipes} from "../shared/editor/markdown-math-tables";
+import {normalizeMath} from "../shared/visualization/math";
+import {parseNotesMarkdown,createNotesMarkdownSerializer} from "../shared/editor/notes-editor-markdown";
+import {notesEditorExtensions} from "../shared/editor/notes-editor-extensions";
 
 const lesson=[
  "| Bedingung | Bedeutung |","|---|---|",

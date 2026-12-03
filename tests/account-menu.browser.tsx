@@ -1,8 +1,8 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {AccountMenu} from "../components/account/account-menu";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
-import {DESKTOP_APP_DOWNLOAD_URL,type DesktopBridge} from "../lib/desktop-bridge";
+import {AccountMenu} from "../features/account/account-menu";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
+import {DESKTOP_APP_DOWNLOAD_URL,type DesktopBridge} from "../features/devices/desktop-bridge";
 const root=createRoot(document.getElementById("root")!);
 const events:string[]=[];const results:string[]=[];
 const wait=(ms=220)=>new Promise(r=>setTimeout(r,ms));

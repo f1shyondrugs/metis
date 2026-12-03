@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { cloneChatByShareId } from "@/lib/db-store";
-import { consumeSharePasswordLimit } from "@/lib/share-rate-limit";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { cloneChatByShareId } from "@/server/db/db-store";
+import { consumeSharePasswordLimit } from "@/server/auth/share-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -13,7 +13,7 @@ test("native HTTP LAN origin generates client UUIDs without a secure context",{
  const browser=await chromium.launch({headless:true,chromiumSandbox:true});
  t.after(()=>browser.close());
  const context=await browser.newContext({serviceWorkers:"block"});
- const code=ts.transpileModule(fs.readFileSync(new URL("../lib/client-id.ts",import.meta.url),"utf8"),{
+ const code=ts.transpileModule(fs.readFileSync(new URL("../shared/contracts/client-id.ts",import.meta.url),"utf8"),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
  }).outputText;
  const html='<h1>HTTP UUID regression fixture</h1><script>const exports={};'+code+

@@ -1,4 +1,4 @@
-import { runCapabilityAudit } from '../lib/providers/capability-audit';
+import { runCapabilityAudit } from '../server/providers/capability-audit';
 
 const result = runCapabilityAudit();
 console.log(JSON.stringify({

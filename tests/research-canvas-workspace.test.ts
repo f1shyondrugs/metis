@@ -6,7 +6,7 @@ import test from "node:test";
 const directory=mkdtempSync(path.join(os.tmpdir(),"metis-report-canvas-"));
 Object.assign(process.env,{AI_CHAT_ROOT:directory,CHAT_DATA_DIR:directory,CHAT_DB_PATH:path.join(directory,"chat.sqlite"),AGENT_CWD:directory,MCP_BEARER_TOKEN:"report-canvas-test-token"});
 for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];
-const loaded=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/db-jobs"),import("../lib/sqlite"),import("../app/api/internal/mcp-workspace/route")]);
+const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/sqlite"),import("../app/api/internal/mcp-workspace/route")]);
 let ownerId:string,foreignId:string;
 test.before(async()=>{const[auth]=await loaded;ownerId=auth.createUser("report-canvas-owner","test-password").id;foreignId=auth.createUser("report-canvas-foreign","test-password").id;});
 test.after(async()=>{(await loaded)[3].getDatabase().close();rmSync(directory,{recursive:true,force:true});});
@@ -107,7 +107,7 @@ test("legacy gateway file-shaped research requests create the same Canvas withou
   const pageApi=await import("../app/api/chats/[id]/route");const tokenForPage=auth.authenticateUser("report-canvas-owner","test-password")!.token;
   const pageResponse=await pageApi.GET(new Request("http://fixture/api/chats/"+current.chat.id,{headers:{cookie:"ai_chat_auth="+tokenForPage}}),{params:Promise.resolve({id:current.chat.id})});assert.equal(pageResponse.status,200);
   const page=await pageResponse.json();const restored=page.chat.messages[0].tools[0];assert.ok(restored.resultUrl);assert.ok(!restored.result.includes('"canvasId"'));assert.equal(restored.research.canvasId,undefined);assert.equal(restored.research.workspaceLink,undefined);assert.equal(restored.research.downloadUrl,artifact.workspaceLink);
-  const parsed=(await import("../lib/research-progress")).researchProgressFromTool(restored);assert.equal(parsed?.canvasId,artifact.canvasId);assert.equal(parsed?.workspaceLink,artifact.workspaceLink);
+  const parsed=(await import("../features/chat/transcript/research-progress")).researchProgressFromTool(restored);assert.equal(parsed?.canvasId,artifact.canvasId);assert.equal(parsed?.workspaceLink,artifact.workspaceLink);
   assert.equal((await send({"x-ai-chat-incognito":"1"})).status,403);assert.equal((await send({"x-ai-chat-user-id":foreignId})).status,404);assert.equal((await send({"x-ai-chat-lease-token":"invalid"})).status,401);
   const token=auth.authenticateUser("report-canvas-owner","test-password")!.token;
   const exported=await exports.POST(new Request("http://fixture/api/workspace-export",{method:"POST",headers:{cookie:"ai_chat_auth="+token,"content-type":"application/json"},body:JSON.stringify({chatId:current.chat.id,workspaceId:canvas.id,name:canvas.name,content:canvas.content,format:"md"})}));assert.equal(exported.status,200);assert.equal(await exported.text(),content);

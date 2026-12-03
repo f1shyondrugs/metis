@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { config } from "@/lib/config";
-import { isHostAdmin } from "@/lib/user-access";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { config } from "@/server/runtime/config";
+import { isHostAdmin } from "@/server/auth/user-access";
 import {
   checkForUpdate,
   fetchCommitBySha,
@@ -9,10 +9,10 @@ import {
   resolveCurrentGitHead,
   resolveGithubRepo,
   type UpdateChannel,
-} from "@/lib/github-releases";
-import { loadReleaseManifest } from "@/lib/release-manifest";
-import { buildUpdateJobRange } from "@/lib/update-history";
-import { resolveUpdateJob, startInstallerUpdateJob } from "@/lib/update-job";
+} from "@/server/updates/github-releases";
+import { loadReleaseManifest } from "@/server/updates/release-manifest";
+import { buildUpdateJobRange } from "@/server/updates/update-history";
+import { resolveUpdateJob, startInstallerUpdateJob } from "@/server/updates/update-job";
 
 async function rangeForUpdate(channel: UpdateChannel, target: { tag?: string; commit?: string }) {
   const [manifest, head] = await Promise.all([

@@ -3,12 +3,12 @@ import test,{after,afterEach} from "node:test";
 import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {modelChainFailure} from "../lib/model-chain-failure";
-import type {ProviderContext} from "../lib/providers/adapters/provider-support";
+import {modelChainFailure} from "../server/providers/model-chain-failure";
+import type {ProviderContext} from "../server/providers/adapters/provider-support";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-model-chains-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"test.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,AI_CHAT_SECRETS_KEY:"00".repeat(32),AI_CHAT_INSTALL_DIR:path.resolve(import.meta.dirname,".."),CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
 for(const name of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[name];
-const loaded=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/db-jobs"),import("../lib/model-chains"),import("../lib/provider-connections"),import("../lib/model-access"),import("../lib/sqlite")]);
+const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/providers/model-chains"),import("../server/providers/provider-connections"),import("../server/providers/model-access"),import("../server/db/sqlite")]);
 after(async()=>{(await loaded)[6].getDatabase().close();rmSync(root,{recursive:true,force:true});});
 afterEach(async()=>{const jobs=(await loaded)[2];for(const job of jobs.listJobs())if(["running","queued","switching"].includes(job.status))jobs.updateJob(job.id,{status:"cancelled"},{control:true});});
 async function fixture(){
@@ -68,7 +68,7 @@ test("each new run starts at preferred with an immutable snapshot and explicit p
  assert.equal(f.jobs.getJob(job.id)?.modelChain?.steps[0].modelId,f.models[0].modelId);
 });
 test("quota switches atomically, preserves the run budget and publishes the fallback reason",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime");
  const deadline=new Date(Date.now()+600_000).toISOString();f.jobs.updateJob(job.id,{runId:"same-run",agentRuntimeDeadlineAt:deadline});
  const events:unknown[]=[];
  assert.equal(runtime.requestModelChainFallback(job.id,{statusCode:429,message:"Usage limit reached"},event=>events.push(event)),true);
@@ -79,7 +79,7 @@ test("quota switches atomically, preserves the run budget and publishes the fall
  assert.equal((events[0] as {reason:string}).reason,"chain-usage");assert.match(current.resumePrompt!,/do not repeat completed actions/i);
 });
 test("availability retries exactly three times before fallback even when generic recovery is off",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime"),retry=await import("../lib/provider-retry-runner");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime"),retry=await import("../server/providers/provider-retry-runner");
  const error={statusCode:503,message:"Service unavailable"};
  for(let attempt=1;attempt<=3;attempt++){
   assert.equal(runtime.requestModelChainFallback(job.id,error,()=>{}),false);
@@ -91,7 +91,7 @@ test("availability retries exactly three times before fallback even when generic
  assert.equal(f.jobs.getJob(job.id)?.modelChain?.unavailableRetries,0);
 });
 test("generic and auth failures, cancellation, expiry and pending manual switches do not advance chains",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime");
  for(const error of [new Error("Generic failure"),{statusCode:401,message:"Invalid key"},{toolCallId:"tool",statusCode:503}])
   assert.equal(runtime.requestModelChainFallback(job.id,error,()=>{}),false);
  f.jobs.updateJob(job.id,{agentRuntimeDeadlineAt:new Date(Date.now()-1).toISOString()});
@@ -102,7 +102,7 @@ test("generic and auth failures, cancellation, expiry and pending manual switche
  assert.equal(runtime.requestModelChainFallback(job.id,{statusCode:429,message:"Usage limit reached"},()=>{}),false);
 });
 test("revoked connections are skipped and the end of a chain never loops",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime");
  f.connections.upsertProviderConnection(f.user.id,{id:f.models[1].connection.id,providerKey:"codex",slug:"chain-1",label:"Disabled",authType:"api_key",enabled:false});
  assert.equal(runtime.requestModelChainFallback(job.id,{code:"usage_limit_reached"},()=>{}),true);
  assert.equal(f.jobs.getJob(job.id)?.modelId,f.models[2].modelId);
@@ -112,7 +112,7 @@ test("revoked connections are skipped and the end of a chain never loops",async(
 });
 test("real provider runner preserves completed work across a usage fallback and finishes on the next account",async t=>{
  const f=await fixture(),job=f.start();
- const {codexAdapter}=await import("../lib/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../lib/providers/runner");
+ const {codexAdapter}=await import("../server/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../server/providers/runner");
  const seen:string[]=[];
  t.mock.method(codexAdapter,"runTurn",async(context:ProviderContext)=>{
   seen.push(context.modelId);
@@ -132,7 +132,7 @@ test("real provider runner preserves completed work across a usage fallback and 
 });
 test("real provider runner performs initial attempt plus three unavailability retries before handoff",async t=>{
  const f=await fixture(),job=f.start();
- const {codexAdapter}=await import("../lib/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../lib/providers/runner");
+ const {codexAdapter}=await import("../server/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../server/providers/runner");
  let calls=0;
  t.mock.method(codexAdapter,"runTurn",async()=>{calls++;throw Object.assign(new Error("Service unavailable"),{statusCode:503});});
  await runAlternativeProviderJob(job,f.chat);
@@ -141,7 +141,7 @@ test("real provider runner performs initial attempt plus three unavailability re
 });
 
 test("shared project members keep independent chain selections and cannot select another member's chain",async()=>{
- const f=await fixture(),member=await fixture(),projects=await import("../lib/projects"),sharing=await import("../lib/project-sharing");
+ const f=await fixture(),member=await fixture(),projects=await import("../server/projects/projects"),sharing=await import("../server/projects/project-sharing");
  const project=projects.createProject({ownerId:f.user.id,name:"Shared chain fixture"});
  const invite=sharing.inviteProjectMember(project.id,f.user.id,member.user.username);sharing.respondProjectInvitation(invite.id,member.user.id,"accept");
  f.store.updateChat(f.chat.id,{projectId:project.id},f.user.id);
@@ -154,7 +154,7 @@ test("shared project members keep independent chain selections and cannot select
  assert.equal(result.status,200);assert.equal(f.chains.chatModelChain(f.user.id,f.chat.id)?.id,f.chain.id);
 });
 test("lease loss cannot checkpoint or advance a chain",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime");
  Object.assign(process.env,{AI_CHAT_JOB_ID:job.id,AI_CHAT_WORKER_ID:"wrong-worker",AI_CHAT_JOB_LEASE_TOKEN:"wrong-token"});
  try{
   assert.equal(runtime.requestModelChainFallback(job.id,{code:"usage_limit_reached"},()=>assert.fail("Stale writer checkpointed")),false);
@@ -162,7 +162,7 @@ test("lease loss cannot checkpoint or advance a chain",async()=>{
  }finally{for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];}
 });
 test("real runner hands off across providers without reusing the old provider session",async t=>{
- const f=await fixture(),{claudeAdapter}=await import("../lib/providers/adapters/claude"),{codexAdapter}=await import("../lib/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../lib/providers/runner");
+ const f=await fixture(),{claudeAdapter}=await import("../server/providers/adapters/claude"),{codexAdapter}=await import("../server/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../server/providers/runner");
  const connection=f.connections.upsertProviderConnection(f.user.id,{providerKey:"claude-code",slug:"fallback-claude",label:"Claude fallback",authType:"oauth",secret:"fixture",enabled:true})!;
  f.connections.saveProviderModels(connection.id,[{id:"other-model",displayName:"Other provider model",capabilities:{}}]);
  const chain=f.chains.saveModelChain(f.user.id,{name:"Cross provider",steps:[f.chain.steps[0],{modelId:"claude-code:"+connection.id+":other-model",modelParams:[]}]});
@@ -175,7 +175,7 @@ test("real runner hands off across providers without reusing the old provider se
 });
 
 test("project model locks block selection and automatic fallback",async()=>{
- const f=await fixture(),job=f.start(),projects=await import("../lib/projects"),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),projects=await import("../server/projects/projects"),runtime=await import("../server/providers/model-chain-runtime");
  const project=projects.createProject({ownerId:f.user.id,name:"Locked agents",mode:"agents",defaultModelEnabled:true,defaultModelId:f.models[0].modelId,defaultModelParams:f.models[0].modelParams});
  f.store.updateChat(f.chat.id,{projectId:project.id},f.user.id);
  const route=await import("../app/api/chats/[id]/model-chain/route"),params={params:Promise.resolve({id:f.chat.id})};
@@ -184,14 +184,14 @@ test("project model locks block selection and automatic fallback",async()=>{
  assert.equal(runtime.requestModelChainFallback(job.id,{code:"usage_limit_reached"},()=>{}),false);
 });
 test("deleting a configuration clears future selection while an active run retains its authorized snapshot",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime");
  f.chains.deleteModelChain(f.user.id,f.chain.id,f.chain.version);
  assert.equal(f.chains.chatModelChain(f.user.id,f.chat.id),null);
  assert.equal(f.jobs.getJob(job.id)?.modelChain?.id,f.chain.id);
  assert.equal(runtime.requestModelChainFallback(job.id,{code:"usage_limit_reached"},()=>{}),true);
 });
 test("fresh job processes initialize chain selection for an older supervisor's queued follow-up",async()=>{
- const f=await fixture(),job=f.start(),runtime=await import("../lib/model-chain-runtime");
+ const f=await fixture(),job=f.start(),runtime=await import("../server/providers/model-chain-runtime");
  f.jobs.updateJob(job.id,{modelChain:undefined,modelId:f.models[2].modelId,modelParams:[]});
  const initialized=runtime.initializeJobModelChain(f.jobs.getJob(job.id)!);
  assert.equal(initialized?.modelId,f.models[0].modelId);

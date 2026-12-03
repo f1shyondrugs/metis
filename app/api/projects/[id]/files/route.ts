@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { addProjectFile, getProject, listProjectFiles } from "@/lib/projects";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { addProjectFile, getProject, listProjectFiles } from "@/server/projects/projects";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

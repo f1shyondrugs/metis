@@ -3,8 +3,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { createToolInputProgress, type ToolInputPart } from "../lib/tool-input-progress";
-import { classifyToolKind, innerToolName, todosFromToolPayload } from "../lib/tool-call-display";
+import { createToolInputProgress, type ToolInputPart } from "../shared/contracts/tool-input-progress";
+import { classifyToolKind, innerToolName, todosFromToolPayload } from "../shared/contracts/tool-call-display";
 
 test("counts are per ID, throttled, flushed, and never expose incomplete input", () => {
   let time = 0;
@@ -45,7 +45,7 @@ test("buffered calls get no fabricated input counts", () => {
 });
 
 test("actual AI SDK consumer uses fullStream identities and preserves todo/results/errors", async () => {
-  const source = ts.createSourceFile("provider-support.ts", readFileSync(new URL("../lib/providers/adapters/provider-support.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile("provider-support.ts", readFileSync(new URL("../server/providers/adapters/provider-support.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const fn = source.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === "consumeAiStream")!;
   const js = ts.transpileModule(fn.getText(source) + "\nconsumeAiStream(result, context, {}, []);", { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const events: ToolInputPart[] = [];

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allModes, modeById } from "../lib/modes";
+import { allModes, modeById } from "../shared/contracts/modes";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
@@ -28,7 +28,7 @@ test("research skill activates for mode or explicit request and respects disabli
     }));
     const script = [
       "import assert from 'node:assert/strict';",
-      "import contextModule from './lib/skill-context.ts';",
+      "import contextModule from './server/skills/skill-context.ts';",
       "const { buildSkillContext } = contextModule;",
       "const active = 'Deep Research skill is active for this task:';",
       "assert.ok(buildSkillContext('Vergleiche diese Optionen', undefined, { modeId: 'deep-research' }).includes(active));",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composerAttachmentKey, readDraftAttachments, saveDraftAttachments } from "../lib/chat-draft-attachments";
+import { composerAttachmentKey, readDraftAttachments, saveDraftAttachments } from "../features/chat/composer/chat-draft-attachments";
 
 function storage() {
   const values = new Map<string, string>();

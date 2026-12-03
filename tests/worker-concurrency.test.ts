@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_WORKER_CONCURRENCY, workerConcurrency } from "../lib/worker-concurrency";
+import { DEFAULT_WORKER_CONCURRENCY, workerConcurrency } from "../server/runtime/worker-concurrency";
 
 test("worker concurrency defaults to 25", () => {
   assert.equal(DEFAULT_WORKER_CONCURRENCY, 25);

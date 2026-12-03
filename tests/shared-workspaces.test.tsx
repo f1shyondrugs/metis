@@ -3,10 +3,10 @@ import test from "node:test";
 import React from "react";
 import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
-import { sharedChatWorkspaces, sharedWorkspaceFromTool } from "../lib/shared-workspace";
-import { publicMarkdownLinkTarget } from "../lib/public-markdown";
-import { PublicMarkdownLink } from "../components/public-markdown-link";
-import { PublicMarkdownContext } from "../components/public-markdown-context";
+import { sharedChatWorkspaces, sharedWorkspaceFromTool } from "../features/workspace/shared-workspace";
+import { publicMarkdownLinkTarget } from "../shared/sharing/public-markdown";
+import { PublicMarkdownLink } from "../shared/sharing/public-markdown-link";
+import { PublicMarkdownContext } from "../shared/sharing/public-markdown-context";
 
 Object.assign(globalThis, { React });
 createRequire(import.meta.url).extensions[".css"] = () => {};
@@ -43,7 +43,7 @@ test("shared workspace links invoke viewer callbacks and cannot resolve private 
 });
 
 test("nested artifact Markdown inherits the public allowlist", async () => {
-  const { CanvasWorkspaceCard } = await import("../components/canvas-workspace-card");
+  const { CanvasWorkspaceCard } = await import("../features/workspace/canvas-workspace-card");
   const html = renderToStaticMarkup(<PublicMarkdownContext.Provider value={{ noteIds: [], assets: {}, workspaces }}>
     <CanvasWorkspaceCard title="Shared" content="[Allowed](workspace://canvas/canvas-1)\n\n[Private](workspace://file/%2Froot%2Fsecret)" />
   </PublicMarkdownContext.Provider>);

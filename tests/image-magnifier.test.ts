@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { containedImageBounds, magnifierGeometry, magnifierZoom } from "../lib/image-magnifier";
-import { fileDownloadUrl } from "../lib/file-types";
+import { containedImageBounds, magnifierGeometry, magnifierZoom } from "../shared/attachments/image-magnifier";
+import { fileDownloadUrl } from "../shared/attachments/file-types";
 test("landscape and portrait pixels exclude letterboxing", () => {
   assert.deepEqual(containedImageBounds({left:10,top:20,width:400,height:400},800,400),{left:10,top:120,width:400,height:200});
   assert.deepEqual(containedImageBounds({left:0,top:0,width:400,height:200},200,400),{left:150,top:0,width:100,height:200});

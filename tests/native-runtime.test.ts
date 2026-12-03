@@ -12,7 +12,7 @@ test("native process cannot read another owner, app state, parent proc or leaked
  process.env.AI_CHAT_FILE_SNAPSHOT_DIR=receipts;
  Object.assign(process.env,{METIS_NATIVE_ISOLATION:"1",AI_CHAT_ROOT:process.cwd(),CHAT_DATA_DIR:data,CHAT_DB_PATH:path.join(data,"test.sqlite"),AI_CHAT_MCP_STATE_DIR:path.join(data,"mcp-state"),AGENT_CWD:workspace});
  try{
-  const {createNativeRuntimeScope,nativeSandboxLaunch,assertNativeMcpServers}=await import("../lib/providers/native-sandbox");
+  const {createNativeRuntimeScope,nativeSandboxLaunch,assertNativeMcpServers}=await import("../server/providers/native-sandbox");
   const scope=createNativeRuntimeScope("alice",workspace);
   const outside=spawnSync("/usr/bin/python3",["-c",`from pathlib import Path;assert Path(${JSON.stringify(secret)}).read_text();assert Path('/proc/${process.pid}/environ').read_bytes()`],{encoding:"utf8"});assert.equal(outside.status,0,outside.stderr);
   const launch=nativeSandboxLaunch("/usr/bin/python3",["-c",`import os,pathlib;assert not pathlib.Path(${JSON.stringify(secret)}).exists();assert not pathlib.Path(${JSON.stringify(foreign)}).exists();assert not pathlib.Path('/proc/${process.pid}/environ').exists();assert 'CHAT_PASSWORD' not in os.environ;assert 'LD_PRELOAD' not in os.environ;assert 'GCONV_PATH' not in os.environ;assert os.environ['OWN_PROVIDER_SECRET']=='OWN';pathlib.Path('own-file').write_text('allowed');print('ISOLATED')`],{CHAT_PASSWORD:"ROOT",LD_PRELOAD:"/evil.so",GCONV_PATH:workspace,BWRAP_TEST:"evil",OWN_PROVIDER_SECRET:"OWN"},[],scope);

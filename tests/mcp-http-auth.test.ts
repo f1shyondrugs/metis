@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signTrustedMcpSession } from "../lib/mcp-core/session-token.mjs";
+import { signTrustedMcpSession } from "../packages/mcp-gateway/src/policy/session-token.mjs";
 // @ts-expect-error extracted helper ships as plain ESM without a checked JS graph
-import { corsAllowOrigin, corsAllowedOrigins, requestAuthorization } from "../lib/mcp-core/http-auth.mjs";
+import { corsAllowOrigin, corsAllowedOrigins, requestAuthorization } from "../packages/mcp-gateway/src/transport/http-auth.mjs";
 
 const secret = "a".repeat(64);
 const now = 1_800_000_000_000;

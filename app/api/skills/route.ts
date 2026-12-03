@@ -1,9 +1,9 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { enabledSkills, listInstalledSkills, listSkillSettings, readSkillMarkdown } from "@/lib/skills";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { enabledSkills, listInstalledSkills, listSkillSettings, readSkillMarkdown } from "@/server/skills/skills";
 
-import { addPersonalSkill } from "@/lib/personal-skills";
-import { isHostAdmin } from "@/lib/user-access";
+import { addPersonalSkill } from "@/server/skills/personal-skills";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

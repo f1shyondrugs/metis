@@ -1,4 +1,4 @@
-import { getSharedNoteAccess, getSharedNoteAsset, noteShareCredential } from "@/lib/note-sharing";
+import { getSharedNoteAccess, getSharedNoteAsset, noteShareCredential } from "@/server/notebooks/note-sharing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

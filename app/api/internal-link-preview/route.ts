@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getInternalLinkPreview } from "@/lib/internal-link-preview.server";
-import {getAutomation} from "@/lib/automations";
-import { getNote } from "@/lib/shared-context";
-import type { InternalLinkKind } from "@/lib/internal-link";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getInternalLinkPreview } from "@/server/workspaces/internal-link-preview.server";
+import {getAutomation} from "@/server/automations/automations";
+import { getNote } from "@/server/agents/shared-context";
+import type { InternalLinkKind } from "@/shared/references/internal-link";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

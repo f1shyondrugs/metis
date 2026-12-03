@@ -13,9 +13,9 @@ process.env.AI_CHAT_MCP_STATE_DIR = dir;
 process.env.MCP_BEARER_TOKEN = "memory-policy-test";
 process.env.AI_CHAT_INTERNAL_ORIGIN = "http://memory-policy.invalid";
 const modules = Promise.all([
- import("../lib/db-store"), import("../lib/projects"),
- import("../app/api/internal/mcp-memory/route"), import("../lib/context-scope"),
- import("../lib/auth"), import("../lib/db-jobs"), import("../lib/sqlite"),
+ import("../server/db/db-store"), import("../server/projects/projects"),
+ import("../app/api/internal/mcp-memory/route"), import("../server/agents/context-scope"),
+ import("../server/auth/auth"), import("../server/db/db-jobs"), import("../server/db/sqlite"),
 ]);
 let m: Awaited<typeof modules>;
 let owner: string;
@@ -129,7 +129,7 @@ test("chats outside projects retain global defaults and reject project scope", a
 });
 
 test("personal context tools check the project policy before contacting the global hub", async (t) => {
- const gateway = await import("../lib/mcp-core/gateway-core.mjs");
+ const gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  for (const name of ["list_memories","add_memory","edit_memory","delete_memory"]) {
   const definition = gateway.tools.find((item: {name:string}) => item.name===name);
   assert.ok(definition);
@@ -153,7 +153,7 @@ test("personal context tools check the project policy before contacting the glob
 });
 
 test("enabled global policy allows hub access and forwards the signed run context", async (t) => {
- const gateway = await import("../lib/mcp-core/gateway-core.mjs");
+ const gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  const calls: Array<{url:string;init:RequestInit}> = [];
  t.mock.method(globalThis,"fetch",async (url: unknown,init:RequestInit) => {
   calls.push({url:String(url),init});
@@ -171,7 +171,7 @@ test("enabled global policy allows hub access and forwards the signed run contex
  assert.match(calls[1].url,/v1\/profile/);
 });
 test("gateway memory writes preserve the chosen scope through transport", async (t) => {
- const gateway = await import("../lib/mcp-core/gateway-core.mjs");
+ const gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  let payload: Record<string,unknown> = {};
  t.mock.method(globalThis,"fetch",async (_url: unknown,init:RequestInit) => {
   payload=JSON.parse(String(init.body));
@@ -201,7 +201,7 @@ test("one save tool routes all three scopes and returns the same available choic
    assert.deepEqual(result.body.availableScopes, expected, `${scope}/${action}`);
   }
  }
- const gateway = await import("../lib/mcp-core/gateway-core.mjs");
+ const gateway = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
  const saves = gateway.tools.filter((tool: {name:string}) => /^(add|save|create)_(?:(chat|project|global)_)?memory$/.test(tool.name));
  assert.deepEqual(saves.map((tool: {name:string}) => tool.name), ["add_memory"]);
  const calls: Record<string, unknown>[] = [];
@@ -219,7 +219,7 @@ test("one save tool routes all three scopes and returns the same available choic
 });
 
 test("scope choices respect ordinary chats, project policy and Incognito consistently", async () => {
- const contract = await import("../lib/memory-scopes.mjs");
+ const contract = await import("../shared/contracts/memory-scopes.mjs");
  assert.deepEqual(contract.MEMORY_SCOPES, ["chat", "project", "global"]);
  assert.deepEqual(contract.availableMemoryScopes(), ["chat", "global"]);
  assert.deepEqual(contract.availableMemoryScopes({hasProject:true}), ["chat", "project", "global"]);

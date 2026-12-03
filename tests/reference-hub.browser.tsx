@@ -1,9 +1,9 @@
 import React,{useEffect,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {ReferencePicker,referenceLabel} from "../components/reference-picker";
-import {ProjectNotesPreview} from "../components/project-notes-preview";
-import {useReferenceSearch} from "../components/use-reference-search";
-import {REFERENCE_KINDS,type ReferenceKind,type ReferenceResult} from "../lib/reference-search";
+import {ReferencePicker,referenceLabel} from "../shared/references/reference-picker";
+import {ProjectNotesPreview} from "../features/projects/project-notes-preview";
+import {useReferenceSearch} from "../shared/references/use-reference-search";
+import {REFERENCE_KINDS,type ReferenceKind,type ReferenceResult} from "../shared/references/reference-search";
 declare global{interface Window{createNotesNavigationHarness:()=>{open:(noteId?:string)=>{notesOpen:boolean;focusedNoteId:string|null;url:string;projectHomeId:string};};runChecks:()=>Promise<void>;}}
 const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 async function wait(check:()=>boolean,label:string){for(let i=0;i<200;i++){if(check())return;await sleep(50);}throw Error(label);}

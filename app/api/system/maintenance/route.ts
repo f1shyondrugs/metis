@@ -1,7 +1,7 @@
-import { config } from "@/lib/config";
-import { installerUpdateIsRunning, readInstallerUpdateLog } from "@/lib/installer-update";
-import { clearMaintenanceState, readMaintenanceState } from "@/lib/maintenance-state";
-import { resolveUpdateJob } from "@/lib/update-job";
+import { config } from "@/server/runtime/config";
+import { installerUpdateIsRunning, readInstallerUpdateLog } from "@/server/updates/installer-update";
+import { clearMaintenanceState, readMaintenanceState } from "@/server/runtime/maintenance-state";
+import { resolveUpdateJob } from "@/server/updates/update-job";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

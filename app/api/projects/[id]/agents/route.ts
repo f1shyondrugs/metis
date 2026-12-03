@@ -1,9 +1,9 @@
-import { getAuthenticatedUser, getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { captureApiError } from "@/lib/error-logs";
-import { getProject } from "@/lib/projects";
-import { createProjectAgent, createProjectTeamPreset, listProjectAgents, syncProjectHandoffStatuses } from "@/lib/project-team";
+import { getAuthenticatedUser, getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { captureApiError } from "@/server/runtime/error-logs";
+import { getProject } from "@/server/projects/projects";
+import { createProjectAgent, createProjectTeamPreset, listProjectAgents, syncProjectHandoffStatuses } from "@/server/projects/project-team";
 
-import { importTeamDraft } from "@/lib/team-presets";
+import { importTeamDraft } from "@/server/projects/team-presets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

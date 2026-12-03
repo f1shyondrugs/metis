@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { NotesBlockEditor } from "@/components/notes/block-editor";
-import { Markdown } from "@/components/markdown";
+import { NotesBlockEditor } from "@/shared/editor/block-editor";
+import { Markdown } from "@/shared/editor/markdown";
 
 const source = "# Updater comparison\n\n| Option | Platform | Advantages | Effort | Choice |\n|---|---|---|---|---|\n| **`sample-updater` retained** | Desktop | Existing integration | Test restart | Keep |\n\nA [**`linked-code`**](https://example.com/docs) and *`italic-code`*.";
 function Fixture() {

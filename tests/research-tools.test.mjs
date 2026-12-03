@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createResearchTools, RESEARCH_TOOLS } from "../lib/mcp-core/research-tools.mjs";
+import { createResearchTools, RESEARCH_TOOLS } from "../packages/mcp-gateway/src/tools/research/research-tools.mjs";
 
 const context = { userId: "owner", chatId: "chat", jobId: "run" };
 test("research search/open/find keeps verifiable sources, stable excerpts and isolated durable runs", async () => {
@@ -214,7 +214,7 @@ test("gateway exposes research tools under the canonical read capability and pre
   const root = await mkdtemp(path.join(os.tmpdir(), "metis-research-gateway-"));
   Object.assign(process.env, { AI_CHAT_ROOT: root, AI_CHAT_MCP_STATE_DIR: root, AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1" });
   try {
-    const { tools, modeToolCategory, dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
+    const { tools, modeToolCategory, dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
     for (const name of RESEARCH_TOOLS.map(t => t.name)) {
       assert.equal(tools.filter(t => t.name === name).length, 1);
       assert.equal(modeToolCategory(name), "read");

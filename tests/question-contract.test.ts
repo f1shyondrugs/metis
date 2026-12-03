@@ -6,10 +6,10 @@ import {
   normalizeAskUserInput, normalizeQuestionAnswers, normalizeStoredQuestions,
   initialQuestionAnswers, previewQuestionValues, questionSummary, restoreQuestionDraft,
   QuestionValidationError, type AgentQuestion, type AskUserInput,
-} from "../lib/question-contract";
-import { remarkChatIcons } from "../lib/markdown-icons";
-import { ASK_USER_INPUT_SCHEMA, QUESTION_TYPES, QUESTION_ICONS } from "../lib/mcp-core/question-schema.mjs";
-import { sanitizeJsonSchema } from "../lib/providers/tool-schema";
+} from "../features/chat/transcript/question-contract";
+import { remarkChatIcons } from "../shared/editor/markdown-icons";
+import { ASK_USER_INPUT_SCHEMA, QUESTION_TYPES, QUESTION_ICONS } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
+import { sanitizeJsonSchema } from "../server/providers/tool-schema";
 function form(input: AskUserInput) {
   const normalized = normalizeAskUserInput(input);
   const questions = normalized.questions.map((q, i) => ({ ...q, id: String(i) })) as AgentQuestion[];

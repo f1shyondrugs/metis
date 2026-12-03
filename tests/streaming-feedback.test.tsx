@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ToolInputStatus } from "../components/tool-input-status";
-import { AgentActivity } from "../components/agent-activity";
-import { runtimeEventFromRunEvent } from "../lib/runtime/from-run-event";
-import { compactChatPageMessages } from "../lib/chat-page-payload";
-import type { ChatMessage } from "../lib/store";
+import { ToolInputStatus } from "../features/chat/transcript/tool-input-status";
+import { AgentActivity } from "../features/chat/run/agent-activity";
+import { runtimeEventFromRunEvent } from "../server/runtime/from-run-event";
+import { compactChatPageMessages } from "../server/chats/chat-page-payload";
+import type { ChatMessage } from "../server/db/store";
 Object.assign(globalThis,{React});
 
 test("preparation shows a truthful label and exact characters, including zero",()=>{

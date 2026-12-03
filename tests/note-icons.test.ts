@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { noteLucideIcon, parseNoteIcon, searchNoteIcons } from "../lib/note-icon";
+import { noteLucideIcon, parseNoteIcon, searchNoteIcons } from "../shared/references/note-icon";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-note-icons-"));
 Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root,"chat.sqlite"), AGENT_CWD: root, AI_CHAT_ROOT: root });
@@ -28,8 +28,8 @@ test("the library supports names, multiword queries and plural checks", () => {
 });
 
 test("colored icons, emoji replacements and removal persist through real note writes", async () => {
-  const {createNote,getNote,updateNote,notePageInputFromBody}=await import("../lib/shared-context");
-  const { getDatabase } = await import("../lib/sqlite");
+  const {createNote,getNote,updateNote,notePageInputFromBody}=await import("../server/agents/shared-context");
+  const { getDatabase } = await import("../server/db/sqlite");
   getDatabase().prepare("INSERT INTO users (id,username,password_hash,created_at) VALUES (?,?,?,?)").run("fixture-owner","icons-owner","unused",new Date().toISOString());
   const value=noteLucideIcon("check-check","#22c55e")!;
   const note=createNote({title:"Icon fixture",content:"Unchanged content",ownerId:"fixture-owner",icon:value});

@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { createOAuthFlow, updateOAuthFlow } from "@/lib/oauth-flows";
-import { getProviderConnection, upsertProviderConnection } from "@/lib/provider-connections";
-import { runOAuthFlow } from "@/lib/providers/oauth";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { createOAuthFlow, updateOAuthFlow } from "@/server/providers/oauth-flows";
+import { getProviderConnection, upsertProviderConnection } from "@/server/providers/provider-connections";
+import { runOAuthFlow } from "@/server/providers/oauth";
 
 const OAUTH_PROVIDERS = new Set(["codex", "claude-code", "antigravity"]);
 

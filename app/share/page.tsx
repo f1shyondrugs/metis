@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { sharedChatMetadata } from "@/lib/chat-share-metadata";
+import { sharedChatMetadata } from "@/server/chats/chat-share-metadata";
 import SharedChatView from "./shared-chat-view";
 
 export const runtime = "nodejs";

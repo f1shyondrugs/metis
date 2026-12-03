@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { PROJECT_ICON_NAMES } from "../lib/project-icon-names";
-import { isProjectIcon, projectIconName, projectIconLabel, normalizeProjectColor, projectIconForeground, searchProjectIcons } from "../lib/project-appearance";
+import { PROJECT_ICON_NAMES } from "../shared/generated/project-icon-names";
+import { isProjectIcon, projectIconName, projectIconLabel, normalizeProjectColor, projectIconForeground, searchProjectIcons } from "../shared/references/project-appearance";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-project-appearance-"));
 process.env.CHAT_DATA_DIR = root;
@@ -50,7 +50,7 @@ test("custom colors normalize HEX input and keep bright icons readable", () => {
 
 test("project API saves library icons and custom colors with account isolation", async () => {
   const [{getDatabase}, projects, {POST}, {GET,PATCH}] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/projects"), import("../app/api/projects/route"), import("../app/api/projects/[id]/route"),
+    import("../server/db/sqlite"), import("../server/projects/projects"), import("../app/api/projects/route"), import("../app/api/projects/[id]/route"),
   ]);
   const db=getDatabase(),now=new Date().toISOString(),owner=randomUUID(),foreign=randomUUID();
   const token=randomUUID(),foreignToken=randomUUID();

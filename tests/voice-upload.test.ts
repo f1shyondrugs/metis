@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { transcribeRecording, VOICE_UPLOAD_CHUNK_BYTES } from "../lib/voice-upload";
+import { transcribeRecording, VOICE_UPLOAD_CHUNK_BYTES } from "../shared/forms/voice-upload";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-voice-upload-"));
 process.env.CHAT_DATA_DIR = dataDir;
@@ -17,11 +17,11 @@ process.env.OPENAI_API_KEY = "voice-test-key";
 after(async () => { await rm(dataDir, { recursive: true, force: true }); });
 
 test("recordings cross a 1 MiB proxy intact; upload ownership, validation and cleanup remain enforced", async () => {
-  const { createUser } = await import("../lib/auth");
+  const { createUser } = await import("../server/auth/auth");
   const { POST: create } = await import("../app/api/file-uploads/route");
   const uploadRoute = await import("../app/api/file-uploads/[id]/route");
   const { POST: transcribe } = await import("../app/api/voice/transcribe/route");
-  const store = await import("../lib/file-upload-store");
+  const store = await import("../server/workspaces/file-upload-store");
   const { PATCH: preferences } = await import("../app/api/attachment-settings/route");
   const owner = createUser("voice-owner", "test-password");
   const other = createUser("voice-other", "test-password");

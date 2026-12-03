@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { DESKTOP_APP_DOWNLOAD_URL } from "../lib/desktop-bridge";
-import {SETTINGS_SECTIONS, SETTINGS_TABS, settingsOverviewSections, visibleSettingsSections, type SettingsSearchEntry} from "../lib/settings-navigation";
+import { DESKTOP_APP_DOWNLOAD_URL } from "../features/devices/desktop-bridge";
+import {SETTINGS_SECTIONS, SETTINGS_TABS, settingsOverviewSections, visibleSettingsSections, type SettingsSearchEntry} from "../features/settings/navigation/settings-navigation";
 
-const settingsSource = readFileSync(new URL("../components/settings-panel.tsx", import.meta.url), "utf8");
+const settingsSource = [
+  "features/settings/settings-panel.tsx",
+  "features/settings/navigation/settings-pane.tsx",
+  "features/settings/sections/use-device-management.ts",
+  "features/settings/sections/remote-permissions-editor.tsx",
+  "features/settings/sections/use-provider-connections.ts",
+  "features/settings/sections/provider-connections-pane.tsx",
+].map(file => readFileSync(new URL("../" + file, import.meta.url), "utf8")).join("\n");
 const source = ts.createSourceFile("settings-panel.tsx", settingsSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 function nodes<T extends ts.Node>(root: ts.Node, guard: (node: ts.Node) => node is T): T[] {
@@ -60,6 +67,12 @@ function paneNode(pane: string) {
       ts.isIdentifier(condition.left) && condition.left.text === "settingsPane" &&
       ts.isStringLiteral(condition.right) && condition.right.text === pane));
   assert.ok(branch, `${pane} detail exists`);
+  if (pane === "providers") {
+    assert.match(branch.whenTrue.getText(source), /providerPanel/);
+    const provider = elements(source, "SettingsFeaturePane").find(element => literalAttribute(element, "slot") === "providers-manager");
+    assert.ok(provider);
+    return provider;
+  }
   return branch.whenTrue;
 }
 function isHostAdminGuarded(node: ts.Node) {
@@ -337,7 +350,7 @@ test("mobile starts at the category menu except for a requested deep link and sh
   const initialize = new Function("sectionRequest", `return ${initialState.initializer.arguments[0].getText(source)};`);
   assert.equal(initialize(null), true);
   assert.equal(initialize("settings-voice-input"), false);
-  const labelSource = ts.transpileModule(`${functionDeclaration("settingsCategoryLabel").getText(source)}; return settingsCategoryLabel;`,
+  const labelSource = ts.transpileModule(`${functionDeclaration("settingsCategoryLabel").getText(source).replace(/^export /, "")}; return settingsCategoryLabel;`,
     { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const label = new Function(labelSource)() as (tab: typeof SETTINGS_TABS[number], admin: boolean, update: boolean) => string;
   for (const tab of SETTINGS_TABS) {

@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { exportNoteArchive } from "@/lib/note-archive";
-import { NoteValidationError } from "@/lib/shared-context";
-import { getGlobalModelSettings } from "@/lib/db-store";
-import { featureFlags } from "@/lib/feature-flags";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { exportNoteArchive } from "@/server/notebooks/note-archive";
+import { NoteValidationError } from "@/server/agents/shared-context";
+import { getGlobalModelSettings } from "@/server/db/db-store";
+import { featureFlags } from "@/server/settings/feature-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

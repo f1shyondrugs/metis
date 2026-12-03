@@ -1,5 +1,5 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { removeQueuedMessage } from "@/lib/db-store";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { removeQueuedMessage } from "@/server/db/db-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

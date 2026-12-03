@@ -1,8 +1,8 @@
 /** Real shared-page fixture with synthetic note data; no private app session. */
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { SharedNoteTree } from "../components/notes/shared-note-tree";
-import type { PublicNoteShare } from "../lib/note-share-types";
+import { SharedNoteTree } from "../features/notebooks/shared-note-tree";
+import type { PublicNoteShare } from "../server/notebooks/note-share-types";
 Object.assign(globalThis,{React});
 const code = "# Project overview\n\nThe subfiles belong at the top of this document. The reading column keeps its usual width.\n\n## Planning\n\nCapture requirements and turn the next steps into a plan.\n\n## Resources\n\nKeep useful references together.\n\n" + "More document content.\n\n".repeat(40);
 let fullWidth = false;

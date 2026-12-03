@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
 import { Fragment } from "@tiptap/pm/model";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature, type EditorNode } from "../lib/notes-editor-markdown";
-import { findNotesTask, notesSelectionSourceId, planNotesTaskIssueConversion } from "../lib/notes-editor-tasks";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature, type EditorNode } from "../shared/editor/notes-editor-markdown";
+import { findNotesTask, notesSelectionSourceId, planNotesTaskIssueConversion } from "../shared/editor/notes-editor-tasks";
 
 test("converting a checkbox atomically removes only that task and retains its permanent issue link", () => {
   const schema = getSchema(notesEditorExtensions());

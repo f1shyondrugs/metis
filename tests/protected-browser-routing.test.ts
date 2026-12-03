@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ProtectedBrowserRouting } from "../lib/protected-browser-routing";
-import { ProtectedLoginError } from "../lib/protected-login-errors";
+import { ProtectedBrowserRouting } from "../server/auth/protected-browser-routing";
+import { ProtectedLoginError } from "../server/auth/protected-login-errors";
 
 test("readiness routes school selection privately and repeated prepare never reads the stale ordinary tab", async () => {
   const calls: Array<{owner:string;chat:string;operation:string;input:Record<string,unknown>}> = [];
@@ -88,7 +88,7 @@ test("private image routing preserves owner/chat identity and never reads the pu
    return {tabId:"protected",activeTabId:"protected",url:"https://portal.test/task",screenshot:Buffer.from([255,216,255]).toString("base64")};
  },async()=>{throw Error("Must not read a stale ordinary tab");});
  const frame=await router.captureFrame("owner-a","chat-a",80);
- assert.deepEqual(calls[0],["owner-a","chat-a","owner_action",{action:"screenshot",tabId:"protected",includeScreenshot:true,quality:80,source:"user"},true]);
+ assert.deepEqual(calls[0],["owner-a","chat-a","owner_preview",{action:"screenshot",quality:80},true]);
  assert.deepEqual(frame.data,Buffer.from([255,216,255]));
  assert.equal(frame.tabId,"protected");
  assert.equal(frame.url,"https://portal.test/task");

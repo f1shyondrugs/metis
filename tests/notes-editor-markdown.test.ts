@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature, type EditorNode } from "../lib/notes-editor-markdown";
+import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature, type EditorNode } from "../shared/editor/notes-editor-markdown";
 import { getSchema } from "@tiptap/core";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
 
 const fence = String.fromCharCode(96).repeat(3);
 const examples = [

@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { UpdateSettingsPanel } from "../components/update-channel-nav";
-import { UPDATE_JOB_STORAGE_KEY } from "../lib/update-job-client";
+import { UpdateSettingsPanel } from "../features/settings/sections/update-channel-nav";
+import { UPDATE_JOB_STORAGE_KEY } from "../features/settings/sections/update-job-client";
 
 localStorage.removeItem(UPDATE_JOB_STORAGE_KEY);
 

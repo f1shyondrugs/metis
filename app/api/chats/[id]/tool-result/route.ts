@@ -1,7 +1,7 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getDatabase } from "@/lib/sqlite";
-import { canAccessChat } from "@/lib/project-access";
-import { ensureChatPage } from "@/lib/chat-page-loader";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { getDatabase } from "@/server/db/sqlite";
+import { canAccessChat } from "@/server/projects/project-access";
+import { ensureChatPage } from "@/server/chats/chat-page-loader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

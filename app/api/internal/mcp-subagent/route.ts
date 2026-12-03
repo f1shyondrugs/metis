@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { appendMessage, createChat, getChat, getGlobalModelSettings, updateChat } from "@/lib/db-store";
-import { cancelAgentJob, enqueueJob, getJob, listChildJobs } from "@/lib/db-jobs";
-import { agentRuntimeDeadline, resolveAgentRuntimeMs } from "@/lib/agent-runtime-policy.mjs";
-import { bearerTokenMatches } from "@/lib/security";
-import { parseWorkerConcurrency } from "@/lib/worker-scheduler";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { appendMessage, createChat, getChat, getGlobalModelSettings, updateChat } from "@/server/db/db-store";
+import { cancelAgentJob, enqueueJob, getJob, listChildJobs } from "@/server/db/db-jobs";
+import { agentRuntimeDeadline, resolveAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { parseWorkerConcurrency } from "@/server/runtime/worker-scheduler";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

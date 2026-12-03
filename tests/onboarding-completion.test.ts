@@ -11,8 +11,8 @@ test("completion is monotonic across authenticated sessions and isolated by acco
   process.env.AI_CHAT_ROOT = root;
   process.env.AGENT_CWD = root;
   try {
-    const { getDatabase } = await import("../lib/sqlite");
-    const { createUserSession } = await import("../lib/auth");
+    const { getDatabase } = await import("../server/db/sqlite");
+    const { createUserSession } = await import("../server/auth/auth");
     const { GET, PUT } = await import("../app/api/onboarding/completion/route");
     const db = getDatabase();
     for (const id of ["fixture-a", "fixture-b"]) {

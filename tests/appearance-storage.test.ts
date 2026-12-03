@@ -20,8 +20,8 @@ import {
   selectAppearanceTheme,
   updateCustomTheme,
   type AppearanceState,
-} from "../lib/appearance-storage";
-import { getThemePreset, normalizeTheme, type ThemeDefinition } from "../lib/appearance-theme";
+} from "../shared/ui/appearance-storage";
+import { getThemePreset, normalizeTheme, type ThemeDefinition } from "../shared/ui/appearance-theme";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));

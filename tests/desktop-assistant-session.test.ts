@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
-import {assistantPanelSize,createAssistantSessionWriter,EMPTY_ASSISTANT_SESSION} from "../lib/desktop-assistant-session";
+import {assistantPanelSize,createAssistantSessionWriter,EMPTY_ASSISTANT_SESSION} from "../features/devices/desktop-assistant-session";
 test("panel sizes are finite, bounded and do not rewrite persisted preference for a small screen",()=>{
  assert.deepEqual(assistantPanelSize({width:9999,height:1}),{width:1200,height:160});
  assert.throws(()=>assistantPanelSize({width:NaN,height:200}));
@@ -25,13 +25,13 @@ test("session writes serialize versions, preserve later drafts and stop after co
 test("server sessions isolate owners/devices and atomically move queued context into a durable editable draft",async()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),"metis-assistant-session-"));
  Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,METIS_AI_BOOTSTRAP_PASSWORD:""});
- const {getDatabase}=await import("../lib/sqlite");const db=getDatabase();
+ const {getDatabase}=await import("../server/db/sqlite");const db=getDatabase();
  for(const id of ["owner","other"]){
   db.prepare("INSERT INTO users(id,username,password_hash,created_at,is_admin) VALUES(?,?,?,?,?)").run(id,id,"fixture",new Date().toISOString(),0);
   db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run(createHash("sha256").update(id).digest("hex"),id,new Date(Date.now()+60000).toISOString());
  }
  try{
-  const store=await import("../lib/db-store"),remote=await import("../lib/remote-clients"),sessions=await import("../lib/desktop-assistant-session-store"),api=await import("../app/api/desktop-assistant/session/route");
+  const store=await import("../server/db/db-store"),remote=await import("../server/devices/remote-clients"),sessions=await import("../server/devices/desktop-assistant-session-store"),api=await import("../app/api/desktop-assistant/session/route");
   const enroll=remote.createEnrollmentToken("owner"),registration=remote.registerRemoteClient(enroll.token,{name:"Fixture",hostname:"fixture",os:"windows",architecture:"x64",version:"fixture"});
   assert.ok(registration?.client);const deviceId=registration.client.id,chat=store.createChat("Fixture assistant",undefined,"owner");
   const req=(owner:string|undefined,body?:unknown,origin?:string)=>new Request("http://localhost/api/desktop-assistant/session?deviceId="+deviceId,{

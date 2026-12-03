@@ -28,7 +28,7 @@ permission. The server rechecks policy and ownership at the transport boundary.
 
 ## Model-led visual responses
 
-`lib/mcp-core/desktop-guidance.mjs` is the canonical qualitative response strategy shared by provider instructions and the MCP handshake through `DEVICE_ROUTING_PROMPT`. The item schema uses its per-primitive guidance, so supported types and intended uses cannot silently drift. No phrase matcher, automatic scene creation, forced tool call or model/Thinking override is introduced.
+`packages/mcp-gateway/src/tools/devices/desktop-guidance.mjs` is the canonical qualitative response strategy shared by provider instructions and the MCP handshake through `DEVICE_ROUTING_PROMPT`. The item schema uses its per-primitive guidance, so supported types and intended uses cannot silently drift. No phrase matcher, automatic scene creation, forced tool call or model/Thinking override is introduced.
 
 A registry-validated Assistant origin identifies the current interaction surface as `desktop-quick-assistant`; user-authored capture text cannot set that server field. In this transient desktop surface, and in an explicitly screen-guided remote-desktop task, a grounded visual explanation or visible-item recommendation should usually be shown with a small passive annotation and little repeated prose. Merely being connected to a remote PC or attaching an image does not turn an ordinary text conversation into a walkthrough. The model still decides from the actual request, evidence and current capabilities; detailed explanations and explicit text/no-overlay requests remain supported.
 
@@ -76,11 +76,11 @@ the same ID can exist on two monitors. Status responses come directly from nativ
 
 ## Items and content
 
-Shared web/native-hydrated types: **`lib/desktop-overlay.ts`**, exporting
+Shared web/native-hydrated types: **`server/devices/desktop-overlay.ts`**, exporting
 `OverlayItem` and `OverlayState`. State is
 `{revision,items,display:{id,width,height},appearance?,interactiveId}`.
 The standalone MCP schema/validator is
-`lib/mcp-core/desktop-overlay.mjs` (with TypeScript declarations beside it).
+`packages/mcp-gateway/src/tools/devices/desktop-overlay.mjs` (with TypeScript declarations beside it).
 
 Types: `rect|ellipse|line|arrow|path|highlight|text|spotlight|card`.
 Every item requires `id,type,x,y,width,height`. Optional styles are `color,fill,

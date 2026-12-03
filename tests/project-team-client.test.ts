@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchProjectTeam, mergeProjectChatAgents } from "../lib/project-team-client";
-import type { ProjectAgent } from "../lib/project-team-types";
+import { fetchProjectTeam, mergeProjectChatAgents } from "../features/projects/project-team-client";
+import type { ProjectAgent } from "../server/projects/project-team-types";
 const agent: ProjectAgent = { id: "a", projectId: "team", chatId: "chat", name: "Coordinator", role: "Reviews", systemPrompt: "", color: "#14b8a6", status: "idle", createdAt: "", updatedAt: "" };
 const success = () => Response.json({ agents: [agent], handoffs: [] });
 test("empty and truncated JSON recover through bounded read retries", async t => {

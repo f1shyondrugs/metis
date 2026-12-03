@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createStreamTextBatcher } from "../lib/stream-ui-batch";
+import { createStreamTextBatcher } from "../features/chat/run/stream-ui-batch";
 
 test("stream text batcher coalesces appends until flush", async () => {
   const received: string[] = [];

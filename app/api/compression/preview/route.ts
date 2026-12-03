@@ -1,5 +1,5 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { compress, type CompressionMode } from "@/lib/compression";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { compress, type CompressionMode } from "@/server/providers";
 
 export const runtime = "nodejs";
 

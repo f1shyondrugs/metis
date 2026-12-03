@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   composerMentionQuery, composerMentionTokens, replaceComposerMention,
-  composerIsComposing, composerReferenceKeyAction,
-} from "../lib/composer-references";
+  composerIsComposing, composerReferenceKeyAction, composerReferenceLabels, composerReferenceLabel,
+  replaceComposerMentionCategory, removeComposerReferenceItemMention, retainComposerDraftReferences,
+} from "../shared/references/composer-references";
 
 test("queries use real @ boundaries and UTF-16 caret offsets", () => {
   const text = "😀 **bold**\n(@Straße";
@@ -48,6 +49,29 @@ test("stale or invalid replacement never damages a newer draft", () => {
   assert.equal(replaceComposerMention("@ne", { ...mention, end: 99 }, "New"), null);
   assert.equal(replaceComposerMention("@ne", mention, "Bad\nlabel"), null);
   assert.equal(replaceComposerMention("@ne", mention, ""), null);
+});
+
+test("selected categories insert the canonical shortcut without reflowing surrounding draft text", () => {
+  const raw = "Prefix @\nSuffix";
+  const mention = { start: 7, end: 8, query: "" };
+  const category = replaceComposerMentionCategory(raw, mention, "plan")!;
+  assert.deepEqual(category, { value: "Prefix @plans\nSuffix", cursor: 13, query: "plans" });
+  const retained = { ...mention, end: category.cursor, query: category.query };
+  assert.deepEqual(replaceComposerMentionCategory(category.value, retained, null), { value: raw, cursor: 8, query: "" });
+  assert.equal(replaceComposerMentionCategory("Changed!", mention, "plan"), null);
+  assert.deepEqual(replaceComposerMentionCategory("@", { start: 0, end: 1, query: "" }, "device"),
+    { value: "@devices ", cursor: 9, query: "devices " });
+
+  const plan = { kind: "plan", id: "p", label: "Release checklist" } as const;
+  const note = { kind: "note", id: "n", label: "Release checklist" } as const;
+  const selected = replaceComposerMention(category.value, retained, composerReferenceLabel(plan))!;
+  assert.equal(selected.value, "Prefix @plans Release checklist\nSuffix");
+  assert.equal(composerMentionQuery(selected.value, selected.cursor, selected.cursor, composerReferenceLabels(plan)), null);
+  assert.deepEqual(retainComposerDraftReferences(selected.value, [plan, note]), [plan]);
+  assert.deepEqual(retainComposerDraftReferences("@Release checklist", [plan]), [plan]); // legacy draft
+  assert.equal(removeComposerReferenceItemMention("@notes Release checklist and @plans Release checklist later", plan, [note, plan]),
+    "@notes Release checklist and later");
+  assert.equal(removeComposerReferenceItemMention("@notes Release checklist", plan, [plan, note]), "@notes Release checklist");
 });
 
 test("IME is protected by native composition, lifecycle state and legacy keyCode", () => {

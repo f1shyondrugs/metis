@@ -1,7 +1,7 @@
 import http from "node:http";
 import net from "node:net";
 import dns from "node:dns/promises";
-import { isPrivateAddress } from "../../lib/url-security";
+import { isPrivateAddress } from "../../server/auth/url-security";
 
 // Resolve in the proxy and connect to that exact IP. Chromium cannot turn a
 // public DNS validation into a second private-network lookup (DNS rebinding).

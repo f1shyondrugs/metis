@@ -14,7 +14,7 @@ import {
   composerTranscriptInsert,
   composerTranscriptFinalizer,
   stripComposerPlaceholderLeak,
-} from "../lib/composer-send";
+} from "../features/chat/composer/composer-send";
 
 test("composerLiveText prefers non-empty DOM text over stale React state", () => {
   assert.equal(composerLiveText("hello from editor", ""), "hello from editor");
@@ -347,7 +347,7 @@ test("mergeQueuedFollowUps does not resurrect locally removed follow-ups", () =>
   );
 });
 
-import { __resetClientTelemetryForTests, __queuedClientTelemetryForTests, reportUxEvent } from "../lib/client-telemetry";
+import { __resetClientTelemetryForTests, __queuedClientTelemetryForTests, reportUxEvent } from "../features/app-shell/client-telemetry";
 
 test("reportUxEvent records dedupe and lock reason telemetry without visible UI", () => {
   __resetClientTelemetryForTests();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { imageFramingStyle, parseImageFraming, validImageCrop, withImageFraming, bannerStyle, bannerFadeStyle, withBannerStyle } from "../lib/image-framing";
+import { imageFramingStyle, parseImageFraming, validImageCrop, withImageFraming, bannerStyle, bannerFadeStyle, withBannerStyle } from "../shared/attachments/image-framing";
 
 test("display modes retain the original image and replace only recognized framing metadata", () => {
   for (const original of ["/api/profile/avatar/" + "a".repeat(48), "/api/notes/note/attachments/file", "data:image/png;base64,AAA="]) {

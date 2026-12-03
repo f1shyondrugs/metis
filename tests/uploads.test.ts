@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeBase64Size, isTextAttachment, sanitizeFileName } from "../lib/uploads";
+import { decodeBase64Size, isTextAttachment, sanitizeFileName } from "../server/chats/uploads";
 
 test("attachment helpers classify and sanitize files safely", () => {
   assert.equal(sanitizeFileName("../../notes: draft?.txt"), "notes_ draft_.txt");

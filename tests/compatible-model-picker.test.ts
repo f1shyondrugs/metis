@@ -13,10 +13,10 @@ test("successful keyless compatible discovery feeds the authenticated model pick
     METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
   });
   const [auth, connections, discovery, access, models, check, sqlite] = await Promise.all([
-    import("../lib/auth"), import("../lib/provider-connections"),
-    import("../lib/providers/discovery"), import("../lib/model-access"),
+    import("../server/auth/auth"), import("../server/providers/provider-connections"),
+    import("../server/providers/discovery"), import("../server/providers/model-access"),
     import("../app/api/models/route"), import("../app/api/providers/[id]/test/route"),
-    import("../lib/sqlite"),
+    import("../server/db/sqlite"),
   ]);
   const db = sqlite.getDatabase();
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });

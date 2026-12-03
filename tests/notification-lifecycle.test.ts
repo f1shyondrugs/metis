@@ -6,7 +6,7 @@ import path from "node:path";
 
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-notification-lifecycle-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
-const imports=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/db-questions"),import("../lib/notification-store"),import("../lib/project-sharing"),import("../lib/projects"),import("../lib/sqlite")]);
+const imports=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-questions"),import("../server/account/notification-store"),import("../server/projects/project-sharing"),import("../server/projects/projects"),import("../server/db/sqlite")]);
 let modules:Awaited<typeof imports>;
 before(async()=>{modules=await imports;});
 after(()=>{modules[6].getDatabase().close();rmSync(root,{recursive:true,force:true});});

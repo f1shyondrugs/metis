@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getCompletedUpload, completedUploadPath } from "@/lib/file-upload-store";
-import { officePreviewResponse } from "@/lib/office-preview";
-import { effectiveFileMime } from "@/lib/file-types";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getCompletedUpload, completedUploadPath } from "@/server/workspaces/file-upload-store";
+import { officePreviewResponse } from "@/server/workspaces/office-preview";
+import { effectiveFileMime } from "@/shared/attachments/file-types";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}) {

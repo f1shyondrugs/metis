@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import type { ProviderContext } from "../lib/providers/adapters/provider-support";
-import { RESPONSE_SUGGESTIONS_PROMPT } from "../lib/response-suggestions";
+import type { ProviderContext } from "../server/providers/adapters/provider-support";
+import { RESPONSE_SUGGESTIONS_PROMPT } from "../server/agents/response-suggestions";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-response-suggestions-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AI_CHAT_ROOT: dir, AGENT_CWD: dir, AI_CHAT_SECRETS_KEY: "00".repeat(32) });
@@ -12,13 +12,13 @@ for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TO
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 async function fixture() {
-  const sqlite = await import("../lib/sqlite");
-  const connections = await import("../lib/provider-connections");
-  const store = await import("../lib/db-store");
-  const jobs = await import("../lib/db-jobs");
-  const { codexAdapter } = await import("../lib/providers/adapters/codex");
-  const { runAlternativeProviderJob } = await import("../lib/providers/runner");
-  const { buildProviderPrompt } = await import("../lib/providers/prompt-context");
+  const sqlite = await import("../server/db/sqlite");
+  const connections = await import("../server/providers/provider-connections");
+  const store = await import("../server/db/db-store");
+  const jobs = await import("../server/db/db-jobs");
+  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { runAlternativeProviderJob } = await import("../server/providers/runner");
+  const { buildProviderPrompt } = await import("../server/providers/prompt-context");
   const userId = crypto.randomUUID();
   sqlite.getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)").run(userId, userId, "unused", new Date().toISOString());
   const connection = connections.upsertProviderConnection(userId, { providerKey: "codex", slug: "suggestion-fixture", label: "Suggestion fixture", authType: "api_key", secret: "unused", enabled: true })!;

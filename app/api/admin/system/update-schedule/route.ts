@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { isHostAdmin } from "@/lib/user-access";
-import { getUpdateSchedule, isUpdateScheduleTime, nextUpdateAt, saveUpdateSchedule } from "@/lib/update-schedule";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { isHostAdmin } from "@/server/auth/user-access";
+import { getUpdateSchedule, isUpdateScheduleTime, nextUpdateAt, saveUpdateSchedule } from "@/server/updates/update-schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

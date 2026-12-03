@@ -6,15 +6,15 @@ import {
   getApproval,
   getPendingApprovalForChat,
   heartbeatApproval,
-} from "@/lib/db-approvals";
-import { getChat, updateChat } from "@/lib/db-store";
-import { getJob, updateJob } from "@/lib/db-jobs";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { normalizeRuntimeMode } from "@/lib/runtime-mode";
-import { getHostToolPolicy } from "@/lib/host-tool-policy-store";
-import { hostRuleForTool } from "@/lib/mcp-core/host-tool-policy.mjs";
-import { hostApprovalScope, isHostApprovalScope } from "@/lib/mcp-core/host-tool-approval.mjs";
-import { bearerTokenMatches } from "@/lib/security";
+} from "@/server/db/db-approvals";
+import { getChat, updateChat } from "@/server/db/db-store";
+import { getJob, updateJob } from "@/server/db/db-jobs";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { normalizeRuntimeMode } from "@/shared/contracts/runtime-mode";
+import { getHostToolPolicy } from "@/server/devices/host-tool-policy-store";
+import { hostRuleForTool } from "@/packages/mcp-gateway/src/policy/host-tool-policy.mjs";
+import { hostApprovalScope, isHostApprovalScope } from "@/packages/mcp-gateway/src/policy/host-tool-approval.mjs";
+import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

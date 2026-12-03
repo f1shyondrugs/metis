@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {CalendarWorkspace} from "../components/calendar/calendar-workspace";
-import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../lib/appearance-storage";
+import {CalendarWorkspace} from "../features/calendar/calendar-workspace";
+import {applyAppearanceTheme,createDefaultAppearanceState,getSelectedTheme} from "../shared/ui/appearance-storage";
 type Harness={state:{accountView:string|null;notesOpen:boolean;automationsOpen:boolean;loads:string[]};calendarOpen:boolean;chatId:string|null;reconcile:()=>void;openCalendar:()=>void;openNotes:()=>void;openAutomations:()=>void;openChat:(id:string)=>void};
 const wait=(ms=30)=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(check:()=>boolean){for(let n=0;n<300;n++){if(check())return;await wait();}throw Error("Navigation did not settle");}

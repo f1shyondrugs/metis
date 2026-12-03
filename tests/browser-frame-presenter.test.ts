@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBrowserFramePresenter } from "../lib/browser-frame-presenter";
+import { createBrowserFramePresenter } from "../features/workspace/browser/browser-frame-presenter";
 
 function harness() {
   const listeners = new Map<string, EventListener>();

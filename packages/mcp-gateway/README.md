@@ -1,8 +1,11 @@
 # Metis AI MCP Gateway
 
 This package is the public module boundary for the Metis AI agent platform's
-MCP gateway. It exposes the gateway dispatcher and registry operations while
-the application keeps the runtime implementation in `lib/mcp-core`.
+MCP gateway. Import `index.mjs` for the public dispatcher and registry
+operations; run `cli.mjs` to start the HTTP gateway. The implementation is
+split across `src/dispatch`, `src/policy`, `src/registry`, `src/transport`
+and domain-specific `src/tools`. The legacy installed-service path is a
+launcher shim; it has no separate policy or dispatch implementation.
 
 ## Configuration
 

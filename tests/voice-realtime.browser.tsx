@@ -1,10 +1,10 @@
 /** Isolated browser regression: real voice/composer components, simulated microphone and provider. */
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { VoiceInput, type VoiceState } from "../components/voice-input";
-import { VoiceTranscriptPreview } from "../components/voice-transcript-preview";
-import { RichComposerInput } from "../components/rich-composer-input";
-import { composerTranscriptInsert, composerTranscriptFinalizer } from "../lib/composer-send";
+import { VoiceInput, type VoiceState } from "../shared/forms/voice-input";
+import { VoiceTranscriptPreview } from "../shared/forms/voice-transcript-preview";
+import { RichComposerInput } from "../features/chat/composer/rich-composer-input";
+import { composerTranscriptInsert, composerTranscriptFinalizer } from "../features/chat/composer/composer-send";
 
 const host = document.createElement("main");
 const report = document.createElement("pre");

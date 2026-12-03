@@ -9,7 +9,7 @@ process.env.AI_CHAT_ROOT = directory;
 process.env.AI_CHAT_MCP_STATE_DIR = path.join(directory, "state");
 process.env.AI_CHAT_INTERNAL_ORIGIN = "http://127.0.0.1:1";
 process.env.MCP_BEARER_TOKEN = "synthetic-runtime-test";
-const { tools, dispatchGatewayTool, modeToolCategory } = await import("../lib/mcp-core/gateway-core.mjs");
+const { tools, dispatchGatewayTool, modeToolCategory } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
 
 test("canonical agent tools advertise and route the shared custom / unlimited runtime contract", async () => {
  const original = globalThis.fetch;

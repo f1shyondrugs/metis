@@ -1,0 +1,41 @@
+@keyframes caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.streaming-caret {
+  display: inline-block;
+  width: 1px;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  opacity: 0.45;
+  animation: caret-blink 1s step-end infinite;
+}
+
+@keyframes soft-message-in {
+  from {
+    opacity: 0.72;
+    transform: translateY(1px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.streaming-answer {
+  /* Instant: replaying a fade on every token used to hitch the stream. */
+}
+
+.streaming-markdown > .markdown-body,
+.streaming-markdown > .markdown-body > p {
+  display: inline;
+}
+

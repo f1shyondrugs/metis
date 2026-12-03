@@ -1,7 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {DesktopAssistant} from "../components/desktop-assistant";
-import type {AssistantSession,AssistantQueuedMessage} from "../lib/desktop-assistant-session";
+import {DesktopAssistant} from "../features/devices/desktop-assistant-view";
+import type {AssistantSession,AssistantQueuedMessage} from "../features/devices/desktop-assistant-session";
 const pause=(ms=30)=>new Promise(resolve=>setTimeout(resolve,ms));
 const checks:string[]=[];
 function check(value:unknown,label:string){checks.push((value?"PASS ":"FAIL ")+label);if(!value)throw Error(label);}

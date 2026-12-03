@@ -15,8 +15,8 @@ delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 delete process.env.AI_CHAT_TEST_BYPASS_LEASE;
 const loaded = Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"),
-  import("../lib/notification-store"), import("../lib/sleep-mode-policy"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"),
+  import("../server/account/notification-store"), import("../server/runtime/sleep-mode-policy"),
   import("../app/api/internal/mcp-question/route"), import("../app/api/notifications/route"),
 ]);
 let auth!: Awaited<typeof loaded>[0];

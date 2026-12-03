@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {resolveReferenceQuery,REFERENCE_SHORTCUTS} from "../lib/reference-query";
-import {composerMentionQuery,replaceComposerMention} from "../lib/composer-references";
-import {REFERENCE_KINDS} from "../lib/reference-search";
-import {RichUserText} from "../components/rich-user-text";
-import {ReferenceLink,ReferencePreviewContent} from "../components/reference-link";
-import {PublicMarkdownContext} from "../components/public-markdown-context";
-import type {PublicMarkdownShare} from "../lib/public-markdown";
-import {parseRichUserText} from "../lib/user-text-links";
+import {resolveReferenceQuery,REFERENCE_SHORTCUTS} from "../shared/references/reference-query";
+import {composerMentionQuery,replaceComposerMention} from "../shared/references/composer-references";
+import {REFERENCE_KINDS} from "../shared/references/reference-search";
+import {RichUserText} from "../features/chat/transcript/rich-user-text";
+import {ReferenceLink,ReferencePreviewContent} from "../shared/references/reference-link-view";
+import {PublicMarkdownContext} from "../shared/sharing/public-markdown-context";
+import type {PublicMarkdownShare} from "../shared/sharing/public-markdown";
+import {parseRichUserText} from "../shared/references/user-text-links";
 Object.assign(globalThis,{React});
 
 test("all category shortcuts accept space or colon queries, case insensitive",()=>{
@@ -29,6 +29,18 @@ test("all category shortcuts accept space or colon queries, case insensitive",()
   for(const query of ["cha","chatsheet","chatsheet extra","unknown:term","unknown term","https://example.test","constructor","constructor term","toString","__proto__"])
     assert.deepEqual(resolveReferenceQuery(query),{kind:null,query});
   assert.deepEqual(resolveReferenceQuery("term","chat"),{kind:"chat",query:"term"});
+});
+
+test("the exact @fi shortcut scopes workspace paths without capturing ordinary titles",()=>{
+  assert.deepEqual(resolveReferenceQuery("@fi"),{kind:"file",query:""});
+  assert.deepEqual(resolveReferenceQuery("@FI: /opt/fixture"),{kind:"file",query:"/opt/fixture"});
+  for(const query of ["f","fix plan","filesystem","fi_report"]){
+    assert.deepEqual(resolveReferenceQuery(query),{kind:null,query});
+  }
+  const text="Inspect @fi /opt/fixture later";
+  const mention=composerMentionQuery(text,text.indexOf(" later"))!;
+  assert.deepEqual(resolveReferenceQuery(mention.query),{kind:"file",query:"/opt/fixture"});
+  assert.equal(replaceComposerMention(text,mention,"notes.md")?.value,"Inspect @notes.md later");
 });
 
 test("scoped searches preserve the raw mention range and replace the whole prefix once",()=>{

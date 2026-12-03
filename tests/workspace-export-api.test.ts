@@ -7,9 +7,9 @@ import test from "node:test";
 test("workspace exports authenticate, isolate owners and export the submitted current draft", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-export-api-"));
   Object.assign(process.env, { AI_CHAT_ROOT: root, CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
-  const { createUser, authenticateUser } = await import("../lib/auth");
-  const { getDatabase } = await import("../lib/sqlite");
-  const { createChat, saveChat } = await import("../lib/db-store");
+  const { createUser, authenticateUser } = await import("../server/auth/auth");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { createChat, saveChat } = await import("../server/db/db-store");
   const { POST } = await import("../app/api/workspace-export/route");
   const { GET } = await import("../app/api/remote/download/route");
   const a = createUser("export-a", "test-password");
@@ -39,7 +39,7 @@ test("workspace exports authenticate, isolate owners and export the submitted cu
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
     assert.equal((await GET(new Request("http://localhost/api/remote/download?path=x"))).status, 401);
     assert.equal((await GET(new Request("http://localhost/api/remote/download?path=x", { headers: { cookie: "ai_chat_auth=" + tokenB } }))).status, 403);
-    const store = await import("../lib/db-store");
+    const store = await import("../server/db/db-store");
     assert.equal(store.getChat(chat.id, a.id)!.workspaces![0].content, "Old content");
     const report = { id: "report", type: "canvas" as const, name: "Research", content: "Evidence. ".repeat(12_000) + "REPORT_END", version: 1, createdAt: time, updatedAt: time, idempotencyKey: "run:research_report" };
     const current = store.getChat(chat.id, a.id)!;

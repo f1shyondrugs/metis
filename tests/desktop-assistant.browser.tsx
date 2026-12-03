@@ -1,6 +1,6 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
-import {DesktopAssistant} from "../components/desktop-assistant";
+import {DesktopAssistant} from "../features/devices/desktop-assistant-view";
 const mode=new URLSearchParams(location.search).get("mode")||"text";
 const fixtureDeviceId=(window as Window&{fixtureDeviceId?:string}).fixtureDeviceId||"fixture-client";
 const fixtureChatId=(window as Window&{fixtureChatId?:string}).fixtureChatId||"fixture-chat";

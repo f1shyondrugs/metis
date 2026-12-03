@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { awaitUserQuestionGate, withUserQuestionBarrier, USER_INPUT_TRANSPORT_TIMEOUT_MS } from "../lib/mcp-core/user-question-gate.mjs";
+import { awaitUserQuestionGate, withUserQuestionBarrier, USER_INPUT_TRANSPORT_TIMEOUT_MS } from "../packages/mcp-gateway/src/policy/user-question-gate.mjs";
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-user-question-wait-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AGENT_CWD: dir, AI_CHAT_ROOT: dir, MCP_BEARER_TOKEN: "wait-test" });
 for (const key of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[key];
-const loaded = Promise.all([import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"), import("../lib/db-questions"), import("../lib/user-question-wait"), import("../app/api/internal/mcp-question/route")]);
+const loaded = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/db/db-questions"), import("../server/agents/user-question-wait"), import("../app/api/internal/mcp-question/route")]);
 after(() => rmSync(dir, { recursive: true, force: true }));
 async function fixture() {
  const [auth, store, jobs, questions, wait, route] = await loaded;
@@ -91,8 +91,8 @@ test("gateway fails closed if the durable gate times out, fails or remains unres
  }
 });
 test("question transport follows the blocking contract even after schema sanitization", async () => {
- const { bridgeToolTimeoutMs } = await import("../lib/mcp-bridge");
- const { ASK_USER_INPUT_SCHEMA } = await import("../lib/mcp-core/question-schema.mjs");
+ const { bridgeToolTimeoutMs } = await import("../server/runtime/mcp-bridge");
+ const { ASK_USER_INPUT_SCHEMA } = await import("../packages/mcp-gateway/src/tools/conversation/question-schema.mjs");
  assert.equal(bridgeToolTimeoutMs({}, ASK_USER_INPUT_SCHEMA), USER_INPUT_TRANSPORT_TIMEOUT_MS);
  assert.equal(bridgeToolTimeoutMs({}, {}), 300000);
 });

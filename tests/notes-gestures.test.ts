@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pinchDistance, pinchMidpoint, viewAfterZoom } from "../lib/notes-gestures";
+import { pinchDistance, pinchMidpoint, viewAfterZoom } from "../shared/ui/notes-gestures";
 
 test("pinch distance and midpoint follow the two touch points", () => {
   assert.equal(pinchDistance({ clientX: 0, clientY: 0 }, { clientX: 3, clientY: 4 }), 5);

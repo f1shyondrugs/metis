@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { saveScreenshot } from "../lib/mcp-core/screenshot-artifacts.mjs";
+import { saveScreenshot } from "../packages/mcp-gateway/src/tools/devices/screenshot-artifacts.mjs";
 
 test("captures persist as private, unique files inside the account workspace", async () => {
   const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "metis-screenshots-"));

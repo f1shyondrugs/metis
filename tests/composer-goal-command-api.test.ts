@@ -10,7 +10,7 @@ test("goal-only PATCH preserves a newer draft in a second session and stays acco
     CHAT_DB_PATH:path.join(root,"chat.sqlite"), CHAT_PASSWORD:"", METIS_AI_BOOTSTRAP_PASSWORD:"", CHAT_LEGACY_HEADER_AUTH:"false" });
   for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[key];
   const [auth,store,sqlite,route] = await Promise.all([
-    import("../lib/auth"),import("../lib/db-store"),import("../lib/sqlite"),import("../app/api/chats/[id]/route"),
+    import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/sqlite"),import("../app/api/chats/[id]/route"),
   ]);
   t.after(()=>{sqlite.getDatabase().close();rmSync(root,{recursive:true,force:true});});
   const owner=auth.createUser("goal-owner","synthetic-owner-password");

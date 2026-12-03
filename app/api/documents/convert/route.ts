@@ -1,6 +1,6 @@
-import {getAuthenticatedUserId} from "@/lib/auth";
-import {requestOriginAllowed} from "@/lib/request-network";
-import {ConversionError,convertDocument} from "@/lib/document-conversion";
+import {getAuthenticatedUserId} from "@/server/auth/auth";
+import {requestOriginAllowed} from "@/server/auth/request-network";
+import {ConversionError,convertDocument} from "@/server/workspaces/document-conversion";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store"}});

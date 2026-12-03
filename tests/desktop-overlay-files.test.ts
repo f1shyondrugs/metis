@@ -6,11 +6,11 @@ import os from "node:os";
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-overlay-files-"));
 Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"db.sqlite"),AGENT_CWD:dir});
 test("registered provide_file/chat snapshots resolve only in the authorized current chat",async()=>{
- const {createUser}=await import("../lib/auth");
- const {createChat,appendMessage}=await import("../lib/db-store");
- const {saveFileAttachment}=await import("../lib/uploads");
- const {resolveDesktopOverlayFile}=await import("../lib/desktop-overlay-files");
- const {hydrateDesktopOverlay}=await import("../lib/desktop-overlay");
+ const {createUser}=await import("../server/auth/auth");
+ const {createChat,appendMessage}=await import("../server/db/db-store");
+ const {saveFileAttachment}=await import("../server/chats/uploads");
+ const {resolveDesktopOverlayFile}=await import("../server/devices/desktop-overlay-files");
+ const {hydrateDesktopOverlay}=await import("../server/devices/desktop-overlay");
  const owner=createUser("overlay-file-owner","synthetic-password"),other=createUser("overlay-file-other","synthetic-password");
  const chat=createChat("Overlay files",undefined,owner.id),elsewhere=createChat("Other chat",undefined,owner.id);
  const file=path.join(dir,"example (1).txt");fs.writeFileSync(file,"Preview bytes");

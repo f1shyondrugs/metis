@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { subagentContinuationId, subagentMetadataFromTool } from "../lib/subagent-tool";
+import { subagentContinuationId, subagentMetadataFromTool } from "../shared/contracts/subagent-tool";
 
 test("continuation is only offered after reading an owned, matching, non-incognito durable chat", () => {
   const child = { id: "child", ownerId: "owner", runStatus: "completed" as const };

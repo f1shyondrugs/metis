@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-import { ProtectedLoginError } from "../lib/protected-login-errors";
+import { ProtectedLoginError } from "../server/auth/protected-login-errors";
 import { clickProtectedControl } from "../services/browser-login/core";
 import { installProtectedRedirectGuard } from "../services/browser-login/redirect-guard";
 

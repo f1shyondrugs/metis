@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FileEditorPreview } from "../components/file-editor-preview";
-import { filePreviewKind, htmlPreviewDocument, isBinaryFilePreview, markdownPreviewAssetUrl, workspacePreviewUrl } from "../lib/file-editor-preview";
+import { FileEditorPreview } from "../features/workspace/files/file-editor-preview";
+import { filePreviewKind, htmlPreviewDocument, isBinaryFilePreview, markdownPreviewAssetUrl, workspacePreviewUrl } from "../shared/attachments/file-editor-preview";
 Object.assign(globalThis,{React});
 
 test("preview kinds distinguish editable documents from streamed media",()=>{

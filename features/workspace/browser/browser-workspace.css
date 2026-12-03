@@ -1,0 +1,158 @@
+/* Agent pointer: supplied Polygon artwork, rotated so its tip is the hotspot. */
+@keyframes metis-cursor-in {
+  from { opacity: 0; transform: translate(0, 0) scale(.88); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+.metis-browser-agent-cursor {
+  animation: metis-cursor-in 140ms ease-out;
+  position: absolute;
+  z-index: 30;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  transform: translate(0, 0);
+  transform-origin: 0 0;
+  transition: left 120ms cubic-bezier(.22,.75,.26,1), top 120ms cubic-bezier(.22,.75,.26,1);
+  will-change: left, top;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / .55)) drop-shadow(0 6px 10px rgb(0 0 0 / .28));
+}
+
+.metis-browser-agent-cursor-shape {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The source polygons point up-right; rotate only the artwork, not the action markers. */
+.metis-browser-agent-cursor-shape > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: rotate(-90deg);
+  user-select: none;
+}
+
+.metis-browser-agent-cursor-shape > .metis-agent-cursor-white {
+  display: none;
+}
+
+.dark .metis-browser-agent-cursor-shape > .metis-agent-cursor-black {
+  display: none;
+}
+
+.dark .metis-browser-agent-cursor-shape > .metis-agent-cursor-white {
+  display: block;
+}
+
+.metis-browser-agent-cursor-click {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid rgb(186 236 248 / .85);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .2), 0 0 12px rgb(140 220 238 / .28);
+  animation: metis-browser-cursor-click 320ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.metis-browser-agent-cursor-scroll {
+  position: absolute;
+  left: 118%;
+  top: 28%;
+  width: 9px;
+  height: 15px;
+  border: 1px solid rgb(255 255 255 / .45);
+  border-radius: 999px;
+  background: rgb(10 14 18 / .62);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2);
+}
+
+.metis-browser-agent-cursor-scroll > span {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 2px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / .8);
+  transform: translateX(-50%);
+  animation: metis-browser-cursor-scroll 780ms ease-in-out infinite;
+}
+
+.metis-browser-agent-cursor-caret {
+  position: absolute;
+  left: 108%;
+  top: 18%;
+  width: 1.5px;
+  height: 14px;
+  border-radius: 1px;
+  background: rgb(210 244 252 / .92);
+  box-shadow: 0 0 6px rgb(150 228 244 / .45);
+  animation: metis-browser-cursor-caret 900ms steps(1) infinite;
+}
+
+@keyframes metis-browser-cursor-click {
+  from { opacity: .85; transform: translate(-50%, -50%) scale(.28); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+}
+
+@keyframes metis-browser-cursor-scroll {
+  0%, 100% { opacity: .35; transform: translate(-50%, 0); }
+  50% { opacity: 1; transform: translate(-50%, 5px); }
+}
+
+@keyframes metis-browser-cursor-caret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metis-browser-agent-cursor {
+    animation: none;
+    transition: none;
+  }
+  .metis-browser-agent-cursor-click,
+  .metis-browser-agent-cursor-scroll > span,
+  .metis-browser-agent-cursor-caret {
+    animation: none;
+  }
+}
+
+/* The embedded browser is a touch surface, not an image viewer. */
+.metis-browser-page-surface {
+  touch-action: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.metis-browser-skeleton-bone {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.metis-browser-skeleton-bone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+  animation: metis-browser-skeleton-shimmer 1.15s ease-in-out infinite;
+}
+
+@keyframes metis-browser-skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metis-browser-skeleton-bone::after {
+    animation: none;
+  }
+}
+

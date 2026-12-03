@@ -8,7 +8,7 @@ Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, 
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
 test("shared exports use saved content, cookie access, revocation and exact workspace scope", async () => {
-  const auth = await import("../lib/auth"), db = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth"), db = await import("../server/db/db-store");
   const { POST } = await import("../app/api/share/workspace/route"), shares = await import("../app/api/share/route");
   const owner = auth.createUser("workspace-export-owner", "synthetic-password");
   const workspace = { id: "public-doc", type: "canvas" as const, name: "Shared / report", content: "# Actual saved content\n\nFull report.", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };

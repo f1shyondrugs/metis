@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
 import {webcrypto} from "node:crypto";
-import {createClientId} from "../lib/client-id";
-import {createNoteMutationId,stableNoteIdempotencyKey} from "../lib/note-save-state";
-import {createCustomTheme,createDefaultAppearanceState} from "../lib/appearance-storage";
-import {getThemePreset,DEFAULT_THEME_ID} from "../lib/appearance-theme";
+import {createClientId} from "../shared/contracts/client-id";
+import {createNoteMutationId,stableNoteIdempotencyKey} from "../features/notebooks/note-save-state";
+import {createCustomTheme,createDefaultAppearanceState} from "../shared/ui/appearance-storage";
+import {getThemePreset,DEFAULT_THEME_ID} from "../shared/ui/appearance-theme";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const source=fs.readFileSync(new URL("../components/notes/notes-workspace.tsx",import.meta.url),"utf8");
+const source=fs.readFileSync(new URL("../features/notebooks/notes-workspace.tsx",import.meta.url),"utf8");
 const tree=ts.createSourceFile("notes-workspace.tsx",source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 function handler(name:string,scope:Record<string,unknown>){
  let found:ts.FunctionDeclaration|undefined;
@@ -79,7 +79,7 @@ test("HTTP note updates, duplication and task conversion retain versions and sou
 });
 test("HTTP collaborative flush sends a request ID and waits for durable confirmation",async t=>{
  httpCrypto(t);
- const code=fs.readFileSync(new URL("../components/notes/collaborative-note-editor.tsx",import.meta.url),"utf8");
+ const code=fs.readFileSync(new URL("../features/notebooks/collaborative-note-editor.tsx",import.meta.url),"utf8");
  const document=ts.createSourceFile("collaborative-note-editor.tsx",code,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
  let callback:ts.Expression|undefined;
  function visit(node:ts.Node){

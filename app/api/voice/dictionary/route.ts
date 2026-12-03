@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { normalizeVoiceSettings } from "@/lib/shared-context";
-import { transaction } from "@/lib/sqlite";
-import { MAX_DICTIONARY_WORD_LENGTH, MAX_DICTIONARY_WORDS, normalizeVoiceDictionary } from "@/lib/voice-dictionary";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { normalizeVoiceSettings } from "@/server/agents/shared-context";
+import { transaction } from "@/server/db/sqlite";
+import { MAX_DICTIONARY_WORD_LENGTH, MAX_DICTIONARY_WORDS, normalizeVoiceDictionary } from "@/shared/forms/voice-dictionary";
 
 export const runtime = "nodejs";
 

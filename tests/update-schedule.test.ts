@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { UpdateSchedule } from "../lib/update-schedule";
+import type { UpdateSchedule } from "../server/updates/update-schedule";
 
 const endpoint = "http://localhost/api/admin/system/update-schedule";
 const admin = "fixture-host-admin";
@@ -52,7 +52,7 @@ test("server update schedule keeps time edits and enable/disable independent", a
     CHAT_LEGACY_HEADER_AUTH: "false",
   });
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const db = getDatabase();
   try {
     for (const [id, isAdmin] of [[admin, 1], [member, 0]] as const) {
@@ -62,7 +62,7 @@ test("server update schedule keeps time edits and enable/disable independent", a
         .run(createHash("sha256").update(id).digest("hex"), id, new Date(Date.now() + 60_000).toISOString());
     }
     const api = await import("../app/api/admin/system/update-schedule/route");
-    const { saveUpdateSchedule } = await import("../lib/update-schedule");
+    const { saveUpdateSchedule } = await import("../server/updates/update-schedule");
     const read = async (): Promise<ScheduleResponse> => {
       const response = await api.GET(get());
       assert.equal(response.status, 200);

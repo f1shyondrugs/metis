@@ -3,18 +3,18 @@ import test, { before } from "node:test";
 import { createRequire } from "node:module";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HtmlEmbed } from "../components/html-embed";
+import { HtmlEmbed } from "../shared/forms/html-embed-view";
 import {
   HTML_EMBED_MAX_LENGTH, HTML_EMBED_PROMPT, htmlEmbedDocument, htmlEmbedHeight, isHtmlEmbedLanguage,
-} from "../lib/html-embed";
-import { METIS_SHARED_AGENT_CONTROL } from "../lib/agent-control";
-import { htmlPreviewDocument } from "../lib/file-editor-preview";
+} from "../shared/forms/html-embed";
+import { METIS_SHARED_AGENT_CONTROL } from "../server/agents/agent-control";
+import { htmlPreviewDocument } from "../shared/attachments/file-editor-preview";
 
 Object.assign(globalThis, { React });
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
-let Markdown: typeof import("../components/markdown").Markdown;
-before(async () => { ({ Markdown } = await import("../components/markdown")); });
+let Markdown: typeof import("../shared/editor/markdown").Markdown;
+before(async () => { ({ Markdown } = await import("../shared/editor/markdown")); });
 
 test("HTML previews are explicitly opted in, while HTML code examples stay code", () => {
   assert.equal(isHtmlEmbedLanguage("html-preview"), true);

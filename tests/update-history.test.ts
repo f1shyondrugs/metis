@@ -9,8 +9,8 @@ import {
   readUpdateHistory,
   UPDATE_HISTORY_LIMIT,
   upsertUpdateHistoryEntry,
-} from "../lib/update-history";
-import { installerUpdateScriptPath, initializeInstallerUpdateLog, installerUpdateLogPath } from "../lib/installer-update";
+} from "../server/updates/update-history";
+import { installerUpdateScriptPath, initializeInstallerUpdateLog, installerUpdateLogPath } from "../server/updates/installer-update";
 
 test("commit ranges use short SHAs for from and to", () => {
   const range = buildUpdateJobRange({

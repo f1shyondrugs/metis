@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {copyText} from "../lib/copy-text";
+import {copyText} from "../shared/ui/copy-text";
 function replaceGlobal(name:string,value:unknown){
  const previous=Object.getOwnPropertyDescriptor(globalThis,name);
  Object.defineProperty(globalThis,name,{configurable:true,value});

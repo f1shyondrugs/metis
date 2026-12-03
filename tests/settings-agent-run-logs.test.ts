@@ -13,8 +13,8 @@ after(() => rmSync(root,{recursive:true,force:true}));
 
 test("account logs expose only safe outcomes of the owner's personal non-incognito runs", async () => {
   const [auth,chats,db,route,projects] = await Promise.all([
-    import("../lib/auth"), import("../lib/db-store"), import("../lib/sqlite"),
-    import("../app/api/error-logs/summary/route"), import("../lib/projects"),
+    import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
+    import("../app/api/error-logs/summary/route"), import("../server/projects/projects"),
   ]);
   const owner=auth.createUser("synthetic-run-owner","synthetic-password"),
     other=auth.createUser("synthetic-run-other","synthetic-password");
@@ -51,6 +51,14 @@ test("account logs expose only safe outcomes of the owner's personal non-incogni
   assert.match(response.headers.get("cache-control")!,/private.*no-store/);
   assert.deepEqual(await response.json(),{logs:expected});
   assert.deepEqual(await (await read("source=agent-runs&level=warn")).json(),{logs:[expected[2]]});
+  assert.deepEqual(await (await read("source=agent-runs&details=1")).json(), {
+    logs: expected.map((event, index) => ({ ...event, detail: { message: [
+      "The agent run completed.",
+      "The agent run was cancelled.",
+      "The agent run was interrupted before it finished.",
+      "The agent run failed. This event only reports the outcome.",
+    ][index] } })),
+  });
   assert.deepEqual(await (await read("source=agent-runs&level=info&limit=1")).json(),{logs:[expected[0]]});
   assert.deepEqual(await (await read("source=agent-runs&since="+(now+1))).json(),{logs:[]});
   const all=await (await read("")).json();

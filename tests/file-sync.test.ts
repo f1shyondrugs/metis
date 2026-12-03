@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync,readFileSync,writeFileSync,readdirSync,rmSync,symlinkSync,mkdirSync } from "node:fs";
+import { mkdtempSync,readFileSync,writeFileSync,readdirSync,rmSync,symlinkSync,mkdirSync,chmodSync,chownSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-import { mergeFileContents } from "../lib/file-sync";
-import { runFileIO } from "../lib/file-sync-server";
+import { mergeFileContents } from "../features/workspace/files/file-sync";
+import { runFileIO } from "../server/workspaces/file-sync-server";
 
 test("independent edits merge, overlapping edits preserve the exact local draft",()=>{
  const base="first\nmiddle\nlast\n",local="mine\nmiddle\nlast\n",disk="first\nmiddle\ntheirs\n";
@@ -57,6 +57,30 @@ test("concurrent saves admit one version and symlinks cannot escape the workspac
   assert.equal(readFileSync(target,"utf8"),"two");
  }finally{rmSync(root,{recursive:true,force:true});rmSync(outside,{recursive:true,force:true})}
 });
+test("mapped Linux editor can save outside its default directory but cannot read a different owner's private file", {
+ skip: process.platform !== "linux" || process.getuid?.() !== 0,
+}, async () => {
+ const base = mkdtempSync(path.join(os.tmpdir(), "metis-mapped-editor-"));
+ try {
+  const passwd = readFileSync("/etc/passwd","utf8").split("\n").find(line => line.startsWith("nobody:"))!.split(":");
+  const uid=Number(passwd[2]), gid=Number(passwd[3]);
+  const root=path.join(base,"starting-dir"), sibling=path.join(base,"separate-dir");
+  chmodSync(base,0o711);
+  for (const dir of [root,sibling]) { mkdirSync(dir,{mode:0o700});chownSync(dir,uid,gid); }
+  const visible=path.join(sibling,"visible.txt"), hidden=path.join(sibling,"hidden.txt");
+  writeFileSync(visible,"before",{mode:0o600});chownSync(visible,uid,gid);
+  writeFileSync(hidden,"private",{mode:0o600});
+  const identity={uid,gid,home:root};
+  const snapshot=await runFileIO({action:"snapshot",root,path:visible},identity);
+  assert.equal(snapshot.content,"before");
+  const saved=await runFileIO({action:"save",root,path:visible,revision:String(snapshot.revision),content:"after"},identity);
+  assert.equal(saved.status,200);
+  assert.equal(readFileSync(visible,"utf8"),"after");
+  const denied=await runFileIO({action:"snapshot",root,path:hidden},identity);
+  assert.equal(denied.status,403);
+  assert.equal(denied.content,undefined);
+ } finally { rmSync(base,{recursive:true,force:true}); }
+});
 test("binary and oversized snapshots fail without truncating the editor's source",async()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),"metis-sync-bounds-"));
  try{
@@ -72,7 +96,7 @@ test("serialized file IO survives real bundling and minification",async()=>{
   const require = createRequire(import.meta.url);
   const {transform}=createRequire(require.resolve("tsx/package.json"))("esbuild");
   const {minify}=require("next/dist/compiled/terser");
-  const code=await transform(readFileSync(new URL("../lib/file-io-program.mjs",import.meta.url),"utf8"),{loader:"js",format:"esm",target:"node22"});
+  const code=await transform(readFileSync(new URL("../server/workspaces/file-io-program.mjs",import.meta.url),"utf8"),{loader:"js",format:"esm",target:"node22"});
   const minified=await minify(code.code,{module:true,compress:true,mangle:true});
   const moduleFile=path.join(root,"compiled.mjs");writeFileSync(moduleFile,minified.code!);
   const compiled=await import(pathToFileURL(moduleFile).href);

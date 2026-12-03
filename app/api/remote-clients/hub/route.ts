@@ -1,4 +1,4 @@
-import { authenticateRemoteClient, listRemoteAudit, listRemoteClients } from "@/lib/remote-clients";
+import { authenticateRemoteClient, listRemoteAudit, listRemoteClients } from "@/server/devices/remote-clients";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

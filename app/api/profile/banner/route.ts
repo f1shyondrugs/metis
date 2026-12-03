@@ -1,5 +1,5 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { BannerUploadError, uploadProfileBanner } from "@/lib/profile-banners";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { BannerUploadError, uploadProfileBanner } from "@/server/account/profile-banners";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = {"Cache-Control":"private, no-store"};

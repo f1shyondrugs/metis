@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { boundedSearchResults } from "../lib/palette-search";
+import { boundedSearchResults } from "../features/app-shell/palette-search";
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-search-"));
 process.env.CHAT_DATA_DIR = root;
 process.env.CHAT_DB_PATH = path.join(root, "chat.sqlite");
 process.env.AGENT_CWD = root;
-const modules = Promise.all([import("../lib/sqlite"), import("../lib/db-store"), import("../lib/chat-search"), import("../app/api/chats/search/route")]);
+const modules = Promise.all([import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/chats/chat-search"), import("../app/api/chats/search/route")]);
 const stamp = "2026-01-01T00:00:00.000Z";
 test.after(() => rmSync(root, { recursive: true, force: true }));
 test("literal full-text search retains ACL, revisions, original history and bounded projections", async () => {
@@ -115,7 +115,7 @@ test("large legacy preparation yields partial responses without blocking other w
 });
 test("80 MB of legacy tools indexes under the unchanged 192 MiB worker limit without parsing the history in JS", async () => {
     const [{getDatabase}, store] = await modules;
-    const {prepareLegacySearch} = await import("../lib/chat-search-engine");
+    const {prepareLegacySearch} = await import("../server/chats/chat-search-engine");
     const db=getDatabase(),id="heap-heavy",pad="t".repeat(2_000_000);
     const raw=JSON.stringify({id,ownerId:"owner",title:"Heap fixture",createdAt:stamp,updatedAt:stamp,
         messages:Array.from({length:40},(_,i)=>({id:"heap-"+i,role:"assistant",content:"HeapNeedle ÄPFEL "+i,

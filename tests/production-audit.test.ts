@@ -1,3 +1,4 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -5,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import test, { after, before } from "node:test";
-import { requestClientAddress } from "../lib/rate-limit";
-import { CHAT_LIST_POLL_ACTIVE_MS, CHAT_LIST_POLL_IDLE_MS } from "../lib/chat-list-poll";
+import { requestClientAddress } from "../server/auth/rate-limit";
+import { CHAT_LIST_POLL_ACTIVE_MS, CHAT_LIST_POLL_IDLE_MS } from "../features/chat/session/chat-list-poll";
 
 const dataDir = path.join(os.tmpdir(), `metis-prod-audit-${randomUUID()}`);
 process.env.CHAT_DATA_DIR = dataDir;
@@ -16,8 +17,8 @@ process.env.AI_CHAT_ROOT = dataDir;
 process.env.CHAT_PASSWORD = "";
 
 const modulesPromise = Promise.all([
-  import("../lib/db-store"),
-  import("../lib/sqlite"),
+  import("../server/db/db-store"),
+  import("../server/db/sqlite"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 
@@ -83,7 +84,7 @@ test("requestClientAddress ignores unverified forwarding headers", () => {
 });
 
 test("listChatsForUser reads chat_list instead of json_extract on chats.data", () => {
-  const src = readFileSync(path.join(import.meta.dirname, "../lib/db-store.ts"), "utf8");
+  const src = readFileSync(path.join(import.meta.dirname, "../server/db/db-store.ts"), "utf8");
   const start = src.indexOf("export function listChatsForUser");
   const end = src.indexOf("export type ChatSearchResult");
   const fn = src.slice(start, end);
@@ -155,7 +156,7 @@ test("streaming message checkpoints preserve a project move made by another proc
 test("chat list poll is 30s idle and 10s while a run is active", () => {
   assert.equal(CHAT_LIST_POLL_IDLE_MS, 30_000);
   assert.equal(CHAT_LIST_POLL_ACTIVE_MS, 10_000);
-  const src = readFileSync(path.join(import.meta.dirname, "../components/app-shell.tsx"), "utf8");
+  const src = readShellSource();
   assert.match(src, /CHAT_LIST_POLL_IDLE_MS/);
   assert.match(src, /document\.visibilityState === "hidden"/);
   assert.equal(/setInterval\(\(\) => void loadChats\(\), 10000\)/.test(src), false);
@@ -188,7 +189,7 @@ test("production mutating internal routes require the active run lease", async (
 });
 
 test("automation gateway forwards the active run lease", () => {
-  const source = readFileSync(path.join(import.meta.dirname, "../lib/mcp-core/gateway-core.mjs"), "utf8");
+  const source = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
   const automationStart = source.indexOf('"create_automation", "list_automations"');
   const workspaceStart = source.indexOf('if (name === "list_workspaces"', automationStart);
   assert.notEqual(automationStart, -1);
@@ -198,7 +199,7 @@ test("automation gateway forwards the active run lease", () => {
 });
 
 test("job-scoped internal gateway fetches forward the active run lease", () => {
-  const source = readFileSync(path.join(import.meta.dirname, "../lib/mcp-core/gateway-core.mjs"), "utf8");
+  const source = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
   const missing: string[] = [];
   let searchFrom = 0;
   while (searchFrom < source.length) {
@@ -250,10 +251,10 @@ test("mutating internal routes reject missing job IDs before processing the requ
 test("lease enforcement is independent of NODE_ENV and permits a valid leased mutation", async () => {
   const env = process.env as Record<string, string | undefined>;
   const previous = { NODE_ENV: env.NODE_ENV, MCP_BEARER_TOKEN: env.MCP_BEARER_TOKEN, AI_CHAT_TEST_BYPASS_LEASE: env.AI_CHAT_TEST_BYPASS_LEASE };
-  const { internalRunLeaseAuthorized } = await import("../lib/internal-run-lease");
+  const { internalRunLeaseAuthorized } = await import("../server/runtime/internal-run-lease");
   const { POST } = await import("../app/api/internal/mcp-memory/route");
-  const jobs = await import("../lib/db-jobs");
-  const { createUser } = await import("../lib/auth");
+  const jobs = await import("../server/db/db-jobs");
+  const { createUser } = await import("../server/auth/auth");
   const owner = createUser("lease-audit-" + randomUUID(), "test-password");
   const chat = modules[0].createChat("Leased mutation", undefined, owner.id);
   const job = jobs.enqueueJob({ chatId: chat.id, userId: owner.id, message: "Test lease" });

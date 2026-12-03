@@ -26,7 +26,7 @@ test("POSIX probe checks effective access to separate shared directories and con
   fs.writeFileSync(envFile, "TEST_ONLY", { mode: 0o600 });
   const fixture = isolationFixture();
   try {
-    const { createManagedUser } = await import("../lib/admin-users");
+    const { createManagedUser } = await import("../server/auth/admin-users");
     createManagedUser({ username: "adminone", password: "password1", workspaceRoot: fixture.dir });
     createManagedUser({ username: "aliceweb", password: "password1", workspaceRoot: "/isolated/alice", osUsername: "alice" });
     const input = { username: nobody![0], uid: Number(nobody![2]), gid: Number(nobody![3]),

@@ -9,7 +9,7 @@ import {
   selectPrimaryUsageWindow,
  usageKeyForSelection,
   type UsageProvider,
-} from "../lib/usage-display";
+} from "../features/account/usage-display";
 
 const providers: UsageProvider[] = [
   { key: "zai", name: "z.ai Coding Plan", status: "live", windows: [{ label: "5h", usedPercent: 12, resetsAt: null }] },
@@ -23,11 +23,11 @@ test("unknown and empty usage selections do not invent quota keys", () => {
 });
 
 test("plan usage paths use the runtime home directory", () => {
- const source = readFileSync(new URL("../lib/plan-usage.ts", import.meta.url), "utf8");
+ const source = readFileSync(new URL("../server/providers/plan-usage.ts", import.meta.url), "utf8");
  assert.equal(source.includes("/home/samuel"), false);
  assert.equal(source.includes(".npm-global/bin/codex"), false);
  assert.match(source, /homedir\(\)/);
- assert.match(readFileSync(new URL("../lib/providers/codex-cli.ts", import.meta.url), "utf8"), /path\.join\(config\.root,/);
+ assert.match(readFileSync(new URL("../server/providers/codex-cli.ts", import.meta.url), "utf8"), /path\.join\(config\.root,/);
  assert.match(source, /path\.join\(homedir\(\), [\"']AiApi-Wrapper\/\.env[\"']\)/);
 });
 

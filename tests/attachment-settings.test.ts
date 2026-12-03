@@ -12,14 +12,14 @@ delete process.env.CHAT_LEGACY_HEADER_AUTH;
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
 test("attachment preferences authenticate, persist per account and enforce limits before upload", async () => {
-  const auth = await import("../lib/auth");
-  const store = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth");
+  const store = await import("../server/db/db-store");
   const api = await import("../app/api/attachment-settings/route");
   const uploadApi = await import("../app/api/file-uploads/route");
-  const { createUpload, deleteUpload } = await import("../lib/file-upload-store");
-  const { validateNoteFiles } = await import("../lib/note-attachments");
-  const { saveAttachments } = await import("../lib/uploads");
-  const { DEFAULT_ATTACHMENT_MAX_BYTES } = await import("../lib/upload-limits");
+  const { createUpload, deleteUpload } = await import("../server/workspaces/file-upload-store");
+  const { validateNoteFiles } = await import("../server/notebooks/note-attachments");
+  const { saveAttachments } = await import("../server/chats/uploads");
+  const { DEFAULT_ATTACHMENT_MAX_BYTES } = await import("../shared/attachments/upload-limits");
   const owner = auth.createUser("attachment-owner", "test-password");
   const other = auth.createUser("attachment-other", "test-password");
   const token = auth.authenticateUser(owner.username, "test-password")!.token;
@@ -69,7 +69,7 @@ test("attachment preferences authenticate, persist per account and enforce limit
 });
 
 test("attachment settings can be found in English and German", async () => {
-  const { searchSettings, settingsSearchEntries } = await import("../lib/settings-navigation");
+  const { searchSettings, settingsSearchEntries } = await import("../features/settings/navigation/settings-navigation");
   for (const term of ["Attachments", "Anhänge", "Dateigröße", "Unlimited"]) {
     assert.ok(searchSettings(settingsSearchEntries(false), term).some(item => item.sectionId === "settings-attachments"));
   }

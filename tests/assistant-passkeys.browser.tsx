@@ -1,11 +1,11 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
-import {SignInScreen} from "../components/sign-in-screen";
-import {PasskeySettings} from "../components/passkey-settings";
-import {AssistantConversationPanel} from "../components/assistant-conversation-panel";
-import {ClientOnboarding} from "../components/client-onboarding";
-import {AppearanceProvider} from "../components/appearance-provider";
-import "../components/desktop-assistant.css";
+import {SignInScreen} from "../features/auth/sign-in-screen";
+import {PasskeySettings} from "../features/settings/sections/passkey-settings";
+import {AssistantConversationPanel} from "../features/devices/assistant-conversation-panel";
+import {ClientOnboarding} from "../features/devices/client-onboarding-view";
+import {AppearanceProvider} from "../shared/ui/appearance-provider";
+import "../features/devices/desktop-assistant.css";
 const view=new URLSearchParams(location.search).get("view")||"login";
 function App(){
  const [size,setSize]=useState({width:360,height:360}),[text,setText]=useState("A short answer."),[message,setMessage]=useState(1);

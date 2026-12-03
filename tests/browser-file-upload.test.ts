@@ -10,8 +10,8 @@ Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, 
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
 test("real Chromium accepts named binary files via file input, drop zone, iframe and pending chooser", async () => {
-  const store = await import("../lib/file-upload-store");
-  const { uploadBrowserFiles, trackBrowserFileChooser, browserUploadFiles } = await import("../lib/browser-file-upload");
+  const store = await import("../server/workspaces/file-upload-store");
+  const { uploadBrowserFiles, trackBrowserFileChooser, browserUploadFiles } = await import("../server/workspaces/browser-file-upload");
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
   trackBrowserFileChooser(page);

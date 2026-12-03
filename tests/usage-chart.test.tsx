@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {usageChart} from "../lib/usage-chart";
-import type {UsageDay} from "../lib/account-types";
+import {usageChart} from "../features/account/usage-chart";
+import type {UsageDay} from "../server/account/account-types";
 const day=(requests=0,costUsd:number|null=null):UsageDay=>({date:"2026-11-01",requests,costUsd,costReports:costUsd===null?0:requests,inputTokens:0,outputTokens:0,tokens:0,tokenReports:0,inputReports:0,outputReports:0});
 test("zero activity and explicitly reported zero costs produce a real zero series without changing totals",()=>{
  const source=[day(),day(3,0)],before=JSON.stringify(source),chart=usageChart(source,"costUsd","reported");

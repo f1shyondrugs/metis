@@ -5,8 +5,8 @@ import {renderToStaticMarkup} from "react-dom/server";
 import {createRequire} from "node:module";
 const require=createRequire(import.meta.url);
 require.extensions[".css"]=()=>{};
-const loaded=import("../components/notes/shared-note-tree");
-import type {PublicNoteShare} from "../lib/note-share-types";
+const loaded=import("../features/notebooks/shared-note-tree");
+import type {PublicNoteShare} from "../server/notebooks/note-share-types";
 Object.assign(globalThis,{React});
 const token="q".repeat(43);
 const share:PublicNoteShare={rootId:"root",assets:{},notes:[

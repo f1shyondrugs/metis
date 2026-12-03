@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { tickerCharacters, reconcileTicker } from "../lib/number-ticker";
+import { tickerCharacters, reconcileTicker } from "../shared/ui/number-ticker";
 
 const integer = new Intl.NumberFormat("en");
 const money = new Intl.NumberFormat("en", { style: "currency", currency: "USD", maximumFractionDigits: 4 });

@@ -1,7 +1,7 @@
-import { internalRunContextAuthorized } from "@/lib/internal-run-lease";
-import { bearerTokenMatches } from "@/lib/security";
-import {ProtectedLoginError,protectedLoginFailure} from "@/lib/protected-login-errors";
-import { performSharedBrowserAction } from "@/lib/shared-browser-client";
+import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
+import { bearerTokenMatches } from "@/server/auth/security";
+import {ProtectedLoginError,protectedLoginFailure} from "@/server/auth/protected-login-errors";
+import { performSharedBrowserAction } from "@/server/workspaces/shared-browser-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

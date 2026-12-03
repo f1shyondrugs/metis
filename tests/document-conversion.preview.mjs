@@ -1,9 +1,9 @@
 // Synthetic isolated account and actual authenticated conversion route; no production data.
 import fs from "node:fs";import os from "node:os";import path from "node:path";import http from "node:http";import {createRequire} from "node:module";
-import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../lib/worker-module.mjs";
+import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../server/runtime/worker-module.mjs";
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"metis-document-ui-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd(),CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root});
-const[auth,store,notes,api]=await Promise.all(["../lib/auth.ts","../lib/db-store.ts","../lib/shared-context.ts","../app/api/documents/convert/route.ts"].map(p=>importWorkerModule(p)));
+const[auth,store,notes,api]=await Promise.all(["../server/auth/auth.ts","../server/db/db-store.ts","../server/agents/shared-context.ts","../app/api/documents/convert/route.ts"].map(p=>importWorkerModule(p)));
 const owner=auth.createUser("document-fixture","SYNTHETIC-LOCAL-ONLY").id,token=auth.authenticateUser("document-fixture","SYNTHETIC-LOCAL-ONLY").token;
 const chat=store.createChat("Document fixture",undefined,owner);const now=new Date().toISOString();
 store.updateChat(chat.id,{workspaces:["canvas","plan"].map(type=>({id:type+"-source",type,name:type+" original",content:"# Editable document\n\nKeep this text.",createdAt:now,updatedAt:now,version:1}))},owner);

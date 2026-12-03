@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { BoundedSnapshotCache } from "../lib/snapshot-cache";
+import { BoundedSnapshotCache } from "../shared/contracts/snapshot-cache";
 
 test("snapshot caches enforce byte and entry budgets, including replacement and deletion", () => {
   const cache = new BoundedSnapshotCache<string, unknown>(() => [], 3, 1024);
@@ -23,7 +23,7 @@ test("snapshot caches enforce byte and entry budgets, including replacement and 
 test("cache reads survive eviction and leave complete durable histories unchanged", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "metis-server-chat-cache-"));
   Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "fixture.sqlite"), AI_CHAT_ROOT: root, AGENT_CWD: root });
-  const [store, { getDatabase }] = await Promise.all([import("../lib/db-store"), import("../lib/sqlite")]);
+  const [store, { getDatabase }] = await Promise.all([import("../server/db/db-store"), import("../server/db/sqlite")]);
   const db = getDatabase();
   try {
     const ids: string[] = [];

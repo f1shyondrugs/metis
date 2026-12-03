@@ -3,9 +3,9 @@
 // ?placement=install renders the actual actions from the pairing dialog.
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { DesktopDeviceSettings, RemoteClientInstallActions } from "../components/desktop-device-settings";
-import { Button } from "../components/ui/button";
-import { DESKTOP_APP_DOWNLOAD_URL } from "../lib/desktop-bridge";
+import { DesktopDeviceSettings, RemoteClientInstallActions } from "../features/devices/desktop-device-settings";
+import { Button } from "../shared/ui/button";
+import { DESKTOP_APP_DOWNLOAD_URL } from "../features/devices/desktop-bridge";
 const params = new URLSearchParams(location.search);
 const mode = params.get("mode") || "browser";
 const install = params.get("placement") === "install";

@@ -13,7 +13,7 @@ const reportDir=process.env.METIS_FIXTURE_REPORT_DIR;
 try{
  await build({entryPoints:["tests/mobile-input-ux.browser.tsx"],tsconfig:path.resolve("tsconfig.json"),outfile:path.join(tmp,"fixture.js"),bundle:true,platform:"browser",format:"esm",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}});
  const css=await postcss([tailwind()]).process(await readFile("app/globals.css","utf8"),{from:"app/globals.css"});
- const notes=await readFile("components/notes/block-editor.css","utf8");
+ const notes=await readFile("shared/editor/block-editor.css","utf8");
  const html='<!doctype html><html class="dark" lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Metis Mobile UX fixture</title><link rel="stylesheet" href="/theme.css"><body class="bg-background text-foreground"><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>';
  const assets=new Map([["/",["text/html",html]],["/theme.css",["text/css",css.css+"\n"+notes]],["/fixture.js",["text/javascript",await readFile(path.join(tmp,"fixture.js"))]]]);
  const server=http.createServer(async(req,res)=>{

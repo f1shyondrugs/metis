@@ -7,12 +7,16 @@ const crypto = require("node:crypto");
 const cp = require("node:child_process");
 
 const root = cp.execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-const git = (...args) => cp.execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const gitPaths = (...args) => cp.execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 const scopes = process.argv.slice(2);
-const files = [...new Set(git("ls-files", "--cached", "--others", "--exclude-standard", "--",
-  ...(scopes.length ? scopes : ["lib", "components", "app/api"])).split("\n"))]
-  .filter(file => /\.(tsx?|mjs)$/.test(file) && fs.existsSync(path.join(root, file)));
-const dirty = new Set(git("diff", "--name-only").split("\n"));
+const files = [...new Set(gitPaths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+  ...(scopes.length ? scopes : ["features", "shared", "server", "packages/mcp-gateway", "app/api", "lib", "components"])))].filter(file =>
+  /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file) && fs.existsSync(path.join(root, file)));
+const dirty = new Set([
+  ...gitPaths("diff", "-z", "--name-only", "--no-renames"),
+  ...gitPaths("diff", "-z", "--cached", "--name-only", "--no-renames"),
+  ...gitPaths("ls-files", "-z", "--others", "--exclude-standard"),
+]);
 const groups = new Map();
 
 for (const file of files) {

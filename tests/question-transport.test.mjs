@@ -31,7 +31,7 @@ test("question and reconnect gate wait beyond the normal HTTP header limit and s
   const short = new Agent({ headersTimeout: 50, bodyTimeout: 50 });
   setGlobalDispatcher(short);
   try {
-    const { dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
+    const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
     const context = { chatId: "chat", userId: "owner", jobId: "job",
       workerId: "worker", leaseToken: "synthetic-lease", runtimeMode: "full-access", isHostAdmin: true };
     const call = (name, args = {}, signal) => dispatchGatewayTool(name, args, { context, auditCall: false, signal });

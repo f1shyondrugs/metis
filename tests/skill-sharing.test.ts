@@ -11,12 +11,12 @@ mkdirSync(path.join(root,"skills/builtin"),{recursive:true});
 writeFileSync(path.join(root,"skills/builtin/SKILL.md"),"# Builtin");
 writeFileSync(path.join(root,"skills-lock.json"),JSON.stringify({skills:{builtin:{source:"trusted/repo",sourceType:"github",skillPath:"skills/builtin/SKILL.md"}}}));
 test("manual skill sharing lifecycle", async (t) => {
-const {addPersonalSkill,validateSkillPackage}=await import("../lib/personal-skills");
-const {listInstalledSkills,skillsCatalogPrompt,alwaysOnSkillsPrompt}=await import("../lib/skills");
-const {getGlobalModelSettings,saveGlobalModelSettings}=await import("../lib/db-store");
-const {getDatabase}=await import("../lib/sqlite");
-const {createSkillShare,getSharedSkill,importSharedSkill,revokeSkillShare,skillShareLink}=await import("../lib/skill-sharing");
-const {readSkillFile}=await import("../lib/skill-files");
+const {addPersonalSkill,validateSkillPackage}=await import("../server/skills/personal-skills");
+const {listInstalledSkills,skillsCatalogPrompt,alwaysOnSkillsPrompt}=await import("../server/skills/skills");
+const {getGlobalModelSettings,saveGlobalModelSettings}=await import("../server/db/db-store");
+const {getDatabase}=await import("../server/db/sqlite");
+const {createSkillShare,getSharedSkill,importSharedSkill,revokeSkillShare,skillShareLink}=await import("../server/skills/skill-sharing");
+const {readSkillFile}=await import("../server/skills/skill-files");
 const publicRoute=await import("../app/api/skills/shares/[token]/route");
 const shareRoute=await import("../app/api/skills/[id]/share/route");
 const skillsRoute=await import("../app/api/skills/route");

@@ -20,13 +20,13 @@ for (const key of ["AI_CHAT_TEST_BYPASS_LEASE", "AI_CHAT_JOB_ID",
   "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[key];
 
 const loaded = Promise.all([
-  import("../lib/auth"),
-  import("../lib/remote-clients"),
-  import("../lib/remote-client-gateway"),
-  import("../lib/db-store"),
-  import("../lib/db-jobs"),
+  import("../server/auth/auth"),
+  import("../server/devices/remote-clients"),
+  import("../server/devices/remote-client-gateway"),
+  import("../server/db/db-store"),
+  import("../server/db/db-jobs"),
   import("../app/api/internal/remote-client/route"),
-  import("../lib/mcp-core/gateway-core.mjs"),
+  import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs"),
 ]);
 after(() => rmSync(directory, { recursive: true, force: true }));
 

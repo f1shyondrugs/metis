@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { config } from "@/lib/config";
-import { isHostAdmin } from "@/lib/user-access";
-import { listUpdateVersions } from "@/lib/github-releases";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { config } from "@/server/runtime/config";
+import { isHostAdmin } from "@/server/auth/user-access";
+import { listUpdateVersions } from "@/server/updates/github-releases";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

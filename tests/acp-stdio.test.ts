@@ -4,13 +4,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {copyFileSync,rmSync} from "node:fs";
 import {randomUUID} from "node:crypto";
-import {withNativeRuntime,nativeRuntimeScope} from "../lib/providers/native-sandbox";
+import {withNativeRuntime,nativeRuntimeScope} from "../server/providers/native-sandbox";
 import {
   applyAcpSessionUpdate,
   mcpServersForAcp,
   rejectedAcpPermissionResult,
   runAcpStdioAgent,
-} from "../lib/providers/acp-stdio";
+} from "../server/providers/acp-stdio";
 
 test("applyAcpSessionUpdate maps MCP-looking tools onto canonical parts", () => {
   const tools: Array<{ name: string; source?: string; kind?: string }> = [];

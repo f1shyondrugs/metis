@@ -5,7 +5,7 @@ import os from "node:os";import path from "node:path";import {generateKeyPairSyn
 const directory=mkdtempSync(path.join(os.tmpdir(),"metis-passkey-security-"));
 Object.assign(process.env,{AI_CHAT_ROOT:directory,CHAT_DATA_DIR:directory,CHAT_DB_PATH:path.join(directory,"chat.sqlite"),AGENT_CWD:directory,AI_CHAT_PUBLIC_URL:"https://passkeys.example.test"});
 void (async()=>{
-const auth=await import("../lib/auth"),pk=await import("../lib/passkeys"),{getDatabase}=await import("../lib/sqlite"),{resetRateLimit}=await import("../lib/rate-limit");
+const auth=await import("../server/auth/auth"),pk=await import("../server/auth/passkeys"),{getDatabase}=await import("../server/db/sqlite"),{resetRateLimit}=await import("../server/auth/rate-limit");
 after(()=>{getDatabase().close();rmSync(directory,{recursive:true,force:true});});
 const owner=auth.createUser("synthetic-passkey-owner","local-test-password"),other=auth.createUser("synthetic-passkey-other","local-test-password");
 const first=auth.createUserSession(owner.id),second=auth.createUserSession(other.id);

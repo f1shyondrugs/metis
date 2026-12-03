@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
-import { notesEditorExtensions } from "../lib/notes-editor-extensions";
-import { parseNotesMarkdown, serializeNotesMarkdown } from "../lib/notes-editor-markdown";
-import { markdownChangeFitsLimit, markdownDisplayImageExtension, markdownEditorGuard } from "../lib/shared-markdown-editor";
-import { appendMarkdownAttachment, markdownAttachmentLimit, markdownAttachmentTarget, persistMarkdownAttachment } from "../lib/markdown-editor-attachment";
+import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
+import { parseNotesMarkdown, serializeNotesMarkdown } from "../shared/editor/notes-editor-markdown";
+import { markdownChangeFitsLimit, markdownDisplayImageExtension, markdownEditorGuard } from "../shared/editor/shared-markdown-editor";
+import { appendMarkdownAttachment, markdownAttachmentLimit, markdownAttachmentTarget, persistMarkdownAttachment } from "../shared/editor/markdown-editor-attachment";
 
 test("shared editor rejects an over-limit PM edit atomically and keeps rich data intact", () => {
   const guard = markdownEditorGuard({ maxLength: () => 9, disabled: () => false, externalUpdate: () => false, onExceeded: () => { blocked++; } });

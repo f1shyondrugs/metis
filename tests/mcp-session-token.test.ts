@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signTrustedMcpSession, verifyTrustedMcpSession } from "../lib/mcp-core/session-token.mjs";
+import { signTrustedMcpSession, verifyTrustedMcpSession } from "../packages/mcp-gateway/src/policy/session-token.mjs";
 
 const secret = "a".repeat(64);
 const now = 1_800_000_000_000;

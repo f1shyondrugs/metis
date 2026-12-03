@@ -1,12 +1,13 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { mergeQueuedFollowUps, shouldStartQueuedFollowUp } from "../lib/composer-send";
-import { saveQueuedFollowUps, updateChatQueue, type ChatQueueState, type ChatQueueUpdate } from "../lib/queue-client";
+import { mergeQueuedFollowUps, shouldStartQueuedFollowUp } from "../features/chat/composer/composer-send";
+import { type ChatQueueState, type ChatQueueUpdate } from "../features/chat/queue/queue-client";
+import * as queueClient from "../features/chat/queue/queue-client";
 
-const file = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const file = ts.createSourceFile("app-shell.tsx", readShellFixtureSource(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const handlers: Record<string, string> = {};
 function find(node: ts.Node) {
   if (ts.isFunctionDeclaration(node) && ["sendQueuedMessage", "applyServerQueuedMessages", "persistQueuedFollowUps"].includes(node.name?.text ?? "")) handlers[node.name!.text] = node.getText(file);
@@ -36,7 +37,7 @@ function fixture() {
     modelId: "unit-test-selection",
     pendingQuestion: null as { questionId: string } | null, pendingQuestionIdRef: { current: null as string | null }, answeringQuestion: false,
     sendInFlightKeysRef: { current: new Set<string>() }, queueDrainRef, queueDrainBlockedRef, queuedSendRef,
-    shouldStartQueuedFollowUp, mergeQueuedFollowUps, saveQueuedFollowUps, updateChatQueue,
+    shouldStartQueuedFollowUp, mergeQueuedFollowUps, ...queueClient,
     stateRef: { current: { chatId: "chat", queueChatId: "chat", loadingChatId: null as string | null, messages: [] as Array<{ id: string; role: string }> } },
     removedIdsFor: () => new Set<string>(),
     fetch: async (url: string, request: { body: string }) => { urls.push(url); saved.push(JSON.parse(request.body)); return Response.json({}); },
@@ -45,7 +46,7 @@ function fixture() {
       context.queuedState = queueState; context.queuedMessages = queue;
     },
     setQueuedMessages: (update: ChatQueueUpdate<typeof first>) => {
-      queueState = updateChatQueue(queueState, "chat", update); queue = queueState.messages;
+      queueState = queueClient.updateChatQueue(queueState, "chat", update); queue = queueState.messages;
       context.queuedState = queueState; context.queuedMessages = queue;
     },
     setSendLockTick: () => {}, setPendingQuestion: () => {}, setPendingApproval: () => {},

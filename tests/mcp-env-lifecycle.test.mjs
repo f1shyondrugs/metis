@@ -18,7 +18,7 @@ test('environment replacement preserves active calls and excludes application se
  await server.connect(new StdioServerTransport());`);
  const entry={id:'test-env',ownerId:'owner',name:'Synthetic',kind:'stdio',command:process.execPath,args:[file],env:{TEST_VALUE:'old'},enabled:true};
  fs.writeFileSync(path.join(state,'registry.json'),JSON.stringify({version:1,servers:[entry]}));
- const {dispatchGatewayTool,getMcpEnvironment,updateMcpEnvironment,removeMcpServer}=await import('../lib/mcp-core/gateway-core.mjs');
+ const {dispatchGatewayTool,getMcpEnvironment,updateMcpEnvironment,removeMcpServer}=await import('../packages/mcp-gateway/src/dispatch/gateway-core.mjs');
  const context={userId:'owner',isHostAdmin:true};
  const call=async(delay)=>{const result=await dispatchGatewayTool('call_mcp_tool',{server:'test-env',tool:'check',arguments:{delay}},{context,auditCall:false});assert(!result.isError,JSON.stringify(result));return JSON.parse(result.content[0].text);};
  try{

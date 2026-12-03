@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import type { InternalLinkPreview } from "../lib/internal-link";
+import type { InternalLinkPreview } from "../shared/references/internal-link";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-internal-link-preview-"));
 Object.assign(process.env, {
@@ -12,11 +12,11 @@ Object.assign(process.env, {
 });
 
 const modulesPromise = Promise.all([
-  import("../lib/auth"),
-  import("../lib/db-store"),
-  import("../lib/shared-context"),
-  import("../lib/automations"),
-  import("../lib/sqlite"),
+  import("../server/auth/auth"),
+  import("../server/db/db-store"),
+  import("../server/agents/shared-context"),
+  import("../server/automations/automations"),
+  import("../server/db/sqlite"),
   import("../app/api/internal-link-preview/route"),
 ]);
 let modules: Awaited<typeof modulesPromise>;

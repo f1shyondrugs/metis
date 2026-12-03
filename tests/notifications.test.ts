@@ -12,10 +12,10 @@ delete process.env.AI_CHAT_TEST_BYPASS_LEASE;
 process.env.MCP_BEARER_TOKEN = "isolated-test-token";
 
 test("notification backend: owner boundaries, durable replay, ACK and API authentication", async t => {
-  const store = await import("../lib/notification-store");
-  const remote = await import("../lib/notification-remote");
-  const observer = await import("../lib/notification-observer");
-  const db = (await import("../lib/sqlite")).getDatabase();
+  const store = await import("../server/account/notification-store");
+  const remote = await import("../server/account/notification-remote");
+  const observer = await import("../server/account/notification-observer");
+  const db = (await import("../server/db/sqlite")).getDatabase();
   const now = new Date().toISOString();
   for (const owner of ["alice","bob"]) {
     db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES (?,?,?,?)").run(owner,owner,"not-a-real-password",now);
@@ -51,7 +51,7 @@ test("notification backend: owner boundaries, durable replay, ACK and API authen
     assert.equal(store.getNotificationFeed("alice").notifications.length,0);
     assert.equal(store.getNotificationFeed("alice",0).notifications.length,1);
     assert.equal(store.getNotificationFeed("bob",0).notifications.length,0);
-    const {consumeNotificationFeed} = await import("../lib/notification-feed");
+    const {consumeNotificationFeed} = await import("../server/account/notification-feed");
     const response = {...store.getNotificationFeed("alice",0),clients:[]};
     const firstConsume = consumeNotificationFeed(response,0);
     assert.equal(firstConsume.notifications.length,1);
@@ -164,7 +164,7 @@ test("notification backend: owner boundaries, durable replay, ACK and API authen
     const awake = store.createNotification("alice", { title: "After waking" });
     assert.equal(store.notificationDeliverySummary("alice", awake.id).status, "queued");
     assert.deepEqual(store.getNotificationFeed("alice", pending.sequence).notifications.map(record => record.id), [awake.id]);
-    const { notificationInbox } = await import("../lib/project-sharing");
+    const { notificationInbox } = await import("../server/projects/project-sharing");
     assert.ok(notificationInbox("alice").notifications.some(record => (record as {id:string}).id === silent.id));
     socket.emit("close");
   });

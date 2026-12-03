@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { documentExportHtml, documentExportName, markdownPlainText } from "../lib/document-export";
-import { documentExportPdf } from "../lib/document-export-pdf";
+import { documentExportHtml, documentExportName, markdownPlainText } from "../server/workspaces/document-export";
+import { documentExportPdf } from "../server/workspaces/document-export-pdf";
 
 test("export names keep Unicode and remove path separators and header controls", () => {
   assert.equal(documentExportName('Größe / Entwurf.pdf', "txt"), "Größe - Entwurf.txt");

@@ -1,15 +1,16 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { composerAttachmentKey, readDraftAttachments, saveDraftAttachments } from "../lib/chat-draft-attachments";
+import { composerAttachmentKey, readDraftAttachments, saveDraftAttachments } from "../features/chat/composer/chat-draft-attachments";
 
-const source = ts.createSourceFile("app-shell.tsx", readFileSync(new URL("../components/app-shell.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readShellFixtureSource() + readFileSync(new URL("../features/chat/composer/attachment-surfaces.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(["activeAttachmentDraftKey", "completedPendingUpload", "persistDraftAttachments", "setPendingFiles", "addPendingFiles", "removePendingFile", "clearPendingFiles"]);
 const scripts: string[] = [];
 function visit(node: ts.Node) {
-  if (ts.isFunctionDeclaration(node) && node.name && names.has(node.name.text)) scripts.push(node.getText(source));
+  if (ts.isFunctionDeclaration(node) && node.name && names.has(node.name.text)) scripts.push(node.getText(source).replace(/^export /, ""));
   if (ts.isCallExpression(node) && node.expression.getText(source) === "useEffect" && node.arguments[0]?.getText(source).includes("readDraftAttachments(")) {
     scripts.push("const hydrate = " + node.arguments[0].getText(source));
   }

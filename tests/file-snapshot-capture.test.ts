@@ -4,11 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { createHash } from "node:crypto";
-import { withEditedFileTracking, withLocalFileEditSnapshot } from "../lib/file-edit-snapshot";
-import { readFileEditSnapshot, storeFileEditSnapshot } from "../lib/mcp-core/file-edit-snapshots.mjs";
+import { withEditedFileTracking, withLocalFileEditSnapshot } from "../server/workspaces/file-edit-snapshot";
+import { readFileEditSnapshot, storeFileEditSnapshot } from "../packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs";
 import { executeFileEdit, executeFileWrite } from "../remote-client/file-edit.mjs";
-import { revertEditTool } from "../lib/revert";
-import type { ToolPart } from "../lib/store";
+import { revertEditTool } from "../server/chats/revert";
+import type { ToolPart } from "../server/db/store";
 
 const directory = fs.mkdtempSync(path.join(os.userInfo().homedir, ".metis-snapshot-test-"));
 Object.assign(process.env, { AI_CHAT_ROOT: directory, CHAT_DATA_DIR: directory,
@@ -20,7 +20,7 @@ const scope = { userId: "snapshot-owner", chatId: "snapshot-chat", jobId: "snaps
 const identity = { ...scope, uid: user.uid, gid: user.gid, osUsername: user.username,
   home: user.homedir, workspaceRoot: directory, isHostAdmin: true, allowRoot: true, runtimeMode: "agent" };
 before(async () => {
-  const auth = await import("../lib/auth"), store = await import("../lib/db-store");
+  const auth = await import("../server/auth/auth"), store = await import("../server/db/db-store");
   const owner = auth.createUser("snapshot-owner", "synthetic-password");
   const chat = store.createChat("Snapshot fixture", undefined, owner.id);
   Object.assign(scope, { userId: owner.id, chatId: chat.id });
@@ -31,8 +31,8 @@ const part = (id: string, status: string, file: string, extra: Partial<ToolPart>
 const body = (result: { content: Array<{ text: string }> }) => JSON.parse(result.content.map(c => c.text).join("\n"));
 
 test("gateway captures creation and subsequent edits without provider start events, even after the file changes again", async () => {
-  const { dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
-  const persistence = await import("../lib/tool-persistence");
+  const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
+  const persistence = await import("../server/chats/tool-persistence");
   const file = path.join(directory, "nested", "created.ts");
   const call = (name: string, args: Record<string, unknown>) => dispatchGatewayTool(name, args, { context: identity, auditCall: false });
   const first = await call("write_file", { path: file, content: "first\nkeep\n" });
@@ -61,7 +61,7 @@ test("gateway captures creation and subsequent edits without provider start even
 });
 
 test("large UTF-8 snapshots survive the gateway output ceiling and result compression without entering model context", async () => {
-  const { dispatchGatewayTool } = await import("../lib/mcp-core/gateway-core.mjs");
+  const { dispatchGatewayTool } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
   const file = path.join(directory, "large.txt");
   const original = "ä😀\\n".repeat(30_000), replacement = "currently  please stay exact\\n" + original;
   fs.writeFileSync(file, original);
@@ -77,7 +77,7 @@ test("large UTF-8 snapshots survive the gateway output ceiling and result compre
 });
 
 test("checkpointing cannot downgrade a full snapshot, and authoritative creation clears a late false before-state", async () => {
-  const { persistToolsForMessage, getToolRevertSnapshot } = await import("../lib/tool-persistence");
+  const { persistToolsForMessage, getToolRevertSnapshot } = await import("../server/chats/tool-persistence");
   const file = path.join(directory, "checkpoint.txt");
   persistToolsForMessage(scope.chatId, "checkpoint", [part("edit", "completed", file, { diff: { before: "old", after: "new" } })]);
   persistToolsForMessage(scope.chatId, "checkpoint", [part("edit", "running", file, { diff: { before: "old" } })]);

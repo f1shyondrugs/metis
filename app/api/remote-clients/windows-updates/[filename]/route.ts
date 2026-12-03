@@ -1,5 +1,5 @@
-import { authenticateRemoteClient } from "@/lib/remote-clients";
-import { legacyWindowsUpdate, WINDOWS_ARTIFACTS } from "@/lib/remote-client-release";
+import { authenticateRemoteClient } from "@/server/devices/remote-clients";
+import { legacyWindowsUpdate, WINDOWS_ARTIFACTS } from "@/server/devices/remote-client-release";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

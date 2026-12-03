@@ -6,7 +6,7 @@ import {
   isChatBarSubagent,
   isSubagentControlName,
   isSubagentSpawnName,
-} from "../lib/subagent-bar";
+} from "../shared/contracts/subagent-bar";
 
 test("status tools are not chat-bar subagents even with an agentId", () => {
   assert.equal(isSubagentControlName("subagent_status"), true);

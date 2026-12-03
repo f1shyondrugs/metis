@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import * as Y from "yjs";
 import {getSchema} from "@tiptap/core";
 import {prosemirrorJSONToYXmlFragment} from "@tiptap/y-tiptap";
-import {notesEditorExtensions} from "../lib/notes-editor-extensions";
-import {parseNotesMarkdown,serializeNotesMarkdown,notesNodeSignature,type EditorNode} from "../lib/notes-editor-markdown";
-import {createNoteCollaborationDocument,noteCollaborationCandidate,noteCollaborationMarkdown} from "../lib/note-collaboration-document";
+import {notesEditorExtensions} from "../shared/editor/notes-editor-extensions";
+import {parseNotesMarkdown,serializeNotesMarkdown,notesNodeSignature,type EditorNode} from "../shared/editor/notes-editor-markdown";
+import {createNoteCollaborationDocument,noteCollaborationCandidate,noteCollaborationMarkdown} from "../features/notebooks/note-collaboration-document";
 
 const schema=getSchema(notesEditorExtensions());
 const text=(value:string):EditorNode=>({type:"text",text:value});

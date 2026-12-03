@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {encryptMcpEnv,resolveMcpEnv,preservedMcpEnv,mcpEnvMetadata} from '../lib/mcp-core/env-credentials.mjs';
+import {encryptMcpEnv,resolveMcpEnv,preservedMcpEnv,mcpEnvMetadata} from '../packages/mcp-gateway/src/registry/env-credentials.mjs';
 process.env.AI_CHAT_SECRETS_KEY='01'.repeat(32);
 const entry={id:'test-mcp',ownerId:'owner-a',kind:'stdio',command:'node',args:['server.mjs']};
 test('MCP values are encrypted with exact owner/target/field binding',()=>{

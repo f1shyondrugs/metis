@@ -19,7 +19,7 @@ delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 
 test("real metadata PATCH worker persists large-chat model and queue without hydrating history", { timeout: 120_000 }, async t => {
   const [{ getDatabase }, store, { PATCH }] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"),
+    import("../server/db/sqlite"), import("../server/db/db-store"),
     import("../app/api/chats/[id]/route"),
   ]);
   const db = getDatabase();

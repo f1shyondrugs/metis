@@ -7,8 +7,8 @@ const root=mkdtempSync(path.join(os.tmpdir(),"metis-reference-performance-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"db.sqlite"),AGENT_CWD:root});
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 test("large legacy files stay searchable without parsing histories on the requesting thread",async()=>{
- const {getDatabase}=await import("../lib/sqlite");
- const {searchReferences}=await import("../lib/reference-search-server");
+ const {getDatabase}=await import("../server/db/sqlite");
+ const {searchReferences}=await import("../server/workspaces/reference-search-server");
  const db=getDatabase(),stamp=new Date().toISOString();
  db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run("owner","owner","unused",stamp);
  const chat={id:"large",ownerId:"owner",title:"Large history",createdAt:stamp,updatedAt:stamp,messages:[
@@ -21,7 +21,7 @@ test("large legacy files stay searchable without parsing histories on the reques
  const raw=JSON.stringify(chat);
  db.prepare("INSERT INTO chats VALUES(?,?,?,?,?)").run(chat.id,"owner",raw,stamp,stamp);
  db.prepare("INSERT INTO chat_list(id,owner_id,title,created_at,updated_at,incognito,archived) VALUES(?,?,?,?,?,0,0)").run(chat.id,"owner",chat.title,stamp,stamp);
- const {initializeReferenceIndex,referenceVersion}=await import("../lib/reference-file-index");
+ const {initializeReferenceIndex,referenceVersion}=await import("../server/workspaces/reference-file-index");
  initializeReferenceIndex(db);
  const version=referenceVersion(db,"large"),versionStart=performance.now();
  for(let i=0;i<100;i++)assert.equal(referenceVersion(db,"large"),version);
@@ -69,8 +69,8 @@ test("large legacy files stay searchable without parsing histories on the reques
  }finally{clearInterval(timer);}
 });
 test("broad searches materialize bounded file candidates while retaining late Unicode title matches",async()=>{
- const {getDatabase}=await import("../lib/sqlite"),{collectReferences}=await import("../lib/reference-search-engine");
- const index=await import("../lib/reference-file-index"),{normalizeReferenceText}=await import("../lib/reference-search");
+ const {getDatabase}=await import("../server/db/sqlite"),{collectReferences}=await import("../server/workspaces/reference-search-engine");
+ const index=await import("../server/workspaces/reference-file-index"),{normalizeReferenceText}=await import("../shared/references/reference-search");
  const db=getDatabase(),stamp=new Date().toISOString(),chatId="bounded-files",owner="bounded-owner";
  db.prepare("INSERT OR IGNORE INTO users VALUES(?,?,?,?,0)").run(owner,owner,"unused",stamp);
  const raw=JSON.stringify({id:chatId,ownerId:owner,title:"Bounded files",messages:[],createdAt:stamp,updatedAt:stamp});

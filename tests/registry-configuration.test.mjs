@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { registryConnectionOptions, configureRegistryConnection, redactRegistryError } from '../lib/mcp-core/registry-configuration.mjs';
+import { registryConnectionOptions, configureRegistryConnection, redactRegistryError } from '../packages/mcp-gateway/src/registry/registry-configuration.mjs';
 
 test('configuration follows the selected distribution, with descriptions and defaults', () => {
   const server = { remotes: [{ type: 'streamable-http', url: 'https://service.test/{workspace}/mcp', variables: { workspace: { description: 'Your workspace ID', default: 'demo' } }, headers: [{ name: 'Authorization', value: 'Bearer {token}', variables: { token: { description: 'Create an API key', isSecret: true } } }] }],
@@ -51,7 +51,7 @@ test('provisioning tests real MCP authentication, saves credentials per connecti
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'metis-registry-config-'));
   process.env.AI_CHAT_ROOT = root;
   process.env.AI_CHAT_MCP_STATE_DIR = path.join(root, 'state');
-  const { loadMcpSdk } = await import('../lib/mcp-core/sdk-runtime.mjs');
+  const { loadMcpSdk } = await import('../packages/mcp-gateway/src/transport/sdk-runtime.mjs');
   const { Server, StreamableHTTPServerTransport, ListToolsRequestSchema } = await loadMcpSdk();
   const transports = [];
   const servers = [];
@@ -76,7 +76,7 @@ test('provisioning tests real MCP authentication, saves credentials per connecti
     'fixture/remote': { name: 'fixture/remote', title: 'Fixture MCP', status: 'active', version: '1', remotes: [{ type: 'http', url, headers: [{ name: 'Authorization', value: 'Bearer {token}' }] }], packages: [] },
   } }));
   try {
-    const { provision, searchCatalog } = await import('../lib/mcp-core/registry-manager.mjs');
+    const { provision, searchCatalog } = await import('../packages/mcp-gateway/src/registry/registry-manager.mjs');
     const search = await searchCatalog({ query: 'Fixture', installableOnly: true });
     assert.match(search.source, /^https:\/\/registry\.modelcontextprotocol\.io\//);
     assert.equal(search.results[0].connectionOptions[0].fields[0].name, 'token');

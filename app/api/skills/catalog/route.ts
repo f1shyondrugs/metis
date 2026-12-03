@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { isHostAdmin } from "@/lib/user-access";
-import { config } from "@/lib/config";
-import { searchDirectory, knownDirectorySkill } from "@/lib/skills-directory";
-import { listInstalledSkills } from "@/lib/skills";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { isHostAdmin } from "@/server/auth/user-access";
+import { config } from "@/server/runtime/config";
+import { searchDirectory, knownDirectorySkill } from "@/server/skills/skills-directory";
+import { listInstalledSkills } from "@/server/skills/skills";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let installing = false;

@@ -6,7 +6,7 @@ import {
   isPrivateAddress,
   privateUrlAllowlist,
   readResponseTextBounded,
-} from "../lib/url-security";
+} from "../server/auth/url-security";
 
 test("URL policy blocks private, link-local, CGNAT, multicast, and mapped IPv4 addresses", () => {
   for (const address of [

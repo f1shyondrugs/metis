@@ -10,7 +10,7 @@ import {
   resolveContextTotal,
   formatContextWindow,
   lastMeasuredInputTokens,
-} from "../lib/context-window";
+} from "../shared/model-picker/context-window";
 
 test("contextWindowOf reads nested provider fields", () => {
   assert.equal(contextWindowOf({ max_input_tokens: 200_000 }), 200_000);

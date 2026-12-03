@@ -4,8 +4,9 @@ The Composer and the shared Notebooks editor accept category shortcuts:
 
 - `@chats` opens Chats; `@chats Mathe` searches only conversations.
   The existing `@chats:Mathe` syntax is also supported.
+- `@fi` is shorthand for `@files`. For example, `@fi /opt/` searches visible file paths within the permitted workspace roots.
 - Other shortcuts: `@files`, `@canvases`, `@plans`, `@notes`, `@issues`,
-  `@browser`, `@terminals`, `@memories`, `@events`, `@automations`, `@skills`. Each accepts ` search terms` or `:search terms`.
+  `@browser`, `@terminals`, `@memories`, `@events`, `@automations`, `@skills`, `@devices`. Each accepts ` search terms` or `:search terms`.
 - Names are case-insensitive; singular names and German aliases (Dateien,
   Notizen, Pläne, Erinnerungen) are also recognized. Unknown prefixes stay
   ordinary search text. These are reserved category words, not a new query language.
@@ -16,8 +17,10 @@ The Composer and the shared Notebooks editor accept category shortcuts:
 
 Use `@devices` (or `@geräte`) to select a paired Remote Device by name, hostname or ID.
 Offline devices are included; revoked devices and other accounts' devices are not.
-Selection attaches the device ID, not just its name. Opening the chip shows Remote
-Devices; neither selecting nor opening it connects to or grants control of a device.
+Opening the chip shows Remote Devices without connecting or granting control.
+If a selected device is no longer available when you send, remove or reselect it.
+Before a queued turn runs, Metis refreshes the original device ID and omits the
+reference if that pairing is no longer available, even if a new device uses the same name.
 
 Use `@skills` to attach an installed, enabled skill to this turn. Search returns
 the display name and a short description, not package paths or instructions.
@@ -117,8 +120,8 @@ does not persist draft references.
 
 In the chat composer, `@files` shows the currently open Files editor entry and directory first when they match the query. Workspace matches show their full path. Type an absolute directory or name prefix such as `@files /opt/project/` (within the account’s configured workspace) to complete paths. A prefix never searches another account’s workspace or follows links outside the permitted root; text/name search can still include authorized chat history.
 
-Owners: `lib/reference-query.ts`, `components/reference-picker.tsx`,
-`components/reference-link.tsx`, `components/rich-user-text.tsx`.
+Owners: `shared/references/reference-query.ts`, `shared/references/reference-picker.tsx`,
+`shared/references/reference-link-view.tsx`, `features/chat/transcript/rich-user-text.tsx`.
 Focused regression: `tests/reference-mentions.test.tsx` (in `test:shared`).
 Browser fixture: run `node tests/reference-mentions.preview.mjs` with Node22+
 and open port3265 at `?width=390|768|1440`. Uses an isolated synthetic database

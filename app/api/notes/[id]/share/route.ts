@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { requestOriginAllowed } from "@/lib/request-network";
-import { parseSharePreview } from "@/lib/share-preview-metadata";
-import { createNoteShare, getNoteShare, NoteShareUnavailableError, revokeNoteShare, updateNoteShare } from "@/lib/note-sharing";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { requestOriginAllowed } from "@/server/auth/request-network";
+import { parseSharePreview } from "@/shared/sharing/share-preview-metadata";
+import { createNoteShare, getNoteShare, NoteShareUnavailableError, revokeNoteShare, updateNoteShare } from "@/server/notebooks/note-sharing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { allModes, normalizeMode } from "@/lib/modes";
-import type { AgentMode } from "@/lib/store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { allModes, isRetiredModeId, normalizeMode } from "@/shared/contracts/modes";
+import type { AgentMode } from "@/server/db/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +27,7 @@ export async function POST(req: Request) {
     allowedCategories: Array.isArray(body.allowedCategories) ? body.allowedCategories : ["read"],
     toolOverrides: body.toolOverrides,
   });
+  if (isRetiredModeId(mode.id)) return Response.json({ error: "This mode is no longer available" }, { status: 400 });
   const settings = getGlobalModelSettings(userId);
   const customModes = [...(settings.customModes || []).filter((item) => item.id !== mode.id), mode].slice(-50);
   saveGlobalModelSettings({ ...settings, customModes }, userId);

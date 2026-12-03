@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildRepositoryIndex, findSymbol, searchRepository } from "../lib/repo-index.mjs";
+import { buildRepositoryIndex, findSymbol, searchRepository } from "../server/workspaces/repo-index.mjs";
 
 test("repository index persists symbols and supports targeted search", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "metis-repo-index-"));

@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { hostPlatform } from "@/lib/user-isolation";
-import { isHostAdmin, listHostOsUsers } from "@/lib/user-access";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { hostPlatform } from "@/server/auth/user-isolation";
+import { isHostAdmin, listHostOsUsers } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

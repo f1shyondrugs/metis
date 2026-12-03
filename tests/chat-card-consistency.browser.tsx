@@ -1,12 +1,12 @@
 import React, {useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
-import {PlanWorkspaceCard} from "../components/plan-workspace-card";
-import {CanvasWorkspaceCard} from "../components/canvas-workspace-card";
-import {AutomationCard} from "../components/automation-card";
-import {CalendarEventCard} from "../components/calendar/calendar-event-card";
-import {Markdown} from "../components/markdown";
-import {ToolCallGroup, type ToolCallData} from "../components/tool-call-chip";
-import {PublicMarkdownContext} from "../components/public-markdown-context";
+import {PlanWorkspaceCard} from "../features/workspace/plan-workspace-card";
+import {CanvasWorkspaceCard} from "../features/workspace/canvas-workspace-card";
+import {AutomationCard} from "../features/automations/automation-card";
+import {CalendarEventCard} from "../shared/references/calendar-event-card";
+import {Markdown} from "../shared/editor/markdown";
+import {ToolCallGroup, type ToolCallData} from "../features/chat/transcript/tool-call-chip";
+import {PublicMarkdownContext} from "../shared/sharing/public-markdown-context";
 
 const id="12345678-1234-1234-1234-123456789abc";
 const savedTools: ToolCallData[] = (["plan", "canvas"] as const).map(kind => ({

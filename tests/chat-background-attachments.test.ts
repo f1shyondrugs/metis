@@ -8,9 +8,9 @@ const root=mkdtempSync(path.join(os.tmpdir(),"metis-chat-upload-"));
 process.env.CHAT_DATA_DIR=root; process.env.CHAT_DB_PATH=path.join(root,"chat.sqlite");process.env.AGENT_CWD=root;
 test.after(()=>rmSync(root,{recursive:true,force:true}));
 test("chat submission references finished uploads without Base64 and binds the attachment to its owned destination",async()=>{
- const {getDatabase}=await import("../lib/sqlite");
- const {createChat,getChat}=await import("../lib/db-store");
- const {createUpload,appendUpload,completeUpload}=await import("../lib/file-upload-store");
+ const {getDatabase}=await import("../server/db/sqlite");
+ const {createChat,getChat}=await import("../server/db/db-store");
+ const {createUpload,appendUpload,completeUpload}=await import("../server/workspaces/file-upload-store");
  const {POST}=await import("../app/api/chat/route");
  const owner=randomUUID(),foreign=randomUUID(),token=randomUUID(),db=getDatabase();
  for(const id of [owner,foreign])db.prepare("INSERT INTO users(id,username,password_hash,created_at)VALUES(?,?,?,?)").run(id,id,"unused",new Date().toISOString());

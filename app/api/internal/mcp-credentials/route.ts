@@ -1,9 +1,9 @@
-import {bearerTokenMatches} from "@/lib/security";
-import {internalRunLeaseAuthorized} from "@/lib/internal-run-lease";
-import {getJob} from "@/lib/db-jobs";
-import {listSavedLoginSummaries} from "@/lib/protected-console-login";
-import {browserLoginRequest} from "@/lib/browser-login-client";
-import {namedVaultSummarySchema} from "@/lib/named-vault-contract";
+import {bearerTokenMatches} from "@/server/auth/security";
+import {internalRunLeaseAuthorized} from "@/server/runtime/internal-run-lease";
+import {getJob} from "@/server/db/db-jobs";
+import {listSavedLoginSummaries} from "@/server/auth/protected-console-login";
+import {browserLoginRequest} from "@/server/workspaces/browser-login-client";
+import {namedVaultSummarySchema} from "@/features/settings/sections/named-vault-contract";
 import {z} from "zod";
 
 export const runtime="nodejs";

@@ -42,11 +42,11 @@ const current = () => JSON.parse(readFileSync(process.env.METIS_RESET_TEST_STATE
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
 test("reset availability, confirmations, owner boundaries, replay protection and idempotent recovery", async () => {
-  const auth = await import("../lib/auth");
-  const connections = await import("../lib/provider-connections");
-  const service = await import("../lib/usage-resets");
+  const auth = await import("../server/auth/auth");
+  const connections = await import("../server/providers/provider-connections");
+  const service = await import("../server/account/usage-resets");
   const api = await import("../app/api/usage-resets/route");
-  const { getDatabase } = await import("../lib/sqlite");
+  const { getDatabase } = await import("../server/db/sqlite");
   const owner = auth.createUser("reset-owner", "test-password");
   const other = auth.createUser("reset-other", "test-password");
   const token = auth.authenticateUser(owner.username, "test-password")!.token;
@@ -72,7 +72,7 @@ test("reset availability, confirmations, owner boundaries, replay protection and
   assert.equal(catalog.connections.length, 2);
   assert.equal(catalog.providers.find(p => p.key === "codex")!.status, "integrated");
   assert.equal(catalog.providers.find(p => p.key === "ollama")!.status, "not_exposed");
-  const { getPlanUsage } = await import("../lib/plan-usage");
+  const { getPlanUsage } = await import("../server/providers/plan-usage");
   const quota = await getPlanUsage(true, owner.id);
   assert.equal(quota.providers.find(p => p.key === "codex")?.extra?.resetCredits, 1, "the footer receives the authoritative count");
   const expiry = quota.providers.find(p => p.key === "codex")?.extra?.resetCreditsExpiresAt;
@@ -152,7 +152,7 @@ test("reset availability, confirmations, owner boundaries, replay protection and
 });
 
 test("reset parsing distinguishes count-only, unavailable, partial details and invalid expiry", async () => {
-  const { parseResetCredits, resetCreditUsable } = await import("../lib/usage-reset-types");
+  const { parseResetCredits, resetCreditUsable } = await import("../features/account/usage-reset-types");
   assert.equal(parseResetCredits(undefined), null);
   assert.deepEqual(parseResetCredits({ availableCount: 3, credits: null }), { availableCount: 3, credits: [], detailsAvailable: false });
   const parsed = parseResetCredits({ availableCount: 3, credits: [
@@ -165,7 +165,7 @@ test("reset parsing distinguishes count-only, unavailable, partial details and i
 });
 
 test("account RPC resolves Windows npm shims through the declared Node launcher", async () => {
-  const { codexAccountCommand } = await import("../lib/providers/codex-account");
+  const { codexAccountCommand } = await import("../server/providers/codex-account");
   const modules = path.join(root, "path & spaces", "node_modules");
   const pkg = path.join(modules, "@openai", "codex");
   mkdirSync(path.join(pkg, "bin"), { recursive: true });

@@ -5,7 +5,7 @@ import {
   activeInFlightTool,
   iterateUntilAborted,
   providerIdleTimeouts,
-} from "../lib/providers/stream-guard";
+} from "../server/providers/stream-guard";
 
 test("buffered SDK generation survives the observed three-minute silence and stays bounded", () => {
   const buffered = providerIdleTimeouts("buffered", {});
@@ -88,9 +88,9 @@ test("iterateUntilAborted unblocks a hung provider stream on abort", async () =>
 });
 
 test("Codex adapter and OpenAI factory wire the hang guards", () => {
-  const codex = readFileSync(new URL("../lib/providers/adapters/codex.ts", import.meta.url), "utf8");
-  const support = readFileSync(new URL("../lib/providers/adapters/provider-support.ts", import.meta.url), "utf8");
-  const runner = readFileSync(new URL("../lib/providers/runner.ts", import.meta.url), "utf8");
+  const codex = readFileSync(new URL("../server/providers/adapters/codex.ts", import.meta.url), "utf8");
+  const support = readFileSync(new URL("../server/providers/adapters/provider-support.ts", import.meta.url), "utf8");
+  const runner = readFileSync(new URL("../server/providers/runner.ts", import.meta.url), "utf8");
   assert.match(codex, /codexEventsWithResumeRetry/);
   assert.match(codex, /service_tier: serviceTier/);
   assert.match(support, /return openai\.responses\(modelId\)/);

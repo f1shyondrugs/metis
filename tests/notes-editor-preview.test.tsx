@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { collectNotesMarkdownHeadings } from "../lib/notes-editor-headings";
-import { NotesRichBlockPreview } from "../components/notes/rich-block-preview";
+import { collectNotesMarkdownHeadings } from "../shared/editor/notes-editor-headings";
+import { NotesRichBlockPreview } from "../shared/editor/rich-block-preview";
 Object.assign(globalThis, { React });
 
 test("rich Markdown preview renders nested containers and formatting as safe React content", () => {

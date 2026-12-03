@@ -14,8 +14,8 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 async function fixture() {
   const [sqlite, store, jobs, settings, retries] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"), import("../lib/db-jobs"),
-    import("../lib/provider-retry-settings"), import("../lib/provider-retry-runner"),
+    import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/db/db-jobs"),
+    import("../server/providers/provider-retry-settings"), import("../server/providers/provider-retry-runner"),
   ]);
   const userId = crypto.randomUUID();
   sqlite.getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")

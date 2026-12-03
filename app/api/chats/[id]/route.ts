@@ -1,29 +1,29 @@
-import { moveChatToTrash } from "@/lib/chat-trash";
-import { setChatModelChain } from "@/lib/model-chains";
-import { getChatMetadata } from "@/lib/db-store";
-import { ensureChatPage, updateChatOffThread } from "@/lib/chat-page-loader";
-import { getDatabase } from "@/lib/sqlite";
-import { pageState } from "@/lib/chat-page-store";
+import { moveChatToTrash } from "@/server/chats/chat-trash";
+import { setChatModelChain } from "@/server/providers/model-chains";
+import { getChatMetadata } from "@/server/db/db-store";
+import { ensureChatPage, updateChatOffThread } from "@/server/chats/chat-page-loader";
+import { getDatabase } from "@/server/db/sqlite";
+import { pageState } from "@/server/chats/chat-page-store";
 import { randomUUID, createHash } from "node:crypto";
 const pageBootId=randomUUID();
-import { canAccessChat } from "@/lib/project-access";
-import { withChatProgramEvents } from "@/lib/chat-program-events-server";
-import { archiveProjectAgent, getProjectAgentForChat } from "@/lib/project-team";
-import { materializeQueuedUploads, type QueuedUploadMessage } from "@/lib/queued-uploads";
-import { ChatProjectError, validateChatProjectMove } from "@/lib/chat-projects";
-import { projectModelOverride } from "@/lib/project-model-server";
-import { getAuthenticatedUser } from "@/lib/auth";
-import { browserLoginRequest } from "@/lib/browser-login-client";
+import { canAccessChat } from "@/server/projects/project-access";
+import { withChatProgramEvents } from "@/server/chats/chat-program-events-server";
+import { archiveProjectAgent, getProjectAgentForChat } from "@/server/projects/project-team";
+import { materializeQueuedUploads, type QueuedUploadMessage } from "@/server/chats/queued-uploads";
+import { ChatProjectError, validateChatProjectMove } from "@/server/chats/chat-projects";
+import { projectModelOverride } from "@/server/projects/project-model-server";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { browserLoginRequest } from "@/server/workspaces/browser-login-client";
 import {
   getChatPage,
   type BrowserContext,
   type PendingChatQuestion,
   type WorkspaceItem,
-} from "@/lib/db-store";
-import type { ChatSessionState } from "@/lib/store";
-import type { ChatBadge } from "@/lib/store";
-import { requestJobModelSwitch } from "@/lib/db-jobs";
-import { isModelAllowed } from "@/lib/model-access";
+} from "@/server/db/db-store";
+import type { ChatSessionState } from "@/server/db/store";
+import type { ChatBadge } from "@/server/db/store";
+import { requestJobModelSwitch } from "@/server/db/db-jobs";
+import { isModelAllowed } from "@/server/providers/model-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

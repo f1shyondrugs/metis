@@ -11,7 +11,7 @@ test("manual SSH/local entries persist, reuse exact console bindings and expose 
  const dir=mkdtempSync(path.join(os.tmpdir(),"metis-vault-console-"));
  Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,METIS_PROTECTED_LOGIN_MODE:"trusted-root",METIS_NATIVE_ISOLATION:"0",MCP_BEARER_TOKEN:"TEST-VAULT-LEASE",AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",AI_CHAT_MCP_STATE_DIR:path.join(dir,"mcp-state")});
  const [{SavedBrowserLogins},auth,route,jobs,store,agent,named]=await Promise.all([
-  import("../services/browser-login/core"),import("../lib/auth"),import("../app/api/browser/saved-logins/route"),import("../lib/db-jobs"),import("../lib/db-store"),import("../app/api/internal/mcp-credentials/route"),import("../app/api/browser/credential-entries/route"),
+  import("../services/browser-login/core"),import("../server/auth/auth"),import("../app/api/browser/saved-logins/route"),import("../server/db/db-jobs"),import("../server/db/db-store"),import("../app/api/internal/mcp-credentials/route"),import("../app/api/browser/credential-entries/route"),
  ]);
  const key=randomBytes(32),file=path.join(dir,"vault.sqlite");
  let core=new SavedBrowserLogins(key,file),fingerprint="SHA256:synthetic-original";
@@ -30,7 +30,7 @@ test("manual SSH/local entries persist, reuse exact console bindings and expose 
     else if(payload.operation==="prepare"){const d=describe(payload.input);result={...d,status:"input_required",sessionId:"test-session",secureInput:{requestId:"test-"+(++serial),origin:d.label,kind:"console",expiresAt:new Date(Date.now()+60000).toISOString()}};}
     else if(payload.operation==="fill"){filled.push(payload.input.password);result={status:"password_entered"};}
     else result=await core.dispatch(payload,payload.management===true);
-   }catch(error){const {protectedLoginFailure}=await import("../lib/protected-login-errors");result=protectedLoginFailure(error);status=400;}
+   }catch(error){const {protectedLoginFailure}=await import("../server/auth/protected-login-errors");result=protectedLoginFailure(error);status=400;}
    const response=Object.assign(new EventEmitter(),{statusCode:status});callback(response);response.emit("data",Buffer.from(JSON.stringify(result)));response.emit("end");
   })();};return request;
  });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { providerSessionKey } from "../lib/providers/session-bindings";
+import { providerSessionKey } from "../server/providers/session-bindings";
 
 test("provider session keys isolate native runtime and connection", () => {
   assert.equal(providerSessionKey("cursor-agent", "c1"), "cursor-agent:c1");

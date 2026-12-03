@@ -3,10 +3,10 @@ import test, { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { editedFileFromTool as detailedEditedFileFromTool, editedFilesForMessage as detailedEditedFilesForMessage, editedFileHref, type EditedFileSummary } from "../lib/edited-files";
-import type { ToolPart } from "../lib/store";
-import { compactChatPageMessages } from "../lib/chat-page-payload";
-import { parseWorkspaceFileLink } from "../lib/workspace-file-link";
+import { editedFileFromTool as detailedEditedFileFromTool, editedFilesForMessage as detailedEditedFilesForMessage, editedFileHref, type EditedFileSummary } from "../features/chat/transcript/edited-files";
+import type { ToolPart } from "../server/db/store";
+import { compactChatPageMessages } from "../server/chats/chat-page-payload";
+import { parseWorkspaceFileLink } from "../shared/attachments/workspace-file-link";
 // These regressions assert the original count/path contract; range behavior has its own suite.
 const summary = (file: EditedFileSummary) => { const { ranges, lineChanges, versions, ...fields } = file; return fields; };
 const editedFileFromTool = (...args: Parameters<typeof detailedEditedFileFromTool>) => { const file = detailedEditedFileFromTool(...args); return file ? summary(file) : null; };
@@ -28,7 +28,7 @@ test("per-file totals count each tool once and persist without snapshots", async
   const one=edit({diff:{before:"one\n",after:"two\n"}}),two=edit({id:"second",diff:{before:"two\n",after:"three\nfour\n"}});
   const files=editedFilesForMessage({tools:[one,two],parts:[{type:"tool",...one},{type:"tool",...two}]});
   assert.deepEqual(files,[{path:"/workspace/src/main.ts",target:"server",additions:3,deletions:2}]);
-  const {compactToolForPersistence}=await import("../lib/tool-persistence");
+  const {compactToolForPersistence}=await import("../server/chats/tool-persistence");
   const saved=JSON.parse(JSON.stringify([one,two].map(t=>compactToolForPersistence(t))));
   assert.deepEqual(editedFilesForMessage({tools:saved}),files);
   const legacy=edit({editedFile:{path:"/workspace/src/main.ts",target:"server"},diff:{additions:4,deletions:1}});
@@ -49,7 +49,7 @@ test("unknown, partial and excessive diff counts remain unavailable", () => {
 });
 
 test("per-version ranges keep historical coordinates after later inserts and replacements", async () => {
-  const {compactToolForPersistence}=await import("../lib/tool-persistence");
+  const {compactToolForPersistence}=await import("../server/chats/tool-persistence");
   const before = "a\nb\nc\nd\ne\n";
   const first = "a\nb\nfirst\nd\ne\n";
   const second = "top\na\nb\nsecond\nd\ne\n";
@@ -111,7 +111,7 @@ test("deferred page arguments retain edit identity before truncation", () => {
 });
 
 test("durable compaction preserves edits, no-op exclusions, and message parts", async () => {
-  const {compactToolForPersistence,compactMessagePartsForPersistence}=await import("../lib/tool-persistence");
+  const {compactToolForPersistence,compactMessagePartsForPersistence}=await import("../server/chats/tool-persistence");
   const running=compactToolForPersistence(edit({status:"running"}));
   assert.equal(running.editedFile,undefined);
   assert.equal(editedFilesForMessage({tools:[{...running,status:"completed"}]}).length,1);
@@ -127,8 +127,8 @@ test("durable compaction preserves edits, no-op exclusions, and message parts", 
 });
 
 test("per-run tracking trusts scoped gateway receipts and preserves remote targets", async () => {
-  const {withEditedFileTracking}=await import("../lib/file-edit-snapshot");
-  const {storeFileEditSnapshot}=await import("../lib/mcp-core/file-edit-snapshots.mjs");
+  const {withEditedFileTracking}=await import("../server/workspaces/file-edit-snapshot");
+  const {storeFileEditSnapshot}=await import("../packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs");
   const scope={userId:"edited-owner",chatId:"edited-chat",jobId:"edited-job"};
   const receipt=(target:string)=>JSON.stringify(storeFileEditSnapshot({path:"src/main.ts",fileSnapshot:{before:"before",after:"after"}},scope,target));
   assert.equal(withEditedFileTracking(edit({input:'{"path":"src/main.ts"}',diff:{before:"forged",after:"forged-again"}}),dir).editedFile,null);
@@ -142,10 +142,10 @@ test("per-run tracking trusts scoped gateway receipts and preserves remote targe
 });
 
 test("saved inline diffs use exact tool identity and remain owner scoped", async () => {
-  const [auth,store,api]=await Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../app/api/chats/[id]/tool-diff/route")]);
+  const [auth,store,api]=await Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../app/api/chats/[id]/tool-diff/route")]);
   const owner=auth.createUser("diff-owner","test-password"),other=auth.createUser("diff-other","test-password");
   const chat=store.createChat("Saved diff",undefined,owner.id);
-  const {persistToolsForMessage}=await import("../lib/tool-persistence");
+  const {persistToolsForMessage}=await import("../server/chats/tool-persistence");
   const persisted=persistToolsForMessage(chat.id,"diff-message",[edit({kind:"edit",path:"/workspace/src/main.ts",diff:{before:"removed\\n",after:"added\\n"}})]);
   store.appendMessage(chat.id,{id:"diff-message",role:"assistant",content:"Updated.",tools:persisted},owner.id);
   const request=(user:typeof owner|undefined,query="messageId=diff-message&toolId=edit")=>api.GET(new Request("http://test/api/chats/"+chat.id+"/tool-diff?"+query,{headers:user?{cookie:"ai_chat_auth="+auth.authenticateUser(user.username,"test-password")!.token}:{}}),{params:Promise.resolve({id:chat.id})});
@@ -158,7 +158,7 @@ test("saved inline diffs use exact tool identity and remain owner scoped", async
 });
 
 test("real persisted chat pages retain per-message files and stay owner scoped", async () => {
-  const [auth,store,api]=await Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../app/api/chats/[id]/route")]);
+  const [auth,store,api]=await Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../app/api/chats/[id]/route")]);
   const owner=auth.createUser("edited-files-owner","test-password"),other=auth.createUser("edited-files-other","test-password");
   const chat=store.createChat("File tracking",undefined,owner.id);
   store.appendMessage(chat.id,{id:"one",role:"assistant",content:"First.",tools:[edit({input:JSON.stringify({path:"/workspace/first.ts",content:"x".repeat(100000)})})]},owner.id);

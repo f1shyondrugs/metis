@@ -10,9 +10,9 @@ import { executeFileEdit } from "../remote-client/file-edit.mjs";
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),"metis-edit-remote-gateway-"));
 Object.assign(process.env,{AI_CHAT_ROOT:directory,CHAT_DATA_DIR:directory,CHAT_DB_PATH:path.join(directory,"test.sqlite"),AGENT_CWD:directory});
 test("remote batches use a distinct wire action and bounded legacy transport",async t=>{
-  const auth=await import("../lib/auth");
-  const clients=await import("../lib/remote-clients");
-  const gateway=await import("../lib/remote-client-gateway");
+  const auth=await import("../server/auth/auth");
+  const clients=await import("../server/devices/remote-clients");
+  const gateway=await import("../server/devices/remote-client-gateway");
   async function fixture(legacy=false,restricted=false) {
     const owner=auth.createUser("edit-"+Math.random().toString(16).slice(2),"synthetic-password");
     const enrollment=clients.registerRemoteClient(clients.createEnrollmentToken(owner.id,undefined,"admin").token,{name:"Synthetic edit client",permissionMode:"admin",os:process.platform})!;

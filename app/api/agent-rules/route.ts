@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getGlobalModelSettings, saveGlobalModelSettings } from "@/lib/db-store";
-import { agentRulesForSettings, agentRulesValidationError } from "@/lib/agent-rules";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/db-store";
+import { agentRulesForSettings, agentRulesValidationError } from "@/server/agents/agent-rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

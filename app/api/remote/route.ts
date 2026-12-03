@@ -1,17 +1,18 @@
-import { callNativeDevelopmentBroker } from "@/lib/native-development-broker";
+import { callNativeDevelopmentBroker } from "@/server/devices/native-development-broker";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import * as pty from "node-pty";
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { callRemoteGatewayTool } from "@/lib/remote-gateway";
-import { collectRemoteClientEvents, requestRemoteClient } from "@/lib/remote-client-gateway";
-import { config } from "@/lib/config";
-import { getUserAgentCwd } from "@/lib/mcp";
-import { isInsideWorkspace } from "@/lib/user-isolation";
-import { isHostAdmin, requireUserExecutionIdentity } from "@/lib/user-access";
-import { stripReadFileLinePrefixes } from "@/lib/remote-file-content";
-import { fileNameSearchPattern } from "@/lib/file-editor-search";
-import { runFileIO } from "@/lib/file-sync-server";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { callRemoteGatewayTool } from "@/server/devices/remote-gateway";
+import { collectRemoteClientEvents, requestRemoteClient } from "@/server/devices/remote-client-gateway";
+import { config } from "@/server/runtime/config";
+import { getUserAgentCwd } from "@/server/runtime/mcp";
+import { isInsideWorkspace } from "@/server/auth/user-isolation";
+import { isHostAdmin, requireUserExecutionIdentity } from "@/server/auth/user-access";
+import { stripReadFileLinePrefixes } from "@/server/workspaces/remote-file-content";
+import { fileNameSearchPattern } from "@/server/workspaces/file-editor-search";
+import { runFileIO } from "@/server/workspaces/file-sync-server";
+import { usesMappedLinuxFileAccess } from "@/shared/contracts/os-file-access.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -150,7 +151,12 @@ export async function POST(req: Request) {
   const defaultCwd = getUserAgentCwd(ownerId);
   const cwd = resolveRemotePath(body.cwd, defaultCwd);
   const targetPath = resolveRemotePath(body.path, cwd);
-  if (!isInside(defaultCwd, cwd) || !isInside(defaultCwd, targetPath)) {
+  // Only local actions dispatched under the mapped OS identity can leave
+  // the starting directory. Keep broker and remote-device sessions scoped.
+  const localFileActions = ["list", "read", "search", "snapshot", "save", "create", "write", "exec", "mkdir", "rename", "delete"];
+  const usesOsPermissions = !body.clientId && localFileActions.includes(body.action || "") &&
+    usesMappedLinuxFileAccess(isolation);
+  if (!usesOsPermissions && (!isInside(defaultCwd, cwd) || !isInside(defaultCwd, targetPath))) {
     return Response.json({ error: "Path must be inside the agent workspace." }, { status: 400 });
   }
 
@@ -371,7 +377,7 @@ export async function POST(req: Request) {
     }
     if (body.action === "rename") {
       const newPath = resolveRemotePath(body.newPath, cwd);
-      if (!isInside(defaultCwd, newPath)) {
+      if (!usesOsPermissions && !isInside(defaultCwd, newPath)) {
         return Response.json({ error: "Path must be inside the agent workspace." }, { status: 400 });
       }
       const output = await callRemoteGatewayTool("execute_command", {
@@ -385,6 +391,9 @@ export async function POST(req: Request) {
       return Response.json({ path: targetPath, newPath, output });
     }
     if (body.action === "delete") {
+      if (!body.path?.trim() || targetPath === path.parse(targetPath).root || targetPath === defaultCwd) {
+        return Response.json({ error: "Select a file or subdirectory to delete." }, { status: 400 });
+      }
       const output = await callRemoteGatewayTool("execute_command", {
         target: "server",
         command: `rm -rf -- ${shellQuote(targetPath)}`,

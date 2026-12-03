@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {randomUUID} from "node:crypto";
-import type {ConversionSource,DocumentKind} from "../lib/document-conversion-types";
+import type {ConversionSource,DocumentKind} from "../shared/contracts/document-conversion-types";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-conversion-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,METIS_AI_BOOTSTRAP_PASSWORD:"",CHAT_LEGACY_HEADER_AUTH:"false"});
-const modules=Promise.all([import("../lib/auth"),import("../lib/db-store"),import("../lib/shared-context"),import("../lib/sqlite"),import("../app/api/documents/convert/route")]);
+const modules=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/agents/shared-context"),import("../server/db/sqlite"),import("../app/api/documents/convert/route")]);
 test.after(async()=>{const[,,,sqlite]=await modules;sqlite.getDatabase().close();rmSync(root,{recursive:true,force:true});});
 const rich='# Heading\r\n\r\n- [x] Task\n\n~~~metis-block\n{"version":1,"type":"paragraph","attrs":{"color":"red"},"content":[{"type":"text","text":"Keep me"}]}\n~~~\n\n[Link](https://example.com)\n';
 async function fixture(){

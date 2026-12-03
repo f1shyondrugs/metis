@@ -1,9 +1,9 @@
 import fs from "node:fs";
-import {requireProtectedLoginIsolation} from "../../lib/native-isolation-policy";
+import {requireProtectedLoginIsolation} from "../../server/devices/native-isolation-policy";
 import http from "node:http";
 import path from "node:path";
 import { SavedBrowserLogins } from "./core";
-import { protectedLoginFailure } from "../../lib/protected-login-errors";
+import { protectedLoginFailure } from "../../server/auth/protected-login-errors";
 import { loadOperatorReturnOrigins } from "./operator-return-origins";
 
 requireProtectedLoginIsolation();

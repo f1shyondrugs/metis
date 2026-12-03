@@ -1,7 +1,7 @@
-import { getAuthenticatedUserId } from "@/lib/auth";
-import { isErrorLogLevel, isAccountLogSource, queryAccountErrorLogSummary } from "@/lib/error-logs";
-import { queryHostLogSummary } from "@/lib/settings-host-logs";
-import { isHostAdmin } from "@/lib/user-access";
+import { getAuthenticatedUserId } from "@/server/auth/auth";
+import { isErrorLogLevel, isAccountLogSource, queryAccountErrorLogSummary } from "@/server/runtime/error-logs";
+import { queryHostLogSummary } from "@/server/settings/settings-host-logs";
+import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       source: isAccountLogSource(source) ? source : undefined,
       level: isErrorLogLevel(level) ? level : undefined,
       limit: Number.isFinite(limitParam) ? limitParam : undefined,
+      includeDetails: params.get("details") === "1",
     });
     return Response.json({ logs }, { headers });
   } catch {

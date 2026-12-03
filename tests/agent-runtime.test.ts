@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normalizeAgentRuntimeMs } from "../lib/agent-runtime-policy.mjs";
+import { normalizeAgentRuntimeMs } from "../shared/contracts/agent-runtime-policy.mjs";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-agent-runtime-"));
 process.env.CHAT_DATA_DIR = dataDir;
@@ -18,8 +18,8 @@ after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 test("durable agent limits and scoped cancellation", async t => {
  const [{ createUser }, store, jobs, spawn, state, { armAgentRuntime }] = await Promise.all([
-  import("../lib/auth"), import("../lib/db-store"), import("../lib/db-jobs"),
-  import("../app/api/internal/mcp-subagent/route"), import("../app/api/internal/mcp-agent-state/route"), import("../lib/agent-runtime"),
+  import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/db-jobs"),
+  import("../app/api/internal/mcp-subagent/route"), import("../app/api/internal/mcp-agent-state/route"), import("../server/agents/agent-runtime"),
  ]);
  const owner = createUser("runtime-owner", "test-password").id;
  const other = createUser("runtime-other", "test-password").id;

@@ -1,5 +1,5 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getToolRevertSnapshot } from "@/lib/tool-persistence";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { getToolRevertSnapshot } from "@/server/chats/tool-persistence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

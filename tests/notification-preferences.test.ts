@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {normalizeNotificationPrefs,remoteNotificationAllowed} from "../lib/notification-preferences";
+import test from "node:test";import assert from "node:assert/strict";import {normalizeNotificationPrefs,remoteNotificationAllowed} from "../features/account/notification-preferences";
 test("fresh defaults and legacy selection preserve explicit choices",()=>{
  assert.deepEqual(normalizeNotificationPrefs(undefined),{sleepMode:false,toastEnabled:true,browserEnabled:false,remoteEnabled:true,agentFinishedEnabled:true,showChatTitle:false,showServerDomain:false,remoteClientIds:[]});
  const legacy=normalizeNotificationPrefs({browserEnabled:true,remoteClientIds:["pc","pc",null]});assert.equal(legacy.browserEnabled,false);assert.equal(legacy.remoteEnabled,true);assert.deepEqual(legacy.remoteClientIds,["pc"]);

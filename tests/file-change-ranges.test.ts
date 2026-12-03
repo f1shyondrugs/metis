@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileChangeDetails,rebaseFileChangeRanges,parseFileChangeRanges } from "../lib/file-change-ranges";
-import { editedFileFromTool,editedFilesForMessage } from "../lib/edited-files";
-import { workspaceFileHref,parseWorkspaceFileLink } from "../lib/workspace-file-link";
+import { fileChangeDetails,rebaseFileChangeRanges,parseFileChangeRanges } from "../shared/attachments/file-change-ranges";
+import { editedFileFromTool,editedFilesForMessage } from "../features/chat/transcript/edited-files";
+import { workspaceFileHref,parseWorkspaceFileLink } from "../shared/attachments/workspace-file-link";
 test("ranges describe exact new lines and deletion anchors",()=>{
  const diff=fileChangeDetails("one\nold\nkeep\nbefore\n","one\nnew\nkeep\nafter\n")!;
  assert.equal(diff.additions,2);assert.equal(diff.deletions,2);
@@ -18,7 +18,7 @@ test("earlier unchanged edits move through later insertions, later replacements 
 });
 test("ranges persist and deep links carry their end line",async()=>{
  const tool={id:"one",name:"edit_file",status:"completed",input:'{"path":"/w/file.ts"}',diff:{before:"one\nold\n",after:"one\nnew\n"}};
- const {compactToolForPersistence}=await import("../lib/tool-persistence");
+ const {compactToolForPersistence}=await import("../server/chats/tool-persistence");
  const saved=JSON.parse(JSON.stringify(compactToolForPersistence(tool)));
  assert.equal(saved.editedFile.ranges[0].text,"new");
  const href=workspaceFileHref({path:"/w/file.ts",line:2,endLine:4,endColumn:10});

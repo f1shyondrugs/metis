@@ -3,7 +3,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Module, { createRequire } from "node:module";
-import type * as Layout from "../components/provider-settings-layout";
+import type * as Layout from "../features/settings/sections/provider-settings-layout";
 
 // Brand glyphs pull in browser-only ESM dependencies. Exercise the actual
 // layout and controls with a decorative glyph; inspect real logos in-browser.
@@ -12,10 +12,10 @@ const originalLoad = loader._load;
 let layout: typeof Layout;
 try {
   loader._load = function (id, ...args) {
-    if (id === "@/components/provider-logo") return { ProviderLogo: () => React.createElement("svg", { "aria-hidden": true }) };
+    if (id === "@/shared/model-picker/provider-logo") return { ProviderLogo: () => React.createElement("svg", { "aria-hidden": true }) };
     return originalLoad.call(this, id, ...args);
   };
-  layout = createRequire(import.meta.url)("../components/provider-settings-layout");
+  layout = createRequire(import.meta.url)("../features/settings/sections/provider-settings-layout");
 } finally {
   loader._load = originalLoad;
 }

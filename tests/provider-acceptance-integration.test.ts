@@ -17,11 +17,11 @@ Object.assign(process.env, {
 delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 const imports = Promise.all([
-  import("../lib/auth"), import("../lib/provider-connections"),
-  import("../lib/providers/discovery"), import("../lib/providers/acceptance-service"),
+  import("../server/auth/auth"), import("../server/providers/provider-connections"),
+  import("../server/providers/discovery"), import("../server/providers/acceptance-service"),
   import("../app/api/providers/acceptance/route"), import("../app/api/providers/acceptance/[id]/route"),
-  import("../lib/db-jobs"), import("../lib/db-store"), import("../lib/sqlite"),
-  import("../lib/model-access"), import("../lib/providers/acceptance-probes"),
+  import("../server/db/db-jobs"), import("../server/db/db-store"), import("../server/db/sqlite"),
+  import("../server/providers/model-access"), import("../server/providers/acceptance-probes"),
 ]);
 let m: Awaited<typeof imports>;
 let owner: string, foreign: string, token: string, foreignToken: string, connection: string;
@@ -70,7 +70,7 @@ before(async () => {
   m[9].ensureAllModelAccess(owner);
   // Synthetic admin mapping avoids creating/deleting host OS users. The local
   // compatible adapter is in-process; this is NOT an OS-isolation certification.
-  const access = await import("../lib/user-access");
+  const access = await import("../server/auth/user-access");
   const host = os.userInfo();
   const identity = host.uid === 0 ? access.lookupPosixUser("nobody")! : host;
   assert.ok(identity);
@@ -146,10 +146,10 @@ test("concurrent Next reserves one stable message ID; real local SSE crosses wor
   // Only MCP server assembly is stubbed to empty. Transport, adapter, worker,
   // auth, protected connection secrets, durable events and DB writes are real.
   const require = createRequire(import.meta.url);
-  const modulePath = require.resolve("../lib/mcp");
+  const modulePath = require.resolve("../server/runtime/mcp");
   const original = require(modulePath);
   require.cache[modulePath]!.exports = { ...original, getMcpServers: () => ({ gateway: { type: "fixture" } }) };
-  const bridgePath = require.resolve("../lib/mcp-bridge");
+  const bridgePath = require.resolve("../server/runtime/mcp-bridge");
   const bridge = require(bridgePath);
   require.cache[bridgePath]!.exports = { ...bridge, mcpBridgeTools: async () => ({}) };
   t.after(() => {
@@ -177,7 +177,7 @@ test("concurrent Next reserves one stable message ID; real local SSE crosses wor
   const claimed = m[6].claimNextJob({ workerId: "acceptance-local-worker" })!;
   assert.equal(claimed.id, job.id);
   mkdirSync(path.join(root, "agent-traces"), { recursive: true });
-  const { runQueuedJob } = await import("../lib/worker-runner");
+  const { runQueuedJob } = await import("../server/runtime/worker-runner");
   await runQueuedJob(claimed);
   assert.equal(m[6].getJob(job.id)?.status, "completed", m[6].getJob(job.id)?.error);
   assert.equal(requests.length, 1, "actual HTTP request, no simulated live result");
@@ -207,7 +207,7 @@ test("agent-runtime cancels by persisted deadline without any browser/polling co
     providerAcceptance: { reportId: "deadline-fixture", deadlineAt: new Date(Date.now() + 50).toISOString() } });
   const unrelatedChat = m[7].createChat("Unrelated", undefined, foreign);
   const unrelated = m[6].enqueueJob({ chatId: unrelatedChat.id, userId: foreign, message: "never send" });
-  const { armAgentRuntime } = await import("../lib/agent-runtime");
+  const { armAgentRuntime } = await import("../server/agents/agent-runtime");
   const disarm = armAgentRuntime(job);
   try {
     await new Promise(resolve => setTimeout(resolve, 150));

@@ -1,5 +1,5 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { getAccountProfile, saveAccountProfile, ProfileHandleConflict } from "@/lib/account-profile";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { getAccountProfile, saveAccountProfile, ProfileHandleConflict } from "@/server/account/account-profile";
 import { ZodError } from "zod";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

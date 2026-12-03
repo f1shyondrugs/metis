@@ -1,6 +1,6 @@
-import { getAuthenticatedUser } from "@/lib/auth";
-import { canAccessChat } from "@/lib/project-access";
-import { withChatProgramEvents } from "@/lib/chat-program-events-server";
+import { getAuthenticatedUser } from "@/server/auth/auth";
+import { canAccessChat } from "@/server/projects/project-access";
+import { withChatProgramEvents } from "@/server/chats/chat-program-events-server";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){

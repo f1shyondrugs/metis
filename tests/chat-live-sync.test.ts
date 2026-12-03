@@ -15,9 +15,9 @@ delete process.env.AI_CHAT_WORKER_ID;
 delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 
 const modulesPromise = Promise.all([
-  import("../lib/auth"),
-  import("../lib/db-store"),
-  import("../lib/chat-sync"),
+  import("../server/auth/auth"),
+  import("../server/db/db-store"),
+  import("../server/chats/chat-sync"),
 ]);
 let modules!: Awaited<typeof modulesPromise>;
 

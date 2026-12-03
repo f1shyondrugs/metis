@@ -3,10 +3,10 @@ import fs from "node:fs";import os from "node:os";import path from "node:path";i
 import ts from "typescript";
 import {calendarNavigationHarnessSource} from "./calendar-navigation-harness.mjs";
 import {workspaceHeadersSource} from "./workspace-headers-harness.mjs";
-import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../lib/worker-module.mjs";
+import postcss from "postcss";import tailwind from "@tailwindcss/postcss";import {importWorkerModule} from "../server/runtime/worker-module.mjs";
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),"metis-calendar-ui-"));
 Object.assign(process.env,{AI_CHAT_ROOT:temp,CHAT_DATA_DIR:temp,CHAT_DB_PATH:path.join(temp,"chat.sqlite"),PORT:"3282",AI_CHAT_SECRETS_KEY:Buffer.alloc(32,8).toString("hex")});
-const auth=await importWorkerModule("./auth.ts"),store=await importWorkerModule("./calendar/store.ts"),api=await importWorkerModule("../app/api/calendar/route.ts");
+const auth=await importWorkerModule("../auth/auth.ts"),store=await importWorkerModule("../calendar/store.ts"),api=await importWorkerModule("../../app/api/calendar/route.ts");
 const user=auth.createUser("calendar-preview","SYNTHETIC-LOCAL-ONLY"),token=auth.authenticateUser("calendar-preview","SYNTHETIC-LOCAL-ONLY").token;
 const privateCalendar=store.ensureCalendar(user.id,"Privat","#6387cc"),workCalendar=store.ensureCalendar(user.id,"Work","#bc8b5e");
 for(const name of ["Ferien","Erinnerungen","Klassenarbeiten","Skibidi"])store.ensureCalendar(user.id,name,"#6387cc");
@@ -18,14 +18,14 @@ const require=createRequire(import.meta.url),{build}=createRequire(require.resol
 await build({entryPoints:["tests/calendar.browser.tsx"],outdir:output,entryNames:"app",bundle:true,platform:"browser",format:"esm",splitting:true,jsx:"automatic",define:{"process.env.NODE_ENV":'"production"',"process.env":"{}"},loader:{".woff2":"dataurl",".woff":"dataurl",".ttf":"dataurl"}});
 await build({stdin:{contents:'import {runCalendarRoutingFixture} from "./tests/calendar-routing.browser";'+calendarNavigationHarnessSource()+';runCalendarRoutingFixture(createCalendarNavigationHarness);',loader:"tsx",resolveDir:process.cwd()},outfile:output+"/routing.js",bundle:true,platform:"browser",format:"esm",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"',"process.env":"{}"}});
 // Render the actual three sidebar buttons with only app-state callbacks removed.
-const shell=ts.createSourceFile("app-shell.tsx",fs.readFileSync("components/app-shell.tsx","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const shell=ts.createSourceFile("app-shell.tsx",fs.readFileSync("features/app-shell/app-shell.tsx","utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const sidebar=[];let sidebarNavClass="";
 function collect(node){if(ts.isVariableDeclaration(node)&&node.name.getText(shell)==="SIDEBAR_NAV_ITEM_CLASS")sidebarNavClass=node.initializer.getText(shell);if(ts.isJsxElement(node)&&node.openingElement.tagName.getText(shell)==="button"&&[">Notebooks</span>",">Calendar</span>",">Automations</span>"].some(label=>node.getText(shell).includes(label))){
  const opening=ts.factory.updateJsxOpeningElement(node.openingElement,node.openingElement.tagName,node.openingElement.typeArguments,ts.factory.createJsxAttributes(node.openingElement.attributes.properties.filter(a=>!ts.isJsxAttribute(a)||a.name.getText(shell)!=="onClick")));
  sidebar.push(ts.createPrinter().printNode(ts.EmitHint.Unspecified,ts.factory.updateJsxElement(node,opening,node.children,node.closingElement),shell));
 }ts.forEachChild(node,collect);}collect(shell);
 if(sidebar.length!==3||!sidebarNavClass)throw Error("Expected three real sidebar buttons and shared styling");
-await build({stdin:{contents:'import React from "react";import {createRoot} from "react-dom/client";import {NotebookPen,CalendarClock,CalendarDays} from "lucide-react";import {cn} from "./lib/utils";const SIDEBAR_NAV_ITEM_CLASS='+sidebarNavClass+';const notesOpen=false,automationsOpen=false,calendarOpen=new URLSearchParams(location.search).get("active")==="calendar";createRoot(document.getElementById("root")).render(<div className="relative z-0 shrink-0 px-2 pb-1 pt-3 text-foreground">'+sidebar.join("")+'</div>);',loader:"tsx",resolveDir:process.cwd()},outfile:output+"/sidebar.js",bundle:true,platform:"browser",format:"esm",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}});
+await build({stdin:{contents:'import React from "react";import {createRoot} from "react-dom/client";import {NotebookPen,CalendarClock,CalendarDays} from "lucide-react";import {cn} from "./shared/ui/utils";const SIDEBAR_NAV_ITEM_CLASS='+sidebarNavClass+';const notesOpen=false,automationsOpen=false,calendarOpen=new URLSearchParams(location.search).get("active")==="calendar";createRoot(document.getElementById("root")).render(<div className="relative z-0 shrink-0 px-2 pb-1 pt-3 text-foreground">'+sidebar.join("")+'</div>);',loader:"tsx",resolveDir:process.cwd()},outfile:output+"/sidebar.js",bundle:true,platform:"browser",format:"esm",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}});
 await build({stdin:{contents:workspaceHeadersSource()+'\nimport {runSingleTitleFixture} from "./tests/single-workspace-title.browser";runSingleTitleFixture(PrimaryHeader);',loader:"tsx",resolveDir:process.cwd()},outfile:output+"/single-title.js",bundle:true,platform:"browser",format:"esm",jsx:"automatic",loader:{".woff2":"dataurl",".woff":"dataurl",".ttf":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"process.env":"{}"}});
 const css=await postcss([tailwind()]).process(fs.readFileSync("app/globals.css","utf8"),{from:"app/globals.css"});fs.writeFileSync(output+"/theme.css",css.css);
 const server=http.createServer(async(req,res)=>{

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileEntryNameError, parentFileDirectory, parseFileListing } from "../lib/file-editor";
+import { fileEntryNameError, parentFileDirectory, parseFileListing } from "../features/workspace/files/file-editor";
 
 test("file listing keeps names with spaces, dots and arrow text and sorts folders first", () => {
   const output = [

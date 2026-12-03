@@ -8,10 +8,10 @@ process.env.CHAT_DATA_DIR=root;
 process.env.CHAT_DB_PATH=path.join(root,"fixture.sqlite");
 process.env.AGENT_CWD=root;
 async function main(){
-  const {getDatabase}=await import("../lib/sqlite");
+  const {getDatabase}=await import("../server/db/sqlite");
   const db=getDatabase(), now=new Date().toISOString();
-  const store=await import("../lib/db-store");
-  const jobs=await import("../lib/db-jobs");
+  const store=await import("../server/db/db-store");
+  const jobs=await import("../server/db/db-jobs");
   db.prepare("INSERT INTO users(id,username,password_hash,created_at) VALUES('owner','owner','unused',?)").run(now);
   db.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").run(createHash("sha256").update("fixture-token").digest("hex"),"owner","2099-01-01T00:00:00.000Z");
   const chat=store.createChat("Fixture",undefined,"owner");

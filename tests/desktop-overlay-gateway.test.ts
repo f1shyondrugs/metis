@@ -7,10 +7,10 @@ import path from "node:path";
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-overlay-gateway-"));
 Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"test.sqlite"),AGENT_CWD:dir});
 test("real remote gateway enforces account, policy, capability and owner-upload hydration",async t=>{
-  const auth=await import("../lib/auth");
-  const clients=await import("../lib/remote-clients");
-  const gateway=await import("../lib/remote-client-gateway");
-  const uploads=await import("../lib/file-upload-store");
+  const auth=await import("../server/auth/auth");
+  const clients=await import("../server/devices/remote-clients");
+  const gateway=await import("../server/devices/remote-client-gateway");
+  const uploads=await import("../server/workspaces/file-upload-store");
   const owner=auth.createUser("overlay-owner","synthetic-password");
   const other=auth.createUser("overlay-other","synthetic-password");
   const sent:Array<{action:string;params:Record<string,unknown>;requestId:string}>=[];

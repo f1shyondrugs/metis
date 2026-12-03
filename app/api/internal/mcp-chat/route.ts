@@ -4,12 +4,13 @@ import {
   normalizeChatTitle,
   searchChatsForUser,
   updateChat,
-} from "@/lib/db-store";
-import { bearerTokenMatches } from "@/lib/security";
-import { internalRunLeaseAuthorized } from "@/lib/internal-run-lease";
-import { getJob } from "@/lib/db-jobs";
-import { transaction } from "@/lib/sqlite";
-import { ChatProjectError, chatProjectChoices, moveChatToProject } from "@/lib/chat-projects";
+} from "@/server/db/db-store";
+import { bearerTokenMatches } from "@/server/auth/security";
+import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { getJob } from "@/server/db/db-jobs";
+import { transaction } from "@/server/db/sqlite";
+import { ChatProjectError, chatProjectChoices, moveChatToProject } from "@/server/chats/chat-projects";
+import { projectRulesTool } from "@/server/projects/project-rules-tool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +37,13 @@ export async function POST(req: Request) {
     return Response.json({ error: "Worker run lease is expired or invalid" }, { status: 409 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Expected a JSON object." }, { status: 400 });
+  }
+  if (body.action === "list-project-rules" || body.action === "save-project-rule") {
+    return projectRulesTool(req, { chatId, userId, jobId }, body, body.action === "save-project-rule");
+  }
   if (body.action === "projects" || body.action === "move-project") {
     if (!userId) return Response.json({ error: "Authenticated account required" }, { status: 401 });
     const job = getJob(jobId);

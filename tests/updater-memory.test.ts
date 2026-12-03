@@ -5,8 +5,8 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundInstallerLogLines, readBoundedInstallerLog, readBoundedUpdateJson, UPDATE_LOG_MAX_CHARS } from "../lib/installer-update-log";
-import { installerLogIndicatesFailure } from "../lib/installer-update";
+import { boundInstallerLogLines, readBoundedInstallerLog, readBoundedUpdateJson, UPDATE_LOG_MAX_CHARS } from "../server/updates/installer-update-log";
+import { installerLogIndicatesFailure } from "../server/updates/installer-update";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const marker = "[metis-update-job:memory-test]";
 
@@ -21,7 +21,7 @@ test("160 MiB log and an unterminated line fit in a 80 MiB JavaScript heap", asy
     const runner = path.join(directory, "reader.mjs");
     await writeFile(runner, `import assert from "node:assert/strict";
 import { getHeapStatistics } from "node:v8";
-import { readBoundedInstallerLog, UPDATE_LOG_MAX_CHARS } from ${JSON.stringify(path.join(root, "lib/installer-update-log.ts"))};
+import { readBoundedInstallerLog, UPDATE_LOG_MAX_CHARS } from ${JSON.stringify(path.join(root, "server/updates/installer-update-log.ts"))};
 const lines = await readBoundedInstallerLog(${JSON.stringify(file)}, 200, "memory-test");
 assert.ok(getHeapStatistics().heap_size_limit <= 80 * 1024 * 1024);
 assert.equal(lines[0], ${JSON.stringify(marker)});

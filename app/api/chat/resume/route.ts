@@ -1,6 +1,6 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { getActiveJob, getJob, updateJob } from "@/lib/db-jobs";
-import { getChat, updateChat } from "@/lib/db-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { getActiveJob, getJob, updateJob } from "@/server/db/db-jobs";
+import { getChat, updateChat } from "@/server/db/db-store";
 
 export const runtime = "nodejs";
 

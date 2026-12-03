@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { interpolateOverlayItem, mixCurve, motionEase, overlayOpacity, snapshotCurve } from "../lib/overlay-motion";
-import type { OverlayItem } from "../lib/desktop-overlay";
+import { interpolateOverlayItem, mixCurve, motionEase, overlayOpacity, snapshotCurve } from "../shared/ui/overlay-motion";
+import type { OverlayItem } from "../server/devices/desktop-overlay";
 
 const box:OverlayItem={id:"box",type:"rect",x:10,y:20,width:100,height:50};
 test("geometry interpolates from current paint and returns the exact immutable target",()=>{

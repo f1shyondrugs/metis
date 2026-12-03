@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { stripReadFileLinePrefixes } from "../lib/remote-file-content";
-import { subscribeVisiblePolling } from "../lib/visible-polling";
+import { stripReadFileLinePrefixes } from "../server/workspaces/remote-file-content";
+import { subscribeVisiblePolling } from "../shared/ui/visible-polling";
 
 const editor = readFileSync(
-  new URL("../components/remote-file-editor.tsx", import.meta.url),
+  new URL("../features/workspace/files/remote-file-editor.tsx", import.meta.url),
   "utf8",
 );
 

@@ -15,14 +15,14 @@ function supervisor() {
   delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 }
 supervisor();
-let store!: typeof import("../lib/db-store");
-let jobs!: typeof import("../lib/db-jobs");
-let sqlite!: typeof import("../lib/sqlite");
-let failure!: typeof import("../lib/worker-failure");
+let store!: typeof import("../server/db/db-store");
+let jobs!: typeof import("../server/db/db-jobs");
+let sqlite!: typeof import("../server/db/sqlite");
+let failure!: typeof import("../server/runtime/worker-failure");
 before(async () => {
   [store, jobs, sqlite, failure] = await Promise.all([
-    import("../lib/db-store"), import("../lib/db-jobs"),
-    import("../lib/sqlite"), import("../lib/worker-failure"),
+    import("../server/db/db-store"), import("../server/db/db-jobs"),
+    import("../server/db/sqlite"), import("../server/runtime/worker-failure"),
   ]);
 });
 after(() => { supervisor(); rmSync(dataDir, { recursive: true, force: true }); });

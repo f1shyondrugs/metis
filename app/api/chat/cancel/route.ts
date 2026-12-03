@@ -1,8 +1,8 @@
-import { getAuthenticatedUserId, isAuthenticated } from "@/lib/auth";
-import { requestJobCancel } from "@/lib/db-jobs";
-import { resolveApproval } from "@/lib/db-approvals";
-import { cancelQuestion } from "@/lib/db-questions";
-import { getChat, updateChat, upsertMessage } from "@/lib/db-store";
+import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
+import { requestJobCancel } from "@/server/db/db-jobs";
+import { resolveApproval } from "@/server/db/db-approvals";
+import { cancelQuestion } from "@/server/db/db-questions";
+import { getChat, updateChat, upsertMessage } from "@/server/db/db-store";
 
 export const runtime = "nodejs";
 

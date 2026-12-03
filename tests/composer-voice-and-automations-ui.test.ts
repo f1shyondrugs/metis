@@ -1,42 +1,38 @@
+import { readShellSource } from "./helpers/read-shell-implementation.mjs";
+import { readProductStyles } from "./helpers/product-styles";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { internalLinkNavigation, parseInternalLink } from "../lib/internal-link";
+import { internalLinkNavigation, parseInternalLink } from "../shared/references/internal-link";
 
-const shellSource = readFileSync(
-  new URL("../components/app-shell.tsx", import.meta.url),
-  "utf8",
-);
+const shellSource = readShellSource() + "\n" + readFileSync(new URL("../features/settings/sections/finish-sound-storage.ts", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../features/chat/composer/chat-model-menu-content.tsx", import.meta.url), "utf8");
 const markdownSource = readFileSync(
-  new URL("../components/markdown.tsx", import.meta.url),
+  new URL("../shared/editor/markdown.tsx", import.meta.url),
   "utf8",
 );
 const voiceSource = readFileSync(
-  new URL("../components/voice-input.tsx", import.meta.url),
+  new URL("../shared/forms/voice-input.tsx", import.meta.url),
   "utf8",
 );
 const clientConfigSource = readFileSync(
-  new URL("../lib/client-config.ts", import.meta.url),
+  new URL("../shared/contracts/client-config.ts", import.meta.url),
   "utf8",
 );
 const automationsSource = readFileSync(
-  new URL("../components/automations-panel.tsx", import.meta.url),
+  new URL("../features/automations/automations-panel.tsx", import.meta.url),
   "utf8",
 );
-const globalCssSource = readFileSync(
-  new URL("../app/globals.css", import.meta.url),
-  "utf8",
-);
+const globalCssSource = readProductStyles();
 const chipSource = readFileSync(
-  new URL("../components/tool-call-chip.tsx", import.meta.url),
+  new URL("../features/chat/transcript/tool-call-chip.tsx", import.meta.url),
   "utf8",
 );
 const toolPreviewSource = readFileSync(
-  new URL("../components/tool-call-preview.tsx", import.meta.url),
+  new URL("../features/chat/transcript/tool-call-preview.tsx", import.meta.url),
   "utf8",
 );
 const quotaSource = readFileSync(
-  new URL("../components/quota-gauges.tsx", import.meta.url),
+  new URL("../features/chat/composer/quota-gauges.tsx", import.meta.url),
   "utf8",
 );
 
@@ -87,7 +83,7 @@ test("voice recording keeps the parent waveform callback stable across recording
 test("login starts with an empty username and exposes an accessible password visibility toggle", () => {
   assert.match(clientConfigSource, /NEXT_PUBLIC_CHAT_USERNAME\?\.trim\(\) \|\| ""/);
   assert.doesNotMatch(clientConfigSource, /\|\| "admin"/);
-  const loginSource=readFileSync(new URL("../components/sign-in-screen.tsx",import.meta.url),"utf8");
+  const loginSource=readFileSync(new URL("../features/auth/sign-in-screen.tsx",import.meta.url),"utf8");
   assert.match(shellSource, /<SignInScreen/);
   assert.match(loginSource, /type=\{visible\?"text":"password"\}/);
   assert.match(loginSource, /aria-label=\{visible\?"Hide password":"Show password"\}/);
@@ -99,7 +95,7 @@ test("login starts with an empty username and exposes an accessible password vis
 
 test("agent completion uses the bundled default sound unless a custom sound is set", () => {
   const settingsSource = readFileSync(
-    new URL("../components/settings-panel.tsx", import.meta.url),
+    new URL("../features/settings/settings-panel.tsx", import.meta.url),
     "utf8",
   );
   assert.match(shellSource, /const DEFAULT_FINISH_SOUND_URL = "\/sounds\/agent-completion\.mp3"/);
@@ -113,7 +109,7 @@ test("agent completion uses the bundled default sound unless a custom sound is s
 });
 
 test("automations use the full-height demo split view without a composer or workspace panel", () => {
-  const splitViewSource = readFileSync(new URL("../components/automation-editor-surface.tsx", import.meta.url), "utf8");
+  const splitViewSource = readFileSync(new URL("../features/automations/automation-editor-surface.tsx", import.meta.url), "utf8");
   assert.match(splitViewSource, /data-slot="automations-split-view"/);
   assert.match(globalCssSource, /grid-template-columns: minmax\(0, 1fr\) var\(--automation-detail-width, 480px\)/);
   assert.match(globalCssSource, /@media \(max-width: 900px\)[\s\S]*grid-template-rows: minmax\(210px, 36%\) minmax\(0, 1fr\)/);

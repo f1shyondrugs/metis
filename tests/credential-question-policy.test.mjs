@@ -3,8 +3,8 @@ import test from "node:test";
 import {
   requiresProtectedCredentials as blocked, requiresProtectedCredentialInput,
   assertOrdinaryQuestionSafe, CredentialQuestionError, PROTECTED_CREDENTIAL_INPUT_MESSAGE,
-} from "../lib/mcp-core/credential-question-policy.mjs";
-import { ASK_USER_DESCRIPTION } from "../lib/mcp-core/question-schema.mjs";
+} from "../packages/mcp-gateway/src/policy/credential-question-policy.mjs";
+import { ASK_USER_DESCRIPTION } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
 
 test("ordinary forms reject password and login identities in German and English", () => {
   for (const question of ["Passwort", "Passwörter", "Kennwort", "Password", "PW", "Pass\u200bwort", "API key", "Zugangsdaten"]) {

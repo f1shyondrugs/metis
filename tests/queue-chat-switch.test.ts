@@ -1,12 +1,13 @@
+import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { createChatModelSettingsQueue } from "../lib/chat-model-settings";
-import { createChatRefreshQueue } from "../lib/chat-refresh-queue";
+import { createChatModelSettingsQueue } from "../features/chat/session/chat-model-settings";
+import { createChatRefreshQueue } from "../features/chat/queue/chat-refresh-queue";
+import { readChatPage } from "../features/chat/session/chat-page-reader";
 
-const source = ts.createSourceFile("app-shell.tsx", readFileSync("components/app-shell.tsx", "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = ts.createSourceFile("app-shell.tsx", readShellFixtureSource(), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const callbacks = new Map<string, string>();
 function visit(node: ts.Node) {
   if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
@@ -96,22 +97,23 @@ test("an outgoing disk-cache read cannot resume loading over a newer chat select
   assert.deepEqual(selected, ["outgoing", "destination"], "The destination cache continuation must not override the newest selection");
 });
 
-test("fresh ETag applies persisted queue and model even when activity and updatedAt are unchanged", async () => {
+test("fresh ETag applies persisted queue and model even when activity and updatedAt are unchanged", async (t) => {
   const selected: string[] = [], queues: unknown[] = [], checks: boolean[] = [];
   const refreshSteps: Array<[string, string]> = [];
   const goal = "Restore the saved goal";
   const etags = { current: new Map([["chat", "old-etag"]]) };
+  const request = t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    assert.equal(url, "/api/chats/chat?messageLimit=10&messageOffset=0");
+    assert.equal(new Headers(init?.headers).get("If-None-Match"), "old-etag");
+    return Response.json({ chat: { updatedAt: "unchanged", modelId: "saved-model", modelParams: [],
+      messages: [], queuedMessages: [{ id: "saved-follow-up", text: "Durable queue" }],
+      sessionState: { goal } } }, { headers: { etag: "new-etag" } });
+  });
   const context: Record<string, unknown> = {
     document: { visibilityState: "visible" },
     chatRefreshEtagRef: etags,
     activeChatIdRef: { current: "chat" },
-    CHAT_MESSAGE_LOAD_LIMIT: 10,
-    fetchReadWithRetry: async () => ({
-      status: 200, ok: true, headers: { get: () => "new-etag" },
-      json: async () => ({ chat: { updatedAt: "unchanged", modelId: "saved-model", modelParams: [],
-        messages: [], queuedMessages: [{ id: "saved-follow-up", text: "Durable queue" }],
-        sessionState: { goal } } }),
-    }),
+    readChatPage,
     stateRef: { current: { messages: [] } },
     chatProgramEventsChanged: () => false,
     acceptServerSnapshot: (_id: string, _version: string, skipUnchanged: boolean) => {
@@ -125,7 +127,10 @@ test("fresh ETag applies persisted queue and model even when activity and update
     setModelParams: () => {},
     renderedActivityRef: { current: new Map() },
     mapApiMessages: (messages: unknown) => messages,
-    mergeMessages: (_before: unknown, next: unknown) => next,
+    applyChatMessageCheckpoint: (id: string, _messages: unknown, isCurrent: () => boolean) => {
+      assert.equal(isCurrent(), true);
+      refreshSteps.push(["checkpoint", id]);
+    },
     applyServerQueuedMessagesRef: { current: (_id: string, queue: unknown) => queues.push(queue) },
     localStorage: { setItem: () => {} }, MODE_STORAGE_KEY: "mode", RUNTIME_MODE_STORAGE_KEY: "runtime",
     normalizeRuntimeMode: () => "default", workspacesFromChat: () => [],
@@ -136,10 +141,11 @@ test("fresh ETag applies persisted queue and model even when activity and update
   }
   const refresh = callback("refreshActiveChatFromServer", context) as (id: string) => Promise<void>;
   await refresh("chat");
+  assert.equal(request.mock.callCount(), 1);
   assert.deepEqual(checks, [false], "Metadata revision must bypass the unchanged activity timestamp");
   assert.deepEqual(selected, ["saved-model"]);
   assert.deepEqual(JSON.parse(JSON.stringify(queues)), [[{ id: "saved-follow-up", text: "Durable queue" }]]);
   assert.equal(etags.current.get("chat"), "new-etag");
-  assert.deepEqual(refreshSteps, [["context", "chat"], ["voice", "chat"], ["goal", goal]],
+  assert.deepEqual(refreshSteps, [["context", "chat"], ["checkpoint", "chat"], ["voice", "chat"], ["goal", goal]],
     "Refresh must reach the saved goal after both observers; an exception caught earlier must fail the fixture");
 });

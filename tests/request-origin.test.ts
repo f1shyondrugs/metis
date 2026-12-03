@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {after,test} from "node:test";
 import type {IncomingMessage} from "node:http";
-import {initializeRequestNetwork,stampRequestNetwork,requestOriginAllowed} from "../lib/request-network";
+import {initializeRequestNetwork,stampRequestNetwork,requestOriginAllowed} from "../server/auth/request-network";
 const old={public:process.env.AI_CHAT_PUBLIC_URL,trust:process.env.AI_CHAT_TRUSTED_PROXIES,key:process.env.METIS_PRIVATE_NETWORK_KEY};
 after(()=>{for(const[key,value]of Object.entries({AI_CHAT_PUBLIC_URL:old.public,AI_CHAT_TRUSTED_PROXIES:old.trust,METIS_PRIVATE_NETWORK_KEY:old.key})){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 initializeRequestNetwork();

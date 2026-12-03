@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { GET as discovery } from "../app/api/system/client-compatibility/route";
-import { initializeRequestNetwork, stampRequestNetwork } from "../lib/request-network";
+import { initializeRequestNetwork, stampRequestNetwork } from "../server/auth/request-network";
 
 test("client discovery is public, static, and does not create a session", async () => {
   const response = discovery();
@@ -24,8 +24,8 @@ test("versioned and legacy clients keep the same protected login and logout cont
     AI_CHAT_TRUSTED_PROXIES: "127.0.0.1",
   });
   initializeRequestNetwork();
-  const { getDatabase } = await import("../lib/sqlite");
-  const { createUser } = await import("../lib/auth");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { createUser } = await import("../server/auth/auth");
   const auth = await import("../app/api/auth/route");
   const chats = await import("../app/api/chats/route");
   const db = getDatabase();

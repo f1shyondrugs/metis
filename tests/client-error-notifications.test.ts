@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toast } from "sonner";
-import { createErrorNotifier } from "../lib/client-error-notifications";
+import { createErrorNotifier } from "../features/app-shell/client-error-notifications";
 
 function setup() {
   let time = 100_000;
@@ -56,7 +56,7 @@ test("another chat or a newer failure can notify immediately", () => {
 });
 
 test("global browser exceptions and rejections produce toasts and remain logged", async () => {
-  const telemetry = await import("../lib/client-telemetry");
+  const telemetry = await import("../features/app-shell/client-telemetry");
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const originalToast = toast.error;
   const originalConsole = console.error;

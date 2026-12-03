@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createComposerCaretMemory, restoreComposerCaret } from "../components/use-composer-resume";
+import { createComposerCaretMemory, restoreComposerCaret } from "../features/chat/composer/use-composer-resume";
 
 function makeTextarea(value: string) {
   const state = {

@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { currentChatTodos, newerChatTodos } from "../lib/chat-todos";
-import type { ChatMessage, ToolPart } from "../lib/store";
+import { currentChatTodos, newerChatTodos } from "../features/chat/transcript/chat-todos";
+import type { ChatMessage, ToolPart } from "../server/db/store";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-todos-"));
 process.env.CHAT_DATA_DIR = root;
@@ -46,7 +46,7 @@ test("reverting to earlier history restores its list; live updates beat older pa
 
 test("owner-scoped projection finds tasks outside the loaded page and clears after revert", async () => {
   const [{ getDatabase }, store, todosRoute] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"), import("../app/api/chats/[id]/todos/route"),
+    import("../server/db/sqlite"), import("../server/db/db-store"), import("../app/api/chats/[id]/todos/route"),
   ]);
   const db = getDatabase(), owner = randomUUID(), other = randomUUID(), token = randomUUID(), otherToken = randomUUID();
   const now = new Date().toISOString();

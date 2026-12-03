@@ -11,7 +11,8 @@ const root = mkdtempSync(path.join(os.tmpdir(), "metis-submit-worker-"));
 Object.assign(process.env, {
   CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"),
   AI_CHAT_ROOT: root, AGENT_CWD: root,
-  AI_CHAT_INSTALL_DIR: path.resolve(import.meta.dirname, ".."),
+  AI_CHAT_INSTALL_DIR: root,
+  AI_CHAT_SERVER_SOURCE_DIR: path.resolve(import.meta.dirname, ".."),
 });
 delete process.env.AI_CHAT_JOB_ID;
 delete process.env.AI_CHAT_WORKER_ID;
@@ -19,7 +20,7 @@ delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 
 test("HTTP submission stays responsive under write lock, preserves 202/idempotency and owner isolation", { timeout: 30000 }, async t => {
   const [{ getDatabase }, store, jobs, { POST }] = await Promise.all([
-    import("../lib/sqlite"), import("../lib/db-store"), import("../lib/db-jobs"),
+    import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/db/db-jobs"),
     import("../app/api/chat/route"),
   ]);
   const db = getDatabase();
@@ -76,7 +77,7 @@ test("HTTP submission stays responsive under write lock, preserves 202/idempoten
     locker.once("message", () => resolve()); locker.once("error", reject);
   });
   // Read-only UI polling must not attempt schema/cursor/cleanup writes either.
-  const notifications=await import("../lib/notification-store");
+  const notifications=await import("../server/account/notification-store");
   assert.equal(notifications.getNotificationFeed(a.owner,0).notifications.length,0);
   assert.equal(store.listChatsForUser(a.owner).length,1);
   let ticks = 0, settled = false;
@@ -88,7 +89,7 @@ test("HTTP submission stays responsive under write lock, preserves 202/idempoten
     assert.equal(settled, false, "submission must wait for the SQLite writer");
     assert.ok(ticks >= 10, "main-thread timer must remain responsive");
     assert.equal(await (await fetch(base + "/ping")).text(), "pong");
-    const { submitChatOffThread } = await import("../lib/chat-page-loader");
+    const { submitChatOffThread } = await import("../server/chats/chat-page-loader");
     for (let i = 0; i < 15; i++) queued.push(submitChatOffThread({
       url: "http://fixture/api/chat", headers: [["cookie", "ai_chat_auth=" + a.token]],
       body: JSON.stringify({ chatId: chat.id, message: "synthetic message", messageId }),

@@ -1,5 +1,5 @@
-import { deleteIssue, getIssueDetail, updateIssue } from "@/lib/issues";
-import type { IssueWriteInput } from "@/lib/issue-types";
+import { deleteIssue, getIssueDetail, updateIssue } from "@/server/notebooks/issues";
+import type { IssueWriteInput } from "@/shared/contracts/issue-types";
 import { issueBody, issueFailure, issueResponse, issueUser } from "../_shared";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

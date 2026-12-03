@@ -1,6 +1,6 @@
 /** Actual Notebook UI with isolated API + collaboration routes supplied by the preview. */
 import { createRoot } from "react-dom/client";
-import { NotesWorkspace } from "@/components/notes/notes-workspace";
+import { NotesWorkspace } from "@/features/notebooks/notes-workspace";
 
 const source = await fetch("/fixture").then(response => response.json()) as { existing: string; book: string };
 const open = (id: string) => window.dispatchEvent(new CustomEvent("ai-chat:open-note", { detail: { id } }));

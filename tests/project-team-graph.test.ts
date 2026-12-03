@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTeamGraph } from "../lib/project-team-graph";
-import type { ProjectAgent, ProjectHandoff } from "../lib/project-team-types";
+import { buildTeamGraph } from "../features/projects/project-team-graph";
+import type { ProjectAgent, ProjectHandoff } from "../server/projects/project-team-types";
 const agent = (id: string, supervisorId?: string, overrides: Partial<ProjectAgent> = {}): ProjectAgent => ({ id, supervisorId, projectId: "p", chatId: "chat-" + id, name: id, role: "Role", systemPrompt: "", color: "#1767ed", createdAt: "", updatedAt: "", status: "idle", ...overrides });
 const handoff = (id: string, senderAgentId: string | undefined, recipientAgentId: string, status: ProjectHandoff["status"], time: number, projectId = "p"): ProjectHandoff => ({ id, projectId, senderAgentId, recipientAgentId, status, task: id, createdAt: new Date(time).toISOString(), updatedAt: new Date(time).toISOString() });
 

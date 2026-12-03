@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Schema } from "@tiptap/pm/model";
-import { LinkIcon } from "../components/link-icon";
-import { linkIconDecorations } from "../lib/notes-link-icons";
-import { WebsiteIcon } from "../components/website-icon";
+import { LinkIcon } from "../shared/references/link-icon";
+import { linkIconDecorations } from "../shared/editor/notes-link-icons";
+import { WebsiteIcon } from "../shared/references/website-icon";
 Object.assign(globalThis, { React });
 
 test("link icons cover internal references, web, files and custom note glyphs", () => {
