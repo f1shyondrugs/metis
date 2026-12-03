@@ -1,11 +1,13 @@
+import { localServiceUrl } from "../../../../../shared/contracts/local-service-ports.mjs";
+
 const DEFAULT_TIMEOUT_MS = 1_500;
 
 function endpointFromEnv() {
-  return process.env.MCP_LOCAL_SEARCH_URL?.trim() || "http://127.0.0.1:8888/search";
+  return localServiceUrl("search");
 }
 
 function scraperEndpointFromEnv() {
-  return process.env.MCP_LOCAL_SCRAPER_SEARCH_URL?.trim() || "http://127.0.0.1:8890/search";
+  return localServiceUrl("scraperSearch");
 }
 
 function normalizeResult(result) {

@@ -1,6 +1,8 @@
 import { tool, jsonSchema, type ToolSet } from "ai";
 
-const HUB_BASE = process.env.CONTEXT_HUB_URL?.trim() || "http://127.0.0.1:18083";
+import { localServiceUrl } from "@/shared/contracts/local-service-ports.mjs";
+
+const HUB_BASE = localServiceUrl("context").replace(/\/+$/, "");
 
 async function hubRequest(path: string, data?: Record<string, unknown>): Promise<unknown> {
   const response = await fetch(HUB_BASE + path, {

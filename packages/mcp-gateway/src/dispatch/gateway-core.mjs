@@ -55,6 +55,7 @@ import { MEMORY_SCOPE_GUIDANCE } from "../tools/conversation/memory-instructions
 import { researchSearchResults, researchFetchResults } from "../tools/research/research-web-results.mjs";
 import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
 import { isDockerEnv, rewriteDockerServiceUrl } from "../../../../shared/contracts/docker-urls.mjs";
+import { localServiceUrl } from "../../../../shared/contracts/local-service-ports.mjs";
 import { usesMappedLinuxFileAccess } from "../../../../shared/contracts/os-file-access.mjs";
 
 const {
@@ -1967,7 +1968,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         if (!policyResponse.ok) {
           throw new Error(`Global memory access denied (HTTP ${policyResponse.status}): ${(await policyResponse.text()).slice(0, 300)}`);
         }
-        const hubBase = String(process.env.CONTEXT_HUB_URL || "http://127.0.0.1:18083").replace(/\/+$/, "");
+        const hubBase = localServiceUrl("context").replace(/\/+$/, "");
         const hubPath = name === "context_search" ? "/v1/context" : name === "context_profile" ? "/v1/profile" : "/v1/facts";
         const payload = name === "context_search"
           ? {

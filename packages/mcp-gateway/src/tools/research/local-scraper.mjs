@@ -1,7 +1,9 @@
+import { localServiceUrl } from "../../../../../shared/contracts/local-service-ports.mjs";
+
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 function endpointFromEnv() {
-  return process.env.MCP_LOCAL_SCRAPER_URL?.trim() || "http://127.0.0.1:8890/fetch";
+  return localServiceUrl("fetch");
 }
 
 export async function localWebFetch({

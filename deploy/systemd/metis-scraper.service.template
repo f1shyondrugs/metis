@@ -10,8 +10,8 @@ Group=YOUR_GROUP
 WorkingDirectory=YOUR_INSTALL_DIR
 Environment=HOME=/run/metis-scraper
 Environment=PYTHONDONTWRITEBYTECODE=1
-Environment=METIS_SCRAPER_HOST=127.0.0.1
-Environment=METIS_SCRAPER_PORT=8890
+# Operator-generated allowlist; never load the application's credential-bearing .env.
+EnvironmentFile=-/etc/metis-scraper/network.env
 ExecStart=YOUR_INSTALL_DIR/.venv-scrapling/bin/python YOUR_INSTALL_DIR/scripts/scrapling-service.py
 Restart=always
 RestartSec=3
