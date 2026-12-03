@@ -14,8 +14,11 @@ existing opt-out back on.
 | Codex | Codex CLI, Codex SDK |
 | Claude Code | Claude Agent SDK and its packaged binary |
 | Cursor | Cursor SDK |
-| Grok Build | Grok CLI |
-| OpenCode | OpenCode CLI |
+
+Grok Build and OpenCode are temporarily unavailable. New requests and runtime
+management are blocked, and saved connections and profiles are preserved for
+future re-enablement. Generic xAI and OpenAI-compatible connections remain
+independent.
 
 The standalone vendor-owned Cursor Agent and Antigravity executables retain
 their existing explicit vendor update action. An operator-provisioned standalone

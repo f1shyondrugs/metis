@@ -2,16 +2,17 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { config } from "@/server/runtime/config";
+import { isProviderPaused } from "./provider-availability";
 
 export const managedCliPackages = {
-  codex: { packageName: "@openai/codex", binary: "codex", name: "Codex CLI" },
-  grok: { packageName: "@xai-official/grok", binary: "grok", name: "Grok CLI" },
-  opencode: { packageName: "opencode-ai", binary: "opencode", name: "OpenCode CLI" },
+  codex: { providerKey: "codex", packageName: "@openai/codex", binary: "codex", name: "Codex CLI" },
+  grok: { providerKey: "grok-build", packageName: "@xai-official/grok", binary: "grok", name: "Grok CLI" },
+  opencode: { providerKey: "opencode", packageName: "opencode-ai", binary: "opencode", name: "OpenCode CLI" },
 } as const;
 export const managedSdkPackages = {
-  "codex-sdk": { packageName: "@openai/codex-sdk", name: "Codex SDK", exports: ["Codex"] },
-  claude: { packageName: "@anthropic-ai/claude-agent-sdk", name: "Claude Agent SDK / CLI", exports: ["query"] },
-  "cursor-sdk": { packageName: "@cursor/sdk", name: "Cursor SDK", exports: ["Agent", "Cursor", "JsonlLocalAgentStore"] },
+  "codex-sdk": { providerKey: "codex", packageName: "@openai/codex-sdk", name: "Codex SDK", exports: ["Codex"] },
+  claude: { providerKey: "claude-code", packageName: "@anthropic-ai/claude-agent-sdk", name: "Claude Agent SDK / CLI", exports: ["query"] },
+  "cursor-sdk": { providerKey: "cursor", packageName: "@cursor/sdk", name: "Cursor SDK", exports: ["Agent", "Cursor", "JsonlLocalAgentStore"] },
 } as const;
 export const managedRuntimePackages = { ...managedCliPackages, ...managedSdkPackages };
 export type ManagedCliId = keyof typeof managedCliPackages;
@@ -21,6 +22,10 @@ export const runtimeVersionPattern = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-[a-zA-Z0-9.-
 
 export function isManagedRuntimeId(value: unknown): value is ManagedRuntimeId {
   return typeof value === "string" && Object.hasOwn(managedRuntimePackages, value);
+}
+
+export function isManagedRuntimeAvailable(value: unknown): value is ManagedRuntimeId {
+  return isManagedRuntimeId(value) && !isProviderPaused(managedRuntimePackages[value].providerKey);
 }
 
 export function managedCliRoot(id: ManagedRuntimeId) {

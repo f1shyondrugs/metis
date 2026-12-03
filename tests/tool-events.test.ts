@@ -17,14 +17,11 @@ test("canonicalizeToolPart keeps native provider tools native", () => {
   assert.equal(tool.source, "native");
 });
 
-test("grok-build and opencode route to CLI runtimes with MCP", () => {
+test("paused CLI adapters retain historical execution kinds but are hidden from the registry", () => {
   assert.equal(providerExecution("grok-build"), "grok-cli");
   assert.equal(providerExecution("opencode"), "opencode-cli");
   for (const key of ["grok-build", "opencode"]) {
-    const provider = listProviderDefinitions().find((item) => item.key === key);
-    assert.ok(provider);
-    assert.equal(provider?.capabilities.mcp, true);
-    assert.equal(provider?.capabilities.tools, true);
+    assert.ok(!listProviderDefinitions().some(item => item.key === key));
   }
 });
 

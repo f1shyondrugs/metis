@@ -5,7 +5,7 @@ import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { requestOriginAllowed } from "@/server/auth/request-network";
 import { isHostAdmin } from "@/server/auth/user-access";
 import { listCliVersions } from "@/server/providers/cli-versions";
-import { isManagedRuntimeId, managedRuntimePackages, runtimeVersionPattern } from "@/server/providers/managed-cli";
+import { isManagedRuntimeAvailable, managedRuntimePackages, runtimeVersionPattern } from "@/server/providers/managed-cli";
 import { installProviderRuntime, managedRuntimeStatus, setRuntimeAutoUpdate } from "@/server/providers/runtime-updates";
 import { providerProcessEnv } from "@/server/providers/process-env";
 
@@ -18,7 +18,7 @@ const cache = { "Cache-Control": "private, no-store" };
 
 export async function GET(req: Request) {
   if (!(await isAuthenticated(req))) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const latestVersions = Object.fromEntries(Object.keys(managedRuntimePackages).filter(isManagedRuntimeId)
+  const latestVersions = Object.fromEntries(Object.keys(managedRuntimePackages).filter(isManagedRuntimeAvailable)
     .map(id => [id, managedRuntimeStatus(id).latest]));
   return Response.json({ versions: await listCliVersions(), latestVersions }, { headers: cache });
 }
@@ -35,7 +35,7 @@ export async function PATCH(req: Request) {
   const denial = await mutationDenial(req);
   if (denial) return denial;
   const { provider, autoUpdate } = await req.json().catch(() => ({})) as { provider?: unknown; autoUpdate?: unknown };
-  if (!isManagedRuntimeId(provider) || typeof autoUpdate !== "boolean") {
+  if (!isManagedRuntimeAvailable(provider) || typeof autoUpdate !== "boolean") {
     return Response.json({ error: "Choose a managed runtime and an update preference." }, { status: 400 });
   }
   await setRuntimeAutoUpdate(provider, autoUpdate);
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   if (version !== undefined && (typeof version !== "string" || !runtimeVersionPattern.test(version))) {
     return Response.json({ error: "Choose a valid runtime version." }, { status: 400 });
   }
-  if (isManagedRuntimeId(provider)) {
+  if (isManagedRuntimeAvailable(provider)) {
     if (managedRuntimeStatus(provider).phase) return Response.json({ error: "This runtime is already being prepared." }, { status: 409 });
     try {
       await installProviderRuntime(provider, typeof version === "string" ? version : undefined);

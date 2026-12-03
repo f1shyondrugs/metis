@@ -1,4 +1,5 @@
 import { resolveCapabilities } from "./capability-resolver";
+import { isProviderPaused } from "./provider-availability";
 import type { ProviderDefinition, ProviderModelDefinition } from "@/shared/model-picker/types";
 
 const chatCapabilities = {
@@ -356,14 +357,20 @@ export const PROVIDERS: ProviderDefinition[] = [
   },
 ];
 
+const availableProviders = PROVIDERS.filter(provider => !isProviderPaused(provider.key));
 const providerMap = new Map(PROVIDERS.map((provider) => [provider.key, provider]));
 
 export function getProviderDefinition(key: string) {
-  return providerMap.get(key);
+  return isProviderPaused(key) ? undefined : providerMap.get(key);
+}
+
+// Preserve the identity of previously recorded runs. Not an availability check.
+export function registeredProviderKind(key: string) {
+  return providerMap.get(key)?.kind;
 }
 
 export function getProviderModelDefinition(providerKey: string, modelId: string) {
-  const provider = providerMap.get(providerKey);
+  const provider = getProviderDefinition(providerKey);
   if (!provider) return undefined;
   const exact = provider.models.find((model) => model.id === modelId);
   if (exact) return exact;
@@ -378,11 +385,11 @@ export function getProviderModelDefinition(providerKey: string, modelId: string)
 }
 
 export function listProviderDefinitions() {
-  return PROVIDERS;
+  return availableProviders;
 }
 
 export function getVerifiedProviderCapabilities(providerKey: string, modelId?: string) {
-  const provider = providerMap.get(providerKey);
+  const provider = getProviderDefinition(providerKey);
   if (!provider) return undefined;
   const model = modelId ? getProviderModelDefinition(providerKey, modelId) : undefined;
   return resolveCapabilities(provider, model);

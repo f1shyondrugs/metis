@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import { decryptSecret, encryptSecret, maskSecret } from "@/server/auth/secrets";
 import { getProviderDefinition } from "@/server/providers/registry";
+import { isProviderPaused } from "./provider-availability";
 import { isClaudeCliConnection } from "./claude-cli-login";
 import { isVoiceOnlyProviderConnection } from "@/server/providers/voice-connection";
 import type {
@@ -153,6 +154,7 @@ function validateCliSettings(input: { secret?: string; baseUrl?: string; config?
 }
 
 function validateInput(input: ProviderConnectionInput) {
+  if (isProviderPaused(input.providerKey)) throw new Error("This provider is temporarily unavailable.");
   if (isClaudeCliConnection(input)) validateCliSettings(input);
   const provider = getProviderDefinition(input.providerKey);
   if (!provider) throw new Error(`Unknown provider: ${input.providerKey}`);
@@ -199,7 +201,7 @@ export function listProviderConnections(ownerId: string, includeDisabled = true)
 
 export function listChatProviderConnections(ownerId: string, includeDisabled = true) {
   return listProviderConnections(ownerId, includeDisabled).filter(
-    (connection) => !isVoiceOnlyProviderConnection(connection),
+    (connection) => !isProviderPaused(connection.providerKey) && !isVoiceOnlyProviderConnection(connection),
   );
 }
 
@@ -218,6 +220,7 @@ export function getProviderConnectionSecret(id: string, ownerId: string) {
 }
 
 export function findActiveConnection(ownerId: string, providerKey: string) {
+  if (isProviderPaused(providerKey)) return null;
   const row = getDatabase().prepare(
     `SELECT id, owner_id, provider_key, slug, label, auth_type, base_url,
             config, secret_blob, enabled, last_checked_at, last_error,
@@ -320,6 +323,7 @@ export function updateProviderConnection(
 ) {
   const existing = getRow(id, ownerId);
   if (!existing) return null;
+  if (isProviderPaused(existing.provider_key)) throw new Error("This provider is temporarily unavailable.");
   if (isClaudeCliConnection({ providerKey: existing.provider_key, authType: existing.auth_type })) validateCliSettings(patch);
   const secretBlob =
     patch.clearSecret

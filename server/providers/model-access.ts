@@ -7,6 +7,7 @@ import {
 } from "@/server/providers/provider-connections";
 import { scheduleProviderModelRefresh } from "@/server/providers/discovery";
 import { providerModelIdsMatch } from "@/server/providers/model-aliases";
+import { isProviderPaused } from "./provider-availability";
 import { parseModelKey } from "@/shared/model-picker/types";
 
 const ALL_MODELS = "*";
@@ -22,7 +23,7 @@ export function isModelAllowed(userId: string | undefined, modelId: string) {
   if (!userId) return false;
 
   const parsed = parseModelKey(modelId);
-  if (!parsed.modelId.trim()) return false;
+  if (!parsed.modelId.trim() || isProviderPaused(parsed.providerKey)) return false;
 
   // Explicit Cursor scopes must never fall back to another account, even
   // when the user has wildcard model permission. Raw legacy IDs retain their
@@ -72,10 +73,10 @@ export function filterAllowedModels<T extends { id: string }>(userId: string | u
     "SELECT model_id as modelId FROM user_model_permissions WHERE user_id = ?",
   ).all(userId) as Array<{ modelId: string }>;
   const allowed = new Set(rows.map((row) => row.modelId));
-  if (allowed.has(ALL_MODELS)) return models;
   return models.filter((model) => {
-    if (allowed.has(model.id)) return true;
     const parsed = parseModelKey(model.id);
+    if (isProviderPaused(parsed.providerKey)) return false;
+    if (allowed.has(ALL_MODELS) || allowed.has(model.id)) return true;
     return parsed.providerKey === "cursor" && allowed.has(parsed.modelId);
   });
 }

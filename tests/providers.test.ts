@@ -46,9 +46,11 @@ test("model keys remain compatible with legacy Cursor IDs", () => {
 
 test("registry includes native and generic provider paths", () => {
   const keys = new Set(listProviderDefinitions().map((provider) => provider.key));
-  for (const key of ["cursor", "openai", "anthropic", "google", "xai", "openrouter", "ollama", "compatible", "codex", "claude-code", "antigravity", "grok-build", "opencode"]) {
+  for (const key of ["cursor", "openai", "anthropic", "google", "xai", "openrouter", "ollama", "compatible", "codex", "claude-code", "antigravity"]) {
     assert.equal(keys.has(key), true, `missing provider ${key}`);
   }
+  assert.equal(keys.has("grok-build"), false);
+  assert.equal(keys.has("opencode"), false);
 });
 
 test("Codex exposes the supported credential paths and official model IDs", () => {
@@ -110,7 +112,7 @@ test("Antigravity effort requires advertised model options", () => {
   for(const model of getProviderDefinition("antigravity")!.models) assert.equal(antigravitySupportsEffort({parameters:model.parameters?.map(parameter=>({...parameter,values:[...parameter.values]}))}),false);
 });
 
-test("every implemented provider routes to a tool-capable runtime", () => {
+test("every available provider routes to a tool-capable runtime", () => {
   const expected: Record<string, string> = {
     cursor: "cursor-agent",
     openai: "ai-sdk",
@@ -123,8 +125,6 @@ test("every implemented provider routes to a tool-capable runtime", () => {
     codex: "codex-sdk",
     "claude-code": "claude-agent",
     antigravity: "antigravity-cli",
-    "grok-build": "grok-cli",
-    opencode: "opencode-cli",
   };
   const keys = listProviderDefinitions().map((provider) => provider.key).sort();
   assert.deepEqual(keys, Object.keys(expected).sort());

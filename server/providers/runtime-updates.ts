@@ -11,7 +11,7 @@ import { providerProcessEnv } from "./process-env";
 import { getDatabase } from "@/server/db/sqlite";
 import {
   activeManagedRuntime, bundledRuntimeVersion, checkedRuntimeArtifact, effectiveManagedRuntime, runtimeCompatibility,
-  managedCliManifest, managedCliRoot, managedRuntimePackages,
+  isManagedRuntimeAvailable, managedCliManifest, managedCliRoot, managedRuntimePackages,
   type ManagedRuntimeId,
 } from "./managed-cli";
 
@@ -44,6 +44,7 @@ export function runtimeAutoUpdate(id: ManagedRuntimeId) {
 }
 
 export async function setRuntimeAutoUpdate(id: ManagedRuntimeId, enabled: boolean) {
+  if (!isManagedRuntimeAvailable(id)) throw new Error("This runtime is temporarily unavailable.");
   await mkdir(managedCliRoot(id), { recursive: true, mode: 0o700 });
   await publish(stateFile(id, "auto-update.json"), { enabled });
 }
@@ -237,18 +238,13 @@ async function installRuntime(id: ManagedRuntimeId, options: {
 }
 
 export function installProviderRuntime(id: ManagedRuntimeId, version?: string) {
+  if (!isManagedRuntimeAvailable(id)) throw new Error("This runtime is temporarily unavailable.");
   return installRuntime(id, { manual: true, version });
 }
 
 export function providerRuntimeIds(providerKey: string): readonly ManagedRuntimeId[] {
-  switch (providerKey) {
-    case "codex": return ["codex", "codex-sdk"];
-    case "claude-code": return ["claude"];
-    case "cursor": return ["cursor-sdk"];
-    case "grok-build": return ["grok"];
-    case "opencode": return ["opencode"];
-    default: return [];
-  }
+  return Object.keys(managedRuntimePackages).filter(isManagedRuntimeAvailable)
+    .filter(id => managedRuntimePackages[id].providerKey === providerKey);
 }
 
 export async function refreshConfiguredProviderRuntimes() {

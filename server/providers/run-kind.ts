@@ -1,4 +1,4 @@
-import { getProviderDefinition } from "./registry";
+import { registeredProviderKind } from "./registry";
 
 export type ProviderExecution =
   | "cursor-agent"
@@ -11,7 +11,7 @@ export type ProviderExecution =
 
 /** Every implemented provider kind must resolve to a runtime that attaches Metis MCP/tools. */
 export function providerExecution(providerKey: string): ProviderExecution {
-  const kind = getProviderDefinition(providerKey)?.kind;
+  const kind = registeredProviderKind(providerKey);
   if (kind === "cursor-agent") return "cursor-agent";
   if (kind === "codex-agent") return "codex-sdk";
   if (kind === "claude-agent") return "claude-agent";
