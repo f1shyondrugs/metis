@@ -4,8 +4,7 @@ import type { AgentJob } from "@/server/chats/jobs";
 
 /** Runs in each fresh job process, so the scheduler can stay alive during deploys. */
 export function armAgentRuntime(job: AgentJob) {
- // Acceptance deadlines also cover private top-level test chats, including when
- // the browser or test-console process disconnects. Existing chat limits are unchanged.
+ // Honor the original deadline for private test jobs persisted by an older release.
  if (job.providerAcceptance) {
   const deadline = Date.parse(job.providerAcceptance.deadlineAt);
   if (!Number.isFinite(deadline)) {

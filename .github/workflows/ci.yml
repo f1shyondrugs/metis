@@ -42,9 +42,6 @@ jobs:
       - name: Verify native client login contract and proxy boundaries
         run: pnpm exec tsx --test tests/client-login-contract.test.ts tests/api-auth.test.ts tests/auth.test.ts tests/request-network.test.ts
 
-      - name: Verify provider acceptance contracts and isolated transport
-        run: pnpm test:provider-acceptance
-
       - name: Verify model context metadata using an isolated registry
         run: pnpm exec tsx --test tests/model-context-metadata.test.ts
 

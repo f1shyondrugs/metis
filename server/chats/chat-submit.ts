@@ -53,9 +53,7 @@ type ChatBody = {
   streamDeviceId?: string;
 };
 
-/** Server-only constraints are supplied by trusted callers, never by the JSON body. */
-export type ChatSubmitConstraints = { providerAcceptance?: { reportId: string; deadlineAt: string }; maxRuntimeMs?: number; beforeEnqueue?: () => void };
-export async function submitChat(req: Request, constraints?: ChatSubmitConstraints) {
+export async function submitChat(req: Request) {
   if (!(await isAuthenticated(req))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -239,11 +237,6 @@ export async function submitChat(req: Request, constraints?: ChatSubmitConstrain
       job = enqueueJob({
         chatId,
         userId: ownerId,
-        ...(constraints?.providerAcceptance ? {
-          providerAcceptance: constraints.providerAcceptance,
-          maxRuntimeMs: constraints.maxRuntimeMs,
-          priority: 10, workload: "background" as const,
-        } : {}),
         message,
         messageId,
         ...(assistantDeviceId ? { assistantDeviceId } : {}),
@@ -262,7 +255,6 @@ export async function submitChat(req: Request, constraints?: ChatSubmitConstrain
       }, {
         interruptActiveRun: sendQueuedNow,
         beforeInsert: () => {
-          constraints?.beforeEnqueue?.();
           rememberAssistantOrigin(ownerId,chatId,messageId,assistantDeviceId);
           if (storedAttachments.length) stored.push(...storedAttachments);
           if (attachments.length) {

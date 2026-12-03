@@ -83,7 +83,7 @@ export type AgentJob = {
  subagentFollowUp?: boolean;
   /** Source-chat context plus recent run summaries, kept separate from the run transcript. */
   automationContext?: string;
-  /** Internal acceptance tests carry a durable deadline; never accepted from public chat bodies. */
+  /** Legacy test-job metadata, retained so jobs queued by an older release remain time-bounded. */
   providerAcceptance?: { reportId: string; deadlineAt: string };
   /** Per-run hard limit. Automations use this to support long autonomous tasks without changing normal chat limits. */
   maxRuntimeMs?: number;

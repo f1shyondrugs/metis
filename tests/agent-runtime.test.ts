@@ -41,6 +41,22 @@ test("durable agent limits and scoped cancellation", async t => {
   const chat = store.createChat(title, undefined, userId);
   return jobs.enqueueJob({ chatId: chat.id, userId, message: title, parentJobId: f.parent.id });
  }
+ await t.test("a legacy test job still expires without its console", () => {
+  const chat = store.createChat("Legacy test chat", undefined, owner);
+  const legacy = jobs.enqueueJob({
+   chatId: chat.id, userId: owner, message: "Never send", incognito: true,
+   providerAcceptance: { reportId: "legacy-report", deadlineAt: new Date(Date.now() - 1_000).toISOString() },
+  });
+  const unrelatedChat = store.createChat("Ordinary chat", undefined, other);
+  const unrelated = jobs.enqueueJob({ chatId: unrelatedChat.id, userId: other, message: "Unrelated" });
+  try {
+   armAgentRuntime(jobs.getJob(legacy.id)!)();
+   assert.equal(jobs.getJob(legacy.id)?.status, "cancelled");
+   assert.equal(jobs.getJob(unrelated.id)?.status, "queued");
+  } finally {
+   jobs.cancelAgentJob(unrelated.id, other);
+  }
+ });
  await t.test("normal chats retain their own limits while child jobs share the delegated policy", () => {
   for (const bad of [undefined, NaN, Infinity, "60000"]) assert.equal(normalizeAgentRuntimeMs(bad), 1_800_000);
   assert.equal(normalizeAgentRuntimeMs(0), 0);
