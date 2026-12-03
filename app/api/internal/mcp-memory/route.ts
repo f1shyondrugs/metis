@@ -1,8 +1,10 @@
 import { availableMemoryScopes, isMemoryScope } from "@/shared/contracts/memory-scopes.mjs";
 import { chatMemoryAction } from "@/server/chats/chat-memory-actions";
+import { readAgentMemories, saveAgentMemory } from "@/server/agents/memory-writes";
 import { createMemory, deleteMemory, getChat, listMemories, updateMemory } from "@/server/db/db-store";
 import {
   getProject,
+  MAX_PROJECT_MEMORY_CHARS,
   createProjectMemory,
   deleteProjectMemory,
   listProjectMemories,
@@ -60,20 +62,21 @@ export async function POST(req: Request) {
   const projectId = scope === "project" ? project?.id : undefined;
   if (action === "access") return Response.json({ scope, availableScopes });
 
+  const list = () => projectId ? listProjectMemories(projectId, userId) : listMemories(userId);
   if (action === "list") {
-    return Response.json({
-      scope, availableScopes,
-      memories: projectId ? listProjectMemories(projectId, userId) : listMemories(userId),
-    });
+    const result = readAgentMemories(body, list);
+    return result ? Response.json({ scope, availableScopes, ...result }) : Response.json({ error: "Memory not found" }, { status: 404 });
   }
   if (action === "add") {
-    const content = typeof body.content === "string" ? body.content.trim() : "";
+    const raw = typeof body.content === "string" ? body.content.trim() : "";
+    const content = projectId ? raw.slice(0, MAX_PROJECT_MEMORY_CHARS) : raw;
     if (!content) return Response.json({ error: "content is required" }, { status: 400 });
     const tags = Array.isArray(body.tags) ? body.tags.filter((tag): tag is string => typeof tag === "string") : undefined;
-    const memory = projectId
-      ? createProjectMemory(projectId, content, tags, userId)
-      : createMemory(content, tags, userId);
-    return Response.json({ scope, availableScopes, memory });
+    const result = saveAgentMemory(content, body.distinct_from, {
+      list,
+      create: value => projectId ? createProjectMemory(projectId, value, tags, userId) : createMemory(value, tags, userId),
+    });
+    return result ? Response.json({ scope, availableScopes, ...result }) : Response.json({ error: "Memory unavailable" }, { status: 403 });
   }
   if (action === "edit") {
     const id = typeof body.id === "string" ? body.id : "";

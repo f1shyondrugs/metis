@@ -24,6 +24,9 @@ function terms(value: string): string[] {
   return [...unique];
 }
 
+/** Shared lexical tokenization for the memory write review. No concept expansion. */
+export const memoryMatchTerms = (value: string) => terms(value.slice(0, 10_000));
+
 function timestamp(value?: string) {
   const parsed = Date.parse(value || "");
   return Number.isFinite(parsed) ? parsed : 0;

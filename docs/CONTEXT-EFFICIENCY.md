@@ -32,6 +32,22 @@ The change prevents new repeated policy snapshots. It does not rewrite old nativ
 rollouts: historical copies remain until the provider compacts them naturally.
 It also does not reduce the selected context window or change reasoning effort.
 
+## Memory writes on new and existing installations
+
+Agents look for an existing fact with `list_memories({ scope, query })` before
+writing. The query returns at most three previews from that scope; an exact ID
+retrieves the complete entry so a targeted edit can preserve other details.
+
+The agent memory endpoint checks the same authorized scope before inserting.
+An exact repeat returns the existing ID without changing its content, tags or
+timestamps. Strong word overlap returns candidates and does not write anything.
+The agent can edit the matching ID, skip the write or, after review, retry with
+the candidate IDs in `distinct_from` if the new fact is genuinely separate.
+Lexical matches are not semantic proof and never auto-merge or delete records.
+The check and insert share one SQLite transaction. No setup, migration, external
+service or project rule is required. Existing memories and manual management are
+left alone; project, chat and account visibility rules still apply.
+
 ## Verification
 
 Run with the installation's configured Node runtime (Node 22 or newer):
