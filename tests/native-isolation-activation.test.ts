@@ -18,7 +18,7 @@ test("ordinary installations preserve native execution; credential input require
   delete process.env.METIS_PROTECTED_LOGIN_MODE;
   try {
     const {withNativeRuntime, nativeRuntimeScope, nativeSandboxLaunch} = await import("../server/providers/native-sandbox");
-    const {isolatedCursor} = await import("../server/providers/cursor-runtime");
+    const {isolatedCursor} = await import("../server/providers/cursor/runtime");
     const {browserLoginRequest} = await import("../server/workspaces/browser-login-client");
     assert.equal(nativeIsolationEnabled(), false);
     assert.equal(isolatedCursor("alice", home), Agent);

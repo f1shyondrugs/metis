@@ -3,7 +3,7 @@ import path from "node:path";
 import { config } from "@/server/runtime/config";
 import type { ProviderConnection, ProviderModelDefinition } from "@/shared/model-picker/types";
 import { inferContextWindow } from "@/shared/model-picker/context-window";
-import { codexCachedContextWindow, codexSessionHome } from "@/server/providers/codex-context";
+import { codexCachedContextWindow, codexSessionHome } from "@/server/providers/codex/context";
 
 export type ContextWindowSource =
   | "provider"

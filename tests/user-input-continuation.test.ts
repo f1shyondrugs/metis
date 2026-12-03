@@ -8,7 +8,7 @@ const dir=mkdtempSync(path.join(os.tmpdir(),"metis-input-continuation-"));
 Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,AI_CHAT_ROOT:dir,AI_CHAT_SECRETS_KEY:"00".repeat(32)});
 for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
-const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/db-questions"),import("../server/providers/provider-connections"),import("../server/providers/adapters/codex"),import("../server/providers/runner"),import("../app/api/chat/answer/route")]);
+const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/db-questions"),import("../server/providers/provider-connections"),import("../server/providers/codex/adapter"),import("../server/providers/runner"),import("../app/api/chat/answer/route")]);
 async function fixture(){
  const [auth,store,jobs,questions,connections,codex,runner,answer]=await loaded;
  const username=crypto.randomUUID(),owner=auth.createUser(username,"test-password"),token=auth.authenticateUser(username,"test-password")!.token;

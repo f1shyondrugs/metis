@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createCodexInstructionFile } from "../server/providers/codex-instructions";
+import { createCodexInstructionFile } from "../server/providers/codex/instructions";
 
 test("real Codex keeps current base policy once across resume and applies corrections", { timeout: 30_000, skip: process.platform === "win32" }, async (t) => {
   const { Codex } = await import("@openai/codex-sdk");

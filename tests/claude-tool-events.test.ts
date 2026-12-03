@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { claudeMessageContent, createClaudeToolEvents } from "../server/providers/claude-tool-events";
+import { claudeMessageContent, createClaudeToolEvents } from "../server/providers/claude-code/tool-events";
 import { upsertToolMessagePart } from "../features/chat/transcript/message-parts";
 import type { ToolInputPart } from "../shared/contracts/tool-input-progress";
 import type { MessagePart, ToolPart } from "../server/db/store";
@@ -136,9 +136,9 @@ test("text, thinking and tools without stable SDK identities do not generate too
 
 
 test("the actual Claude run loop forwards SDK tool lifecycle into UI parts without live credentials", async () => {
-  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../server/providers/adapters/claude.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../server/providers/claude-code/adapter.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const functions = file.statements.filter(ts.isFunctionDeclaration).map(node => node.getText(file)).join("\n");
-  const js = ts.transpileModule(functions.replace('await import("@anthropic-ai/claude-agent-sdk")', "__sdk") + "\nrunClaude(context);", {
+  const js = ts.transpileModule(functions + "\nrunClaude(context);", {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
   const f = fixture();
@@ -164,7 +164,12 @@ test("the actual Claude run loop forwards SDK tool lifecycle into UI parts witho
   const tools: ToolPart[] = [];
   context.onTool = tool => { tools.push(tool); upsertToolMessagePart(f.parts, tool); };
   const result = await vm.runInNewContext(js, {
-    __sdk: { query: () => conversation }, context, AbortController, setInterval, clearInterval,
+    loadManagedProviderSdk: async (id: string) => {
+      assert.equal(id, "claude");
+      return { query: () => conversation };
+    },
+    isClaudeCliConnection: () => false,
+    context, AbortController, setInterval, clearInterval,
     process: { geteuid: () => 1 },
     asRecord: (v: unknown) => v && typeof v === "object" && !Array.isArray(v) ? v : {},
     asString: (v: unknown) => typeof v === "string" ? v : "",

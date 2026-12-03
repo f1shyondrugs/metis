@@ -112,7 +112,7 @@ test("revoked connections are skipped and the end of a chain never loops",async(
 });
 test("real provider runner preserves completed work across a usage fallback and finishes on the next account",async t=>{
  const f=await fixture(),job=f.start();
- const {codexAdapter}=await import("../server/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../server/providers/runner");
+ const {codexAdapter}=await import("../server/providers/codex/adapter"),{runAlternativeProviderJob}=await import("../server/providers/runner");
  const seen:string[]=[];
  t.mock.method(codexAdapter,"runTurn",async(context:ProviderContext)=>{
   seen.push(context.modelId);
@@ -132,7 +132,7 @@ test("real provider runner preserves completed work across a usage fallback and 
 });
 test("real provider runner performs initial attempt plus three unavailability retries before handoff",async t=>{
  const f=await fixture(),job=f.start();
- const {codexAdapter}=await import("../server/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../server/providers/runner");
+ const {codexAdapter}=await import("../server/providers/codex/adapter"),{runAlternativeProviderJob}=await import("../server/providers/runner");
  let calls=0;
  t.mock.method(codexAdapter,"runTurn",async()=>{calls++;throw Object.assign(new Error("Service unavailable"),{statusCode:503});});
  await runAlternativeProviderJob(job,f.chat);
@@ -162,7 +162,7 @@ test("lease loss cannot checkpoint or advance a chain",async()=>{
  }finally{for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];}
 });
 test("real runner hands off across providers without reusing the old provider session",async t=>{
- const f=await fixture(),{claudeAdapter}=await import("../server/providers/adapters/claude"),{codexAdapter}=await import("../server/providers/adapters/codex"),{runAlternativeProviderJob}=await import("../server/providers/runner");
+ const f=await fixture(),{claudeAdapter}=await import("../server/providers/claude-code/adapter"),{codexAdapter}=await import("../server/providers/codex/adapter"),{runAlternativeProviderJob}=await import("../server/providers/runner");
  const connection=f.connections.upsertProviderConnection(f.user.id,{providerKey:"claude-code",slug:"fallback-claude",label:"Claude fallback",authType:"oauth",secret:"fixture",enabled:true})!;
  f.connections.saveProviderModels(connection.id,[{id:"other-model",displayName:"Other provider model",capabilities:{}}]);
  const chain=f.chains.saveModelChain(f.user.id,{name:"Cross provider",steps:[f.chain.steps[0],{modelId:"claude-code:"+connection.id+":other-model",modelParams:[]}]});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGoogle } from "@ai-sdk/google";
-import { googleToolSchema, withGoogleToolSchemas } from "../server/providers/google-tool-schema";
+import { googleToolSchema, withGoogleToolSchemas } from "../server/providers/google/tool-schema";
 import { ASK_USER_INPUT_SCHEMA } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
 import { sanitizeJsonSchema } from "../server/providers/tool-schema";
 import { listProviderDefinitions } from "../server/providers/registry";

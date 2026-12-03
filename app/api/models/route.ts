@@ -19,7 +19,7 @@ import {
   scheduleProviderModelRefresh,
 } from "@/server/providers/discovery";
 import { modelKey, parseModelKey } from "@/shared/model-picker/types";
-import { isClaudeCliConnection } from "@/server/providers/claude-cli-login";
+import { isClaudeCliConnection } from "@/server/providers/claude-code/cli-login";
 import { contextWindowOf as providerContextWindow } from "@/shared/model-picker/context-window";
 import { resolveModelContextMetadata } from "@/server/providers/model-context-metadata";
 import { getProviderDefinition, getVerifiedProviderCapabilities } from "@/server/providers/registry";

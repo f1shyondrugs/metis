@@ -1,4 +1,4 @@
-import { effectiveManagedRuntime, loadManagedProviderSdk } from "./managed-cli";
+import { effectiveManagedRuntime, loadManagedProviderSdk } from "../managed-cli";
 import {payloadRecord} from "@/shared/contracts/agent-payload";
 import {nativeIsolationEnabled} from "@/server/devices/native-isolation-policy";
 import type {Agent as SdkFactory,SDKAgent as SdkAgent,SDKMessage,RunResult} from "@cursor/sdk";
@@ -6,7 +6,7 @@ import {StringDecoder} from "node:string_decoder";
 import {realpathSync} from "node:fs";
 import path from "node:path";
 import {config} from "@/server/runtime/config";
-import {assertNativeMcpServers,createNativeRuntimeScope,spawnNative,type NativeRuntimeScope} from "./native-sandbox";
+import {assertNativeMcpServers,createNativeRuntimeScope,spawnNative,type NativeRuntimeScope} from "../native-sandbox";
 
 type CreateOptions=Parameters<typeof SdkFactory.create>[0];
 type SendOptions=NonNullable<Parameters<SdkAgent["send"]>[1]>;

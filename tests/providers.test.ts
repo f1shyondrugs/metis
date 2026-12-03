@@ -4,7 +4,7 @@ import { decryptSecret, encryptSecret, maskSecret } from "../server/auth/secrets
 import { getProviderDefinition, getProviderModelDefinition, listProviderDefinitions } from "../server/providers/registry";
 import { providerExecution } from "../server/providers/run-kind";
 import { codexTool } from "../server/providers/runner";
-import { antigravitySupportsEffort } from "../server/providers/official-antigravity";
+import { antigravitySupportsEffort } from "../server/providers/antigravity/runtime";
 import { modelKey, parseModelKey } from "../shared/model-picker/types";
 import { isVoiceOnlyProviderConnection } from "../server/providers/voice-connection";
 

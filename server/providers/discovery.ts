@@ -5,13 +5,13 @@ import { readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { config } from "@/server/runtime/config";
-import { createCodexHome } from "@/server/providers/codex-home";
-import { codexCachedContextWindow } from "@/server/providers/codex-context";
-import { codexCliExecutable, codexCliVersion } from "@/server/providers/codex-cli";
+import { createCodexHome } from "@/server/providers/codex/home";
+import { codexCachedContextWindow } from "@/server/providers/codex/context";
+import { codexCliExecutable, codexCliVersion } from "@/server/providers/codex/cli";
 import { providerProcessEnv } from "@/server/providers/process-env";
 import {spawnNative,withNativeRuntime} from "./native-sandbox";
-import { isClaudeCliConnection, testClaudeCliSubscription } from "./claude-cli-login";
-import { ollamaBaseUrls, ollamaModelDetails } from "@/server/providers/ollama";
+import { isClaudeCliConnection, testClaudeCliSubscription } from "./claude-code/cli-login";
+import { ollamaBaseUrls, ollamaModelDetails } from "@/server/providers/ollama/discovery";
 import {
   listProviderModels,
   saveProviderModels,

@@ -6,7 +6,7 @@ import {
   antigravitySupportsEffort,
   runAntigravitySdkJob,
   runOfficialAntigravityJob,
-} from "@/server/providers/official-antigravity";
+} from "@/server/providers/antigravity/runtime";
 import {
   getProviderSessionBinding,
   updateProviderSessionBinding,
@@ -18,12 +18,12 @@ import {
   providerMcpContext,
   providerPrompt,
   type ProviderContext,
-} from "./provider-support";
+} from "../adapters/provider-support";
 import {
   unsupported,
   type ProviderAdapterShape,
   type ProviderResult,
-} from "./contract";
+} from "../adapters/contract";
 
 async function runAntigravity(
   context: ProviderContext,

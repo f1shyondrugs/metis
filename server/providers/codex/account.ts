@@ -1,10 +1,10 @@
-import { spawnNative, nativeTemporaryHome, withNativeRuntime } from "./native-sandbox";
-import { providerProcessEnv } from "./process-env";
+import { spawnNative, nativeTemporaryHome, withNativeRuntime } from "../native-sandbox";
+import { providerProcessEnv } from "../process-env";
 import { writeSafeFile } from "@/server/workspaces/safe-file-read";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { codexCliExecutable } from "@/server/providers/codex-cli";
+import { codexCliExecutable } from "@/server/providers/codex/cli";
 import { findActiveConnection, getProviderConnection, getProviderConnectionSecret } from "@/server/providers/provider-connections";
 import { readCodexOAuthCredentials } from "@/server/providers/discovery";
 

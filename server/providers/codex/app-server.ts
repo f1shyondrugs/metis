@@ -1,8 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface, type Interface } from "node:readline";
-import { codexCliExecutable } from "@/server/providers/codex-cli";
+import { codexCliExecutable } from "@/server/providers/codex/cli";
 import { providerProcessEnv } from "@/server/providers/process-env";
-import {createNativeRuntimeScope,spawnNative} from "./native-sandbox";
+import {createNativeRuntimeScope,spawnNative} from "../native-sandbox";
 
 export type AppServerNotification = { method: string; params: Record<string, unknown> };
 

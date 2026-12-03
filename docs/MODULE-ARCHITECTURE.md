@@ -50,6 +50,16 @@ surfaces are visible. It does not own feature-specific API workflows. Keep
 one composer mount and preserve the declared dependencies and relative order
 of scope-sensitive effects when changing the wiring.
 
+Provider-specific server code lives in `server/providers/<provider-key>/`:
+`adapter.ts` defines a provider’s execution entry when it has its own adapter;
+other files are named after the responsibility they own (for example
+`codex/account.ts`, `claude-code/cli-login.ts` and `cursor/runtime.ts`).
+`adapters/index.ts` remains the shared execution dispatcher.
+Shared protocols (ACP), provider and model registries, availability,
+connections and installed runtime management stay outside provider folders.
+A provider’s source folder is independent of whether it is available in Metis
+or where its executable and saved profiles are installed.
+
 When moving files, also check test fixture strings, CSS scan paths, ESM worker
 URLs, native package validation, updater compatibility, package manifests and
 service unit templates. Compare the same observable contract before and after;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canRecoverCursorSend, cursorSessionFailureKind } from "../server/providers/cursor-session-recovery";
+import { canRecoverCursorSend, cursorSessionFailureKind } from "../server/providers/cursor/session-recovery";
 
 test("cursorSessionFailureKind recognizes stale and active Cursor sessions", () => {
   assert.equal(cursorSessionFailureKind(new Error("Agent agent-1 already has active run")), "active_run");

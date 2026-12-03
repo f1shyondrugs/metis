@@ -13,7 +13,7 @@ Object.assign(process.env, {
 after(() => rmSync(data, { recursive: true, force: true }));
 const modules = Promise.all([
   import("../server/providers/discovery"), import("../server/providers/provider-connections"),
-  import("../server/providers/ollama"), import("../server/auth/auth"),
+  import("../server/providers/ollama/discovery"), import("../server/auth/auth"),
   import("../server/providers/model-access"), import("../app/api/models/route"),
 ]);
 

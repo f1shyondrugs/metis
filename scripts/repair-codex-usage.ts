@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { config } from "../server/runtime/config";
-import { codexCompletedUsage, type CodexCompletedUsage } from "../server/providers/codex-usage";
+import { codexCompletedUsage, type CodexCompletedUsage } from "../server/providers/codex/usage";
 
 type UsageRow = { owner_id: string; message_id: string; completed_at: string; input_tokens: number|null; output_tokens: number|null; total_tokens: number|null; cached_input_tokens: number|null; cache_write_input_tokens: number|null };
 type Repair = { before: UsageRow; turn: CodexCompletedUsage };

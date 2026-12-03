@@ -389,7 +389,7 @@ export async function runOAuthFlow(input: {
   try {
     const authData = input.providerKey === "antigravity"
       ? await (async () => {
-          const { runOfficialAntigravityOAuthFlow } = await import("@/server/providers/official-antigravity");
+          const { runOfficialAntigravityOAuthFlow } = await import("@/server/providers/antigravity/runtime");
           return runOfficialAntigravityOAuthFlow({
             flowId: input.flowId,
             ownerId: input.ownerId,

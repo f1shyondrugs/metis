@@ -3,7 +3,7 @@ import { getDatabase, transaction } from "@/server/db/sqlite";
 import { decryptSecret, encryptSecret, maskSecret } from "@/server/auth/secrets";
 import { getProviderDefinition } from "@/server/providers/registry";
 import { isProviderPaused } from "./provider-availability";
-import { isClaudeCliConnection } from "./claude-cli-login";
+import { isClaudeCliConnection } from "./claude-code/cli-login";
 import { isVoiceOnlyProviderConnection } from "@/server/providers/voice-connection";
 import type {
   ProviderAuthType,

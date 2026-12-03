@@ -1,10 +1,10 @@
 import type {Input} from "@openai/codex-sdk";
-import type {ProviderModelDefinition} from "../../shared/model-picker/types";
+import type {ProviderModelDefinition} from "../../../shared/model-picker/types";
 import type {AgentJob} from "@/server/chats/jobs";
 import {isImageMime,resolveUploadPath} from "@/server/chats/uploads";
 import {readSafeFile,ensureSafeDirectory,writeSafeFile} from "@/server/workspaces/safe-file-read";
 import {MAX_ATTACHMENTS,MAX_INLINE_IMAGE_BYTES} from "@/shared/attachments/upload-limits";
-import {nativeRuntimeScope} from "./native-sandbox";
+import {nativeRuntimeScope} from "../native-sandbox";
 import {canAccessChat} from "@/server/projects/project-access";
 import {randomUUID} from "node:crypto";
 import {rmSync} from "node:fs";

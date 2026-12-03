@@ -7,7 +7,7 @@ import {
   codexCachedContextWindow,
   codexContextFromRollout,
   readCodexThreadContext,
-} from "../server/providers/codex-context";
+} from "../server/providers/codex/context";
 import { contextWindowOf } from "../shared/model-picker/context-window";
 
 function tokenEvent(input = 118_700, output = 5_072, window = 258_400) {

@@ -41,7 +41,7 @@ test("Cursor proxy preserves early progress, abandoned streams, independent wait
   }else if(value.op==="cancel"){cancelled=true;emit({type:"reply",id:value.id,value:{}});}
   else if(value.op==="dispose")emit({type:"reply",id:value.id,value:{}});
  });
- const {isolatedCursor}=await import("../server/providers/cursor-runtime");
+ const {isolatedCursor}=await import("../server/providers/cursor/runtime");
  const agent=await isolatedCursor("alice",workspace).create(options);assert.equal(agent.agentId,"owned-session");
  mock.timers.enable({apis:["setTimeout"]});
  try{
@@ -57,14 +57,14 @@ test("Cursor proxy preserves early progress, abandoned streams, independent wait
 
 test("Cursor proxy rejects oversized unterminated stdout before parsing or unbounded accumulation",async()=>{
  const child=fixture(value=>{if(value.op==="create")child.stdout.write(Buffer.alloc(17*1024*1024,97));});
- const {isolatedCursor}=await import("../server/providers/cursor-runtime");
+ const {isolatedCursor}=await import("../server/providers/cursor/runtime");
  try{await assert.rejects(isolatedCursor("alice",workspace).create(options),/response too large/);assert.equal(child.killed,true);}
  finally{mock.restoreAll();syncBuiltinESMExports();}
 });
 
 test("Cursor proxy preserves structured provider errors for rate-limit and session recovery",async()=>{
  fixture((value,emit)=>{if(value.op==="resume")emit({type:"reply",id:value.id,error:{name:"RateLimitError",message:"provider limit",code:"rate_limit_exceeded",status:429,retryAfter:12}});});
- const {isolatedCursor}=await import("../server/providers/cursor-runtime");
+ const {isolatedCursor}=await import("../server/providers/cursor/runtime");
  try{await assert.rejects(isolatedCursor("alice",workspace).resume("existing-session",options),(error:unknown)=>{const details=error as {status?:number;code?:string;retryAfter?:number};return details.status===429&&details.code==="rate_limit_exceeded"&&details.retryAfter===12;});}
  finally{mock.restoreAll();syncBuiltinESMExports();}
 });

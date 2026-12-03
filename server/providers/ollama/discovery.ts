@@ -1,4 +1,4 @@
-import type { ProviderModelDefinition } from "../../shared/model-picker/types";
+import type { ProviderModelDefinition } from "../../../shared/model-picker/types";
 
 /** The configured URL may be Ollama's origin or its compatible /v1 endpoint. */
 export function ollamaBaseUrls(baseUrl: string) {

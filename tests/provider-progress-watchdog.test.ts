@@ -26,7 +26,7 @@ async function fixture(t: import("node:test").TestContext, modelParams?: Array<{
   const { upsertProviderConnection } = await import("../server/providers/provider-connections");
   const { createChat, getChat } = await import("../server/db/db-store");
   const { enqueueJob, getJob, updateJob } = await import("../server/db/db-jobs");
-  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { codexAdapter } = await import("../server/providers/codex/adapter");
   const { runAlternativeProviderJob } = await import("../server/providers/runner");
   const userId = crypto.randomUUID();
   getDatabase().prepare(

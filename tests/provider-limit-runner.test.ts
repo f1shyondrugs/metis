@@ -14,7 +14,7 @@ async function fixture(t: import("node:test").TestContext) {
   const connections = await import("../server/providers/provider-connections");
   const store = await import("../server/db/db-store");
   const jobs = await import("../server/db/db-jobs");
-  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { codexAdapter } = await import("../server/providers/codex/adapter");
   const { runAlternativeProviderJob } = await import("../server/providers/runner");
   const settings = await import("../server/providers/provider-rate-limit-settings");
   const sessions = await import("../server/providers/session-bindings");

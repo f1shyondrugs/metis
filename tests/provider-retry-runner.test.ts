@@ -20,7 +20,7 @@ async function fixture(enabled = true, incognito = false) {
   const jobs = await import("../server/db/db-jobs");
   const settings = await import("../server/providers/provider-retry-settings");
   const sessions = await import("../server/providers/session-bindings");
-  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { codexAdapter } = await import("../server/providers/codex/adapter");
   const { runAlternativeProviderJob } = await import("../server/providers/runner");
   const userId = crypto.randomUUID();
   sqlite.getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)")

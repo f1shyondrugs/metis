@@ -8,7 +8,7 @@ import { payloadRecord, payloadText as asText } from "@/shared/contracts/agent-p
 import { isProviderUsageLimit } from "@/server/providers/provider-rate-limit";
 import { initializeJobModelChain, requestModelChainFallback } from "@/server/providers/model-chain-runtime";
 import { deferProviderLimitedJob } from "@/server/db/db-jobs";
-import { isolatedCursor } from "@/server/providers/cursor-runtime";
+import { isolatedCursor } from "@/server/providers/cursor/runtime";
 import { commitPendingModelSwitch, hasPendingModelSwitch } from "@/server/providers/model-switch";
 import { requestTaskContinuation } from "@/server/runtime/task-continuation";
 import { researchContinuationForJob } from "@/server/agents/research-completion";
@@ -72,7 +72,7 @@ import { compactMessagePartsForPersistence, persistToolsForMessage } from "@/ser
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
 import { METIS_SHARED_AGENT_CONTROL, toolContractPrompt } from "@/server/agents/agent-control";
 import { classifyToolKind, innerToolName, todosFromToolPayload } from "@/shared/contracts/tool-call-display";
-import { canRecoverCursorSend, cursorSessionFailureKind } from "@/server/providers/cursor-session-recovery";
+import { canRecoverCursorSend, cursorSessionFailureKind } from "@/server/providers/cursor/session-recovery";
 import { providerNativeParams, stripRemovedModelParams } from "@/shared/model-picker/model-params";
 import { recordSignal, type TaskCategory } from "@/server/providers/model-telemetry";
 import { classifyTool, resolveMcpToolName, toolDetailFromArgs } from "@/shared/contracts/tool-kind";

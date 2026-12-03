@@ -6,7 +6,7 @@ import os from "node:os";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-custom-codex-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"test.sqlite"),AI_CHAT_SECRETS_KEY:"cd".repeat(32),CHAT_PASSWORD:"",METIS_AI_BOOTSTRAP_PASSWORD:""});
 after(()=>rmSync(root,{recursive:true,force:true}));
-const modules=Promise.all([import("../server/providers/registry"),import("../shared/model-picker/model-params"),import("../server/providers/codex-context-config"),import("../server/providers/discovery"),import("../server/providers/provider-connections"),import("../server/auth/auth"),import("../shared/model-picker/context-window")]);
+const modules=Promise.all([import("../server/providers/registry"),import("../shared/model-picker/model-params"),import("../server/providers/codex/context-config"),import("../server/providers/discovery"),import("../server/providers/provider-connections"),import("../server/auth/auth"),import("../shared/model-picker/context-window")]);
 
 test("Codex CLI numeric contract survives discovery and storage without changing model capacity",async()=>{
  const [registry,params,config,discovery,connections,auth,context]=await modules;
@@ -54,7 +54,7 @@ test("Codex CLI numeric contract survives discovery and storage without changing
 test("SDK serializes numeric context and compaction overrides for new and resumed turns", {skip:process.platform==="win32"}, async()=>{
  const [registry,,,]=await modules;
  const {Codex}=await import("@openai/codex-sdk");
- const {codexContextConfig}=await import("../server/providers/codex-context-config");
+ const {codexContextConfig}=await import("../server/providers/codex/context-config");
  const executable=path.join(root,"fake-codex"),capture=path.join(root,"argv.json");
  writeFileSync(executable,'#!/usr/bin/env node\nconst fs=require("node:fs");fs.writeFileSync(process.env.METIS_CONTEXT_CAPTURE,JSON.stringify(process.argv.slice(2)));process.stdin.resume();process.stdin.on("end",()=>{console.log(JSON.stringify({type:"thread.started",thread_id:"00000000-0000-0000-0000-000000000001"}));console.log(JSON.stringify({type:"turn.completed",usage:{input_tokens:1,cached_input_tokens:0,output_tokens:1}}));});\n');
  chmodSync(executable,0o700);

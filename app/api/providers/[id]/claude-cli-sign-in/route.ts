@@ -1,8 +1,8 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { requestOriginAllowed } from "@/server/auth/request-network";
-import { claudeCliSignInUrl } from "@/server/providers/claude-cli-sign-in";
-import { claudeCliProfile, isClaudeCliConnection } from "@/server/providers/claude-cli-login";
-import { managedClaudeCliSignIn, startManagedClaudeCliSignIn } from "@/server/providers/claude-cli-browser-enrollment";
+import { claudeCliSignInUrl } from "@/server/providers/claude-code/cli-sign-in";
+import { claudeCliProfile, isClaudeCliConnection } from "@/server/providers/claude-code/cli-login";
+import { managedClaudeCliSignIn, startManagedClaudeCliSignIn } from "@/server/providers/claude-code/cli-browser-enrollment";
 import { withNativeRuntime } from "@/server/providers/native-sandbox";
 import { getProviderConnection } from "@/server/providers/provider-connections";
 

@@ -13,7 +13,7 @@ import {
 } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
-import { withGoogleToolSchemas } from "@/server/providers/google-tool-schema";
+import { withGoogleToolSchemas } from "@/server/providers/google/tool-schema";
 import { createGoogleVertex } from "@ai-sdk/google-vertex";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -34,7 +34,7 @@ import { skillsCatalogPrompt } from "@/server/skills/skills";
 import { getJob, appendRunEvent, updateJob } from "@/server/db/db-jobs";
 import { buildAttachmentPrompt } from "@/server/chats/uploads";
 import { providerModelsForConnection } from "@/server/providers/discovery";
-import { ollamaBaseUrls } from "@/server/providers/ollama";
+import { ollamaBaseUrls } from "@/server/providers/ollama/discovery";
 import {
   findActiveConnection,
   getProviderConnection,

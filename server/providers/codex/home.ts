@@ -1,7 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {nativeRuntimeScope,nativeTemporaryHome} from "./native-sandbox";
+import {nativeRuntimeScope,nativeTemporaryHome} from "../native-sandbox";
 import {ensureSafeDirectory,writeSafeFile} from "@/server/workspaces/safe-file-read";
 
 export async function createCodexHome(

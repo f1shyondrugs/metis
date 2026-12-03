@@ -13,7 +13,7 @@ Object.assign(process.env, {
 after(() => rmSync(root, { force: true, recursive: true }));
 
 test("CLI auth status accepts only the expected active first-party subscription", async () => {
-  const { claudeCliSubscriptionStatus } = await import("../server/providers/claude-cli-login");
+  const { claudeCliSubscriptionStatus } = await import("../server/providers/claude-code/cli-login");
   const profile = path.join(root, "profile");
   const now = Date.parse("2026-12-03T08:00:00Z");
   const active = { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", configDirectory: profile };
@@ -33,7 +33,7 @@ test("CLI auth status accepts only the expected active first-party subscription"
 });
 
 test("CLI profiles are connection- and owner-scoped with no inherited provider keys", { skip: process.platform !== "linux" }, async () => {
-  const { claudeCliProfile } = await import("../server/providers/claude-cli-login");
+  const { claudeCliProfile } = await import("../server/providers/claude-code/cli-login");
   const { nativeSandboxLaunch, withNativeRuntime } = await import("../server/providers/native-sandbox");
   const workspace = path.join(root, "workspace");
   mkdirSync(workspace);

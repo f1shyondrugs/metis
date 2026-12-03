@@ -15,7 +15,7 @@ import {
   antigravitySdkMcpServers,
   parseAntigravityCliChunk,
   writeAntigravitySessionFiles,
-} from "../server/providers/official-antigravity";
+} from "../server/providers/antigravity/runtime";
 import { listProviderDefinitions } from "../server/providers/registry";
 import { AGENT_RUNTIME_SCHEMA } from "../shared/contracts/agent-runtime-policy.mjs";
 

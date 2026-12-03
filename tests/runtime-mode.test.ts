@@ -307,7 +307,7 @@ test("Claude root compatibility changes only Full access, without changing the c
 // Execute the adapter's actual options expression so this checks the SDK boundary,
 // including flag omission and callback behavior, without launching a paid model turn.
 function claudeAdapterOptions(mode: (typeof RUNTIME_MODES)[number], uid: number | undefined, gatewayName = "gateway") {
-  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../server/providers/adapters/claude.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const file = ts.createSourceFile("claude.ts", readFileSync(new URL("../server/providers/claude-code/adapter.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   let expression: ts.Expression | undefined;
   let policy: ts.VariableDeclaration | undefined;
   let servers: ts.VariableDeclaration | undefined;
@@ -329,7 +329,7 @@ function claudeAdapterOptions(mode: (typeof RUNTIME_MODES)[number], uid: number 
   let approvals = 0;
   const options = vm.runInNewContext(js, {
     agentCwd: "/isolated-workspace", modelParams: [], previousId: undefined,
-    nativeMcp:{[gatewayName]:{}},nativeEnv:{},
+    nativeMcp:{[gatewayName]:{}},nativeEnv:{},cli:undefined,
     claudePermissionPolicy, runtimeMode: mode, process: { geteuid: () => uid, getuid: () => uid }, abortController: new AbortController(),
     context: { modelId: "test-model", job: { userId: "test-owner" }, chat: { approvedPatterns: [] }, connection: { secret: "" } },
     resolveClaudeAgentModelId: () => "test-model", inheritedEnv: () => ({}), claudeOAuthEnv: () => ({}),

@@ -50,7 +50,7 @@ async function fixture(goal: string | null = "Deliver and verify the export", pr
 test("real alternative runner hands off unfinished Goal work after cleanup, with no duplicate writer or model-switch event", async t => {
   const f = await fixture();
   const [{ codexAdapter }, { runAlternativeProviderJob }] = await Promise.all([
-    import("../server/providers/adapters/codex"), import("../server/providers/runner"),
+    import("../server/providers/codex/adapter"), import("../server/providers/runner"),
   ]);
   let calls = 0;
   t.mock.method(codexAdapter, "runTurn", async (context: ProviderContext) => {
@@ -89,7 +89,7 @@ test("real alternative runner hands off unfinished Goal work after cleanup, with
 test("a resumed provider reply without a Tasks update continues the same durable Goal checklist", async t => {
   const f = await fixture();
   const [{ codexAdapter }, { runAlternativeProviderJob }] = await Promise.all([
-    import("../server/providers/adapters/codex"), import("../server/providers/runner"),
+    import("../server/providers/codex/adapter"), import("../server/providers/runner"),
   ]);
   let calls = 0;
   t.mock.method(codexAdapter, "runTurn", async (context: ProviderContext) => {
@@ -162,7 +162,7 @@ test("real Deep Research runner cannot finish before its approved report is atta
   const f = await fixture(null);
   f.jobs.updateJob(f.job.id, { modeId: "deep-research" });
   const [{ codexAdapter }, { runAlternativeProviderJob }, { createResearchWorkflow }] = await Promise.all([
-    import("../server/providers/adapters/codex"), import("../server/providers/runner"), import("../packages/mcp-gateway/src/tools/research/research-workflow.mjs"),
+    import("../server/providers/codex/adapter"), import("../server/providers/runner"), import("../packages/mcp-gateway/src/tools/research/research-workflow.mjs"),
   ]);
   const context = { userId: f.userId, chatId: f.chat.id, jobId: f.job.id };
   const workflow = createResearchWorkflow({

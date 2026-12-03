@@ -88,7 +88,7 @@ test("iterateUntilAborted unblocks a hung provider stream on abort", async () =>
 });
 
 test("Codex adapter and OpenAI factory wire the hang guards", () => {
-  const codex = readFileSync(new URL("../server/providers/adapters/codex.ts", import.meta.url), "utf8");
+  const codex = readFileSync(new URL("../server/providers/codex/adapter.ts", import.meta.url), "utf8");
   const support = readFileSync(new URL("../server/providers/adapters/provider-support.ts", import.meta.url), "utf8");
   const runner = readFileSync(new URL("../server/providers/runner.ts", import.meta.url), "utf8");
   assert.match(codex, /codexEventsWithResumeRetry/);

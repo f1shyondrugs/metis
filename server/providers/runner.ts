@@ -715,5 +715,5 @@ export {
   anthropicProviderOptionsForSelection,
   compatibleProviderOptionsForSelection,
 } from "@/server/providers/adapters/provider-support";
-export { codexTool } from "@/server/providers/adapters/codex";
+export { codexTool } from "@/server/providers/codex/adapter";
 export type { CompactionEvent } from "@/server/providers/adapters/provider-support";

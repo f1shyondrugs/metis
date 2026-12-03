@@ -12,7 +12,7 @@ test("real Codex delegates MCP approvals to Metis in every permission mode", { t
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-codex-approval-"));
   Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root });
   const { Codex } = await import("@openai/codex-sdk");
-  const { codexGatewayMcpConfig, codexMcpOnlyConfig } = await import("../server/providers/adapters/codex");
+  const { codexGatewayMcpConfig, codexMcpOnlyConfig } = await import("../server/providers/codex/adapter");
   let writes = 0;
   let modelRequests: Array<Record<string, unknown>> = [];
   let fixtureError: string | undefined;

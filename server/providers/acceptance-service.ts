@@ -64,9 +64,10 @@ export function acceptanceRevision() {
   const hash = createHash("sha256");
   for (const file of ["server/providers/acceptance.ts", "server/providers/acceptance-service.ts", "server/providers/acceptance-probes.ts",
     "server/providers/registry.ts", "server/providers/runner.ts", "server/runtime/worker-runner.ts", "server/agents/agent-runtime.ts",
-    "server/providers/adapters/ai-sdk.ts", "server/providers/adapters/codex.ts", "server/providers/adapters/claude.ts",
-    "server/providers/adapters/antigravity.ts", "server/providers/adapters/acp-cli.ts", "server/providers/adapters/provider-support.ts",
-    "server/providers/discovery.ts", "server/providers/cursor-runtime.ts",
+    "server/providers/adapters/ai-sdk.ts", "server/providers/codex/adapter.ts", "server/providers/claude-code/adapter.ts",
+    "server/providers/antigravity/adapter.ts", "server/providers/grok-build/adapter.ts", "server/providers/opencode/adapter.ts",
+    "server/providers/adapters/acp-cli.ts", "server/providers/adapters/provider-support.ts",
+    "server/providers/discovery.ts", "server/providers/cursor/runtime.ts",
     "server/chats/chat-submit.ts", "package.json", "pnpm-lock.yaml"]) {
     try { hash.update(file); hash.update(readFileSync(path.join(root, file))); } catch { hash.update("missing:" + file); }
   }

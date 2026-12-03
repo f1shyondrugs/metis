@@ -165,7 +165,7 @@ test("reset parsing distinguishes count-only, unavailable, partial details and i
 });
 
 test("account RPC resolves Windows npm shims through the declared Node launcher", async () => {
-  const { codexAccountCommand } = await import("../server/providers/codex-account");
+  const { codexAccountCommand } = await import("../server/providers/codex/account");
   const modules = path.join(root, "path & spaces", "node_modules");
   const pkg = path.join(modules, "@openai", "codex");
   mkdirSync(path.join(pkg, "bin"), { recursive: true });

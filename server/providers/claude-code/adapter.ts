@@ -10,16 +10,16 @@ import { getChat, updateChat } from "@/server/db/db-store";
 import { getMcpServers, getUserAgentCwd } from "@/server/runtime/mcp";
 import {assertNativeMcpServers,nativeSdkEnvironment,spawnNative} from "../native-sandbox";
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
-import { resolveClaudeAgentModelId } from "@/server/providers/claude-context";
+import { resolveClaudeAgentModelId } from "@/server/providers/claude-code/context";
 import { loadManagedProviderSdk } from "../managed-cli";
-import { assertClaudeCliSubscription, claudeCliProfile, isClaudeCliConnection } from "../claude-cli-login";
+import { assertClaudeCliSubscription, claudeCliProfile, isClaudeCliConnection } from "./cli-login";
 import {
   approvalPatternFor,
   claudePermissionPolicy,
   runtimeModeForChat,
   shouldAutoApprove,
 } from "@/shared/contracts/runtime-mode";
-import { claudeMessageContent, createClaudeToolEvents } from "@/server/providers/claude-tool-events";
+import { claudeMessageContent, createClaudeToolEvents } from "@/server/providers/claude-code/tool-events";
 import {
   asRecord,
   asString,
@@ -30,12 +30,12 @@ import {
   providerMcpContext,
   providerPrompt,
   type ProviderContext,
-} from "./provider-support";
+} from "../adapters/provider-support";
 import {
   unsupported,
   type ProviderAdapterShape,
   type ProviderResult,
-} from "./contract";
+} from "../adapters/contract";
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;

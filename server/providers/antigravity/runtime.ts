@@ -12,7 +12,7 @@ import { classifyTranscriptTool } from "@/shared/contracts/agent-transcript";
 import { todosFromToolPayload } from "@/shared/contracts/tool-call-display";
 import type { McpServerMap } from "@/server/runtime/mcp";
 import { providerProcessEnv } from "@/server/providers/process-env";
-import {assertNativeMcpServers,nativeSandboxLaunch,nativeTemporaryHome,spawnNative,withNativeRuntime} from "./native-sandbox";
+import {assertNativeMcpServers,nativeSandboxLaunch,nativeTemporaryHome,spawnNative,withNativeRuntime} from "../native-sandbox";
 import {ensureSafeDirectory,readSafeFile,writeSafeFile} from "@/server/workspaces/safe-file-read";
 import type { ToolPart } from "@/server/db/store";
 import type { ModelParameterModel } from "@/shared/model-picker/model-params";

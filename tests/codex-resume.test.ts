@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codexEventsWithResumeRetry } from "../server/providers/codex-resume";
+import { codexEventsWithResumeRetry } from "../server/providers/codex/resume";
 
 const conflict = "Codex Exec exited with code 1: thread-store conflict: thread fixture already has an active writer";
 async function collect<T>(events: AsyncIterable<T>) {

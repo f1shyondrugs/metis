@@ -77,8 +77,8 @@ test("real Cursor runner uses selected account, fresh secrets and native model I
   const original = cached.exports;
   cached.exports = { ...mcp, getMcpServers: () => ({}) };
   t.after(() => { cached.exports = original; });
-  const cursorRuntimePath = require.resolve("../server/providers/cursor-runtime");
-  const cursorRuntime = require(cursorRuntimePath) as typeof import("../server/providers/cursor-runtime");
+  const cursorRuntimePath = require.resolve("../server/providers/cursor/runtime");
+  const cursorRuntime = require(cursorRuntimePath) as typeof import("../server/providers/cursor/runtime");
   const runtimeModule = require.cache[cursorRuntimePath]!;
   const originalRuntime = runtimeModule.exports;
   const cursorBoundary = { ...cursorRuntime };

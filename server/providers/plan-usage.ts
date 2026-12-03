@@ -12,7 +12,7 @@ import {
   listProviderConnections,
   updateProviderConnection,
 } from "@/server/providers/provider-connections";
-import { requestCodexAccount } from "@/server/providers/codex-account";
+import { requestCodexAccount } from "@/server/providers/codex/account";
 import type { UsageProvider, UsageSnapshot, UsageWindow } from "@/features/account/usage-display";
 import { parseCursorUsageBody } from "@/features/account/usage-display";
 import { nextResetCreditExpiry, parseResetCredits } from "@/features/account/usage-reset-types";
@@ -149,7 +149,7 @@ export function normalizeCodexWindow(w: CodexWindow): UsageWindow | null {
   };
 }
 
-export { readCodexUsageOAuthCredentials } from "@/server/providers/codex-account";
+export { readCodexUsageOAuthCredentials } from "@/server/providers/codex/account";
 
 async function fetchCodexUsage(ownerId?: string): Promise<UsageProvider> {
   const connection = ownerId ? findActiveConnection(ownerId, "codex") : null;

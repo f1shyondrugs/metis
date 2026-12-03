@@ -78,7 +78,7 @@ test("browser sign-in hand-off is owner-bound and optional; it never exposes sec
   const account = await fixture();
   const other = await fixture();
   const { GET, POST } = await import("../app/api/providers/[id]/claude-cli-sign-in/route");
-  const { claudeCliSignInUrl } = await import("../server/providers/claude-cli-sign-in");
+  const { claudeCliSignInUrl } = await import("../server/providers/claude-code/cli-sign-in");
   const input = { providerKey: "claude-code", slug: "cli-work", label: "Work", authType: "local" as const };
   const cli = account.upsertProviderConnection(account.ownerId, input)!;
   const personal = account.upsertProviderConnection(account.ownerId, { ...input, label: "Personal" })!;

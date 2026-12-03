@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codexEventsUntilCompleted, isCodexReconnectNotice } from "../server/providers/codex-events";
+import { codexEventsUntilCompleted, isCodexReconnectNotice } from "../server/providers/codex/events";
 
 async function* events(values: Array<{ type: string; message?: string }>) { yield* values; }
 async function collect(values: Array<{ type: string; message?: string }>, signal?: AbortSignal) {

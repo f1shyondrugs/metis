@@ -16,7 +16,7 @@ async function fixture() {
   const connections = await import("../server/providers/provider-connections");
   const store = await import("../server/db/db-store");
   const jobs = await import("../server/db/db-jobs");
-  const { codexAdapter } = await import("../server/providers/adapters/codex");
+  const { codexAdapter } = await import("../server/providers/codex/adapter");
   const { runAlternativeProviderJob } = await import("../server/providers/runner");
   const { buildProviderPrompt } = await import("../server/providers/prompt-context");
   const userId = crypto.randomUUID();

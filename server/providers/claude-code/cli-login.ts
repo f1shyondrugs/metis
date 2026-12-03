@@ -2,8 +2,8 @@ import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { nativeIsolationEnabled } from "@/server/devices/native-isolation-policy";
 import { ensureSafeDirectory } from "@/server/workspaces/safe-file-read";
-import { nativeRuntimeScope, spawnNative, withNativeRuntime } from "./native-sandbox";
-import { providerProcessEnv } from "./process-env";
+import { nativeRuntimeScope, spawnNative, withNativeRuntime } from "../native-sandbox";
+import { providerProcessEnv } from "../process-env";
 
 export function isClaudeCliConnection(connection: { providerKey: string; authType: string }): boolean {
   return connection.providerKey === "claude-code" && connection.authType === "local";

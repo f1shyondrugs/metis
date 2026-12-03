@@ -1,21 +1,21 @@
-import { prepareCodexInput } from "@/server/providers/codex-input";
-import { createCodexInstructionFile } from "@/server/providers/codex-instructions";
+import { prepareCodexInput } from "@/server/providers/codex/input";
+import { createCodexInstructionFile } from "@/server/providers/codex/instructions";
 import { buildProviderPromptParts } from "@/server/providers/prompt-context";
-import { codexEventsUntilCompleted, isCodexReconnectNotice } from "@/server/providers/codex-events";
+import { codexEventsUntilCompleted, isCodexReconnectNotice } from "@/server/providers/codex/events";
 import { USER_INPUT_TRANSPORT_TIMEOUT_MS } from "@/packages/mcp-gateway/src/policy/user-question-gate.mjs";
-import { codexLimitErrorFromRollout } from "@/server/providers/codex-rate-limit";
+import { codexLimitErrorFromRollout } from "@/server/providers/codex/rate-limit";
 import { providerErrorWithCause } from "@/server/providers/provider-rate-limit";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { CodexOptions } from "@openai/codex-sdk";
 import { loadManagedProviderSdk } from "../managed-cli";
 import { config } from "@/server/runtime/config";
-import { createCodexHome } from "@/server/providers/codex-home";
-import { readCodexThreadContext } from "@/server/providers/codex-context";
-import { codexContextConfig } from "@/server/providers/codex-context-config";
+import { createCodexHome } from "@/server/providers/codex/home";
+import { readCodexThreadContext } from "@/server/providers/codex/context";
+import { codexContextConfig } from "@/server/providers/codex/context-config";
 import { providerModelsForConnection } from "@/server/providers/discovery";
-import { codexUsageTotals, codexTurnUsage, readCodexThreadUsage } from "@/server/providers/codex-usage";
-import { codexCliExecutable } from "@/server/providers/codex-cli";
+import { codexUsageTotals, codexTurnUsage, readCodexThreadUsage } from "@/server/providers/codex/usage";
+import { codexCliExecutable } from "@/server/providers/codex/cli";
 import { getMcpServers } from "@/server/runtime/mcp";
 import { updateProviderConnection } from "@/server/providers/provider-connections";
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
@@ -29,7 +29,7 @@ import {
   RUNTIME_MODE_TO_CODEX,
   runtimeModeForChat,
 } from "@/shared/contracts/runtime-mode";
-import { codexEventsWithResumeRetry } from "@/server/providers/codex-resume";
+import { codexEventsWithResumeRetry } from "@/server/providers/codex/resume";
 import {
   asRecord,
   asString,
@@ -42,12 +42,12 @@ import {
   providerMcpContext,
   resolvedContextWindow,
   type ProviderContext,
-} from "./provider-support";
+} from "../adapters/provider-support";
 import {
   unsupported,
   type ProviderAdapterShape,
   type ProviderResult,
-} from "./contract";
+} from "../adapters/contract";
 
 /** Delegate first-party tool authorization to Metis, not a second Codex prompt.
  * The gateway still enforces runtime approvals, mode/capability/account policies.
