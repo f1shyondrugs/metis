@@ -5,22 +5,24 @@ connection has its own official Claude Code profile. For example, save separate
 Personal and Work connections and choose the desired connection in the model
 picker. Existing experimental OAuth connections are independent and unchanged.
 
-## Sign in without SSH
+## Sign in with your own browser and a one-time code
 
 1. Name the connection and select **Save and continue**.
-2. Select **Open Claude Code sign-in**. A private desktop opens in a new tab.
-   Use the official Claude sign-in shown by Firefox. If Anthropic offers a
-   manual code fallback, enter it only in the original Claude Code terminal in
-   that private desktop, never in the Metis chat or a Metis form.
-3. Return to this connection and select **Check sign-in**. It checks account
-   status without sending a model prompt. Repeat independently for each account.
+2. Select **Open Claude Code sign-in**. A private terminal running the official
+   Claude Code login opens in a new tab. Open the link it prints in **your own
+   browser** and sign in to Anthropic there.
+3. When Anthropic displays a one-time code, paste it only at the original
+   Claude Code prompt in the private terminal. Never paste the code into
+   Metis chat or a provider settings field. Finish the CLI login, return to the
+   connection, and select **Check sign-in**.
 
-The app never implements an OAuth callback, reads the CLI credential file, or
-asks for a Claude code, password, or token. It sends a one-use display ticket to
-a separate enrollment origin. That short-lived service streams the private
-desktop without recording it. The original CLI and its browser complete the
-loopback redirect inside the same container. The selected CLI profile alone
-persists. The private desktop is destroyed on disconnect or expiry.
+There is no SSH or browser installation on the server for this mode. The broker
+streams the CLI's PTY without interpreting it or recording a transcript. Metis
+does not run an OAuth callback, exchange or store authorization codes, or read
+CLI credentials. The original CLI keeps its credentials in the selected profile.
+The default terminal mode uses a small CLI-only container, not Firefox, VNC or
+a graphical desktop. The isolated desktop remains an explicit operator option
+for flows that cannot return an out-of-band code.
 
 ## Operator setup
 
@@ -28,15 +30,14 @@ persists. The private desktop is destroyed on disconnect or expiry.
    non-root web and worker identities that can use the same private data root
    and profile owner. Install an unmodified official Claude Code native
    executable (v2.1.268 or newer) at a root-owned, non-group/world-writable
-   canonical path under `/usr` with mode `0755`. Configure `METIS_CLAUDE_CODE_CLI` and
-   `CHAT_DATA_DIR` consistently for web, worker, and the separate broker.
-2. Build the enrollment image from the repository with
-   `docker build -t metis-claude-enrollment services/claude-cli-enrollment`.
-   Use its actual image ID (`docker image inspect --format '{{.Id}}' metis-claude-enrollment`)
-   for `METIS_CLAUDE_ENROLL_IMAGE`. Export the image's packaged noVNC assets
-   (from `/usr/share/novnc`, including required files from its vendor directory)
-   into a root-owned, read-only host asset tree. Set its absolute path as
-   `METIS_CLAUDE_ENROLL_NOVNC_ROOT`. Use a maintained browser/noVNC image.
+   canonical path under `/usr` with mode `0755`. Configure `METIS_CLAUDE_CODE_CLI`
+   and `CHAT_DATA_DIR` consistently for web, worker, and the separate broker.
+2. Build the terminal image:
+   `docker build -f services/claude-cli-enrollment/Dockerfile.terminal -t metis-claude-enrollment-terminal services/claude-cli-enrollment`.
+   Use its actual image ID for `METIS_CLAUDE_ENROLL_IMAGE`.
+   The portal serves Metis's existing `@xterm/xterm` browser assets from the
+   broker checkout; use `METIS_CLAUDE_ENROLL_XTERM_ROOT` only if they are staged
+   in a different immutable directory.
 3. Run `node services/claude-cli-enrollment/main.mjs` as a **separate trusted
    Docker operator service** from an immutable checkout with Metis dependencies.
    Use a systemd runtime directory, e.g. `RuntimeDirectory=metis-claude-enrollment`
@@ -44,27 +45,32 @@ persists. The private desktop is destroyed on disconnect or expiry.
    group shared only with the Metis web service, not agent accounts or general
    users. Its `control.sock` is the authorization boundary: never publish or
    proxy that socket. The public portal listens only on 127.0.0.1 at the explicit
-   `METIS_CLAUDE_ENROLL_PORT`. Configure the following broker environment:
+   `METIS_CLAUDE_ENROLL_PORT`.
 
    | Environment | Purpose |
    | --- | --- |
+   | `METIS_CLAUDE_ENROLL_MODE` | Defaults to `terminal`. Change only if intentionally using the desktop fallback. |
    | `METIS_CLAUDE_ENROLL_UID`, `METIS_CLAUDE_ENROLL_GID` | Actual non-root profile owner and group; zero is rejected. |
    | `METIS_CLAUDE_CLI_SIGN_IN_URL` | Dedicated HTTPS portal origin (no path, query, credentials, or fragment), not the Metis origin. |
-   | `METIS_CLAUDE_ENROLL_EGRESS_HOSTS` | Exact comma-separated HTTPS hostnames reviewed for the official Claude and intended identity-provider sign-in. No wildcards or fallback domains. |
+   | `METIS_CLAUDE_ENROLL_EGRESS_HOSTS` | Exact comma-separated HTTPS hostnames reviewed for the official CLI. The user’s browser visits identity-provider sites directly. No wildcards or fallback domains. |
 
-   Publish **only the public loopback port** through an HTTPS reverse proxy for
-   that exact portal origin. Forward WebSocket upgrades and `Sec-WebSocket-Protocol`
+   Publish **only the public loopback port** through HTTPS for that exact
+   portal origin. Forward WebSocket upgrades and `Sec-WebSocket-Protocol`
    at `/display`. Do not log request headers, WebSocket frames, or enrollment
-   responses. Do not mount the Docker socket or parent profile roots into any
-   desktop container. Each container runs with no external network interface;
-   its only egress is a per-session CONNECT proxy to the configured public
-   IPv4 HTTPS endpoints. Localhost is private to the container.
+   responses. Do not mount the Docker socket or parent profile roots into
+   enrollment containers. Their only external egress is the session's CONNECT
+   proxy to configured public IPv4 HTTPS endpoints.
 4. Configure `METIS_CLAUDE_CLI_ENROLL_SOCKET` on the Metis **web** service to the
    broker's absolute `/run/…/control.sock` and set the same HTTPS portal origin.
    The authenticated Metis route authorizes the exact owner and connection
    before issuing a short-lived display ticket. The web service never needs
-   Docker privileges. A previously configured external provider portal still
-   works when no managed broker socket is configured.
+   Docker privileges. An external provider portal still works when no managed
+   broker socket is configured.
+
+The previous remote Firefox desktop can be used by opting in to
+`METIS_CLAUDE_ENROLL_MODE=desktop`, selecting the image built from the original
+`services/claude-cli-enrollment/Dockerfile`, and setting
+`METIS_CLAUDE_ENROLL_NOVNC_ROOT` to that image’s packaged noVNC assets on the host.
 
 Each `CLAUDE_CONFIG_DIR` is
 `CHAT_DATA_DIR/native-runtime/<owner-id>/claude-cli/<connection-id>`.
@@ -74,8 +80,7 @@ to a host-wide profile, injected token, or API key. Renaming a connection retain
 its profile. Deleting a connection detaches it; it does not delete CLI-owned data.
 A legacy pre-release single profile is not read, migrated or deleted automatically.
 
-The broker limits concurrent and per-owner sessions; unredeemed tickets expire
-after 45 seconds. Active displays expire after five minutes, and the Docker
-process has an independent hard timeout. Stage with a non-production profile and
-review [Anthropic’s integration terms](https://code.claude.com/docs/en/legal-and-compliance)
+Unredeemed tickets expire after 45 seconds. Active sessions expire after five
+minutes, and the container has an independent hard timeout. Stage with a
+non-production profile and review [Anthropic’s integration terms](https://code.claude.com/docs/en/legal-and-compliance)
 before publishing the feature. An installed portal does not constitute approval.

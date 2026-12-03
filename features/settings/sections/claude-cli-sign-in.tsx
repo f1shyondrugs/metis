@@ -75,7 +75,7 @@ export function ClaudeCliSignIn({ connectionId }: { connectionId: string }) {
       ) : null}
       {error ? <p className="text-destructive" role="alert">{error}</p> : null}
       {state.kind === "ready" || state.kind === "managed" ? (
-        <p>Complete Claude Code sign-in in the new tab, then return here and select Check sign-in. Do not paste login codes or tokens into Metis.</p>
+        <p>Follow the official Claude Code prompt in the private tab, then return here and select Check sign-in. Never paste login codes into chat or a provider settings field.</p>
       ) : null}
     </div>
   );

@@ -1,0 +1,9 @@
+* { box-sizing: border-box }
+body { margin: 0; font: 15px system-ui, sans-serif; color: #eee; background: #17191c }
+main { margin: 0 auto; max-width: 1080px; padding: 16px }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px }
+h1 { margin: 0; font-size: 19px }
+p { margin: 5px 0; color: #bbb; line-height: 1.45 }
+button { font: inherit; background: #262930; color: #fff; padding: 6px 12px; border: 1px solid #535863; border-radius: 6px }
+button:disabled { opacity: .5 }
+#screen { margin-top: 12px; min-height: 290px; overflow-x: auto; padding: 10px; border: 1px solid #535863; background: #111 }

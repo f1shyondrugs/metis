@@ -36,7 +36,7 @@ export function configuredPortal(value) {
 
 /** The controller socket (owner-authorized Metis API) is not an HTTP portal route. */
 export function createEnrollmentBroker({ origin, assetRoot, siteRoot, startDesktop,
-    ttl = 300_000, redeemWithin = 45_000, maxSessions = 2 }) {
+    ttl = 300_000, redeemWithin = 45_000, maxSessions = 2, terminal = false }) {
   const slots = new Map();
   const invitations = new Map();
   let closing = false;
@@ -112,7 +112,7 @@ export function createEnrollmentBroker({ origin, assetRoot, siteRoot, startDeskt
       if (!(await lstat(resolved)).isFile()) throw new Error();
       res.writeHead(200, {
         ...noStore, "Content-Type": type, "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ${origin.replace("https:", "wss:")}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
+        "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self'${terminal ? " 'unsafe-inline'" : ""}; img-src 'self' data:; connect-src 'self' ${origin.replace("https:", "wss:")}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
         "Permissions-Policy": "camera=(), microphone=(), clipboard-read=(), clipboard-write=()",
       });
       const stream = createReadStream(resolved);

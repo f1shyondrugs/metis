@@ -106,13 +106,15 @@ async function trustedAbsolute(value, kind) {
   return info;
 }
 
-export function containerArgs({ name, uid, gid, cli, profile, bridge, image }) {
+export function containerArgs({ name, uid, gid, cli, profile, bridge, image, mode = "desktop" }) {
+  const terminal = mode === "terminal";
   const bind = (source, target, readOnly = false) =>
     `type=bind,src=${source},dst=${target}${readOnly ? ",readonly" : ""}`;
   return [
     "run", "--detach", "--rm", "--pull=never", "--name", name,
     "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-    "--read-only", "--pids-limit=170", "--memory=1g", "--memory-swap=1g", "--cpus=1",
+    "--read-only", terminal ? "--pids-limit=64" : "--pids-limit=170",
+    terminal ? "--memory=512m" : "--memory=1g", terminal ? "--memory-swap=512m" : "--memory-swap=1g", "--cpus=1",
     "--log-driver=none", "--shm-size=128m", "--tmpfs=/tmp:rw,nosuid,nodev,size=256m,mode=1777",
     "--user", `${uid}:${gid}`,
     "--mount", bind(cli, "/opt/enrollment/claude", true),
@@ -122,7 +124,14 @@ export function containerArgs({ name, uid, gid, cli, profile, bridge, image }) {
   ];
 }
 
-export async function makeDesktopRuntime({ root, cli, data, image, uid, gid, allowed }) {
+export function enrollmentCommand(name, mode) {
+  return mode === "terminal"
+    ? ["exec", "-i", name, "/opt/enrollment/login"]
+    : ["exec", "-i", name, "/usr/bin/socat", "STDIO", "TCP4:127.0.0.1:5900,retry=50,interval=0.1"];
+}
+
+export async function makeDesktopRuntime({ root, cli, data, image, uid, gid, allowed, mode = "desktop" }) {
+  if (!["terminal", "desktop"].includes(mode)) throw new Error("Unsupported enrollment mode");
   await trustedAbsolute(root, "directory");
   await trustedAbsolute(data, "directory");
   await trustedAbsolute(cli, "binary");
@@ -148,12 +157,9 @@ export async function makeDesktopRuntime({ root, cli, data, image, uid, gid, all
     try {
       await chmod(bridge, 0o711);
       closeProxy = await makeProxy(join(bridge, "egress.sock"), uid, gid, allowed);
-      await docker(containerArgs({ name, uid, gid, cli, profile, bridge, image }));
+      await docker(containerArgs({ name, uid, gid, cli, profile, bridge, image, mode }));
       return {
-        openDisplay: () => spawn("/usr/bin/docker", [
-          "exec", "-i", name, "/usr/bin/socat", "STDIO",
-          "TCP4:127.0.0.1:5900,retry=50,interval=0.1",
-        ], { stdio: ["pipe", "pipe", "ignore"] }),
+        openDisplay: () => spawn("/usr/bin/docker", enrollmentCommand(name, mode), { stdio: ["pipe", "pipe", "ignore"] }),
         stop,
       };
     } catch (error) {

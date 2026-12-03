@@ -8,16 +8,20 @@ const env = process.env;
 const runtime = env.RUNTIME_DIRECTORY;
 const origin = configuredPortal(env.METIS_CLAUDE_CLI_SIGN_IN_URL);
 const port = Number(env.METIS_CLAUDE_ENROLL_PORT);
-const assetRoot = await realpath(env.METIS_CLAUDE_ENROLL_NOVNC_ROOT);
+const mode = env.METIS_CLAUDE_ENROLL_MODE || "terminal";
+if (!["terminal", "desktop"].includes(mode)) throw new Error("Unsupported enrollment mode");
+const assetRoot = await realpath(mode === "terminal"
+  ? env.METIS_CLAUDE_ENROLL_XTERM_ROOT || fileURLToPath(new URL("../../node_modules/@xterm/xterm", import.meta.url))
+  : env.METIS_CLAUDE_ENROLL_NOVNC_ROOT);
 if (!runtime?.startsWith("/run/") || !Number.isInteger(port) || port < 1024 || port > 65535) {
   throw new Error("Invalid enrollment listener configuration");
 }
 const broker = createEnrollmentBroker({
-  origin, assetRoot, siteRoot: fileURLToPath(new URL("./site", import.meta.url)),
+  origin, assetRoot, terminal: mode === "terminal", siteRoot: fileURLToPath(new URL(mode === "terminal" ? "./site-terminal" : "./site", import.meta.url)),
   startDesktop: await makeDesktopRuntime({
     root: runtime, cli: env.METIS_CLAUDE_CODE_CLI, data: env.CHAT_DATA_DIR,
     uid: Number(env.METIS_CLAUDE_ENROLL_UID), gid: Number(env.METIS_CLAUDE_ENROLL_GID),
-    image: env.METIS_CLAUDE_ENROLL_IMAGE, allowed: egressHosts(env.METIS_CLAUDE_ENROLL_EGRESS_HOSTS),
+    image: env.METIS_CLAUDE_ENROLL_IMAGE, allowed: egressHosts(env.METIS_CLAUDE_ENROLL_EGRESS_HOSTS), mode,
   }),
 });
 const open = (server, ...args) => new Promise((ok, fail) => {
