@@ -1602,12 +1602,12 @@ export function SettingsPanel({
 </TabsContent>
 <TabsContent value="chats" className="mt-0">
  <SettingsOverview title="Chats">
-  {onTranscriptImported && <ChatTranscriptImport onImported={onTranscriptImported} renderTrigger={openImport =>
-    <SettingsTile id="settings-import-transcript" title="Import transcript" meta="Review and import a local chat transcript" icon={FileUp} onOpen={openImport} />
-  } />}
   <SettingsTile id="settings-archived" title="Archived chats" meta={archivedChatsError ? "Unavailable · open to retry" : archivedChatsLoaded ? `${archivedChats.length} archived chat${archivedChats.length === 1 ? "" : "s"}` : "Restore or remove archived chats"} icon={Archive} onOpen={() => openSettingsPane("archived")} />
   <SettingsTile id="settings-deleted" title="Recently deleted" meta="Restore or permanently delete removed chats" icon={Trash2} onOpen={() => openSettingsPane("deleted")} />
   <SettingsTile id="settings-shared" title="Shared chats" meta="Manage read-only chat links" icon={Link2} onOpen={() => openSettingsPane("shared")} />
+  {onTranscriptImported && <ChatTranscriptImport onImported={onTranscriptImported} renderTrigger={openImport =>
+    <SettingsTile id="settings-import-transcript" title="Import transcript" meta="Review and import a local chat transcript" icon={FileUp} onOpen={openImport} />
+  } />}
  </SettingsOverview>
 </TabsContent>
 <TabsContent value="admin" className="mt-0">

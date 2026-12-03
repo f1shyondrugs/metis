@@ -21,6 +21,8 @@ for(const noteId of ["nested-note",undefined]){
   const source=notesNavigationHarnessSource();
   const harness=vm.runInNewContext(source+";createNotesNavigationHarness()",{URL,URLSearchParams});
   const result=harness.open(noteId);
+  assert.equal(result.staleRouteIgnored,true,"old router props must not close Notebooks before reconciliation");
+  assert.equal(result.notesRouteReconciled,true,"the actual route effect must accept the new Notebooks URL");
   assert.equal(result.notesOpen,true);assert.equal(result.focusedNoteId,noteId??null);
   assert.equal(result.url,"/?c=notes");assert.equal(result.workspaceOpen,false);
   assert.equal(result.workspaceFullscreen,false);assert.equal(result.mobileNavOpen,false);
