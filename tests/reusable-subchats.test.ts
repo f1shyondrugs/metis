@@ -123,6 +123,74 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
   assert.equal((await request(incognito, { action: "send", ...payload })).status, 404);
 });
 
+test("inline user messages keep the archived Sub-chat openable, queue behind a run, and notify both agents", async () => {
+  const [chats, jobs, auth, route, delivery] = await Promise.all([
+    import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/auth/auth"),
+    import("../app/api/chats/[id]/subchat-message/route"), import("../server/chats/subchat-user-messages"),
+  ]);
+  const owner = auth.createUser("inline-subchat-owner", "synthetic-password");
+  const other = auth.createUser("inline-subchat-other", "synthetic-password");
+  const cookie = (user: typeof owner) => "ai_chat_auth=" + auth.authenticateUser(user.username, "synthetic-password")!.token;
+  const parent = chats.createChat("Parent", undefined, owner.id);
+  const decoy = chats.createChat("Decoy parent", undefined, owner.id);
+  const child = chats.createChat("Review", undefined, owner.id);
+  chats.updateChat(child.id, { archived: true }, owner.id);
+  const delegation = jobs.enqueueJob({
+    chatId: child.id, userId: owner.id, parentChatId: parent.id, parentJobId: "test-parent",
+    subagentDedupeId: "test-child", message: "Initial assignment",
+  });
+  const request = (message: string, requestId: string, options: { parentId?: string; origin?: string; user?: typeof owner; id?: string } = {}) => {
+    const id = options.id || child.id;
+    return route.POST(new Request("http://fixture/api/chats/" + id + "/subchat-message", {
+      method: "POST", headers: { cookie: cookie(options.user || owner), origin: options.origin || "http://fixture" },
+      body: JSON.stringify({ parentChatId: options.parentId || parent.id, message, requestId }),
+    }), { params: Promise.resolve({ id }) });
+  };
+  assert.equal((await request("Message", "bad-origin", { origin: "https://unrelated.example" })).status, 403);
+  assert.equal((await request("Message", "bad-owner", { user: other })).status, 404);
+  assert.equal((await request("Message", "bad-parent", { parentId: decoy.id })).status, 404);
+  assert.equal((await request("Message", "unrelated", { id: decoy.id })).status, 404);
+  assert.equal((await request(" ", "empty")).status, 400);
+
+  const first = await request("Please check the update", "queued-1");
+  assert.equal(first.status, 202);
+  const { messageId } = await first.json();
+  assert.equal((await (await request("Please check the update", "queued-1")).json()).delivery, "queued");
+  assert.equal((await request("Different text", "queued-1")).status, 409);
+  assert.equal(chats.getChatMetadata(child.id, owner.id)?.queuedMessages?.length, 1);
+  assert.equal(jobs.getJob(delegation.id)?.status, "queued");
+  assert.equal(jobs.getJobForMessageId(child.id, messageId), null);
+  const hint = delivery.subchatMessagePrompt({ chatId: parent.id, userId: owner.id }, parent);
+  assert.match(hint, /New message in chat "Review"/);
+  assert(!hint.includes("Please check the update"));
+  const { searchReusableSubchats } = await import("../server/chats/reusable-subchats");
+  const parentRun = jobs.enqueueJob({ chatId: parent.id, userId: owner.id, message: "Parent turn" });
+  const result = searchReusableSubchats({ chat: parent, ownerId: owner.id, job: parentRun }, { query: "", chatId: child.id, offset: 0 });
+  assert.equal(result.recentUserMessages?.[0]?.chatId, child.id);
+  assert.equal(delivery.subchatMessagePrompt({ chatId: decoy.id, userId: owner.id }, decoy), "");
+  assert.equal(delivery.subchatMessagePrompt({ chatId: parent.id, userId: other.id }, parent), "");
+  assert.equal(delivery.subchatMessagePrompt({ chatId: parent.id, userId: owner.id, incognito: true }, parent), "");
+  assert.deepEqual(chats.getChat(parent.id, owner.id)?.messages, []);
+
+  jobs.updateJob(delegation.id, { status: "completed" }, { control: true });
+  const next = jobs.drainNextQueuedMessage(child.id, owner.id)!;
+  assert.equal(next.chatId, child.id);
+  assert.equal(next.message, "Please check the update");
+  assert.match(delivery.subchatMessagePrompt(next, child), /current user turn was sent directly/);
+  assert.equal(chats.getChatMetadata(child.id, owner.id)?.archived, true);
+  assert.equal((await (await request("Please check the update", "queued-1")).json()).delivery, "sent");
+  assert.equal(chats.getChat(child.id, owner.id)?.messages.filter(m => m.id === messageId).length, 1);
+
+  jobs.updateJob(next.id, { status: "completed" }, { control: true });
+  const immediate = await request("Second follow-up", "idle-2");
+  assert.equal(immediate.status, 202);
+  assert.equal((await immediate.json()).delivery, "sent");
+
+  chats.updateChat(decoy.id, { archived: true, queuedMessages: [{ id: "ordinary", text: "Do not wake the archive" }] }, owner.id);
+  assert.equal(jobs.drainNextQueuedMessage(decoy.id, owner.id), null);
+  assert.equal(chats.getChatMetadata(decoy.id, owner.id)?.queuedMessages?.length, 1);
+});
+
 test("successful follow-ups update one Sub-chat row; failed dispatch and native tools remain separate", () => {
   const input = { chatId: "chat-1", prompt: "More details" };
   const original = { id: "original", name: "delegate_subagent", subagent: { chatId: "chat-1", agentId: "job-1" } };

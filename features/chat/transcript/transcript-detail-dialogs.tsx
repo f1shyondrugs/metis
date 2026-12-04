@@ -14,6 +14,7 @@ type TranscriptDetailDialogsProps = {
     authed: boolean | null;
     incognito: boolean;
     activeChatIncognito: boolean;
+    activeChatId: string | null;
     status: import("@/features/account/account-shell-contract").StatusPayload | null;
     cancellingSubagent: boolean;
     desktopSidebarOpen: boolean;
@@ -35,7 +36,7 @@ type TranscriptDetailDialogsProps = {
 export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDetailDialogsProps) {
   const {
     activeDiff, activeRawTool, activeAttachment, selectedSubagent, authed, incognito,
-    activeChatIncognito, status, cancellingSubagent, desktopSidebarOpen, sidebarWidth,
+    activeChatId, activeChatIncognito, status, cancellingSubagent, desktopSidebarOpen, sidebarWidth,
   } = state;
   const {
     setActiveDiff, setActiveRawTool, setActiveAttachment, setActiveSubagent, loadChat, cancelSubagent,
@@ -71,7 +72,8 @@ export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDeta
 
       {selectedSubagent ? (
         <SubagentChatView
-          key={selectedSubagent.id}
+          key={selectedSubagent.subagent?.chatId || selectedSubagent.id}
+          parentChatId={activeChatId ?? undefined}
           tool={selectedSubagent}
           onBack={() => setActiveSubagent(null)}
           viewerId={authed && !incognito && !activeChatIncognito ? status?.userId : undefined}

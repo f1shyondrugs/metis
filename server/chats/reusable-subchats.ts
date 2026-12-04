@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { enqueueJob, getJobForMessageId, listChildJobs } from "@/server/db/db-jobs";
 import { appendMessage, getChatMetadata, getChatPage, getGlobalModelSettings, updateChat } from "@/server/db/db-store";
 import { getDatabase, transaction } from "@/server/db/sqlite";
+import { recentSubchatMessageEvents } from "@/server/db/db-subchat-inbox";
 import type { AgentJob } from "@/server/chats/jobs";
 import { allModes } from "@/shared/contracts/modes";
 import { RUNTIME_MODES, runtimeModeForChat } from "@/shared/contracts/runtime-mode";
@@ -12,14 +13,14 @@ const PROVENANCE = `j.user_id = ? AND json_extract(j.data, '$.parentChatId') = ?
   AND json_type(j.data, '$.subagentDedupeId') = 'text'
   AND coalesce(json_extract(j.data, '$.incognito'), 0) = 0`;
 
-function ownedSubchat(parent: Parent, id: string) {
-  if (!id || id === parent.chat.id) return null;
+export function getOwnedSubchat(ownerId: string, parentChatId: string, id: string) {
+  if (!id || id === parentChatId) return null;
   const db = getDatabase();
   if (!db.prepare(`SELECT 1 FROM jobs j WHERE j.chat_id = ? AND ${PROVENANCE}
     AND NOT EXISTS (SELECT 1 FROM deleted_chats WHERE id = j.chat_id) LIMIT 1`)
-    .get(id, parent.ownerId, parent.chat.id)) return null;
-  const chat = getChatMetadata(id, parent.ownerId);
-  return chat?.ownerId === parent.ownerId && !chat.projectId && !chat.incognito ? chat : null;
+    .get(id, ownerId, parentChatId)) return null;
+  const chat = getChatMetadata(id, ownerId);
+  return chat?.ownerId === ownerId && !chat.projectId && !chat.incognito ? chat : null;
 }
 
 export type SubchatSearch = { query: string; chatId?: string; before?: number; offset: number };
@@ -37,7 +38,7 @@ export function searchReusableSubchats(parent: Parent, { query, chatId, before, 
   const contains = (text: string) => text.normalize("NFC").toLowerCase().includes(needle);
   const hits = [];
   for (const { id } of ids.slice(0, candidateCount)) {
-    const chat = ownedSubchat(parent, id);
+    const chat = getOwnedSubchat(parent.ownerId, parent.chat.id, id);
     if (!chat) continue;
     const page = getChatPage(id, parent.ownerId, pageSize, 0, before);
     const messages = (page?.chat.messages ?? []).filter(message =>
@@ -58,7 +59,10 @@ export function searchReusableSubchats(parent: Parent, { query, chatId, before, 
       ...(!page ? { historyUnavailable: true } : {}),
     });
   }
-  return { subchats: hits, ...(ids.length > candidateCount ? { nextOffset: offset + candidateCount } : {}) };
+  const activity = recentSubchatMessageEvents(parent.ownerId, parent.chat.id, new Date(Date.now() - 24 * 60 * 60_000).toISOString())
+    .filter(event => !chatId || event.chatId === chatId);
+  return { subchats: hits, ...(activity.length ? { recentUserMessages: activity } : {}),
+    ...(ids.length > candidateCount ? { nextOffset: offset + candidateCount } : {}) };
 }
 
 export class SubchatRequestError extends Error {
@@ -69,7 +73,7 @@ export function enqueueSubchatFollowUp(parent: Parent, chatId: string, prompt: s
   maxChildren: number; depth: number; timeoutMs: number; wait: boolean;
 }) {
   return transaction(() => {
-    const child = ownedSubchat(parent, chatId);
+    const child = getOwnedSubchat(parent.ownerId, parent.chat.id, chatId);
     if (!child) throw new SubchatRequestError(404, "Sub-chat not found in this chat.");
     const messageId = "subchat-" + createHash("sha256").update(JSON.stringify([parent.job.id, chatId, requestId])).digest("hex");
     const existing = getJobForMessageId(chatId, messageId);

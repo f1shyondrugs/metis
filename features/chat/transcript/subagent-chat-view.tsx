@@ -4,11 +4,13 @@ import { RunStatus } from "@/features/chat/run/run-status";
 import { loadToolPayload } from "@/shared/references/tool-result-client";
 import { MessageHistoryControl } from "@/features/chat/transcript/message-history-control";
 
-import { ArrowLeft, CircleStop, Clock3, LoaderCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, ArrowUp, CircleStop, LoaderCircle, MessageSquare } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Chat, ToolPart, ChatMessage } from "@/server/db/store";
 import { subagentContinuationId } from "@/shared/contracts/subagent-tool";
 import { Button } from "@/shared/ui/button";
+import { Textarea } from "@/shared/ui/textarea";
+import { createClientId } from "@/shared/contracts/client-id";
 import { cn } from "@/shared/ui/utils";
 import { Markdown } from "@/shared/editor/markdown";
 import { ToolCallGroup } from "@/features/chat/transcript/tool-call-chip";
@@ -19,6 +21,7 @@ type Props = {
   tool: ToolPart;
   onBack: () => void;
   viewerId?: string;
+  parentChatId?: string;
   onOpenChat?: (chatId: string) => void;
   onCancel?: () => void;
   cancelling?: boolean;
@@ -32,12 +35,21 @@ function promptText(tool: ToolPart): string {
   return stripTranscriptDump(typeof raw === "string" ? raw : "");
 }
 
-export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel, cancelling = false, sidebarWidth = 0 }: Props) {
+export function SubagentChatView({ tool, onBack, viewerId, parentChatId, onOpenChat, onCancel, cancelling = false, sidebarWidth = 0 }: Props) {
   const [liveTool, setLiveTool] = useState<ToolPart | null>(null);
   const [continuation, setContinuation] = useState<{ id: string; ownerId: string; archived: boolean } | null>(null);
   const [openingChat, setOpeningChat] = useState(false);
   const [continueError, setContinueError] = useState("");
   const continueRequest = useRef<AbortController | null>(null);
+  const [sendableId, setSendableId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const [sendStatus, setSendStatus] = useState("");
+  const sendRequest = useRef<AbortController | null>(null);
+  const lastSubmission = useRef<{ text: string; id: string } | null>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const followTail = useRef(true);
   const [historyLimit,setHistoryLimit]=useState(24);
   const [childHistory,setChildHistory]=useState<ChatMessage[]>([]);
   const [childBefore,setChildBefore]=useState<number|null>(null);
@@ -61,6 +73,7 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
   const requestClose = () => {
     if (leaving) return;
     continueRequest.current?.abort();
+    sendRequest.current?.abort();
     setLeaving(true);
   };
 
@@ -73,6 +86,13 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
   useEffect(() => {
     const childChatId = tool.subagent?.chatId;
     setContinuation(null);
+    setSendableId(null);
+    setDraft("");
+    setSending(false);
+    setSendError("");
+    setSendStatus("");
+    lastSubmission.current = null;
+    followTail.current = true;
     setContinueError("");
     setOpeningChat(false);
     if (!childChatId) {
@@ -97,11 +117,12 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
         if(!response.ok)throw new Error("Child history unavailable");
         etag=response.headers.get("etag") || "";
         const data = await response.json() as {
-          chat?: Pick<Chat, "id" | "ownerId" | "runStatus" | "incognito" | "archived"> & { messages?: ChatMessage[] };
+          chat?: Pick<Chat, "id" | "ownerId" | "runStatus" | "incognito" | "archived" | "projectId"> & { messages?: ChatMessage[] };
           hasEarlierMessages?:boolean; nextMessageBefore?:number;
         };
         const chat = data.chat;
         if (!chat || cancelled) return;
+        setSendableId(chat.id === childChatId && viewerId && chat.ownerId === viewerId && !chat.projectId && !chat.incognito ? chat.id : null);
         const verifiedId = subagentContinuationId(childChatId, viewerId, chat, { allowArchived: true });
         setContinuation(verifiedId && viewerId ? { id: verifiedId, ownerId: viewerId, archived: Boolean(chat.archived) } : null);
         setReady(true);
@@ -130,6 +151,7 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
       } catch {
         if (!cancelled) {
           setContinuation(null);
+          setSendableId(null);
           setReady(true);
           setDetailError(true);
           timer = window.setTimeout(() => void poll(), 1600);
@@ -141,9 +163,54 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
       cancelled = true;
       controller.abort();
       continueRequest.current?.abort();
+      sendRequest.current?.abort();
+      sendRequest.current = null;
       if (timer) window.clearTimeout(timer);
     };
-  }, [tool.subagent?.chatId, viewerId]);
+  }, [tool.subagent?.chatId, viewerId, parentChatId]);
+
+  useEffect(() => {
+    const node = scroller.current;
+    if (node && followTail.current && childHistory.length) node.scrollTop = node.scrollHeight;
+  }, [childHistory]);
+
+  const canSend = Boolean(viewerId && parentChatId && sendableId && sendableId === tool.subagent?.chatId);
+  async function sendMessage() {
+    const message = draft.trim();
+    if (!canSend || !sendableId || !parentChatId || !message || sendRequest.current || leaving) return;
+    const controller = new AbortController();
+    sendRequest.current = controller;
+    setSending(true);
+    setSendError("");
+    setSendStatus("");
+    const requestId = lastSubmission.current?.text === message ? lastSubmission.current.id : createClientId();
+    lastSubmission.current = { text: message, id: requestId };
+    try {
+      const response = await fetch(`/api/chats/${encodeURIComponent(sendableId)}/subchat-message`, {
+        method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentChatId, message, requestId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !["sent", "queued", "removed"].includes(result.delivery))
+        throw new Error(result.error || "Could not send this message.");
+      if (controller.signal.aborted) return;
+      lastSubmission.current = null;
+      if (result.delivery === "removed") {
+        setSendError("The queued message was removed. Send again to create a new message.");
+        return;
+      }
+      followTail.current = true;
+      setDraft(current => current.trim() === message ? "" : current);
+      setSendStatus(result.delivery === "queued" ? "Queued. The agent will receive it after the current turn." : "Message sent.");
+    } catch (error) {
+      if (!controller.signal.aborted) setSendError(error instanceof Error ? error.message : "Could not send this message.");
+    } finally {
+      if (sendRequest.current === controller) {
+        sendRequest.current = null;
+        if (!controller.signal.aborted) setSending(false);
+      }
+    }
+  }
 
   const continuationId = continuation && continuation.ownerId === viewerId && continuation.id === tool.subagent?.chatId ? continuation.id : null;
   async function continueInChat() {
@@ -215,7 +282,7 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
           <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={leaving || openingChat}
             onClick={() => void continueInChat()}>
             <MessageSquare aria-hidden="true" className="size-3.5" />
-            {openingChat ? "Opening…" : "Continue in chat"}
+            {openingChat ? "Opening…" : "Open full chat"}
           </Button>
         ) : null}
         {displayedTool.status === "running" && onCancel ? (
@@ -227,7 +294,10 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
       </header>
       {continueError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{continueError}</p>}
 
-      <div className="messages-composer-mask min-h-0 flex-1 overflow-y-auto" style={{ ["--composer-mask-size" as string]: "9rem" }}>
+      <div ref={scroller} onScroll={event => {
+        const node = event.currentTarget;
+        followTail.current = node.scrollHeight - node.clientHeight - node.scrollTop < 80;
+      }} className="min-h-0 flex-1 overflow-y-auto">
         {!ready ? (
           <div className="flex h-full min-h-[420px] items-center justify-center" role="status" aria-label="Loading chat">
             <div className="flex items-center gap-3 text-sm text-muted-foreground">
@@ -236,7 +306,7 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
             </div>
           </div>
         ) : null}
-        {ready ? <div className="mx-auto w-full max-w-2xl space-y-6 px-4 pt-6 sm:px-6" style={{ paddingBottom: 144 }}>
+        {ready ? <div className="mx-auto w-full max-w-2xl space-y-6 px-4 pt-6 sm:px-6" style={{ paddingBottom: 32 }}>
           {prompt ? (
             <div className="flex flex-col items-end gap-1">
               <div className="max-w-[85%] space-y-2 rounded-xl bg-secondary/70 px-4 py-2.5 text-[15px] leading-relaxed">
@@ -244,7 +314,7 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
               </div>
             </div>
           ) : null}
-          <MessageHistoryControl<{chat:{messages:ChatMessage[]};hasEarlierMessages?:boolean;nextMessageBefore?:number}> url={childBefore!==null && tool.subagent?.chatId ? `/api/chats/${encodeURIComponent(tool.subagent.chatId)}?messageLimit=10&messageBefore=${childBefore}` : undefined} label="Load older messages" onLoad={page=>{setChildHistory(previous=>[...page.chat.messages,...previous].filter((message,index,all)=>all.findIndex(item=>item.id===message.id)===index));setChildBefore(page.hasEarlierMessages?page.nextMessageBefore ?? null:null);setHistoryLimit(value=>value+24);}}/>
+          <MessageHistoryControl<{chat:{messages:ChatMessage[]};hasEarlierMessages?:boolean;nextMessageBefore?:number}> url={childBefore!==null && tool.subagent?.chatId ? `/api/chats/${encodeURIComponent(tool.subagent.chatId)}?messageLimit=10&messageBefore=${childBefore}` : undefined} label="Load older messages" onLoad={page=>{followTail.current=false;setChildHistory(previous=>[...page.chat.messages,...previous].filter((message,index,all)=>all.findIndex(item=>item.id===message.id)===index));setChildBefore(page.hasEarlierMessages?page.nextMessageBefore ?? null:null);setHistoryLimit(value=>value+24);}}/>
           {detailError ? <p role="alert" className="text-sm text-destructive">Could not load history.</p> : null}
           {transcript.parts.length>historyLimit ? <button type="button" className="text-xs text-muted-foreground underline" onClick={()=>setHistoryLimit(value=>value+24)}>Load earlier activity</button> : null}
           {viewBlocks.map((block, index) => {
@@ -294,18 +364,26 @@ export function SubagentChatView({ tool, onBack, viewerId, onOpenChat, onCancel,
           ) : null}
         </div> : null}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        <div className="pointer-events-none pb-4 pt-3">
-          <div className="pointer-events-auto relative mx-auto w-full max-w-2xl px-4 sm:px-6">
-            <div className="relative flex w-full items-center gap-2 rounded-xl border border-border/65 bg-card p-2 text-sm text-muted-foreground shadow-[0_1px_2px_rgba(0,0,0,0.16)]">
-              <div className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2">
-                {isSubchat ? <MessageSquare className="size-4 shrink-0" aria-hidden="true" /> : <Clock3 className="size-4 shrink-0" aria-hidden="true" />}
-                <span className="truncate">{continuationId && onOpenChat ? "Continue in chat to send a message." : "Read-only preview."}</span>
-              </div>
-            </div>
+      {canSend ? (
+        <form className="mx-auto w-full max-w-2xl shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-6"
+          onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
+          {sendStatus && <p role="status" className="mb-1 text-xs text-muted-foreground">{sendStatus}</p>}
+          {sendError && <p role="alert" className="mb-1 text-sm text-destructive">{sendError}</p>}
+          <div className="flex items-end gap-2 rounded-xl border bg-card p-2">
+            <Textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={100_000}
+              className="max-h-36 min-h-12 flex-1 resize-none border-0 shadow-none"
+              placeholder="Message this Sub-chat…" aria-label="Message this Sub-chat"
+              onKeyDown={event => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+                  event.preventDefault(); void sendMessage();
+                }
+              }} />
+            <Button type="submit" size="icon" className="size-11" disabled={sending || !draft.trim() || leaving} aria-label="Send message" title="Send message">
+              {sending ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+            </Button>
           </div>
-        </div>
-      </div>
+        </form>
+      ) : ready && <p className="mx-auto w-full max-w-2xl px-4 pb-4 text-xs text-muted-foreground sm:px-6">Read-only preview.</p>}
     </section>
   );
 }

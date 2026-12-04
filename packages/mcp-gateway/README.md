@@ -70,6 +70,12 @@ interrupted. Use the returned **new** `agentId`/ `jobId` for the usual status, w
 and cancellation tools. Provider-native task runs without a Metis chat ID are
 not reusable through these tools.
 
+Users can send a text message inside the Sub-chat panel without reopening or
+unarchiving the chat. A busy Sub-chat accepts it into its normal queue. The
+recipient receives the actual user turn; the parent receives bounded activity
+metadata on its next prompt or when it searches Sub-chats, not a synthetic
+user turn or an automatic new parent run.
+
 ## Waiting for lifecycle events
 
 Use `wait_for({ event, targetId, timeoutMs? })` in an interactive leased Metis chat.

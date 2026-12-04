@@ -369,6 +369,18 @@ export function getDatabase(): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS jobs_status_created ON jobs(status, updated_at);
     CREATE INDEX IF NOT EXISTS jobs_chat_owner ON jobs(chat_id, user_id);
+    CREATE TABLE IF NOT EXISTS subchat_message_events (
+      message_id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      parent_chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      child_chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      content_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS subchat_message_events_parent
+      ON subchat_message_events(owner_id, parent_chat_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS subchat_message_events_child ON subchat_message_events(child_chat_id);
+    CREATE INDEX IF NOT EXISTS subchat_message_events_parent_fk ON subchat_message_events(parent_chat_id);
     CREATE TABLE IF NOT EXISTS job_leases (
       job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
       worker_id TEXT NOT NULL,

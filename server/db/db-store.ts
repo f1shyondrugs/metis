@@ -2,6 +2,7 @@ import { canAccessChat, chatActor, chatForUser, chatIndexForUser, projectRole, s
 import { getChatActivity, recordMessageActivity, recordAttentionActivity, acknowledgeChatActivity } from "@/server/chats/chat-activity-server";
 import { projectModelOverride } from "@/server/projects/project-model-server";
 import { normalizeComposerDraftReferences, retainComposerDraftReferences } from "@/shared/references/composer-references";
+import { canDrainArchivedSubchat } from "@/server/db/db-subchat-inbox";
 import { isChatWaitingForUser } from "@/server/agents/user-input-resume";
 import { randomUUID } from "node:crypto";
 import { CHAT_LIST_MAX_PAGE_SIZE, type ChatListCursor } from "@/features/chat/session/chat-list-pagination";
@@ -1171,6 +1172,7 @@ export function claimQueuedMessageInTransaction(chatId: string, ownerId?: string
   const chat = getChat(chatId, ownerId);
   const message = chat?.queuedMessages?.[0];
   if (!chat || !message || isChatWaitingForUser(chat)) return null;
+  if (chat.archived && !canDrainArchivedSubchat(ownerId, chatId, message.id)) return null;
   const next = { ...chat };
   const remaining = chat.queuedMessages!.slice(1);
   if (remaining.length) next.queuedMessages = remaining;

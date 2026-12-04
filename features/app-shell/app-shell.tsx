@@ -2890,7 +2890,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       <TranscriptDetailDialogs
           state={{
             activeDiff, activeRawTool, activeAttachment, selectedSubagent, authed, incognito,
-            activeChatIncognito, status, cancellingSubagent, desktopSidebarOpen, sidebarWidth,
+            activeChatId, activeChatIncognito, status, cancellingSubagent, desktopSidebarOpen, sidebarWidth,
           }}
           actions={{
             setActiveDiff, setActiveRawTool, setActiveAttachment, setActiveSubagent, loadChat,

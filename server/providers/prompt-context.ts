@@ -19,6 +19,7 @@ import { METIS_SHARED_AGENT_CONTROL, toolContractPrompt } from "@/server/agents/
 import { metisAgentIdentity } from "@/server/agents/agent-identity";
 import { formatChatGoal } from "@/server/chats/chat-goal";
 import { chatMetadataPrompt } from "@/server/chats/chat-metadata-prompt";
+import { subchatMessagePrompt } from "@/server/chats/subchat-user-messages";
 import { retrieveRelevantFacts, selectChatContinuityFacts } from "@/server/agents/context-layers";
 import { buildAttachmentPrompt } from "@/server/chats/uploads";
 import type { AgentJob } from "@/server/chats/jobs";
@@ -170,6 +171,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
     projectRulesPrompt({ projectId: project?.id, userId: ownerId, incognito, job, mode: activeMode }),
     METIS_SHARED_AGENT_CONTROL,
     assistantOriginPrompt(job.userId, job.assistantDeviceId, job),
+    subchatMessagePrompt(job, chat),
     toolContractPrompt({
       modeId: job.modeId || chat.sessionState?.modeId || "agent",
       provider: input.provider || "alternative-provider",

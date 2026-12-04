@@ -64,6 +64,7 @@ import { snapshotInterruptedJob } from "@/server/runtime/recovery";
 import { markWorkerJobError } from "@/server/runtime/worker-failure";
 import { createSnapshot } from "@/server/agents/shared-context";
 import { allModes } from "@/shared/contracts/modes";
+import { subchatMessagePrompt } from "@/server/chats/subchat-user-messages";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { featureFlags } from "@/server/settings/feature-flags";
 import type { AgentMode, MessagePart } from "@/server/db/store";
@@ -991,6 +992,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
       "You can create a follow-up chat by outputting exactly one or more fenced blocks in this format:\n```chat title=\"Short title\"\nMessage to send in the new chat\n```\nThe block creates a new chat for the current user, sends the message there, and starts an agent run. Do not claim a chat was created without outputting this block.",
       METIS_SHARED_AGENT_CONTROL,
       assistantOriginPrompt(job.userId, job.assistantDeviceId, job),
+      subchatMessagePrompt(job, chat),
       subagentModelInstruction,
       `Your private AI workspace is:\n${agentCwd}\nUse this directory as the working directory for project files and commands. Do not use another user's workspace.`,
       ...(job.incognito || chat.incognito

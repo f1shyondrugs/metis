@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { writeWorkerHeartbeat } from "@/server/runtime/worker-health";
-import { appendRunEvent, cancelAgentJob, cancelChildJobs, claimNextJob, drainNextQueuedMessage, enqueueJob, getActiveParentJob, getJob, listChildJobs, reapExpiredJobLeases, recoverStaleJobs, requeueSwitchingJob, syncQueuedMemoryWait, updateJob } from "@/server/db/db-jobs";
+import { appendRunEvent, cancelAgentJob, cancelChildJobs, claimNextJob, drainNextQueuedMessage, enqueueJob, getActiveJob, getJob, listChildJobs, reapExpiredJobLeases, recoverStaleJobs, requeueSwitchingJob, syncQueuedMemoryWait, updateJob } from "@/server/db/db-jobs";
 import { snapshotInterruptedJob } from "@/server/runtime/recovery";
+import { canDrainArchivedSubchat } from "@/server/db/db-subchat-inbox";
 import { appendMessage, appendMessageInTransaction, getChat, listChatsWithQueuedMessages, updateChat } from "@/server/db/db-store";
 import { expireProjectHandoffs, getProjectAgentForChat } from "@/server/projects/project-team";
 import {
@@ -294,7 +295,7 @@ function reconcileJobLifecycle(jobId: string) {
 }
 
 function enqueuePersistedChatFollowUp(chatId: string, userId?: string) {
-  if (getActiveParentJob(chatId)) return null;
+  if (getActiveJob(chatId)) return null;
   try {
     const job = drainNextQueuedMessage(chatId, userId);
     if (job) {
@@ -309,7 +310,7 @@ function enqueuePersistedChatFollowUp(chatId: string, userId?: string) {
 
 function drainPersistedChatQueues() {
   for (const chat of listChatsWithQueuedMessages()) {
-    if (chat.archived) continue;
+    if (chat.archived && !canDrainArchivedSubchat(chat.ownerId, chat.id, chat.queuedMessages?.[0]?.id)) continue;
     try {
       enqueuePersistedChatFollowUp(chat.id, chat.ownerId);
     } catch (error) {
