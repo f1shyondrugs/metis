@@ -25,24 +25,26 @@ let modules!: Awaited<typeof modulesPromise>;
 
 let chatId = "";
 
-function leaseHeaders(jobId: string, targetChatId = chatId) {
+function leaseHeaders(jobId: string, targetChatId = chatId, userId?: string) {
   const workerId = `test-worker-${jobId}`;
   const leaseToken = randomUUID();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 60_000).toISOString();
   const db = modules[6].getDatabase();
   db.prepare(
-    `INSERT OR IGNORE INTO jobs (id, chat_id, user_id, data, status, updated_at) VALUES (?, ?, NULL, ?, 'running', ?)`,
+    `INSERT OR IGNORE INTO jobs (id, chat_id, user_id, data, status, updated_at) VALUES (?, ?, ?, ?, 'running', ?)`,
   ).run(
     jobId,
     targetChatId,
-    JSON.stringify({ id: jobId, chatId: targetChatId, message: "test lease", status: "running", attempts: 1, revision: 1, createdAt: now.toISOString(), updatedAt: now.toISOString() }),
+    userId ?? null,
+    JSON.stringify({ id: jobId, chatId: targetChatId, userId, message: "test lease", status: "running", attempts: 1, revision: 1, createdAt: now.toISOString(), updatedAt: now.toISOString() }),
     now.toISOString(),
   );
   db.prepare(
     `INSERT OR REPLACE INTO job_leases (job_id, worker_id, lease_token, expires_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
   ).run(jobId, workerId, leaseToken, expiresAt, now.toISOString());
   return {
+    ...(userId ? { "X-AI-Chat-User-Id": userId } : {}),
     "X-AI-Chat-Worker-Id": workerId,
     "X-AI-Chat-Lease-Token": leaseToken,
   };
@@ -406,12 +408,14 @@ test("subagents inherit the chat goal and parent-scoped goal references", async 
   const { createNote } = modules[1];
   const { formatChatGoal } = await import("../server/chats/chat-goal");
   const { POST } = await import("../app/api/internal/mcp-subagent/route");
-  const parent = createChat("Goal parent");
-  const note = createNote({ chatId: parent.id, scope: "chat", title: "Goal source", content: "Use the compact layout" });
+  const { createUser } = await import("../server/auth/auth");
+  const ownerId = createUser("goal-parent-owner", "synthetic-password").id;
+  const parent = createChat("Goal parent", undefined, ownerId);
+  const note = createNote({ ownerId, chatId: parent.id, scope: "chat", title: "Goal source", content: "Use the compact layout" });
   updateChat(parent.id, { sessionState: {
     goal: "Follow @Goal source",
     goalReferences: [{ kind: "note", id: note.id, label: note.title }],
-  } });
+  } }, ownerId);
   const parentJobId = randomUUID();
   const response = await POST(new Request("http://localhost/api/internal/mcp-subagent", {
     method: "POST",
@@ -420,13 +424,13 @@ test("subagents inherit the chat goal and parent-scoped goal references", async 
       "Content-Type": "application/json",
       "X-AI-Chat-Id": parent.id,
       "X-AI-Chat-Job-Id": parentJobId,
-      ...leaseHeaders(parentJobId, parent.id),
+      ...leaseHeaders(parentJobId, parent.id, ownerId),
     },
     body: JSON.stringify({ prompt: "Inspect the layout", title: "Goal child", wait: false }),
   }));
   assert.equal(response.status, 200);
   const result = await response.json() as { chatId: string };
-  const child = getChat(result.chatId);
+  const child = getChat(result.chatId, ownerId);
   assert.equal(child?.sessionState?.goal, "Follow @Goal source");
   assert.equal(child?.sessionState?.goalOriginChatId, parent.id);
   assert.match(formatChatGoal(child?.sessionState, child?.ownerId, child!.id), /Use the compact layout/);

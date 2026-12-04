@@ -1,6 +1,6 @@
 "use client";
 import { RunStatus } from "@/features/chat/run/run-status";
-import { ArrowDown, ChevronRight, Bot, Square } from "lucide-react";
+import { ArrowDown, ChevronRight, MessageSquare, Square } from "lucide-react";
 import { AgentActivity } from "@/features/chat/run/agent-activity";
 import { ComposerEditedFiles } from "@/features/chat/transcript/edited-files-view";
 import { ProviderResetWaitBanner } from "@/features/chat/transcript/provider-reset-wait-banner";
@@ -122,9 +122,13 @@ export function ChatComposerDock({ state, refs, actions }: ChatComposerDockProps
                         onClick={() => setSubagentsExpanded((value) => !value)}
                         aria-expanded={subagentsExpanded}
                       >
-                        <Bot className="size-3.5 text-muted-foreground" />
+                        <MessageSquare className="size-3.5 text-muted-foreground" aria-hidden="true" />
                         <span className="font-medium text-foreground/80">
-                          {runningSubagents.length} subagent{runningSubagents.length === 1 ? "" : "s"} running
+                          {runningSubagents.every(tool => tool.subagent?.chatId)
+                            ? `${runningSubagents.length} sub-chat${runningSubagents.length === 1 ? "" : "s"} running`
+                            : runningSubagents.some(tool => tool.subagent?.chatId)
+                              ? `${runningSubagents.length} delegated runs`
+                              : `${runningSubagents.length} subagent${runningSubagents.length === 1 ? "" : "s"} running`}
                         </span>
                         <ChevronRight className={cn("ml-auto size-3.5 transition-transform", subagentsExpanded && "rotate-90")} />
                       </button>
@@ -132,7 +136,7 @@ export function ChatComposerDock({ state, refs, actions }: ChatComposerDockProps
                         <div className="border-t border-border/50 px-2 py-1">
                           {runningSubagents.map((tool) => (
                             <div
-                              key={tool.id}
+                              key={tool.subagent?.chatId || tool.id}
                               className={cn(
                                 "flex w-full min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-muted/40",
                                 selectedSubagent?.id === tool.id && "bg-muted/60",
@@ -153,8 +157,8 @@ export function ChatComposerDock({ state, refs, actions }: ChatComposerDockProps
                                   size="icon-sm"
                                   variant="ghost"
                                   className="size-7 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                  aria-label={`Stop subagent ${tool.subagent.title || tool.name}`}
-                                  title="Stop subagent"
+                                  aria-label={`Stop sub-chat ${tool.subagent.title || tool.name}`}
+                                  title="Stop sub-chat"
                                   disabled={cancellingSubagent}
                                   onClick={() => void cancelSubagent(tool)}
                                 >

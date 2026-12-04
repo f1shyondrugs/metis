@@ -58,6 +58,18 @@ command transport only under full-access policy; otherwise update the client.
 There is one file per call, so existing edit snapshots and message Revert remain
 available.
 
+## Reusable Sub-chats
+
+`delegate_subagent` starts a delegated run with a persistent `chatId`.
+`subchat_search` finds previously delegated chats in the current parent chat;
+with a specific `chatId`, use `nextBefore` to page through older text. The search
+does not return private tool payloads or include Incognito chats.
+`subchat_send` starts another run inside the same history. Retry with the same
+`requestId` and prompt; an unrelated or active chat cannot be redirected or
+interrupted. Use the returned **new** `agentId`/ `jobId` for the usual status, wait
+and cancellation tools. Provider-native task runs without a Metis chat ID are
+not reusable through these tools.
+
 ## Waiting for lifecycle events
 
 Use `wait_for({ event, targetId, timeoutMs? })` in an interactive leased Metis chat.

@@ -287,7 +287,7 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
                   const title = subagent.subagent?.title || subagent.subagent?.prompt || subagent.name;
                   return (
                     <button
-                      key={subagent.id}
+                      key={subagent.subagent?.chatId || subagent.id}
                       type="button"
                       className={cn(
                         "relative flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",

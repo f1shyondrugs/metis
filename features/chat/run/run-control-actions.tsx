@@ -96,9 +96,9 @@ export function createRunControlActions({
             : part,
         ),
       })).map((message) => ({ ...message, ...withSyncedFlat(message.parts ?? []) })));
-      toast.info("Subagent cancelled");
+      toast.info("Sub-chat cancelled");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not cancel subagent");
+      toast.error(error instanceof Error ? error.message : "Could not stop sub-chat");
     } finally {
       setCancellingSubagent(false);
     }

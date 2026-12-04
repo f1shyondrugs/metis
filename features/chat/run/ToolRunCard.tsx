@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bot,
+  MessageSquare,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
@@ -52,7 +52,7 @@ function iconFor(kind: string, name: string): ComponentType<{ className?: string
   if (kind === "canvas") return Palette;
   if (kind === "plan") return ClipboardList;
   if (kind === "browser") return Globe2;
-  if (kind === "subagent") return Bot;
+  if (kind === "subagent") return MessageSquare;
   if (kind === "memory") return MemoryStick;
   if (kind === "read") return FileSearch;
   if (kind === "edit") return FilePenLine;

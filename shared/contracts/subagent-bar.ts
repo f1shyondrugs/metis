@@ -14,6 +14,10 @@ export function isSubagentControlName(name: string) {
   );
 }
 
+export function isSubchatSendName(name: string) {
+  return /(?:^|__)subchat_send$/.test(normalizeToolName(name));
+}
+
 /** Real spawn/delegate tools that should appear in the chat bar. */
 export function isSubagentSpawnName(name: string) {
   const value = normalizeToolName(name);
@@ -33,6 +37,7 @@ export function isChatBarSubagent(tool: {
   subagent?: { agentId?: string; chatId?: string } | null;
 }) {
   if (isSubagentControlName(tool.name)) return false;
+  if (isSubchatSendName(tool.name)) return Boolean(tool.subagent?.agentId && tool.subagent?.chatId);
   if (isSubagentSpawnName(tool.name)) return true;
   return tool.kind === "subagent" && Boolean(tool.subagent?.agentId || tool.subagent?.chatId);
 }
@@ -41,15 +46,15 @@ export function dedupeChatBarSubagents<T extends {
   id: string;
   subagent?: { agentId?: string; chatId?: string } | null;
 }>(tools: T[]): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
+  const entries = new Map<string, T>();
   for (const tool of tools) {
-    const key = tool.subagent?.agentId || tool.subagent?.chatId || tool.id;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(tool);
+    const chatId = tool.subagent?.chatId;
+    const key = chatId ? `chat:${chatId}` : `run:${tool.subagent?.agentId || tool.id}`;
+    // Preserve row position but display the latest run for a reusable chat.
+    const previous = entries.get(key);
+    if (!previous || (chatId && previous.subagent?.agentId !== tool.subagent?.agentId)) entries.set(key, tool);
   }
-  return out;
+  return [...entries.values()];
 }
 
 export function isChildRunLive(status?: string | null) {

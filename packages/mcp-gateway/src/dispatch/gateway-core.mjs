@@ -635,6 +635,8 @@ const TOOL_CATEGORIES = new Map([
   ["wait", "read"],
   ["wait_for", "read"],
   ["delegate_subagent", "subagent"],
+  ["subchat_search", "read"],
+  ["subchat_send", "subagent"],
   ["project_handoff", "subagent"],
   ["subagent_status", "read"],
   ["subagent_cancel", "subagent"],
@@ -2242,10 +2244,11 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         }
         return asText({ switched: true, modeId, currentRun: true, instruction: "Continue the original request now using the newly allowed tools." });
       }
-      if (name === "delegate_subagent") {
+      if (name === "delegate_subagent" || name === "subchat_search" || name === "subchat_send") {
+        if (name === "subchat_send") assertModePolicy("delegate_subagent", context);
         const chatId = String(context.chatId || "").trim();
         const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`delegate_subagent requires a ${APP_NAME} session context`);
+        if (!chatId || !jobId) throw new Error(`${name} requires a ${APP_NAME} session context`);
         const token = String(process.env.MCP_BEARER_TOKEN || "").trim();
         const timeoutMs = args.timeoutMs == null ? undefined : normalizeAgentRuntimeMs(args.timeoutMs);
         const response = await fetch(INTERNAL_SUBAGENT_URL, {
@@ -2259,15 +2262,14 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
             ...internalLeaseHeaders(context),
           },
           body: JSON.stringify({
-            title: args.title,
-            prompt: args.prompt,
-            modelId: args.modelId,
-            modeId: args.modeId,
-            wait: args.wait,
-            timeoutMs,
+            ...(name === "subchat_search"
+              ? { action: "search", query: args.query, chatId: args.chatId, before: args.before, offset: args.offset }
+              : name === "subchat_send"
+                ? { action: "send", chatId: args.chatId, requestId: args.requestId, prompt: args.prompt, wait: args.wait, timeoutMs }
+                : { title: args.title, prompt: args.prompt, modelId: args.modelId, modeId: args.modeId, wait: args.wait, timeoutMs }),
           }),
           dispatcher: agentRuntimeDispatcher,
-          signal: args.wait === false ? requestSignal(context.signal, 30_000) : context.signal,
+          signal: name === "subchat_search" || args.wait === false ? requestSignal(context.signal, 30_000) : context.signal,
         });
         const responseBody = await response.text();
         if (!response.ok) throw new Error(`${APP_NAME} subagent endpoint failed (HTTP ${response.status}): ${responseBody.slice(0, 1000)}`);

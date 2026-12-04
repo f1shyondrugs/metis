@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
-import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
-import { appendMessage, createChat, getChat, getGlobalModelSettings, updateChat } from "@/server/db/db-store";
+import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
+import { appendMessage, createChat, getChatPage, getChatMetadata, getGlobalModelSettings, updateChat } from "@/server/db/db-store";
+import { transaction } from "@/server/db/sqlite";
+import { enqueueSubchatFollowUp, searchReusableSubchats, SubchatRequestError } from "@/server/chats/reusable-subchats";
+import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { cancelAgentJob, enqueueJob, getJob, listChildJobs } from "@/server/db/db-jobs";
 import { agentRuntimeDeadline, resolveAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 import { bearerTokenMatches } from "@/server/auth/security";
@@ -21,14 +24,19 @@ export async function GET(req: Request) {
   return Response.json({ ok: true, service: "subagent" });
 }
 
-function finalChildResult(chatId: string, userId?: string) {
-  const chat = getChat(chatId, userId);
-  const assistant = chat ? [...chat.messages].reverse().find((message) => message.role === "assistant") : undefined;
+function finalChildResult(chatId: string, messageId: string, userId: string) {
+  const chat = getChatPage(chatId, userId, 24, 0)?.chat;
+  const messages = chat?.messages ?? [];
+  const begin = messages.findIndex(message => message.id === messageId);
+  const laterUser = messages.findIndex((message, index) => index > begin && message.role === "user");
+  // Never report an older/later run's output as the response to this prompt.
+  const turn = begin < 0 ? [] : messages.slice(begin, laterUser < 0 ? undefined : laterUser);
+  const assistant = turn.findLast(message => message.role === "assistant");
   return {
     runStatus: chat?.runStatus,
     output: assistant?.content || "",
     error: assistant?.errorMessage,
-    messages: (chat?.messages || []).slice(-24).map((message) => ({
+    messages: turn.map((message) => ({
       role: message.role,
       text: message.content,
       ...(message.createdAt ? { timestamp: message.createdAt } : {}),
@@ -41,20 +49,53 @@ export async function POST(req: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const parentChatId = req.headers.get("x-ai-chat-id")?.trim() || "";
-  const userId = req.headers.get("x-ai-chat-user-id")?.trim() || undefined;
+  const userId = req.headers.get("x-ai-chat-user-id")?.trim() || "";
   const parentJobId = req.headers.get("x-ai-chat-job-id")?.trim() || "";
-  if (!parentJobId) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const parentJob = parentJobId ? getJob(parentJobId) : null;
-  const parentChat = parentChatId ? getChat(parentChatId, userId) : null;
-  if (!parentJob || !parentChat || parentJob.chatId !== parentChatId) {
-    return Response.json({ error: "Invalid parent agent context" }, { status: 400 });
+  if (!userId || !parentJobId || !internalRunContextAuthorized(req, parentJobId))
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const body: unknown = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return Response.json({ error: "Invalid request." }, { status: 400 });
+  const args = body as Record<string, unknown>;
+  try {
+    const start = () => startAction(req, userId, parentChatId, parentJobId, args);
+    const result = args.action === "search" ? start() : transaction(start);
+    if (result instanceof Response) return result;
+    return await finishChild(result.job, result.wait, userId, result.deduplicated);
+  } catch (error) {
+    if (error instanceof SubchatRequestError) return Response.json({ error: error.message }, { status: error.status });
+    if (error instanceof Error && error.name === "ActiveChatRun")
+      return Response.json({ error: "This sub-chat already has an active run." }, { status: 409 });
+    throw error;
   }
-  if (!internalRunLeaseAuthorized(req, parentJobId)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+}
+
+function startAction(req: Request, userId: string, parentChatId: string, parentJobId: string, body: Record<string, unknown>) {
+  if (!internalRunContextAuthorized(req, parentJobId))
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const parentJob = getJob(parentJobId);
+  const parentChat = getChatMetadata(parentChatId, userId);
+  if (!parentJob || !parentChat || parentJob.incognito || parentChat.incognito)
+    return Response.json({ error: "Sub-chats are unavailable in this run." }, { status: 404 });
   if (!ACTIVE.has(parentJob.status)) {
     return Response.json({ error: "The parent agent is no longer active." }, { status: 409 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const parent = { job: parentJob, chat: parentChat, ownerId: userId };
+  if (body.action === "search") {
+    const chatId = typeof body.chatId === "string" ? body.chatId.trim().slice(0, 160) : undefined;
+    const before = body.before;
+    const offset = body.offset ?? 0;
+    if ((before !== undefined && (!chatId || typeof before !== "number" || !Number.isSafeInteger(before) || before < 1)) ||
+        typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset > 50_000)
+      return Response.json({ error: "Invalid sub-chat search cursor." }, { status: 400 });
+    const query = typeof body.query === "string" ? body.query.trim().slice(0, 240) : "";
+    return Response.json(searchReusableSubchats(parent, { query, chatId, before, offset }), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+  if (body.action !== undefined && body.action !== "send")
+    return Response.json({ error: "Unknown sub-chat action." }, { status: 400 });
   const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 100_000) : "";
   if (!prompt) return Response.json({ error: "prompt is required" }, { status: 400 });
   const workerConcurrency = parseWorkerConcurrency(process.env.AI_CHAT_WORKER_CONCURRENCY);
@@ -63,8 +104,25 @@ export async function POST(req: Request) {
       error: "Provider-neutral subagents require at least 2 worker slots so the parent and child cannot deadlock. Increase AI_CHAT_WORKER_CONCURRENCY or complete this scope in the parent agent.",
     }, { status: 409 });
   }
+  const preferences = getGlobalModelSettings(userId);
+  const wait = body.wait !== false;
+  const timeoutMs = resolveAgentRuntimeMs(body.timeoutMs, preferences.agentRuntimeMs);
+  const depth = Math.max(0, parentJob.subagentDepth || 0) + 1;
+  if (depth > MAX_DEPTH)
+    return Response.json({ error: `Sub-chat delegation depth is limited to ${MAX_DEPTH}.` }, { status: 400 });
+  if (body.action === "send") {
+    const chatId = typeof body.chatId === "string" ? body.chatId.trim() : "";
+    const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
+    if (!chatId || chatId.length > 160 || !requestId || requestId.length > 120)
+      return Response.json({ error: "chatId and a valid requestId are required." }, { status: 400 });
+    const { job, deduplicated } = enqueueSubchatFollowUp(parent, chatId, prompt, requestId, {
+      maxChildren: MAX_CHILDREN, depth, timeoutMs, wait,
+    });
+    return { job, wait, deduplicated };
+  }
+
   const title = (typeof body.title === "string" ? body.title.trim() : "")
-    .slice(0, 160) || prompt.split(/\r?\n/)[0]?.slice(0, 120) || "Subagent";
+    .slice(0, 160) || prompt.split(/\r?\n/)[0]?.slice(0, 120) || "Sub-chat";
   const dedupeId = createHash("sha256")
     .update(`${parentJobId}\n${title.toLocaleLowerCase()}`)
     .digest("hex")
@@ -86,12 +144,6 @@ export async function POST(req: Request) {
   if (listChildJobs(parentJobId, userId).length >= MAX_CHILDREN) {
     return Response.json({ error: `A parent agent may have at most ${MAX_CHILDREN} children.` }, { status: 409 });
   }
-  const depth = Math.max(0, parentJob.subagentDepth || 0) + 1;
-  if (depth > MAX_DEPTH) {
-    return Response.json({ error: `Subagent delegation depth is limited to ${MAX_DEPTH}.` }, { status: 400 });
-  }
-
-  const preferences = getGlobalModelSettings(userId);
   const requestedModel = typeof body.modelId === "string" ? body.modelId.trim().slice(0, 300) : "";
   const modelId = requestedModel
     || parentJob.extendedModelId
@@ -105,12 +157,11 @@ export async function POST(req: Request) {
   // a narrower child mode.
   const modeId = parentModeId === "agent" && requestedMode ? requestedMode : parentModeId;
 
-  const wait = body.wait !== false;
-  const timeoutMs = resolveAgentRuntimeMs(body.timeoutMs, preferences.agentRuntimeMs);
   const child = createChat(title, undefined, userId, modelId ? { id: modelId } : undefined);
   const parentGoal = parentChat.sessionState?.goal?.trim();
   updateChat(child.id, {
     archived: true,
+    runtimeMode: runtimeModeForChat(parentChat),
     runStatus: "running",
     runUpdatedAt: new Date().toISOString(),
     sessionState: {
@@ -124,7 +175,7 @@ export async function POST(req: Request) {
     },
   }, userId);
   const messageId = crypto.randomUUID();
-  appendMessage(child.id, { id: messageId, role: "user", content: prompt });
+  appendMessage(child.id, { id: messageId, role: "user", content: prompt }, userId);
   const childJob = enqueueJob({
     chatId: child.id,
     userId,
@@ -142,50 +193,28 @@ export async function POST(req: Request) {
     maxRuntimeMs: timeoutMs,
   });
 
-  if (!wait) {
-    return Response.json({
-      agentId: childJob.id,
-      jobId: childJob.id,
-      chatId: child.id,
-      title,
-      model: modelId,
-      mode: modeId,
-      status: childJob.status,
-      delegated: true,
-    });
-  }
+  return { job: childJob, wait, deduplicated: false };
+}
 
-  const deadline = agentRuntimeDeadline(Date.now(), timeoutMs);
-  let current = getJob(childJob.id);
+async function finishChild(job: NonNullable<ReturnType<typeof getJob>>, wait: boolean, userId: string, deduplicated: boolean) {
+  const receipt = {
+    agentId: job.id, jobId: job.id, chatId: job.chatId, title: job.subagentTitle,
+    model: job.modelId, mode: job.modeId, delegated: true, ...(deduplicated ? { deduplicated } : {}),
+  };
+  if (!wait) return Response.json({ ...receipt, status: job.status });
+
+  const deadline = agentRuntimeDeadline(Date.parse(job.createdAt), job.maxRuntimeMs ?? 30 * 60_000);
+  let current = getJob(job.id);
   while (current && ACTIVE.has(current.status) && Date.now() < deadline) {
     await sleep(400);
-    current = getJob(childJob.id);
+    current = getJob(job.id);
   }
-  const result = finalChildResult(child.id, userId);
-  if (current && ACTIVE.has(current.status)) {
-    current = cancelAgentJob(childJob.id, userId, "Subagent timed out.", "runtime_limit") || current;
-    return Response.json({
-      agentId: childJob.id,
-      jobId: childJob.id,
-      chatId: child.id,
-      title,
-      model: modelId,
-      mode: modeId,
-      status: current.status,
-      delegated: true,
-      timedOut: true,
-      ...result,
-    });
-  }
+  const timedOut = Boolean(current && ACTIVE.has(current.status));
+  if (timedOut) current = cancelAgentJob(job.id, userId, "Sub-chat timed out.", "runtime_limit") || current;
   return Response.json({
-    agentId: childJob.id,
-    jobId: childJob.id,
-    chatId: child.id,
-    title,
-    model: modelId,
-    mode: modeId,
+    ...receipt,
     status: current?.status || "unknown",
-    delegated: true,
-    ...result,
+    ...(timedOut ? { timedOut } : {}),
+    ...finalChildResult(job.chatId, job.messageId || "", userId),
   });
 }

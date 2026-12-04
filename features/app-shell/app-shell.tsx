@@ -890,7 +890,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     return status === "completed" || status === "complete" || status === "success" || status === "failed" || status === "error" || status === "cancelled";
   });
   const selectedSubagent = activeSubagent
-    ? subagentOutputs.find((tool) => tool.id === activeSubagent.id) ?? activeSubagent
+    ? subagentOutputs.find((tool) => tool.id === activeSubagent.id ||
+        (activeSubagent.subagent?.chatId && tool.subagent?.chatId === activeSubagent.subagent.chatId)) ?? activeSubagent
     : null;
   const childChatIds = [...new Set(subagentOutputs.map((tool) => tool.subagent?.chatId).filter((id): id is string => Boolean(id)))].join(",");
 

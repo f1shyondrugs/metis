@@ -326,6 +326,8 @@ export const CORE_MCP_TOOL_ALLOWLIST = [
   "request_mode_change",
   "request_runtime_mode_change",
   "delegate_subagent",
+  "subchat_search",
+  "subchat_send",
   "project_handoff",
   "wait_for",
   "subagent_status",

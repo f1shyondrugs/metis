@@ -137,7 +137,7 @@ export function integrationCatalog() {
   },
   {
     name: "delegate_subagent",
-    description: "Spawn a real provider-neutral Metis child agent with its own persistent chat/run. Use wait=false to launch independent workstreams in parallel, then subagent_status to collect them before final synthesis. Use subagent_cancel with agentId to stop a child and its descendants. Runtime uses the owner’s Agent Settings default (30 minutes when unset) and supports custom durations from 15 minutes or Unlimited (timeoutMs: 0), even with wait=false. The child inherits the parent mode policy, so delegation cannot bypass read-only restrictions.",
+    description: "Delegate a task to a reusable Metis Sub-chat. The chatId persists across parent runs; use subchat_search and subchat_send later. Use wait=false to launch independent workstreams in parallel, then subagent_status to collect them before final synthesis. Use subagent_cancel with agentId to stop a child and its descendants. Runtime uses the owner’s Agent Settings default (30 minutes when unset) and supports custom durations from 15 minutes or Unlimited (timeoutMs: 0), even with wait=false. The child inherits the parent mode policy, so delegation cannot bypass read-only restrictions.",
     inputSchema: {
       type: "object",
       properties: {
@@ -149,6 +149,37 @@ export function integrationCatalog() {
         timeoutMs: AGENT_RUNTIME_SCHEMA,
       },
       required: ["prompt"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "subchat_search",
+    description: "Find reusable Sub-chats directly delegated from this chat, including earlier runs. Searches titles and recent message text. To read or search earlier pages in a specific Sub-chat, pass its chatId and the returned nextBefore. Use nextOffset to continue listing chats. Results contain bounded excerpts, not tool logs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", maxLength: 240 },
+        chatId: { type: "string", minLength: 1, maxLength: 160 },
+        before: { type: "integer", minimum: 1 },
+        offset: { type: "integer", minimum: 0, maximum: 50000 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "subchat_send",
+    description: "Send a follow-up to an existing Sub-chat from this parent chat. Keeps its chat ID, transcript, model and allowed saved permissions. The same requestId makes retries safe within this run. An active Sub-chat is not interrupted. Set wait=false to collect later with subagent_status using the new agentId.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chatId: { type: "string", minLength: 1, maxLength: 160 },
+        prompt: { type: "string", minLength: 1, maxLength: 100000 },
+        requestId: { type: "string", minLength: 1, maxLength: 120 },
+        wait: { type: "boolean", default: true },
+        timeoutMs: AGENT_RUNTIME_SCHEMA,
+      },
+      required: ["chatId", "prompt", "requestId"],
       additionalProperties: false,
     },
   },

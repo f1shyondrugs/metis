@@ -12,7 +12,7 @@ import { ActivityDisclosureTrigger } from "@/shared/ui/activity-disclosure-trigg
 
 import {
   BookOpen,
-  Bot,
+  MessageSquare,
   Brain,
   Cable,
   CalendarClock,
@@ -105,7 +105,7 @@ const ACTION_ICONS: Record<ToolActionIcon, typeof BookOpen> = {
   shell: Terminal,
   mcp: Wrench,
   browser: Globe2,
-  subagent: Bot,
+  subagent: MessageSquare,
   compress: Shrink,
   todo: ListTodo,
   plan: ListTodo,
@@ -305,6 +305,7 @@ export const ToolCallChip = memo(function ToolCallChip({
     : resolvedKind === "note" ? StickyNote : ACTION_ICONS[headline.icon];
   const clickable = resolvedKind === "edit" && Boolean(diff || path);
   const subagentClickable = resolvedKind === "subagent";
+  const label = subagentClickable && subagent?.chatId ? subagent.title || "Sub-chat" : headline.title;
   const workspaceClickable = resolvedKind === "plan" || resolvedKind === "canvas" || resolvedKind === "browser";
   if (running && phase === "preparing") return <div data-tool-call-row data-tool-kind={resolvedKind} className={cn(nested ? "my-0" : "my-0.5", "flex w-full min-w-0")}><ToolInputStatus name={resolvedName} kind={resolvedKind} source={source} characters={inputChars}/></div>;
   const previewText = resolvedKind === "todo" && todoItems ? `${todoItems.filter(todo => /^(completed|done)$/i.test(todo.status || "")).length}/${todoItems.length} completed` : noteReferences.length === 1 ? noteReferences[0].title : headline.preview;
@@ -323,7 +324,7 @@ export const ToolCallChip = memo(function ToolCallChip({
           ) : null}
           <Icon className={cn("size-3 shrink-0 opacity-70", failed && "text-destructive")} />
           {failed ? <span className="shrink-0 text-destructive">{/cancel/i.test(status) ? "Canceled" : "Failed"}</span> : null}
-          <span className={cn("truncate", headline.wait && "shrink-0", deleteTool && "text-rose-400/80")}>{headline.title}{sourceLabel ? <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50" title={sourceLabel}>{sourceLabel}</span> : null}</span>
+          <span className={cn("truncate", headline.wait && "shrink-0", deleteTool && "text-rose-400/80")}>{label}{sourceLabel ? <span className="ml-1 text-[10px] uppercase tracking-wide opacity-50" title={sourceLabel}>{sourceLabel}</span> : null}</span>
           {searchResult ? <span className="shrink-0 text-[10px] text-muted-foreground">{workspaceSearchCount(searchResult)}</span> : null}
           {previewText ? (
             <span className={cn("truncate", headline.wait ? "text-muted-foreground" : "hidden text-muted-foreground/45 sm:inline")}>· {previewText}</span>
@@ -355,9 +356,9 @@ export const ToolCallChip = memo(function ToolCallChip({
         {subagentClickable ? (
           <button
             type="button"
-            className={cn(activityActionClass, "text-violet-300/80 opacity-100")}
-            aria-label="Open subagent"
-            title="Open subagent"
+            className={cn(activityActionClass, subagent?.chatId ? "text-muted-foreground opacity-100" : "text-violet-300/80 opacity-100")}
+            aria-label={subagent?.chatId ? "Open sub-chat" : "Open subagent"}
+            title={subagent?.chatId ? "Open sub-chat" : "Open subagent"}
             onClick={(event) => {
               event.stopPropagation();
               onOpenSubagent?.();

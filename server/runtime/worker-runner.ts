@@ -181,7 +181,8 @@ function extractSubagent(
   args: unknown,
   result: unknown,
 ): ToolPart["subagent"] | undefined {
-  return subagentMetadataFromTool(name, args, result, classifyTool(name));
+  const resolved = resolveMcpToolName(name, args);
+  return subagentMetadataFromTool(resolved, args, result, classifyTool(resolved));
 }
 
 function normalizeToolId(value: string) {
@@ -1111,7 +1112,6 @@ async function runQueuedJobAttempt(job: AgentJob) {
       const preparing = eventType === "partial-tool-call" && toolResult === undefined && isActiveToolStatus(toolStatus);
       const inputChars = preparing && toolArgs !== undefined ? (typeof toolArgs === "string" ? toolArgs : JSON.stringify(toolArgs)).length : undefined;
       const detail = preparing ? existingTool?.detail : toolDetailFromArgs(toolArgs) || existingTool?.detail;
-      const subagent = preparing ? undefined : extractSubagent(toolName, toolArgs, toolResult);
       let editArgs = toolArgs;
       if (editArgs === undefined && existingTool?.input) {
         try {
@@ -1124,10 +1124,11 @@ async function runQueuedJobAttempt(job: AgentJob) {
       // receipt may supply file history; never read a claimed host path here.
       const resolvedName = resolveMcpToolName(toolName, toolArgs, existingTool?.input);
       const displayName = innerToolName(resolvedName, editArgs, toolResult);
+      const subagent = preparing ? undefined : extractSubagent(resolvedName, editArgs, toolResult);
       const inputText = !preparing && editArgs !== undefined ? JSON.stringify(editArgs) : undefined;
       const resultText = toolResult !== undefined && !subagent ? JSON.stringify(toolResult) : undefined;
       const todos = todosFromToolPayload(inputText, resultText);
-      const kind = classifyToolKind(displayName || resolvedName, editArgs, toolResult);
+      const kind = subagent?.chatId ? "subagent" : classifyToolKind(displayName || resolvedName, editArgs, toolResult);
       const stableId = kind === "todo" ? `todo-${job.id}` : toolId;
       const nextTool: ToolPart = withEditedFileTracking(canonicalizeToolPart({
         id: stableId,

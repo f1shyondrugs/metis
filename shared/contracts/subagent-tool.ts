@@ -1,12 +1,12 @@
 import { parseAgentTranscript } from "@/shared/contracts/agent-transcript";
 import type { Chat, ToolPart } from "@/server/db/store";
-import { isSubagentControlName, isSubagentSpawnName } from "@/shared/contracts/subagent-bar";
+import { isSubagentControlName, isSubagentSpawnName, isSubchatSendName } from "@/shared/contracts/subagent-bar";
 
 type ContinuableChat = Pick<Chat, "id" | "ownerId" | "incognito" | "archived" | "runStatus">;
 
 /** A verified, owned, finished chat can be reopened in the normal composer. */
-export function subagentContinuationId(expectedId?: string, viewerId?: string, chat?: ContinuableChat) {
-  if (!expectedId || !viewerId || !chat || chat.id !== expectedId || chat.ownerId !== viewerId || chat.incognito || chat.archived) return null;
+export function subagentContinuationId(expectedId?: string, viewerId?: string, chat?: ContinuableChat, options?: { allowArchived?: boolean }) {
+  if (!expectedId || !viewerId || !chat || chat.id !== expectedId || chat.ownerId !== viewerId || chat.incognito || (chat.archived && !options?.allowArchived)) return null;
   return ["idle", "completed", "cancelled", "failed", "interrupted", "error"].includes(chat.runStatus ?? "") ? chat.id : null;
 }
 
@@ -60,9 +60,11 @@ export function subagentMetadataFromTool(
   kind?: string,
 ): ToolPart["subagent"] | undefined {
   if (isSubagentControlName(name)) return undefined;
-  if (kind !== "subagent" && !isSubagentSpawnName(name)) return undefined;
+  const followUp = isSubchatSendName(name);
+  if (!followUp && kind !== "subagent" && !isSubagentSpawnName(name)) return undefined;
   const input = record(parsed(inputValue));
   const resultMeta = findDelegationMeta(resultValue);
+  if (followUp && (resultMeta.delegated !== true || !resultMeta.chatId || !resultMeta.agentId || resultMeta.chatId !== input.chatId)) return undefined;
   const transcript = parseAgentTranscript(resultValue);
   const agentId = firstString(input.agentId, resultMeta.agentId, resultMeta.jobId);
   const chatId = firstString(input.chatId, resultMeta.chatId);
