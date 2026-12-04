@@ -1,3 +1,4 @@
+import { recordNormalSubchatUserTurn } from "@/server/db/db-subchat-inbox";
 import { rememberAssistantOrigin } from "@/server/chats/assistant-origin-store";
 import { assistantOriginId } from "@/features/devices/desktop-assistant";
 import { materializeUploads } from "@/server/workspaces/file-upload-store";
@@ -281,6 +282,7 @@ export async function submitChat(req: Request) {
           }
           const appended = appendIndexedMessageInTransaction(chatId, userMessage, ownerId);
           if (!appended) throw new Error("Chat not found while enqueueing message");
+          recordNormalSubchatUserTurn(ownerId, chatId, messageId, message);
         },
       });
     } catch (error) {

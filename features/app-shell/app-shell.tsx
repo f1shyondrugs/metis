@@ -885,6 +885,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         .some((part) => part.type === "tool" && isLiveTool(part)),
   );
   const chatBarSubagents = subagentOutputs.filter((tool) => {
+    if (tool.subagent?.chatId) return false;
     if (isBarSubagentLive(tool, childRunByChatId[tool.subagent?.chatId || ""], isToolRunning)) return true;
     const status = String(tool.status || "").toLowerCase();
     return status === "completed" || status === "complete" || status === "success" || status === "failed" || status === "error" || status === "cancelled";

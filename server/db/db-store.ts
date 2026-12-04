@@ -2,7 +2,7 @@ import { canAccessChat, chatActor, chatForUser, chatIndexForUser, projectRole, s
 import { getChatActivity, recordMessageActivity, recordAttentionActivity, acknowledgeChatActivity } from "@/server/chats/chat-activity-server";
 import { projectModelOverride } from "@/server/projects/project-model-server";
 import { normalizeComposerDraftReferences, retainComposerDraftReferences } from "@/shared/references/composer-references";
-import { canDrainArchivedSubchat } from "@/server/db/db-subchat-inbox";
+import { canDrainArchivedSubchat, ownedSubchatParentSql, recordNormalSubchatUserTurn } from "@/server/db/db-subchat-inbox";
 import { isChatWaitingForUser } from "@/server/agents/user-input-resume";
 import { randomUUID } from "node:crypto";
 import { CHAT_LIST_MAX_PAGE_SIZE, type ChatListCursor } from "@/features/chat/session/chat-list-pagination";
@@ -324,7 +324,7 @@ export function getChatNotePins(chatId: string, userId?: string): Pick<ChatSessi
 
 export function listChatsForUser(
   ownerId?: string,
-  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string; sidebar?: boolean } = {},
+  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string; sidebar?: boolean; chatIds?: string[] } = {},
 ): ChatIndexEntry[] {
   // Expiry deletion runs in the background worker; sidebar reads never wait for a writer.
   const db = getDatabase();
@@ -356,6 +356,11 @@ export function listChatsForUser(
         COALESCE(json_extract(s.data,'$.hideChatsFromAll'), json_extract(p.data,'$.hideChatsFromAll'),0)=1)`);
     params.push(ownerId || "");
   }
+  if (options.chatIds) {
+    if (!options.chatIds.length) return [];
+    conditions.push(`id IN (${options.chatIds.map(() => "?").join(",")})`);
+    params.push(...options.chatIds);
+  }
   if (options.after) {
     conditions.push("(pinned, COALESCE(last_message_sent, created_at), id) < (?, ?, ?)");
     params.push(options.after.pinned, options.after.sentAt, options.after.id);
@@ -372,6 +377,7 @@ export function listChatsForUser(
                 COALESCE((SELECT read_revision FROM chat_activity WHERE chat_id = chat_list.id), 0) AS readRevision,
                 automation_run_id AS automationRunId, incognito, project_id AS projectId,
                 agent_title_locked AS agentTitleLocked
+                ${options.sidebar && ownerId ? `, ${ownedSubchatParentSql} AS parentChatId` : ""}
          FROM chat_list
          WHERE ${conditions.join(" AND ")}
          ORDER BY pinned DESC, COALESCE(last_message_sent, created_at) DESC, id DESC
@@ -390,6 +396,7 @@ export function listChatsForUser(
         id: String(item.id || ""),
         ownerId: typeof item.ownerId === "string" ? item.ownerId : undefined,
         title: typeof item.title === "string" ? item.title : "New chat",
+        ...(ownerId === item.ownerId && typeof item.parentChatId === "string" ? { parentChatId: item.parentChatId } : {}),
         queuedMessageCount: Number(item.queuedMessageCount) || 0,
         activityRevision: Number(item.activityRevision) || 0,
         readRevision: Number(item.readRevision) || 0,
@@ -1195,7 +1202,9 @@ export function claimQueuedMessageInTransaction(chatId: string, ownerId?: string
   next.runStatus = "running";
   next.runUpdatedAt = now();
   delete next.queueMessage;
-  return { chat: saveChatInternal(next), message };
+  const saved = saveChatInternal(next);
+  recordNormalSubchatUserTurn(ownerId, chatId, message.id, message.text.trim());
+  return { chat: saved, message };
 }
 
 export function listChatsWithQueuedMessages() {

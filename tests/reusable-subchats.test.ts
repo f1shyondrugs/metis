@@ -61,6 +61,7 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
   const created = data(await call("delegate_subagent", { title: "Catalog", prompt: "Initial assignment", wait: false }, prior));
   const child = created.chatId;
   assert.equal(chats.getChatMetadata(child, owner)?.runtimeMode, "approval-required");
+  assert.equal(chats.listChatsForUser(owner, { sidebar: true }).find(chat => chat.id === child)?.parentChatId, parent.id);
   jobs.updateJob(created.jobId, { status: "completed" }, { control: true });
   for (let i = 0; i < 26; i++) chats.appendMessage(child, {
     role: "assistant", content: i === 0 ? "Älterer Katalogfund" : `Previous answer ${i}`,
@@ -104,7 +105,7 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
   assert.equal(history[0]?.content, "Initial assignment");
   assert.equal(history.filter(message => message.content === payload.prompt).length, 1);
   assert.equal(history.length, 28);
-  assert.equal(chats.getChatMetadata(child, owner)?.archived, true);
+  assert.equal(Boolean(chats.getChatMetadata(child, owner)?.archived), false);
   assert.deepEqual(chats.getChat(parent.id, owner)?.messages, []);
 
   const resultPromise = call("subchat_send", { ...payload, wait: true }, later);
@@ -189,6 +190,78 @@ test("inline user messages keep the archived Sub-chat openable, queue behind a r
   chats.updateChat(decoy.id, { archived: true, queuedMessages: [{ id: "ordinary", text: "Do not wake the archive" }] }, owner.id);
   assert.equal(jobs.drainNextQueuedMessage(decoy.id, owner.id), null);
   assert.equal(chats.getChatMetadata(decoy.id, owner.id)?.queuedMessages?.length, 1);
+});
+
+test("normal chat listing, settings, submit and queue work for a nested Sub-chat", async () => {
+  const [chats, jobs, auth, db, index, details, submit, delivery, hierarchy] = await Promise.all([
+    import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/auth/auth"),
+    import("../server/db/sqlite"), import("../app/api/chats/route"), import("../app/api/chats/[id]/route"),
+    import("../server/chats/chat-submit"), import("../server/chats/subchat-user-messages"),
+    import("../features/chat/session/sidebar-chat-hierarchy"),
+  ]);
+  const owner = auth.createUser("standard-subchat-owner", "synthetic-password");
+  const other = auth.createUser("standard-subchat-other", "synthetic-password");
+  const headers = (actor: typeof owner) => ({
+    cookie: "ai_chat_auth=" + auth.authenticateUser(actor.username, "synthetic-password")!.token,
+    "Content-Type": "application/json",
+  });
+  const parent = chats.createChat("Parent", undefined, owner.id);
+  const decoy = chats.createChat("Decoy", undefined, other.id);
+  const child = chats.createChat("Original child", undefined, owner.id);
+  const delegated = jobs.enqueueJob({
+    chatId: child.id, userId: owner.id, parentChatId: parent.id, parentJobId: "test-parent",
+    subagentDedupeId: "test-child", message: "Initial assignment",
+  });
+  jobs.updateJob(delegated.id, { status: "completed" }, { control: true });
+  db.getDatabase().prepare("UPDATE chat_list SET last_message_sent = ? WHERE id = ?").run("2026-01-01T00:00:00.000Z", parent.id);
+  const sidebar = await index.GET(new Request("http://fixture/api/chats?sidebar=true&limit=1", { headers: headers(owner) }));
+  const result = await sidebar.json();
+  assert.equal(sidebar.status, 200);
+  assert(result.nextCursor, "original page, not its ancestor, drives the cursor");
+  assert.deepEqual(result.chats.map((chat: { id: string }) => chat.id), [child.id, parent.id]);
+  assert.deepEqual(hierarchy.flattenSidebarChatTree(result.chats as { id: string; parentChatId?: string }[]).map(row => [row.chat.id, row.depth]), [[parent.id, 0], [child.id, 1]]);
+  const anotherSidebar = await index.GET(new Request("http://fixture/api/chats?sidebar=true", { headers: headers(other) }));
+  assert.deepEqual((await anotherSidebar.json()).chats.map((chat: { id: string }) => chat.id), [decoy.id]);
+
+  const url = "http://fixture/api/chats/" + child.id;
+  const params = { params: Promise.resolve({ id: child.id }) };
+  const change = await details.PATCH(new Request(url, { method: "PATCH", headers: headers(owner),
+    body: JSON.stringify({ title: "Renamed child", pinned: true, runtimeMode: "approval-required", sessionState: { modeId: "ask" } }),
+  }), params);
+  assert.equal(change.status, 200);
+  const loaded = await details.GET(new Request(url, { headers: headers(owner) }), params);
+  const saved = (await loaded.json()).chat;
+  assert.equal(saved.id, child.id);
+  assert.equal(saved.title, "Renamed child");
+  assert.equal(saved.pinned, true);
+  assert.equal(saved.runtimeMode, "approval-required");
+  assert.equal(saved.sessionState?.modeId, "ask");
+  assert.notEqual(chats.getChatMetadata(parent.id, owner.id)?.runtimeMode, saved.runtimeMode);
+  assert.equal((await details.GET(new Request(url, { headers: headers(other) }), params)).status, 404);
+
+  const sent = await submit.submitChat(new Request("http://fixture/api/chat", { method: "POST", headers: headers(owner),
+    body: JSON.stringify({ chatId: child.id, message: "Normal follow-up", messageId: "normal-child-message" }),
+  }));
+  assert.equal(sent.status, 202);
+  const job = jobs.getJobForMessageId(child.id, "normal-child-message")!;
+  assert.equal(job.chatId, child.id);
+  assert.match(delivery.subchatMessagePrompt(job, saved), /current user turn was sent directly/);
+  assert.match(delivery.subchatMessagePrompt({ chatId: parent.id, userId: owner.id }, parent), /New message in chat "Renamed child"/);
+  assert.deepEqual(chats.getChat(parent.id, owner.id)?.messages, []);
+  const queue = await details.PATCH(new Request(url, { method: "PATCH", headers: headers(owner),
+    body: JSON.stringify({ queuedMessages: [{ id: "normal-child-queued", text: "Next normal message" }] }),
+  }), params);
+  assert.equal(queue.status, 200);
+  assert.equal(jobs.getJobForMessageId(child.id, "normal-child-queued"), null);
+  jobs.updateJob(job.id, { status: "completed" }, { control: true });
+  assert.equal(jobs.drainNextQueuedMessage(child.id, owner.id)?.messageId, "normal-child-queued");
+  assert.equal(chats.getChat(child.id, owner.id)?.messages.at(-1)?.content, "Next normal message");
+
+  await details.PATCH(new Request(url, { method: "PATCH", headers: headers(owner),
+    body: JSON.stringify({ archived: true }),
+  }), params);
+  const refreshed = await index.GET(new Request("http://fixture/api/chats?sidebar=true", { headers: headers(owner) }));
+  assert.deepEqual((await refreshed.json()).chats.map((chat: { id: string }) => chat.id), [parent.id]);
 });
 
 test("successful follow-ups update one Sub-chat row; failed dispatch and native tools remain separate", () => {

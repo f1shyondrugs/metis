@@ -1,4 +1,6 @@
 "use client";
+import { useEffect } from "react";
+import { toast } from "sonner";
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { AttachmentViewer } from "@/features/chat/composer/attachment-surfaces";
@@ -36,14 +38,24 @@ type TranscriptDetailDialogsProps = {
 export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDetailDialogsProps) {
   const {
     activeDiff, activeRawTool, activeAttachment, selectedSubagent, authed, incognito,
-    activeChatId, activeChatIncognito, status, cancellingSubagent, desktopSidebarOpen, sidebarWidth,
+    activeChatId, activeChatIncognito, desktopSidebarOpen, sidebarWidth,
   } = state;
   const {
-    setActiveDiff, setActiveRawTool, setActiveAttachment, setActiveSubagent, loadChat, cancelSubagent,
+    setActiveDiff, setActiveRawTool, setActiveAttachment, setActiveSubagent, loadChat,
   } = actions;
   const {
     stateRef,
   } = refs;
+  const targetChatId = selectedSubagent?.subagent?.chatId;
+  useEffect(() => {
+    if (!targetChatId) return;
+    // A managed Sub-chat is the real chat, not a second composer or transcript.
+    setActiveSubagent(null);
+    if (!authed || incognito || activeChatIncognito || stateRef.current.incognito || targetChatId === activeChatId) return;
+    void loadChat(targetChatId).then(ok => { if (!ok) toast.error("Could not open this chat."); })
+      .catch(() => toast.error("Could not open this chat."));
+  }, [targetChatId, authed, incognito, activeChatIncognito, activeChatId, stateRef, loadChat, setActiveSubagent]);
+
   return (
     <>
       <Dialog open={Boolean(activeDiff)} onOpenChange={(open) => !open && setActiveDiff(null)}>
@@ -70,18 +82,11 @@ export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDeta
 
       <AttachmentViewer active={activeAttachment} onOpenChange={(open) => !open && setActiveAttachment(null)} />
 
-      {selectedSubagent ? (
+      {selectedSubagent && !targetChatId ? (
         <SubagentChatView
           key={selectedSubagent.subagent?.chatId || selectedSubagent.id}
-          parentChatId={activeChatId ?? undefined}
           tool={selectedSubagent}
           onBack={() => setActiveSubagent(null)}
-          viewerId={authed && !incognito && !activeChatIncognito ? status?.userId : undefined}
-          onOpenChat={chatId => {
-            if (!activeChatIncognito && !stateRef.current.incognito) void loadChat(chatId);
-          }}
-          onCancel={selectedSubagent.subagent?.chatId ? () => void cancelSubagent() : undefined}
-          cancelling={cancellingSubagent}
           sidebarWidth={desktopSidebarOpen ? sidebarWidth : 0}
         />
       ) : null}

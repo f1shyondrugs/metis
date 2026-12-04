@@ -70,11 +70,12 @@ interrupted. Use the returned **new** `agentId`/ `jobId` for the usual status, w
 and cancellation tools. Provider-native task runs without a Metis chat ID are
 not reusable through these tools.
 
-Users can send a text message inside the Sub-chat panel without reopening or
-unarchiving the chat. A busy Sub-chat accepts it into its normal queue. The
-recipient receives the actual user turn; the parent receives bounded activity
-metadata on its next prompt or when it searches Sub-chats, not a synthetic
-user turn or an automatic new parent run.
+Managed Sub-chats open the standard Metis chat and keep their own settings,
+composer and history. The sidebar derives their nesting from durable delegation
+records. Sending uses the normal chat and queue APIs; the recipient receives the
+actual user turn. The parent receives bounded activity metadata on its next
+prompt or Sub-chat search, not a synthetic user turn or an automatic new run.
+Existing archives remain archived.
 
 ## Waiting for lifecycle events
 

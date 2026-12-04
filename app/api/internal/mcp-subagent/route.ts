@@ -160,7 +160,6 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
   const child = createChat(title, undefined, userId, modelId ? { id: modelId } : undefined);
   const parentGoal = parentChat.sessionState?.goal?.trim();
   updateChat(child.id, {
-    archived: true,
     runtimeMode: runtimeModeForChat(parentChat),
     runStatus: "running",
     runUpdatedAt: new Date().toISOString(),

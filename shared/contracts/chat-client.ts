@@ -113,6 +113,7 @@ export type QueuedMessage = ClientQueueItem<ReferenceItem, MsgAttachment, Pendin
 export type PersistedQueuedMessage = QueuePayloadItem<ReferenceItem, MsgAttachment>;
 
 export type ChatIndexEntry = {
+  parentChatId?: string;
   queuedMessageCount?: number;
   id: string;
   title: string;

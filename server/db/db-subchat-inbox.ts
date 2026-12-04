@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getDatabase } from "@/server/db/sqlite";
 
 export type SubchatMessageEvent = {
@@ -7,6 +8,29 @@ export type SubchatMessageEvent = {
   messageId: string;
   contentHash: string;
 };
+
+/** Only Metis-generated delegation jobs establish parentage. Aliased to the outer chat_list row. */
+export const ownedSubchatParentSql = `(SELECT p.id
+  FROM jobs j JOIN chat_list p ON p.id = json_extract(j.data, '$.parentChatId')
+  WHERE j.chat_id = chat_list.id AND j.user_id = chat_list.owner_id
+    AND p.owner_id = chat_list.owner_id AND p.id <> chat_list.id
+    AND p.incognito = 0 AND chat_list.incognito = 0
+    AND json_type(j.data, '$.parentJobId') = 'text'
+    AND json_type(j.data, '$.subagentDedupeId') = 'text'
+    AND coalesce(json_extract(j.data, '$.incognito'), 0) = 0
+    AND NOT EXISTS (SELECT 1 FROM deleted_chats WHERE id = p.id)
+  ORDER BY j.rowid LIMIT 1)`;
+
+export function recordNormalSubchatUserTurn(ownerId: string | undefined, chatId: string, messageId: string, message: string) {
+  if (!ownerId) return;
+  const row = getDatabase().prepare(`SELECT ${ownedSubchatParentSql} AS parentChatId
+    FROM chat_list WHERE id = ? AND owner_id = ? AND project_id IS NULL AND incognito = 0`)
+    .get(chatId, ownerId) as { parentChatId: string | null } | undefined;
+  if (!row?.parentChatId) return;
+  getDatabase().prepare(`INSERT OR IGNORE INTO subchat_message_events
+    (message_id, owner_id, parent_chat_id, child_chat_id, content_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(messageId, ownerId, row.parentChatId, chatId, createHash("sha256").update(message).digest("hex"), new Date().toISOString());
+}
 
 export function subchatMessageEvent(ownerId: string, childChatId: string, messageId: string) {
   return getDatabase().prepare(`SELECT parent_chat_id AS parentChatId, content_hash AS contentHash

@@ -143,6 +143,7 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
                 onFocus={() => void prefetchChat(c.id)}
                 onClick={() => void loadChat(c.id)}
                 title={c.title || "Untitled"}
+                aria-current={activeChatId === c.id && !notesOpen && !calendarOpen && !automationsOpen && !projectHomeId ? "page" : undefined}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {c.projectId ? (() => {

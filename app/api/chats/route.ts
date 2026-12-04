@@ -39,10 +39,27 @@ export async function GET(req: Request) {
       projectId: params.get("projectId") || undefined,
       sidebar,
     });
-    const chats = rows.slice(0, limit);
+    const page = rows.slice(0, limit);
+    // Keep pagination anchored to the original page. Backfill authorized ancestors
+    // so a recently active child is not promoted just because its parent is older.
+    const chats = [...page];
+    if (sidebar && userId) {
+      const known = new Set(chats.map(chat => chat.id));
+      let current = page;
+      for (let depth = 0; depth < 4; depth++) {
+        const ids = [...new Set(current.flatMap(chat => chat.parentChatId && !known.has(chat.parentChatId) ? [chat.parentChatId] : []))];
+        if (!ids.length) break;
+        ids.forEach(id => known.add(id));
+        current = listChatsForUser(userId, {
+          chatIds: ids, sidebar: true, projectId: params.get("projectId") || undefined,
+          includeArchived: params.get("includeArchived") === "true",
+        });
+        chats.push(...current);
+      }
+    }
     return Response.json({
       chats,
-      nextCursor: rows.length > limit ? encodeChatListCursor(chats[chats.length - 1]) : null,
+      nextCursor: rows.length > limit ? encodeChatListCursor(page[page.length - 1]) : null,
       ...(sidebar && !after && userId ? { projectActivity: listProjectChatAttention(userId) } : {}),
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

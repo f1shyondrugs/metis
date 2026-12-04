@@ -23,6 +23,7 @@ import {
 import { Input } from "@/shared/ui/input";
 import { PROJECT_COLORS, PROJECT_ICONS } from "@/shared/contracts/project-constants";
 import { filterProjectChats } from "@/features/projects/project-chat-visibility";
+import { flattenSidebarChatTree } from "@/features/chat/session/sidebar-chat-hierarchy";
 import { cn } from "@/shared/ui/utils";
 
 export type SidebarProject = {
@@ -42,6 +43,7 @@ export type SidebarProject = {
 export type SidebarChat = ChatAttention & {
  id: string;
  title: string;
+ parentChatId?: string;
  projectId?: string;
  pinned?: boolean;
  archived?: boolean;
@@ -282,13 +284,18 @@ export function ProjectNav({
        {activeProjectId ? "No chats in this project" : chats.some(chat => !chat.archived) ? "No chats in All Projects. Select a project to see its chats." : "No chats yet"}
       </p>
      ) : (
-      visibleChats.map((chat) => (
+      flattenSidebarChatTree(visibleChats).map(({ chat, depth }) => (
        <div
         key={chat.id}
+        data-chat-id={chat.id}
+        data-chat-depth={depth}
+        className={depth ? "relative min-w-0" : undefined}
+        style={depth ? { marginInlineStart: `${Math.min(depth, 4) * 0.875}rem` } : undefined}
         draggable={!chat.incognito}
         onDragStart={() => { if (!chat.incognito) setDraggingId(chat.id); }}
         onDragEnd={() => setDraggingId(null)}
        >
+        {depth > 0 && <span aria-hidden="true" className="pointer-events-none absolute -left-2 top-1/2 w-2 border-t border-border/60" />}
         {renderChat(chat)}
        </div>
       ))
