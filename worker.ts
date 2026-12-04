@@ -17,32 +17,26 @@ import {
 import { parseWorkerConcurrency, waitForSchedulerTick } from "@/server/runtime/worker-scheduler";
 import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission } from "@/server/runtime/worker-memory";
 import { logError } from "@/server/runtime/error-logs";
+import { workerAdvancedOptions } from "@/server/settings/server-advanced-options";
 import { persistWorkerFailureMessage } from "@/server/runtime/worker-failure";
 import { checkGatewayHealth } from "@/server/runtime/mcp";
 import { refreshConfiguredProviderRuntimes } from "@/server/providers/runtime-updates";
 import { agentRuntimeDeadline, scheduleRuntimeDeadline, workerRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 
-const pollMs = Number(process.env.AI_CHAT_WORKER_POLL_MS || 500);
 const concurrency = parseWorkerConcurrency(process.env.AI_CHAT_WORKER_CONCURRENCY);
-const configuredMaxJobMsRaw = process.env.AI_CHAT_WORKER_MAX_JOB_MS;
-const configuredMaxJobMs = configuredMaxJobMsRaw === undefined || configuredMaxJobMsRaw === ""
-  ? 0
-  : Number(configuredMaxJobMsRaw);
-const maxJobMs = !Number.isFinite(configuredMaxJobMs) || configuredMaxJobMs <= 0
-  ? 0
-  : Math.max(60_000, configuredMaxJobMs);
-const configuredCrashRetries = Number(process.env.AI_CHAT_WORKER_CRASH_RETRIES || 2);
-const crashRetries = Number.isFinite(configuredCrashRetries)
-  ? Math.max(0, Math.min(5, Math.floor(configuredCrashRetries)))
-  : 2;
 let stopping = false;
 
 function stop() {
   stopping = true;
 }
 
-function runJobInIsolatedProcess(claimedJob: Awaited<ReturnType<typeof claimNextJob>>) {
+function runJobInIsolatedProcess(
+  claimedJob: Awaited<ReturnType<typeof claimNextJob>>,
+  { workerCrashRetries, workerMaxJobSeconds }: ReturnType<typeof workerAdvancedOptions>,
+) {
   if (!claimedJob) return Promise.resolve();
+  const crashRetries = workerCrashRetries.effective;
+  const maxJobMs = workerMaxJobSeconds.effective * 1000;
   const jobId = claimedJob.id;
   return new Promise<void>((resolveProcess, reject) => {
     const markFailed = (message: string) => {
@@ -396,8 +390,11 @@ async function main() {
       expireProjectHandoffs();
 
     }
+    const options = workerAdvancedOptions();
+    const pollMs = options.workerPollMs.effective;
+    const perJobMb = options.workerMemoryMb.effective === null ? "" : String(options.workerMemoryMb.effective);
     const memory = await readWorkerMemoryState();
-    let admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()));
+    let admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()), perJobMb);
     const memoryBlocked = admission.additionalJobs === 0;
     if (memoryBlocked !== waitingForMemory) {
       console.log(memoryBlocked
@@ -424,7 +421,7 @@ async function main() {
       });
       if (!job) break;
       console.log(`[ai-chat-worker] claimed ${job.id} (${job.chatId})`);
-      const task = runJobInIsolatedProcess(job)
+      const task = runJobInIsolatedProcess(job, options)
         .catch((error) => {
           console.error(`[ai-chat-worker] job ${job.id} failed`, error);
         })
@@ -451,7 +448,7 @@ async function main() {
         });
       active.add(task);
       starting.set(task, Date.now());
-      admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()));
+      admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()), perJobMb);
     }
     syncQueuedMemoryWait(admission.additionalJobs === 0);
     await waitForSchedulerTick(active, concurrency, pollMs);

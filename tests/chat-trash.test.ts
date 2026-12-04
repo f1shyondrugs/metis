@@ -63,6 +63,36 @@ test("API requires authentication, validates origin/input and isolates owners",a
  assert.ok(store.getChat(chat.id,owner.id));
 });
 
+test("trash mutations accept the configured public HTTPS origin behind the proxy",async(t)=>{
+ const previous=process.env.AI_CHAT_PUBLIC_URL,publicOrigin="https://metis-proxy.test";
+ process.env.AI_CHAT_PUBLIC_URL=publicOrigin;
+ t.after(()=>{
+   if(previous===undefined) delete process.env.AI_CHAT_PUBLIC_URL;
+   else process.env.AI_CHAT_PUBLIC_URL=previous;
+ });
+ const [,store,trash]=await modules,owner=await user();
+ const route=await import("../app/api/chats/deleted/route");
+ const chat=store.createChat("Behind the proxy",undefined,owner.id);
+ store.appendMessage(chat.id,{role:"user",content:"Preserved through restore"},owner.id);
+ assert.equal(trash.moveChatToTrash(chat.id,owner.id),true);
+
+ for(const method of ["POST","DELETE"] as const) {
+   const response=await route[method](request(method,owner.token,{id:chat.id},"https://other.test"));
+   assert.equal(response.status,403);
+ }
+ assert.equal(trash.listDeletedChats(owner.id).length,1);
+
+ const restore=await route.POST(request("POST",owner.token,{id:chat.id},publicOrigin));
+ assert.equal(restore.status,200);
+ assert.equal(store.getChat(chat.id,owner.id)?.messages[0]?.content,"Preserved through restore");
+ assert.deepEqual(trash.listDeletedChats(owner.id),[]);
+
+ assert.equal(trash.moveChatToTrash(chat.id,owner.id),true);
+ assert.equal((await route.DELETE(request("DELETE",owner.token,{id:chat.id},publicOrigin))).status,200);
+ assert.deepEqual(trash.listDeletedChats(owner.id),[]);
+ assert.equal(store.getChat(chat.id,owner.id),null);
+});
+
 test("shared project access is rechecked after deletion and revocation",async()=>{
  const [,store,trash]=await modules,owner=await user(),member=await user(),other=await user();
  const projects=await import("../server/projects/projects"),sharing=await import("../server/projects/project-sharing");

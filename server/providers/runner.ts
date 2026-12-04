@@ -44,6 +44,7 @@ import { appendRunEvent, getJob, jobLeaseDiagnostics, touchJob, updateJob } from
 import { modeById } from "@/shared/contracts/modes";
 import { estimateProviderInputTokens } from "@/server/providers/adapters/provider-support";
 import { activeInFlightTool, providerIdleTimeouts } from "@/server/providers/stream-guard";
+import { providerAdvancedEnvironment } from "@/server/settings/server-advanced-options";
 import { logError } from "@/server/runtime/error-logs";
 import {
   compactMessagePartsForPersistence,
@@ -145,6 +146,7 @@ async function runAlternativeProviderAttempt(
   const adapter = providerAdapterForExecution(execution);
   const { providerIdleMs, providerToolIdleMs } = providerIdleTimeouts(
     adapter.capabilities.progressDelivery,
+    providerAdvancedEnvironment(),
   );
   const markProviderProgress = () => {
     lastProviderProgressAt = Date.now();

@@ -41,7 +41,7 @@ export type SettingsPaneId =
   | "archived"
   | "deleted"
   | "shared"
-  | "maintenance"
+  | "server-variables"
   | "admin-tool-policy"
   | "updates";
 
@@ -70,7 +70,7 @@ export const SETTINGS_SECTION_TO_PANE: Partial<Record<string, Exclude<SettingsPa
   "settings-archived": "archived",
   "settings-deleted": "deleted",
   "settings-shared": "shared",
-  "settings-maintenance": "maintenance",
+  "settings-server-variables": "server-variables",
 };
 
 export type SettingsCategory = (typeof SETTINGS_TABS)[number];
@@ -98,7 +98,7 @@ export const SETTINGS_CATEGORY_DESCRIPTIONS: Record<string, string> = {
   agent: "Runtime, delegation and memories",
   devices: "Remote clients and permissions",
   chats: "Archived, recently deleted and shared chats",
-  admin: "Users and maintenance",
+  admin: "Users, permissions and server configuration",
   updates: "Update channels, schedule and history",
 };
 

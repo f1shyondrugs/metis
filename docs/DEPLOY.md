@@ -61,6 +61,27 @@ signed Metis session. `upsert` / `set_mcp_server_enabled` /
 Set `MCP_PORT`, `MCP_PUBLIC_URL`, and `MCP_BEARER_TOKEN` only in the private
 environment.
 
+## Advanced server options
+
+Host administrators can open **Settings → Admin → Server Variables → Advanced Options**
+to set bounded browser/PDF limits, worker scheduling and retry defaults, provider
+silence timeouts, and feature defaults. These supported values use a validated,
+revisioned settings record rather than modifying the environment or rewriting
+deployment files. Clearing a field restores inheritance: explicit server option,
+then the corresponding environment setting, then the built-in default.
+
+New browser/PDF reservations and worker checks, new job attempts and new
+provider runs read current options. Existing reservations are not evicted,
+running attempts retain their budgets, and explicit account feature preferences
+continue to take precedence. No service is restarted by saving. Apply this
+behavior only to services running a version that supports these options.
+
+Ports, credentials and keys, trusted origins and proxy policy, and operating
+system identities are not offered as arbitrary variables in this form. Worker
+slot count is also separate from these live defaults because admission and
+delegation must agree on capacity. The verified public share address in the
+parent pane does not change sign-in access or network settings.
+
 ## Security checklist
 
 - Never commit `.env`, tokens, chat passwords, databases, logs, or `data/`.

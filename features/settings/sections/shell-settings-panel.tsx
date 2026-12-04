@@ -55,7 +55,6 @@ type ShellSettingsPanelProps = {
     refreshPlanUsage: (force?: boolean) => Promise<void>;
     loadModels: () => Promise<void>;
     loadModes: () => Promise<void>;
-    resetMetis: () => Promise<void>;
   };
 };
 
@@ -73,7 +72,6 @@ export function ShellSettingsPanel({ state, actions }: ShellSettingsPanelProps) 
     updateVoiceInputSettings, updateBrowserSettings, updateCompressionSettings, toggleFavoriteModel,
     updateSubagentModelEnabled, updateSubagentModelId, updateSubagentModelParams, setFinishSound,
     playFinishSound, loadMemories, setMemories, loadChats, loadChat, refreshPlanUsage, loadModels, loadModes,
-    resetMetis,
   } = actions;
   return (
 settingsOpen ? (
@@ -130,7 +128,6 @@ settingsOpen ? (
         onRefreshUsage={() => refreshPlanUsage(true)}
         onModelsChanged={() => void loadModels()}
         onModesChanged={() => void loadModes()}
-        onResetMetis={resetMetis}
         isHostAdmin={Boolean(status?.isHostAdmin)}
       />
   ) : null

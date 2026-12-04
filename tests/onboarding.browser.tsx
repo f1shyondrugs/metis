@@ -120,7 +120,9 @@ async function runPublicUrlCheck() {
  const feedback = () => document.querySelector('[role="alert"]')?.textContent;
  const address = () => document.querySelector<HTMLInputElement>('input[type="url"]');
  const marker = () => document.querySelector<HTMLElement>('[data-url-verified]');
- mountUrl(undefined,true);await until(()=>heading()==="What's your public URL?","resumed URL step");
+ mountUrl(undefined,true);await until(()=>heading()==="Finish setup","resumed completion step");
+ check(address()?.closest("[hidden]")&&!button("Finish")?.disabled,"public address is optional and hidden on arrival");
+ await click("Optional setup");
  check(address()?.value===""&&button("Check URL")?.disabled&&!button("Finish")?.disabled,"missing URL does not block Finish");
  mountUrl("https://metis.example/",false);await until(()=>heading()==="Operator setup token","fresh token step");
  check(progress()==="Step 1 of 5"&&!button("Check URL"),"fresh setup starts on admin, not the URL check");
@@ -128,7 +130,8 @@ async function runPublicUrlCheck() {
  await until(()=>!!tokenDisclosure&&tokenDisclosure.getAttribute("aria-expanded")==="true","operator token help expands");
  check(tokenDisclosure&&document.activeElement===tokenDisclosure&&!document.getElementById(tokenDisclosure.getAttribute("aria-controls")!)?.hidden,"token help uses the focusable chevron disclosure");
  await fillAdminSteps("fixture-only-token");await fill("Run agents as","root");
- await click("Create admin");await until(()=>heading()==="What's your public URL?","URL step after creating admin");
+ await click("Create admin");await until(()=>heading()==="Finish setup","completion step after creating admin");
+ await click("Optional setup");
  check(progress()==="Step 5 of 5"&&address()?.value==="https://metis.example"&&!document.querySelector('input[type="password"]')&&setupCompleteRequests===0,"public address has its own editable field and credentials are cleared");
  const urlDisclosure=disclosureWorks("How do I change this?");
  await until(()=>!!urlDisclosure&&urlDisclosure.getAttribute("aria-expanded")==="true","URL configuration help expands");
@@ -349,7 +352,7 @@ async function run(){
  await click("Continue");await waitForSetupStep("Run agents as");
  button("Create admin")!.click();button("Create admin")!.click();await pause(260);
  await until(()=>!!button("Finish"),"URL step after account submission");
- check(bootstrapCalls===3&&setupCompleteRequests===0&&document.body.textContent?.includes("What's your public URL?"),"one valid submit creates one admin and reaches the URL step before finishing");
+ check(bootstrapCalls===3&&setupCompleteRequests===0&&document.body.textContent?.includes("Finish setup"),"one valid submit creates one admin and reaches the completion step");
  await click("Finish");await until(()=>setupFinished===1,"URL step finish callback");
  check(!document.querySelector('input[type="password"]'),"acknowledged creation clears credential fields");
  check(providerRequests===providerBeforeSetup&&adminRequests===adminBeforeSetup&&osRequests===osBeforeSetup,"setup never fetches providers, lists extra users or discovers OS users");
@@ -359,7 +362,7 @@ async function run(){
  check(!document.querySelector('input[type="password"]')&&document.querySelector('[role="alert"]')?.textContent?.includes("Synthetic completion error"),"completion failure keeps the acknowledged admin instead of asking for credentials again");
  await click("Finish");await until(()=>setupFinished===2,"completion retry callback");check(bootstrapCalls===createsBeforeRetry&&setupCompleteRequests===completesBeforeRetry+1&&setupFinished===2,"completion retry never recreates an admin or resubmits secrets");
  sessionStorage.setItem("metis-setup-step","people");await mountSetup(true);
- check(!!document.querySelector('input[type="url"]')&&document.body.textContent?.includes("What's your public URL?"),"existing incomplete installs resume directly at the URL step");
+ check(!!document.querySelector('input[type="url"]')?.closest("[hidden]")&&document.body.textContent?.includes("Finish setup"),"existing incomplete installs can finish without optional settings");
  const beforeResume=bootstrapCalls;await click("Finish");await until(()=>setupFinished===3,"resume completion callback");check(bootstrapCalls===beforeResume&&setupFinished===3,"resuming existing setup cannot create another account");
  await mountSetup();await fillAdmin();bootstrapFailureStatus=409;await click("Create admin");await waitForSetupStep("Sign in to continue");
  check(document.querySelectorAll("input").length===0&&document.body.textContent?.includes("Sign in to continue"),"an already-created account switches to sign-in recovery without another bootstrap");

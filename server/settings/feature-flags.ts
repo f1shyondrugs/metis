@@ -1,11 +1,7 @@
 import { config } from "@/server/runtime/config";
 import type { GlobalModelSettings } from "@/server/db/store";
 
-function envFlag(name: string, fallback: boolean) {
-  const value = process.env[name]?.trim().toLowerCase();
-  if (!value) return fallback;
-  return ["1", "true", "yes", "on"].includes(value);
-}
+import { advancedFeatureDefault, getAdvancedOptions } from "@/server/settings/server-advanced-options";
 
 export type FeatureFlags = {
   plans: boolean;
@@ -17,13 +13,14 @@ export type FeatureFlags = {
 };
 
 export function featureFlags(settings?: GlobalModelSettings): FeatureFlags {
+  const { overrides } = getAdvancedOptions();
   return {
-    plans: settings?.featureFlags?.plans ?? envFlag("FEATURE_PLANS", true),
-    notes: settings?.featureFlags?.notes ?? envFlag("FEATURE_NOTES", true),
-    recovery: settings?.featureFlags?.recovery ?? envFlag("FEATURE_RECOVERY", true),
-    askUserTimeout: settings?.featureFlags?.askUserTimeout ?? envFlag("FEATURE_ASK_USER_TIMEOUT", true),
-    voiceInput: settings?.featureFlags?.voiceInput ?? envFlag("FEATURE_VOICE_INPUT", true),
-    browser: settings?.featureFlags?.browser ?? envFlag("FEATURE_BROWSER", true),
+    plans: settings?.featureFlags?.plans ?? advancedFeatureDefault("plans", overrides).effective,
+    notes: settings?.featureFlags?.notes ?? advancedFeatureDefault("notes", overrides).effective,
+    recovery: settings?.featureFlags?.recovery ?? advancedFeatureDefault("recovery", overrides).effective,
+    askUserTimeout: settings?.featureFlags?.askUserTimeout ?? advancedFeatureDefault("askUserTimeout", overrides).effective,
+    voiceInput: settings?.featureFlags?.voiceInput ?? advancedFeatureDefault("voiceInput", overrides).effective,
+    browser: settings?.featureFlags?.browser ?? advancedFeatureDefault("browser", overrides).effective,
   };
 }
 

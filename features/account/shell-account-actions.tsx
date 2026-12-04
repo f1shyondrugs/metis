@@ -104,14 +104,5 @@ export function createShellAccountActions({
     navigateChat(null, true);
   }
 
-  async function resetMetis() {
-    const response = await fetch("/api/admin/reset", { method: "POST" });
-    const data = (await response.json().catch(() => ({}))) as { error?: string };
-    if (!response.ok) throw new Error(data.error || "Metis reset failed.");
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    toast.success("Metis was reset. Showing the initial setup.");
-    window.location.assign("/");
-  }
-  return { logout, resetMetis };
+  return { logout };
 }

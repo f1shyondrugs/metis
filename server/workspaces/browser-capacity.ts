@@ -32,17 +32,21 @@ export function hasBrowserMemory(state: WorkerMemoryState, reserved: number, req
 export class BrowserBudget {
   private used = { context: 0, tab: 0, pdf: 0 };
   private starting = { context: 0, tab: 0, pdf: 0 };
-  constructor(private readMemory = readWorkerMemoryState) {}
+  constructor(
+    private readMemory = readWorkerMemoryState,
+    private readLimits = async () => (await import("@/server/settings/server-advanced-options")).browserAdvancedLimits(),
+  ) {}
 
   async reserve(kind: Resource) {
     const state = await this.readMemory();
     const cost = { context: 320 * MiB, tab: 160 * MiB, pdf: 256 * MiB };
+    const options = await this.readLimits();
     const limits = {
-      context: browserLimit("METIS_BROWSER_MAX_CONTEXTS", 3, 1, 32),
-      tab: browserLimit("METIS_BROWSER_MAX_TABS", 6, 1, 256),
-      pdf: browserLimit("METIS_PDF_MAX_CONCURRENT", 1, 1, 4),
+      context: options.browserContexts.effective,
+      tab: options.browserTabs.effective,
+      pdf: options.pdfConcurrent.effective,
     };
-    const launchLimit = browserLimit("METIS_BROWSER_MAX_STARTS", 1, 1, 8);
+    const launchLimit = options.browserStarts.effective;
     const reserved = (Object.keys(cost) as Resource[]).reduce((sum, item) => sum + cost[item] * this.starting[item], 0);
     // No yield between checking and booking: simultaneous callers cannot spend
     // the same slot or startup headroom. PDFs share pressure, not profile slots.

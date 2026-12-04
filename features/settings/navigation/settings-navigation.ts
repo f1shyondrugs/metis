@@ -39,7 +39,7 @@ export const SETTINGS_SECTIONS: Record<string, SettingsSection[]> = {
   admin: [
     { id: "settings-admin-tool-policy", label: "Security & permissions", keywords: "host tool policy terminal files allow block approval security sicherheit berechtigungen bestätigung" },
     { id: "settings-users", label: "Users", keywords: "accounts passwords access benutzer konten passwort" },
-    { id: "settings-maintenance", label: "Maintenance", keywords: "reset metis delete cleanup wartung zurücksetzen löschen" },
+    { id: "settings-server-variables", label: "Server Variables", keywords: "advanced configuration environment env public address url domain server variablen erweiterte einstellungen serveradresse" },
   ],
 };
 

@@ -25,7 +25,11 @@ function checkError(result: PublicBaseCheck) {
   }
 }
 
-export function SetupPublicUrlCheck({ disabled, onCheckingChange }: { disabled: boolean; onCheckingChange: (checking: boolean) => void }) {
+export function SetupPublicUrlCheck({ disabled = false, onCheckingChange, mode = "setup" }: {
+  disabled?: boolean;
+  onCheckingChange?: (checking: boolean) => void;
+  mode?: "setup" | "admin";
+}) {
   const base = usePublicBaseUrl();
   const updateBase = useUpdatePublicBaseUrl();
   const [url, setUrl] = useState("url" in base ? base.url : "");
@@ -51,11 +55,11 @@ export function SetupPublicUrlCheck({ disabled, onCheckingChange }: { disabled: 
     if (!("url" in input)) { setError("Enter the full address, including https://."); return; }
     const controller = new AbortController();
     pending.current = controller;
-    setBusy(true); onCheckingChange(true);
+    setBusy(true); onCheckingChange?.(true);
     try {
-      const response = await fetch("/api/setup", {
+      const response = await fetch(mode === "setup" ? "/api/setup" : "/api/admin/system/server-variables", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ action: "check-public-url", publicUrl: input.url }),
+        body: JSON.stringify(mode === "setup" ? { action: "check-public-url", publicUrl: input.url } : { publicUrl: input.url }),
       });
       const body = await response.json().catch(() => ({})) as { check?: PublicBaseCheck; base?: PublicBaseUrl; error?: string };
       if (controller.signal.aborted) return;
@@ -74,25 +78,25 @@ export function SetupPublicUrlCheck({ disabled, onCheckingChange }: { disabled: 
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not check the app URL.");
     } finally {
-      if (!controller.signal.aborted) { pending.current = null; setBusy(false); onCheckingChange(false); }
+      if (!controller.signal.aborted) { pending.current = null; setBusy(false); onCheckingChange?.(false); }
     }
   }
 
   return <form ref={panel} className="space-y-4" onSubmit={check} noValidate>
     <div className="space-y-2">
-      <label htmlFor={id} className="block text-sm font-medium">Server address</label>
+      <label htmlFor={id} className="block text-sm font-medium">{mode === "admin" ? "Public address" : "Server address"}</label>
       <Input id={id} type="url" inputMode="url" autoComplete="url" spellCheck={false}
         placeholder="https://metis.example.com" className="h-11" value={url} disabled={disabled || busy}
         aria-invalid={Boolean(error)} aria-describedby={error ? id + "-help " + id + "-error" : id + "-help"}
         onChange={event => { setUrl(event.target.value); setVerified(false); setError(""); toast.dismiss(TOAST_ID); }}/>
       <p id={id + "-help"} className="text-sm text-muted-foreground">
-        {url.trim() ? "A new address is saved after a successful check." : "You can finish setup without a public URL."}
+        {mode === "admin" ? "Used for share links only. Metis verifies the HTTPS address before saving; sign-in access does not change." : url.trim() ? "A new address is saved after a successful check." : "You can finish setup without a public URL."}
       </p>
       {error ? <p id={id + "-error"} role="alert" className="text-sm text-destructive">{error}</p> : null}
     </div>
     <div className="flex items-center gap-2">
       <Button type="submit" className="min-h-11" variant="outline" disabled={disabled || busy || !url.trim()}>
-        {busy ? "Checking…" : "Check URL"}
+        {busy ? "Checking…" : mode === "admin" ? "Verify and save" : "Check URL"}
       </Button>
       <span data-url-verified={verified} role={verified ? "img" : undefined}
         aria-label={verified ? "URL verified" : undefined} aria-hidden={!verified}
@@ -100,8 +104,8 @@ export function SetupPublicUrlCheck({ disabled, onCheckingChange }: { disabled: 
         <Check className="size-5" aria-hidden="true"/>
       </span>
     </div>
-    <SetupDisclosure label="How do I change this?">
-      Edit the address above and run Check URL. If you change <code>AI_CHAT_PUBLIC_URL</code> in your server’s environment instead, restart the Metis web service to load it.
-    </SetupDisclosure>
+    {mode === "setup" && <SetupDisclosure label="How do I change this?">
+      Edit the address above and run Check URL. You can also change it later under Settings → Admin → Server Variables.
+    </SetupDisclosure>}
   </form>;
 }

@@ -8,11 +8,13 @@ import { chatShareUrl } from "@/shared/sharing/public-base-url";
 import { DesktopDeviceSettings, RemoteClientInstallActions } from "@/features/devices/desktop-device-settings";
 import { RecentlyDeletedChats } from "@/features/chat/session/recently-deleted-chats";
 import { AdminToolPolicyPanel } from "@/features/settings/sections/admin-tool-policy-panel";
+import { SetupPublicUrlCheck } from "@/features/onboarding/setup-public-url-check";
+import { AdvancedServerOptions } from "@/features/settings/sections/advanced-server-options";
 import { NamedVaultEntriesPanel } from "@/features/settings/sections/named-vault-entries";
 import { PasskeySettings } from "@/features/settings/sections/passkey-settings";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, Bell, Brain, BookOpen, Check, ChevronDown, FileUp, Gauge, Paperclip, Download, Globe2, KeyRound, Link2, ListFilter, Mic, Monitor, MoreHorizontal, Palette, Puzzle, Plus, RefreshCw, RotateCcw, Server, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Bell, Brain, BookOpen, Check, ChevronDown, FileUp, Gauge, Paperclip, Download, Globe2, KeyRound, Link2, ListFilter, Mic, Monitor, MoreHorizontal, Palette, Puzzle, Plus, RefreshCw, Server, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Apple as AppleLogo, Microsoft as MicrosoftLogo } from "@lobehub/icons";
 import { Badge } from "@/shared/ui/badge";
@@ -157,7 +159,6 @@ type Props = {
   onRefreshUsage: () => Promise<void>;
   onModelsChanged?: () => void;
   onModesChanged?: () => void;
-  onResetMetis?: () => Promise<void>;
   isHostAdmin?: boolean;
 };
 
@@ -210,7 +211,6 @@ export function SettingsPanel({
   usageSnapshot,
   onRefreshUsage,
   onModelsChanged,
-  onResetMetis,
   isHostAdmin = false,
 }: Props) {
   const appearance = useAppearance();
@@ -392,7 +392,6 @@ export function SettingsPanel({
   const [sharedChats, setSharedChats] = useState<ArchivedChat[]>([]);
   const [archivedChatsLoaded, setArchivedChatsLoaded] = useState(false);
   const [archivedChatsError, setArchivedChatsError] = useState("");
-  const [resetMetisOpen, setResetMetisOpen] = useState(false);
 
   const loadBrowserStorage = useCallback(async () => {
     setBrowserStorageLoading(true);
@@ -667,7 +666,7 @@ export function SettingsPanel({
                 {visibleSettingsTabs(isHostAdmin).map(tab => (
                   <SettingsTile key={tab.value} id={`settings-category-${tab.value}`}
                     title={settingsCategoryLabel(tab, isHostAdmin, updateAvailable)}
-                    meta={tab.value === "admin" && isHostAdmin ? "Users and maintenance" : tab.value === "updates" && !isHostAdmin ? "Managed by your host administrator" : SETTINGS_CATEGORY_DESCRIPTIONS[tab.value]}
+                    meta={tab.value === "updates" && !isHostAdmin ? "Managed by your host administrator" : SETTINGS_CATEGORY_DESCRIPTIONS[tab.value]}
                     icon={settingsCategoryIcon(tab.value)}
                     onOpen={() => openSettingsCategory(tab.value)} />
                 ))}
@@ -1524,24 +1523,12 @@ export function SettingsPanel({
  <SettingsFeaturePane backLabel="Admin" title="Security & permissions" slot="admin-tool-policy" onBack={() => backToSettings("settings-admin-tool-policy")}>
    <AdminToolPolicyPanel />
  </SettingsFeaturePane>
- ) : isHostAdmin && settingsPane === "maintenance" ? (
- <SettingsFeaturePane backLabel="Admin" slot="maintenance-settings" onBack={() => backToSettings("settings-maintenance")}>
- <div className="mt-3 border-t border-destructive/30 pt-4">
-                    <h3 id="settings-maintenance" className="text-sm font-medium">Metis maintenance</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Review server updates or reset Metis account data.
-                    </p>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      <Button type="button" variant="outline" onClick={() => openSettingsPane("updates", "updates")}>
-                        <RefreshCw data-icon="inline-start" />
-                        Open update settings
-                      </Button>
-                      <Button type="button" variant="destructive" onClick={() => setResetMetisOpen(true)}>
-                        <RotateCcw data-icon="inline-start" />
-                        Reset account
-                      </Button>
-                    </div>
-                  </div>
+ ) : isHostAdmin && settingsPane === "server-variables" ? (
+ <SettingsFeaturePane backLabel="Admin" title="Server Variables" slot="server-variable-settings" onBack={() => backToSettings("settings-server-variables")}>
+   <div className="max-w-2xl space-y-5">
+     <SetupPublicUrlCheck mode="admin" />
+     <AdvancedServerOptions />
+   </div>
  </SettingsFeaturePane>
  ) : settingsPane === "passkeys" ? (
  <SettingsFeaturePane backLabel="Security" title="Passkeys" slot="passkey-settings" onBack={() => backToSettings("settings-passkeys")}>
@@ -1615,7 +1602,7 @@ export function SettingsPanel({
   {isHostAdmin ? <SettingsTile id="settings-admin-tool-policy" title="Security & permissions" meta="Tool access and approvals" icon={ShieldCheck} onOpen={() => openSettingsPane("admin-tool-policy")} /> : null}
   {isHostAdmin ? <SettingsTile id="settings-users" title="Users" meta="Accounts and access" icon={Users} onOpen={() => openSettingsPane("users")} /> : null}
 
-  {isHostAdmin ? <SettingsTile id="settings-maintenance" title="Maintenance" meta="Server updates and data reset" icon={Settings2} onOpen={() => openSettingsPane("maintenance")} /> : null}
+  {isHostAdmin ? <SettingsTile id="settings-server-variables" title="Server Variables" meta="Advanced server configuration" icon={Server} onOpen={() => openSettingsPane("server-variables")} /> : null}
  </SettingsOverview>
 </TabsContent>
 <TabsContent value="updates" className="mt-0">
@@ -1780,16 +1767,6 @@ export function SettingsPanel({
         onConfirm={async () => {
           await clearBrowserStorage();
           setBrowserStorageClearAll(false);
-        }}
-      />
-      <ConfirmDialog
-        open={resetMetisOpen}
-        onOpenChange={setResetMetisOpen}
-        title="Reset all Metis data?"
-        description="This permanently removes chats, notes, memories, provider credentials, MCP servers, workflows, browser data, automations, remote clients, jobs and usage history. User accounts and the base installation remain. You will be signed out and must set up Metis again."
-        confirmLabel="Reset everything"
-        onConfirm={async () => {
-          if (onResetMetis) await onResetMetis();
         }}
       />
     </>

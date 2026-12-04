@@ -104,7 +104,8 @@ test("overview navigation preserves host-admin boundaries and valid parent desti
   assert.deepEqual(settingsOverviewSections("admin", false), []);
   assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared", "settings-import-transcript"]);
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-users"));
-  assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-maintenance"));
+  assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-server-variables"));
+  assert.ok(!settingsOverviewSections("admin", true).some(section => section.id === "settings-maintenance"));
   assert.deepEqual(settingsOverviewSections("missing-tab", false), []);
 });
 
@@ -112,7 +113,9 @@ test("search respects host-admin visibility and calls the nonadmin area Chats", 
   const admin = settingsSearchEntries(true);
   const regular = settingsSearchEntries(false);
   assert.ok(searchSettings(admin, "users").some(entry => entry.id === "settings-users"));
-  assert.ok(searchSettings(admin, "maintenance").some(entry => entry.id === "settings-maintenance"));
+  assert.deepEqual(searchSettings(admin, "maintenance"), []);
+  assert.ok(searchSettings(admin, "server variables").some(entry => entry.id === "settings-server-variables"));
+  assert.deepEqual(searchSettings(regular, "server variables"), []);
   assert.deepEqual(searchSettings(regular, "users"), []);
   assert.deepEqual(searchSettings(regular, "maintenance"), []);
   assert.equal(regular.find(entry => entry.id === "admin"), undefined);

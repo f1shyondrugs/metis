@@ -84,16 +84,10 @@ function isHostAdminGuarded(node: ts.Node) {
   return false;
 }
 
-test("Maintenance opens the canonical Updates pane without a separate install action", () => {
-  const maintenance = paneNode("maintenance");
-  assert.ok(isHostAdminGuarded(maintenance));
-  const updateLink = elements(maintenance, "Button").find((button) => button.getText(source).includes("Open update settings"));
-  assert.ok(updateLink);
-  const onClick = attribute(updateLink, "onClick");
-  assert.ok(onClick && ts.isJsxExpression(onClick) && onClick.expression && ts.isArrowFunction(onClick.expression));
-  const call = onClick.expression.body;
-  assert.ok(ts.isCallExpression(call) && call.expression.getText(source) === "openSettingsPane");
-  assert.deepEqual(call.arguments.map((value) => ts.isStringLiteral(value) ? value.text : null), ["updates", "updates"]);
+test("Updates stays reachable from its own category after removing Maintenance", () => {
+  assert.ok(tabIds("updates").includes("settings-update-preferences"));
+  assert.ok(!tabIds("admin").includes("settings-maintenance"));
+  assert.doesNotMatch(settingsSource, /Reset all Metis data\?|maintenance-settings/);
   assert.equal(elements(paneNode("updates"), "UpdateSettingsPanel").length, 1);
 });
 
@@ -447,7 +441,9 @@ test("Notifications have one shared detail for alerts, sound and delivery device
 });
 
 test("host-only admin rows and their detail panes remain guarded", () => {
-  for (const [id, pane] of [["settings-users", "users"], ["settings-maintenance", "maintenance"]]) {
+  assert.ok(!tabIds("admin").includes("settings-maintenance"));
+  assert.equal(elements(paneNode("server-variables"), "SetupPublicUrlCheck").length, 1);
+  for (const [id, pane] of [["settings-users", "users"], ["settings-server-variables", "server-variables"]]) {
     const row = elements(tabElement("admin"), "SettingsTile").find(item => literalAttribute(item, "id") === id);
     assert.ok(row);
     assert.ok(isHostAdminGuarded(row), `${id} overview guard`);

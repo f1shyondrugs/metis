@@ -1490,10 +1490,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     return getShellAccountActions().logout(...args);
   }
 
-  function resetMetis(...args: Parameters<ReturnType<typeof createShellAccountActions>["resetMetis"]>) {
-    return getShellAccountActions().resetMetis(...args);
-  }
-
   const getChatIdentityActions = () => createChatIdentityActions({
     incognito, activeChatIdRef, activeChatIncognito, chatCacheRef, chatCacheScope, openDraft,
     setIncognito, setReferences, setReferenceText, setReferenceMenu, creatingChatRef, stateRef, modeId,
@@ -2403,7 +2399,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       updateVoiceInputSettings, updateBrowserSettings, updateCompressionSettings, toggleFavoriteModel,
       updateSubagentModelEnabled, updateSubagentModelId, updateSubagentModelParams, setFinishSound,
       playFinishSound, loadMemories, setMemories, loadChats, loadChat, refreshPlanUsage, loadModels, loadModes,
-      resetMetis,
     }}
   />;
   const browserPanel = <BrowserWorkspacePanel browserState={browserState} browserCommands={browserCommands} workspaceOpen={workspaceOpen} activeChatId={activeChatId} updateBrowserSettings={updateBrowserSettings} workspaceWidthInput={workspaceWidthInput} setWorkspaceWidthInput={setWorkspaceWidthInput} applyWorkspaceWidth={applyWorkspaceWidth} workspaceWidth={workspaceWidth} />;

@@ -16,12 +16,14 @@ import {RecentlyDeletedChats} from "../features/chat/session/recently-deleted-ch
 import {ConfirmDialog} from "../shared/ui/confirm-dialog";
 import {Button} from "../shared/ui/button";
 import {TooltipProvider} from "../shared/ui/tooltip";
+import {advancedOptionKeys, advancedOptions} from "../shared/contracts/server-advanced-options";
 const query=new URLSearchParams(location.search),noop=()=>{};
 const initialArea=query.get("area")||"cards";let mode=query.get("state")||"loaded";
 const realFetch=window.fetch.bind(window);
 const longTitle="Release checklist for an exceptionally long project name that should stay readable on small screens";
 const sample="# Release checklist\n\n- [x] Draft complete\n- [ ] Review navigation\n- [ ] Check sharing\n\n"+Array.from({length:35},(_,i)=>"Section "+(i+1)+": Keep this complete line readable and reachable.").join("\n\n");
-let fail=mode==="error";
+let fail=mode==="error",advancedOverrides={},advancedRevision=0;
+const fixtureAdvancedDefaults={browserContexts:3,browserTabs:6,browserStarts:1,pdfConcurrent:1,workerPollMs:500,workerMemoryMb:null,workerMaxJobSeconds:0,workerCrashRetries:2,providerIdleSeconds:180,providerBufferedSeconds:900,providerToolSeconds:1800};
 window.fetch=async(url,options={})=>{
  const p=String(url);
  if(p.startsWith("/__audit/"))return realFetch(url,options);
@@ -29,6 +31,16 @@ window.fetch=async(url,options={})=>{
  if(fail && (p.startsWith("/api/chats")||p.startsWith("/api/account-usage")||p.startsWith("/api/remote-clients")||p.includes("/share")))return Response.json({error:"Synthetic connection failure. Your changes are safe."},{status:503});
  if(p.startsWith("/api/chats/deleted"))return Response.json(options.method?{ok:true}:{chats:[{id:"trash-a",title:"Synthetic deleted chat",deletedAt:"2026-11-09T12:00:00Z"}]});
  if(p.startsWith("/api/chats"))return Response.json({chats:mode==="empty"?[]:[{id:"archived-a",title:longTitle,archived:true,updatedAt:"2026-11-09T12:00:00Z",share:{id:"shared-a",active:true}}]});
+ if(p.startsWith("/api/admin/system/server-variables")) {
+   if(options.method==="POST"){ const {publicUrl}=JSON.parse(options.body); return Response.json({check:{state:"verified"},base:{state:"configured",url:publicUrl}}); }
+   if(options.method==="PUT"){
+     const body=JSON.parse(options.body);
+     if(body.revision!==advancedRevision)return Response.json({error:"Settings changed in another session."},{status:409});
+     advancedOverrides=body.overrides;advancedRevision++;
+   }
+   const settings=Object.fromEntries(advancedOptionKeys.map(key=>[key,{effective:advancedOverrides[key]??(advancedOptions[key].kind==="boolean"?true:fixtureAdvancedDefaults[key]),source:advancedOverrides[key]===undefined?"default":"override"}]));
+   return Response.json({revision:advancedRevision,overrides:advancedOverrides,settings});
+ }
  if(p.startsWith("/api/providers"))return Response.json({providers:[],connections:[]});
  if(p.includes("notifications"))return Response.json({prefs:{remoteClientIds:[],enabled:false},notifications:[]});
  if(p.startsWith("/api/remote-clients"))return Response.json({clients:mode==="empty"?[]:[{id:"offline-a",name:longTitle,hostname:"AUDIT-PC",os:"Windows",status:"offline",policy:{mode:"restricted",permissions:[],allowlist:[]}}]});
@@ -44,7 +56,7 @@ function Settings(){
  return <SettingsPanel {...{open:true,onOpenChange:noop,settingsTab:tab,onSettingsTabChange:setTab,sectionRequest:query.get("section"),mobile:width<768,memories:[],soundCuesEnabled:false,onSoundCuesEnabledChange:noop,
  voiceInputEnabled:false,voiceMaxDurationSeconds:60,voiceProvider:"openai",voiceModelId:"",voiceRealtime:false,voiceEndpoint:"",onVoiceApiKeySave:async()=>{},onVoiceInputSettingsChange:noop,
  browserEnabled:true,browserRealtime:false,browserFps:1,browserViewportWidth:1280,browserViewportHeight:800,onBrowserSettingsChange:noop,compressionEnabled:false,compressionMode:"standard",compressionToolResults:false,compressionChatHistory:false,onCompressionSettingsChange:noop,
- models:[],favoriteModelKeys:[],onToggleFavoriteModel:noop,subagentModelEnabled:false,onSubagentModelEnabledChange:noop,subagentModelId:"",onSubagentModelIdChange:noop,subagentModelParams:[],onSubagentModelParamsChange:noop,finishSound:null,onFinishSoundChange:noop,onTestFinishSound:noop,onMemoriesChanged:noop,onMemoryDeleted:noop,onChatsChanged:noop,usageSnapshot:null,onRefreshUsage:async()=>{},isHostAdmin:true}}/>;
+ models:[],favoriteModelKeys:[],onToggleFavoriteModel:noop,subagentModelEnabled:false,onSubagentModelEnabledChange:noop,subagentModelId:"",onSubagentModelIdChange:noop,subagentModelParams:[],onSubagentModelParamsChange:noop,finishSound:null,onFinishSoundChange:noop,onTestFinishSound:noop,onMemoriesChanged:noop,onMemoryDeleted:noop,onChatsChanged:noop,usageSnapshot:null,onRefreshUsage:async()=>{},isHostAdmin:query.get("role")!=="member"}}/>;
 }
 function Fixture(){
  const appearance=useAppearance();

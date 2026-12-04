@@ -17,7 +17,7 @@ const ACCOUNT_STEPS = [
   { id: "agent-user", label: "Run agents as", description: "Enter an existing OS username on this server. It can be different from your Metis username." },
 ] as const;
 
-const STEPS = [...ACCOUNT_STEPS, { id: "public-url", label: "Public URL" }];
+const STEPS = [...ACCOUNT_STEPS, { id: "public-url", label: "Finish setup" }];
 
 export function SetupWizard({ open, hasUsers, onFinished }: {
   open: boolean; hasUsers: boolean; onFinished: () => void;
@@ -135,8 +135,8 @@ export function SetupWizard({ open, hasUsers, onFinished }: {
   };
   const index = showAdmin ? accountIndex : ACCOUNT_STEPS.length;
   return <OnboardingStage transitionKey={signInRequired ? "sign-in" : STEPS[index]?.id} eyebrow={signInRequired ? "" : `Step ${index + 1} of ${STEPS.length}`}
-    title={signInRequired ? "Sign in to continue" : showAdmin ? accountStep.label : "What's your public URL?"}
-    description={signInRequired ? "Sign in as the admin to finish setup." : showAdmin ? accountStep.description : "What address do you use to open Metis? This is where your share links will point."}
+    title={signInRequired ? "Sign in to continue" : showAdmin ? accountStep.label : "Finish setup"}
+    description={signInRequired ? "Sign in as the admin to finish setup." : showAdmin ? accountStep.description : "Your admin account is ready. Finish now or open the optional settings below."}
     progress={!signInRequired && <OnboardingProgress steps={STEPS} index={index}/>}
     footer={<>
       {showAdmin && accountIndex > 0 && <Button type="button" variant="ghost" disabled={busy}
@@ -166,8 +166,12 @@ export function SetupWizard({ open, hasUsers, onFinished }: {
       {accountStep.id === "agent-user" && <Input {...inputProps} value={osUsername} onChange={event => setOsUsername(event.target.value)}
         autoComplete="off" autoCapitalize="none" spellCheck={false}/>}
     </form> : !signInRequired ? <div className="space-y-4">
-      <SetupPublicUrlCheck disabled={busy} onCheckingChange={setCheckingUrl} />
-      <SetupTranscriptImport disabled={busy} />
+      <SetupDisclosure label="Optional setup">
+        <div className="space-y-4">
+          <SetupPublicUrlCheck disabled={busy} onCheckingChange={setCheckingUrl} />
+          <SetupTranscriptImport disabled={busy} />
+        </div>
+      </SetupDisclosure>
     </div> : null}
   </OnboardingStage>;
 }
