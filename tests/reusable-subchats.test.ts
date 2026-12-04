@@ -257,6 +257,18 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   assert.equal(jobs.drainNextQueuedMessage(child.id, owner.id)?.messageId, "normal-child-queued");
   assert.equal(chats.getChat(child.id, owner.id)?.messages.at(-1)?.content, "Next normal message");
 
+  const { createProject } = await import("../server/projects/projects");
+  const { filterProjectChats } = await import("../features/projects/project-chat-visibility");
+  const project = createProject({ ownerId: owner.id, name: "Parent project" });
+  chats.updateChat(parent.id, { projectId: project.id }, owner.id);
+  const projectUrl = "http://fixture/api/chats?sidebar=true&projectId=" + project.id;
+  const projectList = await index.GET(new Request(projectUrl, { headers: headers(owner) }));
+  const visible = filterProjectChats((await projectList.json()).chats as { id: string; projectId?: string; parentChatId?: string; archived?: boolean }[], [project], project.id);
+  assert.deepEqual(visible.map(chat => chat.id), [parent.id, child.id]);
+  assert.equal(visible.find(chat => chat.id === child.id)?.projectId, undefined, "visual nesting does not broaden project access");
+  const privateList = await index.GET(new Request(projectUrl, { headers: headers(other) }));
+  assert.deepEqual((await privateList.json()).chats, []);
+
   await details.PATCH(new Request(url, { method: "PATCH", headers: headers(owner),
     body: JSON.stringify({ archived: true }),
   }), params);

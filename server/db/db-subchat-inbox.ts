@@ -21,6 +21,22 @@ export const ownedSubchatParentSql = `(SELECT p.id
     AND NOT EXISTS (SELECT 1 FROM deleted_chats WHERE id = p.id)
   ORDER BY j.rowid LIMIT 1)`;
 
+/** Descendants of already authorized sidebar rows; private children stay private. */
+export function listOwnedSubchatChildIds(ownerId: string, parentIds: string[], projectId?: string) {
+  if (!parentIds.length) return [];
+  return getDatabase().prepare(`
+    SELECT DISTINCT c.id FROM jobs j JOIN chat_list c ON c.id = j.chat_id
+    WHERE j.user_id = ? AND c.owner_id = j.user_id AND c.incognito = 0 AND c.archived = 0
+      AND json_extract(j.data, '$.parentChatId') IN (${parentIds.map(() => "?").join(",")})
+      AND json_type(j.data, '$.parentJobId') = 'text'
+      AND json_type(j.data, '$.subagentDedupeId') = 'text'
+      AND coalesce(json_extract(j.data, '$.incognito'), 0) = 0
+      AND (? IS NULL OR c.project_id IS NULL OR c.project_id = ?)
+    ORDER BY c.pinned DESC, coalesce(c.last_message_sent, c.created_at) DESC, c.id DESC LIMIT 100`)
+    .all(ownerId, ...parentIds, projectId ?? null, projectId ?? null)
+    .map(row => String(row.id));
+}
+
 export function recordNormalSubchatUserTurn(ownerId: string | undefined, chatId: string, messageId: string, message: string) {
   if (!ownerId) return;
   const row = getDatabase().prepare(`SELECT ${ownedSubchatParentSql} AS parentChatId

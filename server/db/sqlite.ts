@@ -369,6 +369,8 @@ export function getDatabase(): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS jobs_status_created ON jobs(status, updated_at);
     CREATE INDEX IF NOT EXISTS jobs_chat_owner ON jobs(chat_id, user_id);
+    CREATE INDEX IF NOT EXISTS jobs_subchat_parent ON jobs(user_id, json_extract(data, '$.parentChatId'), chat_id)
+      WHERE json_type(data, '$.parentJobId') = 'text' AND json_type(data, '$.subagentDedupeId') = 'text';
     CREATE TABLE IF NOT EXISTS subchat_message_events (
       message_id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

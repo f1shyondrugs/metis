@@ -3,6 +3,7 @@ import { getProject } from "@/server/projects/projects";
 import { listProjectChatAttention } from "@/server/projects/project-chat-attention";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { captureApiError } from "@/server/runtime/error-logs";
+import { listOwnedSubchatChildIds } from "@/server/db/db-subchat-inbox";
 import {
   createChat,
   listChatsForUser,
@@ -54,6 +55,19 @@ export async function GET(req: Request) {
           chatIds: ids, sidebar: true, projectId: params.get("projectId") || undefined,
           includeArchived: params.get("includeArchived") === "true",
         });
+        chats.push(...current);
+      }
+      const projectId = params.get("projectId") || undefined;
+      // A child delegated from a project chat is private by default, not a new
+      // project member's chat. Present it under that parent for its owner only.
+      current = [...chats];
+      for (let depth = 0; depth < 4; depth++) {
+        const parentIds = new Set(current.map(chat => chat.id));
+        const ids = listOwnedSubchatChildIds(userId, [...parentIds], projectId).filter(id => !known.has(id));
+        if (!ids.length) break;
+        ids.forEach(id => known.add(id));
+        current = listChatsForUser(userId, { chatIds: ids, sidebar: true })
+          .filter(chat => chat.parentChatId && parentIds.has(chat.parentChatId));
         chats.push(...current);
       }
     }
