@@ -68,7 +68,7 @@ import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
 import { contextPressure, contextWindowForModel, contextWindowForSelection, estimateContextTokens, resolveContextTotal } from "@/shared/model-picker/context-window";
 import { selectContextSample } from "@/shared/model-picker/chat-context-usage";
-import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent } from "@/shared/contracts/subagent-bar";
+import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace } from "@/shared/contracts/subagent-bar";
 import { isToolRunning } from "@/shared/contracts/tool-call-display";
 import { composerLiveText } from "@/features/chat/composer/composer-send";
 import { hiddenTranscriptMessageCount, visibleTranscriptMessages } from "@/features/chat/session/chat-scroll";
@@ -887,8 +887,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         .some((part) => part.type === "tool" && isLiveTool(part)),
   );
   const chatBarSubagents = subagentOutputs.filter((tool) => {
-    if (tool.subagent?.chatId) return false;
-    if (isBarSubagentLive(tool, childRunByChatId[tool.subagent?.chatId || ""], isToolRunning)) return true;
+    if (!isSidebarSubagentTrace(tool)) return false;
+    if (isBarSubagentLive(tool, undefined, isToolRunning)) return true;
     const status = String(tool.status || "").toLowerCase();
     return status === "completed" || status === "complete" || status === "success" || status === "failed" || status === "error" || status === "cancelled";
   });

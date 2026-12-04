@@ -42,6 +42,16 @@ export function isChatBarSubagent(tool: {
   return tool.kind === "subagent" && Boolean(tool.subagent?.agentId || tool.subagent?.chatId);
 }
 
+/** Real Metis child chats live in the regular sidebar tree. Their tool
+ * rows can lack chat metadata while streaming or in persisted traces; do not
+ * present those rows as if they were separate provider-native agents. */
+export function isSidebarSubagentTrace(tool: Parameters<typeof isChatBarSubagent>[0]) {
+  const name = normalizeToolName(tool.name);
+  return !tool.subagent?.chatId
+    && !/(?:^|[_./:])(?:delegate_subagent|subchat_send)$/.test(name)
+    && isChatBarSubagent(tool);
+}
+
 export function dedupeChatBarSubagents<T extends {
   id: string;
   subagent?: { agentId?: string; chatId?: string } | null;
