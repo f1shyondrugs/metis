@@ -1,12 +1,14 @@
 "use client";
 import { modelAccountKey } from "@/shared/model-picker/model-account-groups";
-import { ChevronDown, PanelRight, Eye, EyeOff, Menu, PanelLeft, Share2 } from "lucide-react";
+import { ChevronDown, ChevronRight, PanelRight, Eye, EyeOff, Menu, PanelLeft, Share2 } from "lucide-react";
 import { ProjectAgentChatHeader } from "@/features/projects/project-agents-panel";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
 import { ProjectModelLock } from "@/features/projects/project-model-select";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { cn } from "@/shared/ui/utils";
+import type { ParentChat } from "@/features/chat/session/use-parent-chat";
 
 
 type ShellChatHeaderProps = {
@@ -24,6 +26,7 @@ type ShellChatHeaderProps = {
     openShareDialog: () => Promise<void>;
     toggleIncognito: () => Promise<void>;
     toggleWorkspace: () => void;
+    openParentChat?: (id: string) => void;
   };
   state: {
     desktopSidebarOpen: boolean;
@@ -41,6 +44,7 @@ type ShellChatHeaderProps = {
     activeChatId: string | null;
     activeProjectId: string | null;
     chatTitle: string;
+    parentChat?: ParentChat | null;
     isDraft: boolean;
     isEmpty: boolean;
     activeChatIncognito: boolean;
@@ -59,11 +63,16 @@ export function ShellChatHeader({ actions, state }: ShellChatHeaderProps) {
   const {
     desktopSidebarOpen, notesOpen, automationsOpen, projectHomeId, isAgentChat, modelsLoaded,
     projectModelLock, selectedModelLabel, selectedModel, mobileModelMenuOpen, modelId, sidebarProjects,
-    activeChatId, activeProjectId, chatTitle, isDraft, isEmpty, activeChatIncognito, shareBusy,
+    activeChatId, activeProjectId, chatTitle, parentChat, isDraft, isEmpty, activeChatIncognito, shareBusy,
     incognito, workspaceOpen,
   } = state;
+  const breadcrumb = activeChatId && !isDraft && !activeChatIncognito && !isAgentChat && !projectHomeId && !notesOpen && !automationsOpen
+    ? parentChat : null;
   return (
-        <header className="relative z-20 flex h-14 shrink-0 items-center gap-2.5 border-b border-border/55 bg-background px-3.5 md:h-12 md:gap-2 md:px-4">
+        <header className={cn(
+          "relative z-20 flex shrink-0 items-center gap-2.5 border-b border-border/55 bg-background px-3.5 md:h-12 md:gap-2 md:px-4",
+          breadcrumb ? "max-md:flex-wrap max-md:gap-y-0 max-md:pb-1 max-md:pt-1.5" : "h-14",
+        )}>
           <Button
             variant="ghost"
             size="icon"
@@ -87,7 +96,7 @@ export function ShellChatHeader({ actions, state }: ShellChatHeaderProps) {
           {!notesOpen && !automationsOpen && !projectHomeId && !isAgentChat ? (
             <>
               <div className="min-w-0 flex-1 md:hidden" aria-hidden="true" />
-              <div className="absolute inset-y-0 left-14 right-[6.75rem] z-10 flex items-center justify-center md:hidden">
+              <div className="absolute top-0 left-14 right-[6.75rem] z-10 flex h-14 items-center justify-center md:hidden">
                 {modelsLoaded ? (
                   projectModelLock ? <ProjectModelLock message={projectModelLock} className="min-w-0">
                     <Button type="button" variant="ghost" disabled aria-label={`Model: ${selectedModelLabel}`} className="h-11 max-w-[38vw] gap-1.5 px-2">
@@ -137,6 +146,15 @@ export function ShellChatHeader({ actions, state }: ShellChatHeaderProps) {
             </h1>
           ) : isAgentChat && activeChatId && activeProjectId ? (
             <ProjectAgentChatHeader key={activeChatId} projectId={activeProjectId} chatId={activeChatId} fallbackTitle={chatTitle} onOpenTeam={() => { setWorkspaceTab("team"); setWorkspaceMounted(true); setWorkspaceOpen(true); }} />
+          ) : breadcrumb ? (
+            <nav aria-label="Chat hierarchy" className="order-last flex min-h-8 w-full min-w-0 items-center gap-1.5 px-1 text-sm text-muted-foreground md:order-none md:w-auto md:flex-1 md:px-0">
+              <button type="button" className="min-w-0 max-w-[48%] truncate rounded text-left hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-8"
+                title={breadcrumb.title} onClick={() => actions.openParentChat?.(breadcrumb.id)}>
+                {breadcrumb.title}
+              </button>
+              <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate text-foreground" aria-current="page" title={chatTitle}>{chatTitle}</span>
+            </nav>
           ) : !isDraft && !isEmpty ? (
             <p
               className="hidden min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm text-muted-foreground md:block md:text-left"

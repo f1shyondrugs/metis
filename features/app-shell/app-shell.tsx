@@ -3,6 +3,7 @@ import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-sess
 import { useChatPrefetch } from "@/features/chat/session/use-chat-prefetch";
 import { ChatModelMenuContent } from "@/features/chat/composer/chat-model-menu-content";
 import { useChatList } from "@/features/chat/session/use-chat-list";
+import { useParentChat } from "@/features/chat/session/use-parent-chat";
 import { useModelChains, useChatModelChain, notifyModelChainsChanged } from "@/features/settings/sections/use-model-chains";
 import { useReferenceSearch } from "@/shared/references/use-reference-search";
 import { ReferencePicker } from "@/shared/references/reference-picker";
@@ -294,6 +295,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const sidebarProjectId = sidebarAllProjects ? null : projectHomeId || draftProjectId;
   const { chats, setChats, projectActivity, loaded: chatsLoaded, loading: chatsLoading, loadingMore: chatsLoadingMore, error: chatsError,
     nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId);
+  const parentChat = useParentChat(chats, activeChatId, authed && !activeChatIncognito ? status?.userId : undefined);
   const modeProjectId = chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId;
   const messageProjectMembers = useProjectMessageMembers(authed && activeChatId ? chats.find(chat => chat.id === activeChatId)?.projectId : null);
   const modeProject = sidebarProjects.find(project => project.id === modeProjectId);
@@ -2510,11 +2512,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             setMobileNavOpen, toggleDesktopSidebar, setMobileModelMenuOpen, setModelSearch,
             setModelSearchOpen, setModelProviderFilter, renderModelDropdownContent, setWorkspaceTab,
             setWorkspaceMounted, setWorkspaceOpen, openShareDialog, toggleIncognito, toggleWorkspace,
+            openParentChat: id => { void loadChat(id); },
           }}
           state={{
             desktopSidebarOpen, notesOpen, automationsOpen, projectHomeId, isAgentChat, modelsLoaded,
             projectModelLock, selectedModelLabel, selectedModel, mobileModelMenuOpen, modelId,
-            sidebarProjects, activeChatId, activeProjectId, chatTitle, isDraft, isEmpty,
+            sidebarProjects, activeChatId, activeProjectId, chatTitle, parentChat, isDraft, isEmpty,
             activeChatIncognito, shareBusy, incognito, workspaceOpen,
           }}
         />

@@ -238,6 +238,12 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   assert.equal(saved.sessionState?.modeId, "ask");
   assert.notEqual(chats.getChatMetadata(parent.id, owner.id)?.runtimeMode, saved.runtimeMode);
   assert.equal((await details.GET(new Request(url, { headers: headers(other) }), params)).status, 404);
+  const parentRef = await details.GET(new Request(url + "?parent=true", { headers: headers(owner) }), params);
+  assert.deepEqual(await parentRef.json(), { parentChat: { id: parent.id, title: parent.title } });
+  assert.equal(parentRef.headers.get("Cache-Control"), "private, no-store");
+  assert.equal((await details.GET(new Request(url + "?parent=true", { headers: headers(other) }), params)).status, 404);
+  const rootRef = await details.GET(new Request("http://fixture/api/chats/" + parent.id + "?parent=true", { headers: headers(owner) }), { params: Promise.resolve({ id: parent.id }) });
+  assert.deepEqual(await rootRef.json(), { parentChat: null });
 
   const sent = await submit.submitChat(new Request("http://fixture/api/chat", { method: "POST", headers: headers(owner),
     body: JSON.stringify({ chatId: child.id, message: "Normal follow-up", messageId: "normal-child-message" }),

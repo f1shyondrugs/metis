@@ -3,6 +3,7 @@ import { setChatModelChain } from "@/server/providers/model-chains";
 import { getChatMetadata } from "@/server/db/db-store";
 import { ensureChatPage, updateChatOffThread } from "@/server/chats/chat-page-loader";
 import { getDatabase } from "@/server/db/sqlite";
+import { ownedSubchatParentSql } from "@/server/db/db-subchat-inbox";
 import { pageState } from "@/server/chats/chat-page-store";
 import { randomUUID, createHash } from "node:crypto";
 const pageBootId=randomUUID();
@@ -38,6 +39,14 @@ export async function GET(req: Request, { params }: Params) {
   const { id } = await params;
   const ownerId = user.id;
   const searchParams = new URL(req.url).searchParams;
+  if (searchParams.get("parent") === "true") {
+    const headers = { "Cache-Control": "private, no-store" };
+    if (!canAccessChat(id, ownerId)) return Response.json({ error: "Not found" }, { status: 404, headers });
+    const row = getDatabase().prepare(`SELECT p.id, p.title FROM chat_list
+      JOIN chat_list p ON p.id = ${ownedSubchatParentSql}
+      WHERE chat_list.id = ? AND chat_list.owner_id = ?`).get(id, ownerId) as { id: string; title: string } | undefined;
+    return Response.json({ parentChat: row && canAccessChat(row.id, ownerId) ? row : null }, { headers });
+  }
   const requestedLimit = Number(searchParams.get("messageLimit") || "10");
   const requestedOffset = Number(searchParams.get("messageOffset") || "0");
   const messageLimit = Number.isFinite(requestedLimit)
