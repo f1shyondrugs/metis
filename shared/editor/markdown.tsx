@@ -2,9 +2,11 @@
 
 import {
   memo,
+  createContext,
   createElement,
   Children,
   isValidElement,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -30,6 +32,7 @@ import { MarkdownSpan } from "@/shared/editor/markdown-span";
 import { remarkChatIcons } from "@/shared/editor/markdown-icons";
 import { markdownSourceTitle } from "@/shared/editor/markdown-source-title";
 import { FileEmbed } from "@/shared/attachments/file-embed";
+import { ImageViewer } from "@/shared/attachments/image-viewer";
 import { NotesRichBlockPreview } from "@/shared/editor/rich-block-preview";
 import { collectNotesMarkdownHeadings, type NotesHeading } from "@/shared/editor/notes-editor-headings";
 import { FileLink } from "@/shared/attachments/file-link";
@@ -159,6 +162,21 @@ function MarkdownLink({
     </a>
   );
   return (isWebUrl || internalTarget || parseReferenceLink(href)) && href ? <LinkPreview href={href}>{link}</LinkPreview> : link;
+}
+
+const LinkedAssistantImage = createContext(false);
+
+function InlineAssistantImage({ src, alt, title }: { src: string; alt?: string; title?: string }) {
+  const linked = useContext(LinkedAssistantImage);
+  const [open, setOpen] = useState(false);
+  const label = alt || "Image";
+  const image = <img src={src} alt={alt ?? "Image"} title={title} loading="lazy"
+    referrerPolicy="no-referrer" className="inline-block h-auto max-h-[70dvh] max-w-full rounded-md object-contain" />;
+  // An authored image link keeps its original destination; never nest a button in that link.
+  if (linked) return image;
+  return <ImageViewer image={open ? { src, alt: label } : null} onOpenChange={setOpen}
+    trigger={<button type="button" aria-label={`Enlarge ${label}`}
+      className="inline-block max-w-full cursor-zoom-in rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring">{image}</button>}/>;
 }
 
 const markdownComponents = {
@@ -360,7 +378,9 @@ export const Markdown = memo(function Markdown({
   const noteHeadings = useMemo(() => { const headings = collectNotesMarkdownHeadings(source); return headings.length ? headings : EMPTY_NOTE_HEADINGS; }, [source]);
   const markdownComponentsWithCode = useMemo(() => ({
     ...markdownComponents,
-    ...(publicShare ? { a: ({href, children, title, className}: AnchorHTMLAttributes<HTMLAnchorElement>) => <PublicMarkdownLink href={href || ""} share={publicShare} title={title} className={className}>{children}</PublicMarkdownLink> } : {}),
+    ...(publicShare ? { a: ({href, children, title, className}: AnchorHTMLAttributes<HTMLAnchorElement>) => <PublicMarkdownLink href={href || ""} share={publicShare} title={title} className={className}>{children}</PublicMarkdownLink> }
+      : inlineAssistantImages ? { a: (props: AnchorHTMLAttributes<HTMLAnchorElement>) =>
+        <LinkedAssistantImage.Provider value={true}><MarkdownLink {...props}/></LinkedAssistantImage.Provider> } : {}),
     pre: ({ children }: HTMLAttributes<HTMLPreElement>) => <>{children}</>,
     code: (props: HTMLAttributes<HTMLElement>) => <CodeBlock {...props} editableFiles={editableFiles && !publicShare} streaming={streaming} notesHeadings={noteHeadings} publicShare={publicShare}/>,
     h1: (props: HTMLAttributes<HTMLHeadingElement>) => <MarkdownHeading {...props} level={1} headings={noteHeadings}/>,
@@ -376,7 +396,7 @@ export const Markdown = memo(function Markdown({
       }
       if (inlineAssistantImages) {
         return typeof props.src === "string" && props.src
-          ? <img src={props.src} alt={props.alt ?? "Image"} title={props.title} loading="lazy" referrerPolicy="no-referrer" className="inline-block h-auto max-h-[70dvh] max-w-full rounded-md object-contain" />
+          ? <InlineAssistantImage src={props.src} alt={props.alt} title={props.title} />
           : <span>{props.alt || "Image unavailable"}</span>;
       }
       return typeof props.src === "string" && isFileUrl(props.src) ? <FileEmbed file={{url:props.src,name:props.alt || "Image",mimeType:mimeTypeFromFileName(props.alt || "image.png")}} className="my-2 max-h-96"/> : <img {...props} alt={props.alt || "Image"}/>;

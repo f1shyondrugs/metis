@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { Download, ImageOff, Maximize, Minimize, X } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/shared/ui/dialog";
 import { containedImageBounds, magnifierGeometry, magnifierZoom } from "@/shared/attachments/image-magnifier";
 import { fileDownloadUrl } from "@/shared/attachments/file-types";
 
@@ -86,18 +86,22 @@ export function ImageSurface({ src, alt, fullscreen = false, loading = "eager", 
     {status === "loading" && <span role="status" className="absolute text-xs text-muted-foreground">Loading image…</span>}
     {status === "error" ? <span role="alert" className="flex flex-col items-center gap-2 p-4 text-sm text-muted-foreground"><ImageOff aria-hidden="true" className="size-6"/>Image unavailable. Download the original file.</span> :
       // eslint-disable-next-line @next/next/no-img-element
-      <img ref={imageRef} src={src} alt={alt} loading={loading} draggable={false} onLoad={e => { setStatus("ready"); onDimensions?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); }} onError={() => { hide(); setStatus("error"); }}
+      <img ref={imageRef} src={src} alt={alt} loading={loading} referrerPolicy="no-referrer" draggable={false} onLoad={e => { setStatus("ready"); onDimensions?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); }} onError={() => { hide(); setStatus("error"); }}
         className="h-full w-full object-contain" style={{ cursor: status === "ready" ? "zoom-in" : undefined }} />}
     <div ref={lensRef} data-image-magnifier aria-hidden="true" className="pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full bg-background ring-2 ring-foreground/70" style={{ opacity: 0 }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={detailRef} src={src} alt="" loading={loading} draggable={false} className="absolute left-0 top-0 max-w-none" />
+      <img ref={detailRef} src={src} alt="" loading={loading} referrerPolicy="no-referrer" draggable={false} className="absolute left-0 top-0 max-w-none" />
     </div>
   </div>;
 }
 
 export type ImageViewerHandle = { enterFullscreen: () => void };
-export function ImageViewer({ image, onOpenChange, initialFullscreen = false, ref }: {
-  image: { src: string; alt: string; name?: string } | null; onOpenChange: (open: boolean) => void; initialFullscreen?: boolean; ref?: Ref<ImageViewerHandle>;
+export function ImageViewer({ image, onOpenChange, initialFullscreen = false, trigger, ref }: {
+  image: { src: string; alt: string; name?: string } | null;
+  onOpenChange: (open: boolean) => void;
+  initialFullscreen?: boolean;
+  trigger?: ReactNode;
+  ref?: Ref<ImageViewerHandle>;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const imageSrc = image?.src;
@@ -134,6 +138,7 @@ export function ImageViewer({ image, onOpenChange, initialFullscreen = false, re
     if (fullscreen) contentRef.current?.querySelector<HTMLButtonElement>("[aria-label='Exit fullscreen']")?.focus({ preventScroll: true });
   }, [fullscreen]);
   return <Dialog open={Boolean(image)} onOpenChange={open => { if (!open) exit(); onOpenChange(open); }}>
+    {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
     <DialogContent ref={contentRef} showCloseButton={false} aria-describedby={undefined} data-image-viewer data-fullscreen={fullscreen}
       onEscapeKeyDown={e => { if (fullscreen) { e.preventDefault(); exit(); } }}
       className={fullscreen

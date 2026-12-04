@@ -42,7 +42,7 @@ test("only actual inline image sources are excluded from the bare attachment gal
   ], inline), [{ src: uploaded, alt: "First" }, { src: "/two.png", alt: "Second" }]);
 });
 
-test("assistant Markdown renders generated, uploaded and external images in text order", async () => {
+test("assistant Markdown keeps images in text order and only unlinked images open the viewer", async () => {
   const { StreamingMarkdown } = await import("../shared/editor/markdown");
   const content = [
     'Before ![Generated chart](' + generated + ' "Chart title") after.',
@@ -52,11 +52,13 @@ test("assistant Markdown renders generated, uploaded and external images in text
     '![Unavailable](javascript:alert)',
   ].join("\n\n");
   const html = renderToStaticMarkup(React.createElement(StreamingMarkdown, { content, streaming: false, inlineAssistantImages: true }));
-  assert.match(html, /<p>Before <img[^>]*src="\/api\/file-uploads\/[^"]+\/file"[^>]*alt="Generated chart"[^>]*title="Chart title"[^>]*> after\.<\/p>/);
+  assert.match(html, /<p>Before <button[^>]*aria-label="Enlarge Generated chart"[^>]*><img[^>]*src="\/api\/file-uploads\/[^"]+\/file"[^>]*alt="Generated chart"[^>]*title="Chart title"[^>]*><\/button> after\.<\/p>/);
   assert.match(html, /<a[^>]*href="https:\/\/example\.com\/report"[^>]*>[\s\S]*?<img[^>]*src="\/api\/uploads\/chat\/figure\.png"[^>]*alt="Linked upload"[^>]*><\/a>/);
   assert.match(html, /<img[^>]*src="https:\/\/example\.com\/a\.png"[^>]*alt=""[^>]*loading="lazy"[^>]*referrerPolicy="no-referrer"/);
   assert.match(html, /<span>Unavailable<\/span>/);
-  assert.doesNotMatch(html, /src="javascript:|<button|data-file-embed=/);
+  assert.match(html, /aria-label="Enlarge Image"/);
+  assert.doesNotMatch(html, /src="javascript:|aria-label="Enlarge Linked upload"|data-file-embed=/);
+  assert.equal((html.match(/<button\b/g) ?? []).length, 2);
 });
 
 test("assistant flag never widens a public Markdown asset projection", async () => {
@@ -68,6 +70,6 @@ test("assistant flag never widens a public Markdown asset projection", async () 
     content: "![Visible](" + uploaded + ")\n\n![Private](" + generated + ")",
   }));
   assert.match(html, /src="\/api\/share\/attachment\?id=shared(?:&amp;|&)name=figure\.png"/);
-  assert.doesNotMatch(html, /src="\/api\/(?:file-uploads|uploads)\//);
+  assert.doesNotMatch(html, /src="\/api\/(?:file-uploads|uploads)\/|<button\b|data-image-viewer/);
   assert.match(html, /<span>Private<\/span>/);
 });
