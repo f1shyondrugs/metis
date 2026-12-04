@@ -115,6 +115,7 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
               projectActivity={projectActivity}
               chats={chats.map(chat => ({ ...chat, unread: unreadChatIds.includes(chat.id), ...(chat.id === activeChatId && busy ? { runStatus: pendingQuestion || pendingApproval ? "waiting_input" : "running", pendingQuestion: pendingQuestion ?? chat.pendingQuestion, pendingApproval: pendingApproval ?? chat.pendingApproval } : {}) }))}
               activeChatId={documentVisible && !calendarOpen && !notesOpen && !automationsOpen && !projectHomeId ? activeChatId : null}
+              chatHierarchyId={!calendarOpen && !notesOpen && !automationsOpen && !projectHomeId ? activeChatId : null}
               activeProjectId={sidebarProjectId}
               notesOpen={notesOpen}
               renderAgentActions={renderProjectAgentActions}

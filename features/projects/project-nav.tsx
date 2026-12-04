@@ -79,6 +79,7 @@ export function ProjectNav({
  chats,
  projectActivity,
  activeChatId,
+ chatHierarchyId = activeChatId ?? null,
  activeProjectId,
  notesOpen,
  renderChat,
@@ -94,6 +95,7 @@ export function ProjectNav({
  chats: SidebarChat[];
  projectActivity?: ProjectActivityIndicators;
  activeChatId?: string | null;
+ chatHierarchyId?: string | null;
  activeProjectId?: string | null;
  notesOpen?: boolean;
  renderChat: (chat: SidebarChat) => ReactNode;
@@ -153,6 +155,7 @@ export function ProjectNav({
   () => filterProjectChats(chats, projects, activeProjectId),
   [chats, projects, activeProjectId],
  );
+ const sidebarRows = useMemo(() => flattenSidebarChatTree(visibleChats, chatHierarchyId), [visibleChats, chatHierarchyId]);
 
  async function create() {
   setCreating(true); setCreateError("");
@@ -279,12 +282,12 @@ export function ProjectNav({
        <Plus className="size-3.5" />
       </Button>
      </div>
-     {visibleChats.length === 0 ? (
+     {sidebarRows.length === 0 ? (
       <p className="px-2.5 py-3 text-xs text-muted-foreground/70">
        {activeProjectId ? "No chats in this project" : chats.some(chat => !chat.archived) ? "No chats in All Projects. Select a project to see its chats." : "No chats yet"}
       </p>
      ) : (
-      flattenSidebarChatTree(visibleChats).map(({ chat, depth }) => (
+      sidebarRows.map(({ chat, depth }) => (
        <div
         key={chat.id}
         data-chat-id={chat.id}

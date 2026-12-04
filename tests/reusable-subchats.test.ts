@@ -219,7 +219,7 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   assert.equal(sidebar.status, 200);
   assert(result.nextCursor, "original page, not its ancestor, drives the cursor");
   assert.deepEqual(result.chats.map((chat: { id: string }) => chat.id), [child.id, parent.id]);
-  assert.deepEqual(hierarchy.flattenSidebarChatTree(result.chats as { id: string; parentChatId?: string }[]).map(row => [row.chat.id, row.depth]), [[parent.id, 0], [child.id, 1]]);
+  assert.deepEqual(hierarchy.flattenSidebarChatTree(result.chats as { id: string; parentChatId?: string }[], parent.id).map(row => [row.chat.id, row.depth]), [[parent.id, 0], [child.id, 1]]);
   const anotherSidebar = await index.GET(new Request("http://fixture/api/chats?sidebar=true", { headers: headers(other) }));
   assert.deepEqual((await anotherSidebar.json()).chats.map((chat: { id: string }) => chat.id), [decoy.id]);
 
@@ -280,6 +280,26 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   }), params);
   const refreshed = await index.GET(new Request("http://fixture/api/chats?sidebar=true", { headers: headers(owner) }));
   assert.deepEqual((await refreshed.json()).chats.map((chat: { id: string }) => chat.id), [parent.id]);
+});
+
+test("sidebar reveals only the active Chat's path and immediate child chats", async () => {
+  const { flattenSidebarChatTree } = await import("../features/chat/session/sidebar-chat-hierarchy");
+  const chats = [
+    { id: "parent" },
+    { id: "child", parentChatId: "parent" },
+    { id: "sibling", parentChatId: "parent" },
+    { id: "grandchild", parentChatId: "child" },
+    { id: "other" },
+    { id: "other-child", parentChatId: "other" },
+    { id: "partial-child", parentChatId: "not-in-list" },
+  ];
+  const ids = (active: string | null) => flattenSidebarChatTree(chats, active).map(({ chat }) => chat.id);
+  assert.deepEqual(ids(null), ["parent", "other"]);
+  assert.deepEqual(ids("parent"), ["parent", "child", "sibling", "other"]);
+  assert.deepEqual(ids("other"), ["parent", "other", "other-child"]);
+  assert.deepEqual(ids("child"), ["parent", "child", "grandchild", "other"]);
+  assert.deepEqual(ids("grandchild"), ["parent", "child", "grandchild", "other"]);
+  assert.deepEqual(ids("partial-child"), ["parent", "other", "partial-child"]);
 });
 
 test("successful follow-ups update one Sub-chat row; failed dispatch and native tools remain separate", () => {

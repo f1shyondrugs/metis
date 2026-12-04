@@ -1,7 +1,13 @@
-/** Group only chats the server returned in the current sidebar scope.
- * Missing parents, stale links and cycles must never make a chat unreachable. */
-export function flattenSidebarChatTree<T extends { id: string; parentChatId?: string }>(chats: T[]) {
+/** Show top-level chats, the active chat's path and its immediate children.
+ * Child rows remain in the index for search and direct navigation. */
+export function flattenSidebarChatTree<T extends { id: string; parentChatId?: string }>(chats: T[], activeId: string | null) {
   const byId = new Map(chats.map(chat => [chat.id, chat]));
+  const activePath = new Set<string>();
+  let current = activeId ?? undefined;
+  while (current && !activePath.has(current)) {
+    activePath.add(current);
+    current = byId.get(current)?.parentChatId;
+  }
   const children = new Map<string, T[]>();
   const roots: T[] = [];
   for (const chat of byId.values()) {
@@ -17,7 +23,9 @@ export function flattenSidebarChatTree<T extends { id: string; parentChatId?: st
   function visit(chat: T, depth: number) {
     if (seen.has(chat.id)) return;
     seen.add(chat.id);
-    result.push({ chat, depth });
+    if (!chat.parentChatId || activePath.has(chat.id) || chat.parentChatId === activeId) {
+      result.push({ chat, depth });
+    }
     // The delegate API limits depth; this also caps malformed legacy relationships.
     if (depth < 8) for (const child of children.get(chat.id) ?? []) visit(child, depth + 1);
   }
