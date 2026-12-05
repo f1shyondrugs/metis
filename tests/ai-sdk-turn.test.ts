@@ -27,7 +27,13 @@ const usage = {
   outputTokens: { total: 2, text: 2, reasoning: 0 },
 };
 
-async function fixture(message: string, mode: FixtureMode, toolSteps = 7, embedded = false) {
+async function fixture(
+  message: string,
+  mode: FixtureMode,
+  toolSteps = 7,
+  embedded = false,
+  finalDeltas = ["All fixture results read."],
+) {
   const { consumeAiStream } = await import("../server/providers/adapters/provider-support");
   const abort = new AbortController();
   const texts: string[] = [];
@@ -57,7 +63,9 @@ async function fixture(message: string, mode: FixtureMode, toolSteps = 7, embedd
           chunks.push({ type: "tool-call", toolCallId: `fixture-${current}`, toolName: "read_fixture", input: JSON.stringify(input) });
         }
       } else if (mode !== "empty" && mode !== "preamble") {
-        chunks.push({ type: "text-start", id: "final" }, { type: "text-delta", id: "final", delta: "All fixture results read." }, { type: "text-end", id: "final" });
+        chunks.push({ type: "text-start", id: "final" });
+        for (const delta of finalDeltas) chunks.push({ type: "text-delta", id: "final", delta });
+        chunks.push({ type: "text-end", id: "final" });
       }
       const finish = callsTool && !embedded ? "tool-calls" : "stop";
       chunks.push({ type: "finish", finishReason: { unified: finish, raw: finish }, usage });
@@ -120,6 +128,20 @@ test("a reply without tools still needs only one model request", async () => {
   assert.equal(f.model.doStreamCalls.length, 1);
   assert.deepEqual(f.completed, []);
   assert.equal(f.texts.join(""), "All fixture results read.");
+});
+
+test("AI SDK stream flush preserves whitespace at fragment boundaries", async () => {
+  for (const text of [
+    "QWEN-CHECK: Büro, 42, grüner Punkt.",
+    "Fixture paragraph.\n\n\n    indented code",
+    "Fixture line with Markdown break.  \nfollowing line",
+  ]) {
+    for (const deltas of [[text], [...text]]) {
+      const f = await fixture("Read the fixture", "normal", 0, false, deltas);
+      await f.run();
+      assert.equal(f.texts.join(""), text);
+    }
+  }
 });
 
 test("progressing tool runs finish normally after thirty tool rounds", async () => {

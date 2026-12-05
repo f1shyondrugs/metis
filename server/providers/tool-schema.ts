@@ -44,12 +44,12 @@ export function sanitizeJsonSchema(input: unknown, depth = 0): Record<string, un
 }
 
 export function stripRawToolMarkup(text: string) {
+  // The text may start midway through an already streamed response.
+  // Preserve whitespace around the markup, including Markdown line breaks.
   return text
     .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, "")
     .replace(/<\|tool_call_begin\|>[\s\S]*?<\|tool_call_end\|>/gi, "")
-    .replace(/```(?:json)?\s*\{\s*"name"\s*:\s*"[^"]+"[\s\S]*?```/gi, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/```(?:json)?\s*\{\s*"name"\s*:\s*"[^"]+"[\s\S]*?```/gi, "");
 }
 
 export type EmbeddedToolCall = { name: string; args: Record<string, unknown> };
