@@ -51,7 +51,6 @@ import { parseModelKey } from "@/shared/model-picker/types";
 import { clearProviderSessionBinding, getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
 import { providerModelsForConnection } from "@/server/providers/discovery";
 import { routeModel, type RoutingModel } from "@/server/providers/model-routing";
-import { routeTask } from "@/server/agents/agent-efficiency";
 import type { Chat } from "@/server/db/store";
 import { compactChatHistoryForPrompt, runAlternativeProviderJob, COMPACTION_MARKER } from "@/server/providers/runner";
 import { prepareProviderRuntimes } from "@/server/providers/runtime-updates";
@@ -75,7 +74,7 @@ import { METIS_SHARED_AGENT_CONTROL, toolContractPrompt } from "@/server/agents/
 import { classifyToolKind, innerToolName, todosFromToolPayload } from "@/shared/contracts/tool-call-display";
 import { canRecoverCursorSend, cursorSessionFailureKind } from "@/server/providers/cursor/session-recovery";
 import { providerNativeParams, stripRemovedModelParams } from "@/shared/model-picker/model-params";
-import { recordSignal, type TaskCategory } from "@/server/providers/model-telemetry";
+import { recordSignal } from "@/server/providers/model-telemetry";
 import { classifyTool, resolveMcpToolName, toolDetailFromArgs } from "@/shared/contracts/tool-kind";
 import { metisAgentIdentity } from "@/server/agents/agent-identity";
 import { normalizeRuntimeMode } from "@/shared/contracts/runtime-mode";
@@ -89,16 +88,6 @@ const asRecord = (value: unknown) => payloadRecord(value);
 const AGENT_INIT_TIMEOUT_MS = 90_000;
 const AGENT_INACTIVITY_TIMEOUT_MS = 5 * 60_000;
 const AGENT_WAIT_TIMEOUT_MS = 6 * 60_000;
-
-function telemetryCategory(message: string): TaskCategory {
-  const kind = routeTask(message).kind;
-  if (kind === "edit") return "coding";
-  if (kind === "debug") return "debugging";
-  if (kind === "research") return "research";
-  if (kind === "lookup") return "chat";
-  if (kind === "large") return "long-context";
-  return "chat";
-}
 
 function nativeToolsForMode(mode: AgentMode, options?: { browserEnabled?: boolean }): string[] | undefined {
   // Provider CLIs must use the Metis MCP surface exclusively. Mode/category
@@ -1648,7 +1637,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
     const usage = result.usage;
     recordSignal({
       modelId: result.model?.id || job.modelId || chat.modelId || "unknown",
-      category: telemetryCategory(job.message),
+      category: "chat",
       success: result.status !== "error",
       totalLatencyMs: Math.max(0, Date.now() - runStartedAt),
       inputTokens: usage?.inputTokens,
@@ -1762,7 +1751,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
     const message = error instanceof Error ? error.message : "Agent run failed.";
     recordSignal({
       modelId: job.modelId || chat.modelId || "unknown",
-      category: telemetryCategory(job.message),
+      category: "chat",
       success: false,
       totalLatencyMs: Math.max(0, Date.now() - runStartedAt),
       toolCallCount: tools.length,

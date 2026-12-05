@@ -34,7 +34,6 @@ import { providerAdapterForExecution } from "@/server/providers/adapters";
 import type { ProviderResult } from "@/server/providers/adapters/contract";
 import {
   type ProviderContext,
-  telemetryCategory,
   finalizeAlternativeTools,
   type CompactionEvent,
 } from "@/server/providers/adapters/provider-support";
@@ -494,7 +493,7 @@ async function runAlternativeProviderAttempt(
     }
     recordSignal({
       modelId: parsed.modelId,
-      category: telemetryCategory(job.message),
+      category: "chat",
       success: true,
       totalLatencyMs: Math.max(0, Date.now() - runStartedAt),
       inputTokens: result.usage?.inputTokens,
@@ -643,7 +642,7 @@ async function runAlternativeProviderAttempt(
     }
     recordSignal({
       modelId: parsed.modelId,
-      category: telemetryCategory(job.message),
+      category: "chat",
       success: false,
       totalLatencyMs: Math.max(0, Date.now() - runStartedAt),
       toolCallCount: tools.length,

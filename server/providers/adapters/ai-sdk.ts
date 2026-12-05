@@ -25,7 +25,7 @@ import {
   stripProviderReasoning,
   type ProviderContext,
 } from "./provider-support";
-import { routeTask } from "@/server/agents/agent-efficiency";
+import { AI_SDK_TURN_STEP_CEILING } from "@/server/agents/agent-efficiency";
 import { unsupported, type ProviderAdapterShape, type ProviderResult } from "./contract";
 import { contextModeOf, estimateContextTokens } from "@/shared/model-picker/context-window";
 
@@ -49,10 +49,9 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
     context.onCompaction,
     reservedTokens,
   );
-  const route = routeTask(context.job.message);
   const stream = (nextMessages: ModelMessage[], remainingSteps: number) =>
     streamText({
-        maxRetries: 0,
+      maxRetries: 0,
       model: aiModel(
         context.connection.providerKey,
         context.modelId,
@@ -75,12 +74,11 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
     });
   return {
     usage: await consumeAiStream(
-      stream(messages, route.initialSteps),
+      stream(messages, AI_SDK_TURN_STEP_CEILING),
       context,
       tools,
       messages,
       stream,
-      route.initialSteps,
       reservedTokens,
     ),
   };
@@ -160,7 +158,6 @@ async function runOAuthAiSdk(
       context.onCompaction,
       reservedTokens,
     );
-    const route = routeTask(context.job.message);
     const stream = (nextMessages: ModelMessage[], remainingSteps: number) =>
       streamText({
         maxRetries: 0,
@@ -181,12 +178,11 @@ async function runOAuthAiSdk(
         abortSignal: context.signal,
       });
     const usage = await consumeAiStream(
-      stream(messages, route.initialSteps),
+      stream(messages, AI_SDK_TURN_STEP_CEILING),
       context,
       oauthTools,
       messages,
       stream,
-      route.initialSteps,
       reservedTokens,
     );
     const refreshedAuth = await readFile(authFile, "utf8").catch(

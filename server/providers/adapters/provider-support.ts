@@ -70,7 +70,7 @@ import {
   todosFromToolPayload,
 } from "@/shared/contracts/tool-call-display";
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
-import { LoopGuard, routeTask } from "@/server/agents/agent-efficiency";
+import { AI_SDK_TURN_STEP_CEILING, LoopGuard } from "@/server/agents/agent-efficiency";
 import { buildMcpContext, getMcpBridgeEnv, getMcpServers } from "@/server/runtime/mcp";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { mcpBridgeHttpTools, mcpBridgeTools } from "@/server/runtime/mcp-bridge";
@@ -80,7 +80,6 @@ import {
   toolContractPrompt,
 } from "@/server/agents/agent-control";
 import { buildProviderPrompt } from "@/server/providers/prompt-context";
-import type { TaskCategory } from "@/server/providers/model-telemetry";
 
 export type Usage = {
   inputTokens?: number;
@@ -114,22 +113,6 @@ export type ProviderContext = {
   onStream: (data: Record<string, unknown>) => void;
   onCompaction: (event: CompactionEvent) => void;
 };
-
-export function telemetryCategory(message: string): TaskCategory {
-  const text = String(message || "");
-  if (/\b(debug|bug|error|crash|fehler|kaputt)\b/i.test(text))
-    return "debugging";
-  if (
-    /\b(implement|build|edit|fix|refactor|code|änder|baue|umsetzen)\b/i.test(
-      text,
-    )
-  )
-    return "coding";
-  if (/\b(research|analyse|analyze|recherch|dokumentation|prüf)\b/i.test(text))
-    return "research";
-  if (text.length > 2_500) return "long-context";
-  return "chat";
-}
 
 export function finalizeAlternativeTools(tools: ToolPart[]) {
   for (const tool of tools) {
@@ -994,8 +977,6 @@ export function streamErrorText(value: unknown) {
   }
 }
 
-const DEFAULT_PROVIDER_STEPS = 50;
-
 export async function consumeAiStream(
   result: ReturnType<typeof streamText>,
   context: ProviderContext,
@@ -1005,18 +986,15 @@ export async function consumeAiStream(
     messages: ModelMessage[],
     remainingSteps: number,
   ) => ReturnType<typeof streamText>,
-  initialSteps = DEFAULT_PROVIDER_STEPS,
   reservedTokens = 0,
 ) {
   let textProduced = false;
+  let finalStepProducedText = false;
   let toolsProduced = false;
   let finishReason = "";
   let conversation = initiatingMessages;
   let current = result;
-  let remainingSteps = Math.max(
-    1,
-    Math.min(DEFAULT_PROVIDER_STEPS * 2, Math.floor(initialSteps)),
-  );
+  let remainingSteps = AI_SDK_TURN_STEP_CEILING;
   const inputProgress = createToolInputProgress(tool => context.onTool({
     ...tool, kind: tool.kind || classifyToolKind(tool.name, tool.input, tool.result),
   }));
@@ -1026,6 +1004,7 @@ export async function consumeAiStream(
   const usage = accumulator.usage;
 
   const consumeRound = async (streamResult: ReturnType<typeof streamText>) => {
+    finalStepProducedText = false;
     let providerError = "";
     let providerErrorCause: unknown;
     let rawText = "";
@@ -1037,7 +1016,7 @@ export async function consumeAiStream(
 
     const emitText = (value: string) => {
       if (!value) return;
-      textProduced = true;
+      if (value.trim()) textProduced = finalStepProducedText = true;
       visibleText += value;
       context.onText(value);
     };
@@ -1129,7 +1108,11 @@ export async function consumeAiStream(
             ? { error: streamErrorText(part.error) }
             : {}),
         });
-        if (part.type === "text-delta") {
+        if (part.type === "start-step") {
+          finalStepProducedText = false;
+        } else if (part.type === "finish-step") {
+          drainText(true);
+        } else if (part.type === "text-delta") {
           rawText += part.text;
           pendingText += part.text;
           drainText(false);
@@ -1301,7 +1284,10 @@ export async function consumeAiStream(
           }
         },
       );
-      if (executions.length) toolsProduced = true;
+      if (executions.length) {
+        toolsProduced = true;
+        finalStepProducedText = false;
+      }
       const failed = executions.find((execution) => !execution.ok);
       if (failed)
         throw new Error(failed.error || `Embedded tool ${failed.name} failed.`);
@@ -1344,8 +1330,11 @@ export async function consumeAiStream(
         `Provider agent loop stopped: ${loop.reason || "no progress"}.`,
       );
     }
-    if (!round.executions.length || !resumeEmbedded || remainingSteps <= 0)
-      break;
+    if (context.signal?.aborted) throw context.signal.reason;
+    if (remainingSteps <= 0 && (round.executions.length || finishReason === "tool-calls")) {
+      throw new Error("The agent reached its run limit before writing a final answer. The task may be incomplete.");
+    }
+    if (!round.executions.length || !resumeEmbedded) break;
     conversation = [
       ...conversation,
       {
@@ -1398,8 +1387,8 @@ export async function consumeAiStream(
     const suffix = finishReason ? ` (finish reason: ${finishReason})` : "";
     throw new Error(`Provider returned no text output${suffix}.`);
   }
-  if (!textProduced && toolsProduced) {
-    context.onText("The provider finished its tool work.");
+  if (toolsProduced && (!finalStepProducedText || finishReason === "tool-calls")) {
+    throw new Error("The provider stopped after tool calls without writing a final answer. The task may be incomplete.");
   }
   return usage;
 }

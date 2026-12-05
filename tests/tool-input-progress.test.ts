@@ -3,6 +3,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { AI_SDK_TURN_STEP_CEILING } from "../server/agents/agent-efficiency";
+import { createAiUsageAccumulator } from "../server/providers/ai-usage-accumulator";
 import { createToolInputProgress, type ToolInputPart } from "../shared/contracts/tool-input-progress";
 import { classifyToolKind, innerToolName, todosFromToolPayload } from "../shared/contracts/tool-call-display";
 
@@ -60,9 +62,10 @@ test("actual AI SDK consumer uses fullStream identities and preserves todo/resul
     { type: "tool-call", toolCallId: "read", toolName: "read_file", input: { path: "/tmp/a" } },
     { type: "tool-result", toolCallId: "todo", toolName: "write_todos", output: "ok" },
     { type: "tool-error", toolCallId: "read", toolName: "read_file", error: new Error("denied") },
+    { type: "text-delta", text: "One fixture could not be read." },
   ];
   await vm.runInNewContext(js, {
-    exports: {}, DEFAULT_PROVIDER_STEPS: 50, createToolInputProgress,
+    exports: {}, AI_SDK_TURN_STEP_CEILING, createAiUsageAccumulator, createToolInputProgress,
     LoopGuard: class { observe() { return {}; } },
     result: { fullStream: parts, get stream() { throw new Error("must use fullStream"); }, usage: {}, steps: [] },
     context: { signal: new AbortController().signal, onTool: (t: ToolInputPart) => events.push(t), onStream: (s: unknown) => streams.push(s), onText() {} },
