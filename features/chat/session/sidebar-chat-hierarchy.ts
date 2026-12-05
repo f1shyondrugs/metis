@@ -1,4 +1,4 @@
-/** Show top-level chats, the active chat's path and its immediate children.
+/** Show top-level chats and expand only the active chat and its ancestors.
  * Child rows remain in the index for search and direct navigation. */
 export function flattenSidebarChatTree<T extends { id: string; parentChatId?: string }>(chats: T[], activeId: string | null) {
   const byId = new Map(chats.map(chat => [chat.id, chat]));
@@ -6,7 +6,8 @@ export function flattenSidebarChatTree<T extends { id: string; parentChatId?: st
   let current = activeId ?? undefined;
   while (current && !activePath.has(current)) {
     activePath.add(current);
-    current = byId.get(current)?.parentChatId;
+    const parent = byId.get(current)?.parentChatId;
+    current = parent && byId.has(parent) ? parent : undefined;
   }
   const children = new Map<string, T[]>();
   const roots: T[] = [];
@@ -23,7 +24,7 @@ export function flattenSidebarChatTree<T extends { id: string; parentChatId?: st
   function visit(chat: T, depth: number) {
     if (seen.has(chat.id)) return;
     seen.add(chat.id);
-    if (!chat.parentChatId || activePath.has(chat.id) || chat.parentChatId === activeId) {
+    if (!chat.parentChatId || activePath.has(chat.id) || activePath.has(chat.parentChatId)) {
       result.push({ chat, depth });
     }
     // The delegate API limits depth; this also caps malformed legacy relationships.

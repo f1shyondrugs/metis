@@ -282,23 +282,30 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   assert.deepEqual((await refreshed.json()).chats.map((chat: { id: string }) => chat.id), [parent.id]);
 });
 
-test("sidebar reveals only the active Chat's path and immediate child chats", async () => {
+test("sidebar keeps sibling chats visible while expanding only the active branch", async () => {
   const { flattenSidebarChatTree } = await import("../features/chat/session/sidebar-chat-hierarchy");
   const chats = [
     { id: "parent" },
     { id: "child", parentChatId: "parent" },
     { id: "sibling", parentChatId: "parent" },
     { id: "grandchild", parentChatId: "child" },
+    { id: "grandchild-peer", parentChatId: "child" },
+    { id: "sibling-child", parentChatId: "sibling" },
     { id: "other" },
     { id: "other-child", parentChatId: "other" },
     { id: "partial-child", parentChatId: "not-in-list" },
+    { id: "partial-peer", parentChatId: "not-in-list" },
   ];
-  const ids = (active: string | null) => flattenSidebarChatTree(chats, active).map(({ chat }) => chat.id);
+  const rows = (active: string | null) => flattenSidebarChatTree(chats, active);
+  const ids = (active: string | null) => rows(active).map(({ chat }) => chat.id);
   assert.deepEqual(ids(null), ["parent", "other"]);
   assert.deepEqual(ids("parent"), ["parent", "child", "sibling", "other"]);
   assert.deepEqual(ids("other"), ["parent", "other", "other-child"]);
-  assert.deepEqual(ids("child"), ["parent", "child", "grandchild", "other"]);
-  assert.deepEqual(ids("grandchild"), ["parent", "child", "grandchild", "other"]);
+  assert.deepEqual(ids("child"), ["parent", "child", "grandchild", "grandchild-peer", "sibling", "other"]);
+  assert.deepEqual(ids("sibling"), ["parent", "child", "sibling", "sibling-child", "other"]);
+  assert.deepEqual(rows("grandchild").map(({ chat, depth }) => [chat.id, depth]), [
+    ["parent", 0], ["child", 1], ["grandchild", 2], ["grandchild-peer", 2], ["sibling", 1], ["other", 0],
+  ]);
   assert.deepEqual(ids("partial-child"), ["parent", "other", "partial-child"]);
 });
 
