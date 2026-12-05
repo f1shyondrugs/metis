@@ -70,7 +70,7 @@ import {
   todosFromToolPayload,
 } from "@/shared/contracts/tool-call-display";
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
-import { AI_SDK_TURN_STEP_CEILING, LoopGuard } from "@/server/agents/agent-efficiency";
+import { LoopGuard, toolCycleSignature } from "@/server/agents/agent-efficiency";
 import { buildMcpContext, getMcpBridgeEnv, getMcpServers } from "@/server/runtime/mcp";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { mcpBridgeHttpTools, mcpBridgeTools } from "@/server/runtime/mcp-bridge";
@@ -984,7 +984,6 @@ export async function consumeAiStream(
   initiatingMessages: ModelMessage[],
   resumeEmbedded?: (
     messages: ModelMessage[],
-    remainingSteps: number,
   ) => ReturnType<typeof streamText>,
   reservedTokens = 0,
 ) {
@@ -994,7 +993,6 @@ export async function consumeAiStream(
   let finishReason = "";
   let conversation = initiatingMessages;
   let current = result;
-  let remainingSteps = AI_SDK_TURN_STEP_CEILING;
   const inputProgress = createToolInputProgress(tool => context.onTool({
     ...tool, kind: tool.kind || classifyToolKind(tool.name, tool.input, tool.result),
   }));
@@ -1011,7 +1009,6 @@ export async function consumeAiStream(
     let pendingText = "";
     let visibleText = "";
     const rawToolMarkup: string[] = [];
-    const roundSignatures: string[] = [];
     let nativeTools = false;
 
     const emitText = (value: string) => {
@@ -1138,7 +1135,6 @@ export async function consumeAiStream(
             "input" in part && part.input !== undefined
               ? JSON.stringify(part.input)
               : undefined;
-          roundSignatures.push(`${name}:${input || ""}`.slice(0, 800));
           const parsedInput = input ? parseToolInput(input) : {};
           const displayName = innerToolName(name, parsedInput);
           const todos = todosFromToolPayload(input);
@@ -1175,9 +1171,6 @@ export async function consumeAiStream(
               : "result" in part && part.result !== undefined
                 ? JSON.stringify(part.result)
                 : undefined;
-          roundSignatures.push(
-            `${String(part.toolName)}:${resultText || ""}`.slice(0, 800),
-          );
           const displayName = innerToolName(
             part.toolName,
             undefined,
@@ -1305,23 +1298,17 @@ export async function consumeAiStream(
     if (providerError) throw providerErrorWithCause(providerError, providerErrorCause);
     accumulator.add(roundUsage);
     void rawText;
-    const steps = await Promise.resolve(streamResult.steps)
-      .then((value) => value)
-      .catch(() => []);
-    return {
-      executions,
-      nativeTools,
-      visibleText,
-      signature: roundSignatures.sort().join("|"),
-      stepCount: Math.max(1, steps.length),
-    };
+    return { executions, visibleText };
   };
 
-  while (remainingSteps > 0) {
+  for (;;) {
     const round = await consumeRound(current);
-    remainingSteps -= round.stepCount;
+    if (context.signal?.aborted) throw context.signal.reason;
+    if (!round.executions.length || !resumeEmbedded) break;
     const loop = loopGuard.observe({
-      signature: round.signature,
+      signature: toolCycleSignature(round.executions.map(execution => [
+        execution.name, execution.args, execution.result,
+      ] as const)),
       progressed: Boolean(round.visibleText.trim() || round.executions.length),
       failed: false,
     });
@@ -1330,11 +1317,6 @@ export async function consumeAiStream(
         `Provider agent loop stopped: ${loop.reason || "no progress"}.`,
       );
     }
-    if (context.signal?.aborted) throw context.signal.reason;
-    if (remainingSteps <= 0 && (round.executions.length || finishReason === "tool-calls")) {
-      throw new Error("The agent reached its run limit before writing a final answer. The task may be incomplete.");
-    }
-    if (!round.executions.length || !resumeEmbedded) break;
     conversation = [
       ...conversation,
       {
@@ -1380,7 +1362,7 @@ export async function consumeAiStream(
       lastMeasuredInputTokens(context.chat),
       reservedTokens,
     );
-    current = resumeEmbedded(compactedConversation, remainingSteps);
+    current = resumeEmbedded(compactedConversation);
   }
 
   if (!textProduced && !toolsProduced) {

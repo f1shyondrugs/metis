@@ -1,6 +1,34 @@
-// Resource ceiling for one AI SDK turn, independent of the prompt or model.
-// Matches the highest effective ceiling formerly used by the task router.
-export const AI_SDK_TURN_STEP_CEILING = 24;
+import { createHash } from "node:crypto";
+import type { StepResult, ToolSet } from "ai";
+
+export function toolCycleSignature(calls: Iterable<readonly [string, unknown, unknown]>): string {
+  const serialized = Array.from(calls, call => JSON.stringify(call)).sort();
+  return createHash("sha256").update(JSON.stringify(serialized)).digest("hex");
+}
+
+// A progressing run may use any number of steps. A consecutive replay of the
+// same inputs and unchanged outputs is a loop, not progress.
+export function createAiSdkStepGuard() {
+  let lastSignature: string | undefined;
+  let consecutive = 0;
+  return (steps: readonly StepResult<ToolSet>[]) => {
+    const prior = steps.at(-1);
+    if (!prior?.toolCalls.length) {
+      lastSignature = undefined;
+      consecutive = 0;
+      return;
+    }
+    const outputs = new Map(prior.toolResults.map(result => [result.toolCallId, result.output]));
+    const signature = toolCycleSignature(prior.toolCalls.map(call => [
+      call.toolName, call.input, outputs.get(call.toolCallId),
+    ] as const));
+    consecutive = signature === lastSignature ? consecutive + 1 : 1;
+    lastSignature = signature;
+    if (consecutive >= 3) {
+      throw new Error("Provider agent loop stopped: repeated_tool_call.");
+    }
+  };
+}
 
 export type LoopObservation = {
   signature: string;

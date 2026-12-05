@@ -7,7 +7,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { stepCountIs, streamText, type ModelMessage, type ToolSet } from "ai";
+import { streamText, type ModelMessage, type ToolSet } from "ai";
 import { createOAuthProvider, ensureAntigravityProjectId, type OAuthProviderKey } from "@/server/providers/oauth";
 import { updateProviderConnection } from "@/server/providers/provider-connections";
 import {
@@ -25,7 +25,7 @@ import {
   stripProviderReasoning,
   type ProviderContext,
 } from "./provider-support";
-import { AI_SDK_TURN_STEP_CEILING } from "@/server/agents/agent-efficiency";
+import { createAiSdkStepGuard } from "@/server/agents/agent-efficiency";
 import { unsupported, type ProviderAdapterShape, type ProviderResult } from "./contract";
 import { contextModeOf, estimateContextTokens } from "@/shared/model-picker/context-window";
 
@@ -49,7 +49,8 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
     context.onCompaction,
     reservedTokens,
   );
-  const stream = (nextMessages: ModelMessage[], remainingSteps: number) =>
+  const guardStep = createAiSdkStepGuard();
+  const stream = (nextMessages: ModelMessage[]) =>
     streamText({
       maxRetries: 0,
       model: aiModel(
@@ -65,16 +66,17 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
         effectiveModelParams(context.chat, context.job),
       ),
       providerOptions: providerOptionsFor(context),
-      prepareStep: async ({ messages }) => {
+      prepareStep: async ({ messages, steps }) => {
         await waitForJobUserInput(context.job.id, context.job.userId, context.signal);
+        guardStep(steps);
         return { messages: stripProviderReasoning(messages) };
       },
       abortSignal: context.signal,
-      stopWhen: stepCountIs(remainingSteps),
+      stopWhen: () => false,
     });
   return {
     usage: await consumeAiStream(
-      stream(messages, AI_SDK_TURN_STEP_CEILING),
+      stream(messages),
       context,
       tools,
       messages,
@@ -158,7 +160,8 @@ async function runOAuthAiSdk(
       context.onCompaction,
       reservedTokens,
     );
-    const stream = (nextMessages: ModelMessage[], remainingSteps: number) =>
+    const guardStep = createAiSdkStepGuard();
+    const stream = (nextMessages: ModelMessage[]) =>
       streamText({
         maxRetries: 0,
         model: provider.languageModel(oauthModelId),
@@ -170,15 +173,16 @@ async function runOAuthAiSdk(
           effectiveModelParams(context.chat, context.job),
         ),
         providerOptions: providerOptionsFor(context),
-        stopWhen: stepCountIs(remainingSteps),
-        prepareStep: async ({ messages }) => {
+        stopWhen: () => false,
+        prepareStep: async ({ messages, steps }) => {
           await waitForJobUserInput(context.job.id, context.job.userId, context.signal);
+          guardStep(steps);
           return { messages: stripProviderReasoning(messages) };
         },
         abortSignal: context.signal,
       });
     const usage = await consumeAiStream(
-      stream(messages, AI_SDK_TURN_STEP_CEILING),
+      stream(messages),
       context,
       oauthTools,
       messages,

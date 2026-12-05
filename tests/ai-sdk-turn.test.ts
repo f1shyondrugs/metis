@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { stepCountIs, streamText, tool } from "ai";
+import { streamText, tool } from "ai";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import ts from "typescript";
 import { z } from "zod";
-import { AI_SDK_TURN_STEP_CEILING } from "../server/agents/agent-efficiency";
+import { createAiSdkStepGuard } from "../server/agents/agent-efficiency";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
 
 // Exercise the production adapter's actual closure and AI SDK stream. Only
@@ -19,7 +19,7 @@ const adapterSource = ts.transpileModule(fn.getText(source) + "\nrunAiSdk;", {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-type FixtureMode = "normal" | "ceiling" | "empty" | "preamble" | "abort";
+type FixtureMode = "normal" | "stuck" | "changing" | "empty" | "preamble" | "abort";
 type ModelStream = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>["stream"];
 type ModelPart = ModelStream extends ReadableStream<infer T> ? T : never;
 const usage = {
@@ -27,7 +27,7 @@ const usage = {
   outputTokens: { total: 2, text: 2, reasoning: 0 },
 };
 
-async function fixture(message: string, mode: FixtureMode, toolSteps = 7) {
+async function fixture(message: string, mode: FixtureMode, toolSteps = 7, embedded = false) {
   const { consumeAiStream } = await import("../server/providers/adapters/provider-support");
   const abort = new AbortController();
   const texts: string[] = [];
@@ -38,19 +38,28 @@ async function fixture(message: string, mode: FixtureMode, toolSteps = 7) {
     doStream: async options => {
       const current = ++round;
       if (current > 1) {
-        assert.match(JSON.stringify(options.prompt.at(-1)), new RegExp(`fixture-result-${current - 1}`));
+        assert.match(JSON.stringify(options.prompt.at(-1)), new RegExp(`fixture-result-${mode === "stuck" ? 1 : current - 1}`));
       }
-      const callsTool = mode === "ceiling" || current <= toolSteps;
+      const callsTool = mode === "stuck" || current <= toolSteps;
       const chunks: ModelPart[] = [{ type: "stream-start", warnings: [] }];
       if (callsTool) {
         if (mode === "preamble") {
           chunks.push({ type: "text-start", id: "preamble" }, { type: "text-delta", id: "preamble", delta: "Reading the fixture…" }, { type: "text-end", id: "preamble" });
         }
-        chunks.push({ type: "tool-call", toolCallId: `fixture-${current}`, toolName: "read_fixture", input: JSON.stringify({ step: current }) });
+        const input = { step: mode === "stuck" || mode === "changing" ? 1 : current };
+        if (embedded) {
+          chunks.push(
+            { type: "text-start", id: "markup" },
+            { type: "text-delta", id: "markup", delta: `<tool_call>${JSON.stringify({ name: "read_fixture", arguments: input })}</tool_call>` },
+            { type: "text-end", id: "markup" },
+          );
+        } else {
+          chunks.push({ type: "tool-call", toolCallId: `fixture-${current}`, toolName: "read_fixture", input: JSON.stringify(input) });
+        }
       } else if (mode !== "empty" && mode !== "preamble") {
         chunks.push({ type: "text-start", id: "final" }, { type: "text-delta", id: "final", delta: "All fixture results read." }, { type: "text-end", id: "final" });
       }
-      const finish = callsTool ? "tool-calls" : "stop";
+      const finish = callsTool && !embedded ? "tool-calls" : "stop";
       chunks.push({ type: "finish", finishReason: { unified: finish, raw: finish }, usage });
       return { stream: simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null }) };
     },
@@ -61,11 +70,11 @@ async function fixture(message: string, mode: FixtureMode, toolSteps = 7) {
     execute: async ({ step }) => {
       completed.push(step);
       if (mode === "abort") abort.abort(new Error("Fixture cancelled"));
-      return `fixture-result-${step}`;
+      return `fixture-result-${mode === "changing" ? completed.length : step}`;
     },
   });
   const run = vm.runInNewContext(adapterSource, {
-    exports: {}, AI_SDK_TURN_STEP_CEILING, stepCountIs, streamText, consumeAiStream,
+    exports: {}, createAiSdkStepGuard, streamText, consumeAiStream,
     agentToolsFor: () => ({ read_fixture: readFixture }),
     aiModel: () => model,
     modelMessages: () => [{ role: "user", content: message }],
@@ -113,13 +122,24 @@ test("a reply without tools still needs only one model request", async () => {
   assert.equal(f.texts.join(""), "All fixture results read.");
 });
 
-test("the uniform resource ceiling preserves completed tools but does not claim success", async () => {
-  const f = await fixture("Weiter", "ceiling");
-  await assert.rejects(f.run(), /run limit before writing a final answer/);
-  assert.equal(f.model.doStreamCalls.length, AI_SDK_TURN_STEP_CEILING);
-  assert.equal(f.completed.length, AI_SDK_TURN_STEP_CEILING);
-  assert.equal(f.publishedTools.filter(event => event.status === "completed").length, AI_SDK_TURN_STEP_CEILING);
-  assert.equal(f.texts.join(""), "");
+test("progressing tool runs finish normally after thirty tool rounds", async () => {
+  for (const [mode, embedded] of [["normal", false], ["changing", false], ["normal", true]] as const) {
+    const f = await fixture("Weiter", mode, 30, embedded);
+    await f.run();
+    assert.equal(f.model.doStreamCalls.length, 31);
+    assert.equal(f.publishedTools.filter(event => event.status === "completed").length, 30);
+    assert.equal(f.texts.join(""), "All fixture results read.");
+  }
+});
+
+test("repeated identical inputs and unchanged outputs stop as a loop, not a success", async () => {
+  for (const embedded of [false, true]) {
+    const f = await fixture("Read the fixture", "stuck", 0, embedded);
+    await assert.rejects(f.run(), /repeated_tool_call/);
+    assert.equal(f.model.doStreamCalls.length, 3);
+    assert.deepEqual(f.completed, [1, 1, 1]);
+    assert.equal(f.texts.join(""), "");
+  }
 });
 
 test("a provider stopping after a tool without a final answer marks the turn incomplete, even with a preamble", async () => {
