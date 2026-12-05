@@ -3,6 +3,7 @@ import test from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { boundedSearchResults } from "../features/app-shell/palette-search";
@@ -10,6 +11,9 @@ const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-search-"));
 process.env.CHAT_DATA_DIR = root;
 process.env.CHAT_DB_PATH = path.join(root, "chat.sqlite");
 process.env.AGENT_CWD = root;
+// The install directory can remain on an older checkout while a newer slot serves requests.
+process.env.AI_CHAT_INSTALL_DIR = path.join(root, "legacy-install-without-search-worker");
+process.env.AI_CHAT_SERVER_SOURCE_DIR = fileURLToPath(new URL("../", import.meta.url));
 const modules = Promise.all([import("../server/db/sqlite"), import("../server/db/db-store"), import("../server/chats/chat-search"), import("../app/api/chats/search/route")]);
 const stamp = "2026-01-01T00:00:00.000Z";
 test.after(() => rmSync(root, { recursive: true, force: true }));

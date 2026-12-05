@@ -46,7 +46,8 @@ export function searchOffThread(query: string, ownerId?: string, limit = 30, rel
     if (pool.idle)
         clearTimeout(pool.idle);
     if (!pool.worker) {
-        const worker = pool.worker = new Worker(path.join(process.env.AI_CHAT_INSTALL_DIR || process.cwd(), "server/chats/chat-search-worker.mjs"), {
+        const sourceDir = process.env.AI_CHAT_SERVER_SOURCE_DIR || process.env.AI_CHAT_INSTALL_DIR || process.cwd();
+        const worker = pool.worker = new Worker(path.join(sourceDir, "server/chats/chat-search-worker.mjs"), {
             workerData: { databasePath }, resourceLimits: { maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 16 },
         });
         const failed = (error: Error) => {
