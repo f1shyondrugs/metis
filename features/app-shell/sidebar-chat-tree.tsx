@@ -221,7 +221,13 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
                       Create automation
                     </DropdownMenuItem>
                   )}
-                  {c.id === activeChatId && activeChatIncognito ? null : (
+                  {(c.isSubchat || c.parentChatId) && c.projectId && (
+                    <DropdownMenuItem onClick={() => void moveChatToProject(c.id, null)}>
+                      <FolderX className="size-3.5" />
+                      Remove from project
+                    </DropdownMenuItem>
+                  )}
+                  {c.isSubchat || c.parentChatId || (c.id === activeChatId && activeChatIncognito) ? null : (
                     <DropdownMenuSub>
                       <DropdownMenuSubTrigger>
                         <FolderInput className="size-3.5" />

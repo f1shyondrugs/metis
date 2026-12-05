@@ -51,20 +51,20 @@ export async function collectReferences(input: {ownerId:string; query:string; ki
     }
   };
 
-  const chatEntries = (["file","chat","canvas","plan","browser","terminal"] as const).some(includes) ? listChatsForUser(ownerId) : [];
+  const chatEntries = (["file","chat","canvas","plan","browser","terminal"] as const).some(includes) ? listChatsForUser(ownerId, { withSubchatStatus: includes("chat") }) : [];
   for(const entry of chatEntries)projectForChat.set(entry.id,entry.projectId);
   chatEntries.sort((a,b)=>Number(b.id===currentChatId)-Number(a.id===currentChatId));
   for (const entry of chatEntries) {
     check();
     await new Promise<void>(resolve=>setImmediate(resolve));
     if (kind === "chat") {
-      push({ kind: "chat", id: entry.id, label: entry.title || "Untitled chat", detail: entry.keywords?.join(" · "), chatId: entry.id, isCurrentChat: entry.id === currentChatId });
+      if (!entry.isSubchat) push({ kind: "chat", id: entry.id, label: entry.title || "Untitled chat", detail: entry.keywords?.join(" · "), chatId: entry.id, isCurrentChat: entry.id === currentChatId });
       continue;
     }
     const projection = indexedChatMetadata(getDatabase(),entry,ownerId,schedule);
     indexing=projection.indexing||indexing;
     const chat=projection.chat;
-    push({
+    if (!entry.isSubchat) push({
       kind: "chat",
       id: chat.id,
       label: chat.title || "Untitled chat",

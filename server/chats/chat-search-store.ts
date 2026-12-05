@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { hasMetisSubchatOriginSql } from "@/server/db/subchat-provenance";
 import type { Chat, ChatMessage } from "@/server/db/store";
 // Plain text only: tool results and nested agents stay in the canonical history.
 // Trigrams retain literal substring searches (including punctuation and Unicode).
@@ -63,7 +64,8 @@ export function searchSnippet(text: string, query: string) {
 }
 // Project membership takes precedence over creator ownership, including revocation.
 export const SEARCH_CHAT_ACCESS = `
- c.incognito=0 AND COALESCE(c.automation_run_id,'')='' AND (
+ c.incognito=0 AND COALESCE(c.automation_run_id,'')=''
+ AND NOT ${hasMetisSubchatOriginSql("c")} AND (
   ? IS NULL OR CASE WHEN p.id IS NOT NULL THEN
    p.owner_id=? OR EXISTS(SELECT 1 FROM project_members a WHERE a.project_id=p.id AND a.user_id=?)
   ELSE c.owner_id=? END

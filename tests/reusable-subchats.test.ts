@@ -282,6 +282,66 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   assert.deepEqual((await refreshed.json()).chats.map((chat: { id: string }) => chat.id), [parent.id]);
 });
 
+test("delegated Sub-chats cannot be assigned to projects and are not ordinary search results", async () => {
+  const [chats, jobs, auth, details, index, search, references, projects, moves] = await Promise.all([
+    import("../server/db/db-store"), import("../server/db/db-jobs"), import("../server/auth/auth"),
+    import("../app/api/chats/[id]/route"), import("../app/api/chats/route"),
+    import("../app/api/chats/search/route"), import("../app/api/references/route"),
+    import("../server/projects/projects"), import("../server/chats/chat-projects"),
+  ]);
+  const owner = auth.createUser("subchat-visibility-owner", "synthetic-password");
+  const headers = {
+    cookie: "ai_chat_auth=" + auth.authenticateUser(owner.username, "synthetic-password")!.token,
+    "Content-Type": "application/json",
+  };
+  const get = (path: string) => new Request("http://fixture" + path, { headers });
+  const project = projects.createProject({ ownerId: owner.id, name: "Sub-chat parent project" });
+  const parent = chats.createChat("Parent", undefined, owner.id, undefined, { projectId: project.id });
+  const ordinary = chats.createChat("ScopedNeedle ordinary", undefined, owner.id);
+  const child = chats.createChat("ScopedNeedle delegated", undefined, owner.id);
+  chats.appendMessage(ordinary.id, { role: "user", content: "InlineNeedle" }, owner.id);
+  chats.appendMessage(child.id, { role: "user", content: "InlineNeedle" }, owner.id);
+  const job = jobs.enqueueJob({ chatId: child.id, userId: owner.id, message: "Initial assignment",
+    parentChatId: parent.id, parentJobId: "visibility-parent-job", subagentDedupeId: "visibility-child" });
+  jobs.updateJob(job.id, { status: "completed" }, { control: true });
+
+  const side = await index.GET(get("/api/chats?sidebar=true&projectId=" + project.id));
+  const rows = (await side.json()).chats;
+  assert.equal(side.status, 200);
+  assert.deepEqual(rows.map((row: { id: string }) => row.id), [parent.id, child.id]);
+  assert.equal(rows[1].parentChatId, parent.id);
+  assert.equal(rows[1].isSubchat, true);
+  assert.equal(rows[1].projectId, undefined);
+
+  const params = { params: Promise.resolve({ id: child.id }) };
+  const url = "http://fixture/api/chats/" + child.id;
+  const move = await details.PATCH(new Request(url, { method: "PATCH", headers,
+    body: JSON.stringify({ projectId: project.id }) }), params);
+  assert.equal(move.status, 400);
+  assert.equal((await move.json()).error, "Sub-chats cannot be assigned to projects.");
+  assert.throws(() => moves.moveChatToProject(child.id, project.id, owner.id), /Sub-chats cannot be assigned/);
+  assert.equal(moves.moveChatToProject(ordinary.id, project.id, owner.id).projectId, project.id);
+  assert.equal(chats.getChatMetadata(child.id, owner.id)?.projectId, undefined);
+
+  for (const q of ["ScopedNeedle", "InlineNeedle"]) {
+    const global = await search.GET(get("/api/chats/search?group=chat&related=1&q=" + q));
+    assert.equal(global.status, 200);
+    assert.deepEqual((await global.json()).results.map((hit: { chatId: string }) => hit.chatId), [ordinary.id]);
+    assert.deepEqual((await chats.searchChatsForUser(q, owner.id)).map(hit => hit.chatId), [ordinary.id]);
+    for (const kind of ["&kind=chat", ""]) {
+      const mentions = await references.GET(get("/api/references?chatId=" + parent.id + "&q=" + q + kind));
+      assert.equal(mentions.status, 200);
+      assert.deepEqual((await mentions.json()).results.filter((hit: {kind: string}) => hit.kind === "chat")
+        .map((hit: { chatId: string }) => hit.chatId), [ordinary.id]);
+    }
+  }
+
+  assert.equal(chats.deleteChat(parent.id, owner.id), true);
+  assert.equal((await details.GET(get("/api/chats/" + child.id), params)).status, 200);
+  assert.deepEqual((await chats.searchChatsForUser("ScopedNeedle", owner.id)).map(hit => hit.chatId), [ordinary.id]);
+  assert.throws(() => moves.moveChatToProject(child.id, project.id, owner.id), /Sub-chats cannot be assigned/);
+});
+
 test("sidebar keeps sibling chats visible while expanding only the active branch", async () => {
   const { flattenSidebarChatTree } = await import("../features/chat/session/sidebar-chat-hierarchy");
   const chats = [

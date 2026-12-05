@@ -3,6 +3,7 @@ import { getChatActivity, recordMessageActivity, recordAttentionActivity, acknow
 import { projectModelOverride } from "@/server/projects/project-model-server";
 import { normalizeComposerDraftReferences, retainComposerDraftReferences } from "@/shared/references/composer-references";
 import { canDrainArchivedSubchat, ownedSubchatParentSql, recordNormalSubchatUserTurn } from "@/server/db/db-subchat-inbox";
+import { hasMetisSubchatOriginSql } from "@/server/db/subchat-provenance";
 import { isChatWaitingForUser } from "@/server/agents/user-input-resume";
 import { randomUUID } from "node:crypto";
 import { CHAT_LIST_MAX_PAGE_SIZE, type ChatListCursor } from "@/features/chat/session/chat-list-pagination";
@@ -324,7 +325,7 @@ export function getChatNotePins(chatId: string, userId?: string): Pick<ChatSessi
 
 export function listChatsForUser(
   ownerId?: string,
-  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string; sidebar?: boolean; chatIds?: string[] } = {},
+  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string; sidebar?: boolean; chatIds?: string[]; withSubchatStatus?: boolean } = {},
 ): ChatIndexEntry[] {
   // Expiry deletion runs in the background worker; sidebar reads never wait for a writer.
   const db = getDatabase();
@@ -378,6 +379,7 @@ export function listChatsForUser(
                 automation_run_id AS automationRunId, incognito, project_id AS projectId,
                 agent_title_locked AS agentTitleLocked
                 ${options.sidebar && ownerId ? `, ${ownedSubchatParentSql} AS parentChatId` : ""}
+                ${options.sidebar || options.withSubchatStatus ? `, ${hasMetisSubchatOriginSql("chat_list")} AS isSubchat` : ""}
          FROM chat_list
          WHERE ${conditions.join(" AND ")}
          ORDER BY pinned DESC, COALESCE(last_message_sent, created_at) DESC, id DESC
@@ -397,6 +399,7 @@ export function listChatsForUser(
         ownerId: typeof item.ownerId === "string" ? item.ownerId : undefined,
         title: typeof item.title === "string" ? item.title : "New chat",
         ...(ownerId === item.ownerId && typeof item.parentChatId === "string" ? { parentChatId: item.parentChatId } : {}),
+        ...(item.isSubchat ? { isSubchat: true } : {}),
         queuedMessageCount: Number(item.queuedMessageCount) || 0,
         activityRevision: Number(item.activityRevision) || 0,
         readRevision: Number(item.readRevision) || 0,

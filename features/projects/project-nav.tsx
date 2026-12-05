@@ -44,6 +44,7 @@ export type SidebarChat = ChatAttention & {
  id: string;
  title: string;
  parentChatId?: string;
+ isSubchat?: boolean;
  projectId?: string;
  pinned?: boolean;
  archived?: boolean;
@@ -294,8 +295,11 @@ export function ProjectNav({
         data-chat-depth={depth}
         className={depth ? "relative min-w-0" : undefined}
         style={depth ? { marginInlineStart: `${Math.min(depth, 4) * 0.875}rem` } : undefined}
-        draggable={!chat.incognito}
-        onDragStart={() => { if (!chat.incognito) setDraggingId(chat.id); }}
+        draggable={!chat.incognito && !chat.isSubchat && !chat.parentChatId}
+        onDragStart={(event) => {
+         if (chat.incognito || chat.isSubchat || chat.parentChatId) { event.preventDefault(); return; }
+         setDraggingId(chat.id);
+        }}
         onDragEnd={() => setDraggingId(null)}
        >
         {depth > 0 && <span aria-hidden="true" className="pointer-events-none absolute -left-2 top-1/2 w-2 border-t border-border/60" />}

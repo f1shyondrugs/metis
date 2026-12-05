@@ -114,6 +114,7 @@ export type PersistedQueuedMessage = QueuePayloadItem<ReferenceItem, MsgAttachme
 
 export type ChatIndexEntry = {
   parentChatId?: string;
+  isSubchat?: boolean;
   queuedMessageCount?: number;
   id: string;
   title: string;

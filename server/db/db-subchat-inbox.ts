@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getDatabase } from "@/server/db/sqlite";
+import { hasMetisSubchatOriginSql, METIS_SUBCHAT_JOB_SQL } from "@/server/db/subchat-provenance";
 
 export type SubchatMessageEvent = {
   ownerId: string;
@@ -15,11 +16,14 @@ export const ownedSubchatParentSql = `(SELECT p.id
   WHERE j.chat_id = chat_list.id AND j.user_id = chat_list.owner_id
     AND p.owner_id = chat_list.owner_id AND p.id <> chat_list.id
     AND p.incognito = 0 AND chat_list.incognito = 0
-    AND json_type(j.data, '$.parentJobId') = 'text'
-    AND json_type(j.data, '$.subagentDedupeId') = 'text'
-    AND coalesce(json_extract(j.data, '$.incognito'), 0) = 0
+    AND ${METIS_SUBCHAT_JOB_SQL}
     AND NOT EXISTS (SELECT 1 FROM deleted_chats WHERE id = p.id)
   ORDER BY j.rowid LIMIT 1)`;
+
+export function isMetisSubchat(chatId: string) {
+  return Boolean(getDatabase().prepare(`SELECT 1 FROM chat_list
+    WHERE id = ? AND ${hasMetisSubchatOriginSql("chat_list")}`).get(chatId));
+}
 
 /** Descendants of already authorized sidebar rows; private children stay private. */
 export function listOwnedSubchatChildIds(ownerId: string, parentIds: string[], projectId?: string) {

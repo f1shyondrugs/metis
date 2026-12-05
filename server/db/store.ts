@@ -542,6 +542,7 @@ export type Chat = {
 export type ChatIndexEntry = {
   /** Private sidebar relationship, derived from persisted delegation. */
   parentChatId?: string;
+  isSubchat?: boolean;
   queuedMessageCount?: number;
   id: string;
   ownerId?: string;

@@ -1,3 +1,4 @@
+import { isMetisSubchat } from "@/server/db/db-subchat-inbox";
 import { getChatMetadata, updateChat } from "@/server/db/db-store";
 import { projectIsShared, projectRole } from "@/server/projects/project-access";
 import { getProject, listProjects } from "@/server/projects/projects";
@@ -21,6 +22,9 @@ export function validateChatProjectMove(chatId: string, projectId: string | null
   const chat = getChatMetadata(chatId, userId);
   if (!chat) throw new ChatProjectError("Chat not found", 404);
   if (chat.incognito) throw new ChatProjectError("Private chats cannot be moved to projects.");
+  if (projectId !== null && isMetisSubchat(chatId)) {
+    throw new ChatProjectError("Sub-chats cannot be assigned to projects.");
+  }
   const teamAgent = getProjectAgentForChat(chatId, userId);
   if (teamAgent && projectId !== teamAgent.projectId) {
     throw new ChatProjectError("Agent chats remain in their project.");
