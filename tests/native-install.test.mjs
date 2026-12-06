@@ -11,8 +11,9 @@ import * as tar from "tar";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tag = "v9.8.7";
 
-for (const mode of ["missing", "corrupt", "verified", "existing", "migration"]) {
-  test("release installer transport: " + mode, { skip: process.platform === "win32" || (mode === "migration" && process.platform !== "linux") }, async () => {
+for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "migration-resume", "migration-conflict", "migration-dry-run", "managed-v2"]) {
+  const hasService = mode.startsWith("migration") || mode === "managed-v2";
+  test("release installer transport: " + mode, { skip: process.platform === "win32" || (hasService && process.platform !== "linux") }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "metis-installer-test-"));
     try {
       const bin = path.join(tmp, "bin"), dest = path.join(tmp, "install");
@@ -26,14 +27,13 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration"]) 
       const archive = path.join(tmp, "fixture.tar.gz");
       await tar.c({ cwd: tmp, gzip: true, file: archive }, ["payload"]);
       const digest = mode === "corrupt" ? "0".repeat(64) : createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
-      if (mode === "existing") {
-        fs.mkdirSync(dest);
+      if (mode === "existing" || hasService) fs.mkdirSync(dest);
+      if (mode === "existing" || mode === "migration-resume" || mode === "managed-v2") {
         put(path.join(dest, ".metis-release.json"), '{"schemaVersion":1,"active":"v1.0.0-old"}', false);
       }
-      if (mode === "migration") {
-        fs.mkdirSync(dest);
-        put(path.join(dest, ".metis-ai-install.json"), '{}', false);
-      }
+      if (hasService) put(path.join(dest, ".metis-ai-install.json"), '{}', false);
+      if (mode === "migration-resume" || mode === "managed-v2") fs.mkdirSync(path.join(dest, ".metis-v1-bridge"));
+      if (mode === "managed-v2") put(path.join(dest, ".metis-package-updates-v1"), "1\n", false);
       put(path.join(bin, "curl"), [
         '#!/bin/sh',
         'for arg in "$@"; do case "$arg" in',
@@ -48,7 +48,7 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration"]) 
       }
       put(path.join(bin, "systemctl"), [
         '#!/bin/sh',
-        'if [ "$TEST_MODE" = migration ]; then case "$1" in',
+        'if [ "$TEST_HAS_SERVICE" = yes ]; then case "$1" in',
         'cat) exit 0;; is-active) echo active; exit 0;; show) echo "$TEST_INSTALL"; exit 0;;',
         'esac; fi',
         '[ "$1" = cat ] && exit 1',
@@ -57,18 +57,36 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration"]) 
       put(path.join(bin, "launchctl"), '#!/bin/sh\n[ "$1" = print ] && exit 1\necho forbidden-service >>"$TEST_TRACE"\nexit 99\n');
       // Fixtures abort at or before bootstrap; no service can be registered.
       const script = path.join(root, process.platform === "darwin" ? "install/macos.sh" : "install/linux.sh");
-      const result = spawnSync("bash", [script, "--non-interactive", "--install-dir", dest, "--service-name", "metis-native-install-fixture",
-        "--version", tag, ...(mode === "migration" ? ["--migrate-v1"] : ["--port", "49631", "--mcp-port", "49632", "--deny-root-agents"])], {
+      const args = hasService ? [] : ["--non-interactive", "--install-dir", dest, "--service-name", "metis-native-install-fixture",
+        "--version", tag, "--port", "49631", "--mcp-port", "49632", "--deny-root-agents"];
+      if (mode === "migration-conflict") args.push("--install-dir", path.join(tmp, "different"));
+      if (mode === "migration-dry-run") args.push("--dry-run");
+      // The migration and recovery cases deliberately invoke the installer with no arguments.
+      const result = spawnSync("bash", [script, ...args], {
         env: { ...process.env, HOME: tmp, PATH: bin + path.delimiter + process.env.PATH, METIS_AI_REPO_URL: "https://github.com/example/metis.git",
+          METIS_AI_INSTALL_DIR: "", TEST_HAS_SERVICE: hasService ? "yes" : "no",
           TEST_MODE: mode, TEST_TAG: tag, TEST_TRACE: trace, TEST_ARCHIVE: archive, TEST_DIGEST: digest, TEST_INSTALL: dest }, encoding: "utf8", timeout: 15000,
       });
       assert.ifError(result.error);
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, {missing: /No checksum/, corrupt: /SHA256 mismatch/, verified: /VERIFIED_PAYLOAD_REACHED.*native-install-bootstrap\.mjs/, existing: /already installed/, migration: /VERIFIED_PAYLOAD_REACHED.*migrate-native-v1-linux\.mjs.*--install-dir.*--archive/}[mode]);
+      if (mode === "migration-dry-run") {
+        assert.equal(result.status, 0);
+        assert.match(result.stdout, /Dry run: V1 migration for metis-ai.service/);
+        assert.ok(result.stdout.includes(dest));
+      } else {
+        const migration = /VERIFIED_PAYLOAD_REACHED.*migrate-native-v1-linux\.mjs.*--install-dir.*--archive/;
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, {
+          missing: /No checksum/, corrupt: /SHA256 mismatch/, verified: /VERIFIED_PAYLOAD_REACHED.*native-install-bootstrap\.mjs/,
+          existing: /already installed/, migration, "migration-resume": migration,
+          "migration-conflict": /specified directory is not the selected Metis service/, "managed-v2": /Use Settings > Updates/,
+        }[mode]);
+        if (mode === "migration" || mode === "migration-resume") assert.ok(result.stderr.includes("--install-dir " + dest));
+      }
       const actions = fs.existsSync(trace) ? fs.readFileSync(trace, "utf8").trim().split("\n") : [];
-      assert.deepEqual(actions, mode === "existing" ? [] : mode === "missing" ? ["sidecar"] : ["sidecar", "archive"]);
+      const noDownload = ["existing", "managed-v2", "migration-dry-run", "migration-conflict"].includes(mode);
+      assert.deepEqual(actions, noDownload ? [] : mode === "missing" ? ["sidecar"] : ["sidecar", "archive"]);
       assert.deepEqual(fs.readdirSync(tmp).filter(name => name.startsWith(".metis-download")), []);
-      assert.equal(fs.existsSync(dest), mode === "existing" || mode === "migration");
+      assert.equal(fs.existsSync(dest), mode === "existing" || hasService);
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   });
 }

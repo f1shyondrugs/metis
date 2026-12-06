@@ -12,13 +12,15 @@ Windows server updates use an on-demand Task Scheduler action so stopping the ol
 
 ## Migrate a native Linux V1 installation
 
-From a separate host terminal, stop using the V1 **Update** button and run the installer from a release that includes `--migrate-v1`. The v1.0.30 installer does **not** have this option. Use the same OS user as the registered service; if that user is not root, authorize its existing `systemctl stop/start` permissions with `sudo -v` in the same terminal first. The migration does not grant service permissions.
+From a separate host terminal, run the normal stable installer from a release that includes automatic V1 migration. No migration flag is required. The v1.0.30 installer does not include this migration. Use the same OS user as the registered service; if that user is not root, authorize its existing `systemctl stop/start` permissions with `sudo -v` in the same terminal first. The migration does not grant service permissions.
 
 ```bash
-bash metis-install.sh --migrate-v1 --install-dir /absolute/path/to/metis --service-name metis-ai
+bash metis-install.sh
 ```
 
-This path recognizes the standard Linux systemd install layouts from v1.0.25–v1.0.28. It refuses Docker, custom service launchers/drop-ins, and unsupported layouts instead of guessing. It does not update the Windows desktop app or apply to macOS/Windows server installs. For those older installations, use the matching v1.0.29 V2 bootstrap or a separate native installation and planned data migration. An old installer cannot discover this migration by itself.
+The installer uses the registered service's working directory. For a custom service name used with the standard installer, pass `--service-name NAME`. If you provide `--install-dir`, it must match that service's installation. An existing V2 install still uses **Settings → Updates**; a fresh machine still gets a fresh installation.
+
+This path recognizes the standard Linux systemd install layouts from v1.0.25–v1.0.28. It refuses Docker, custom service launchers/drop-ins, and unsupported layouts instead of guessing. It does not update the Windows desktop app or apply to macOS/Windows server installs. For those older installations, use the matching v1.0.29 V2 bootstrap or a separate native installation and planned data migration. The old V1 **Update** button runs its own local installer; use the current stable installer once to take this path.
 
 The migration verifies the package and all three existing services before stopping them. Allow a short maintenance window for the stop/start and finish active work first. Do not run this inside Metis itself, or start another installer or manual update concurrently. It keeps the existing systemd units, environment, service names, ports, data paths and V1 checkout intact. It takes a private SQLite backup at `DATA_DIR/metis-before-v1-migration.sqlite` and stores a copy of the original service launcher. It atomically selects a new package slot, checks the served version and assets, and restores the original launcher and verifies V1 again if the new start fails. If interrupted, rerun the same migration with the same release; it verifies recovery before another switch. An error that requires recovery is not success; keep the backup and consult the affected service logs. The database is never overwritten automatically.
 

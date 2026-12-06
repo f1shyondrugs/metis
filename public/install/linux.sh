@@ -185,7 +185,7 @@ Options:
   --version TAG          Install the verified prebuilt release for this tag
   --commit SHA           Checkout a master commit SHA after fetch
   --native                Install with Node.js + systemd (default)
-  --migrate-v1          Migrate an existing native V1 systemd install; requires --install-dir
+  A recognized native Linux V1 installation migrates automatically when using a stable release.
   --replace-existing     Uninstall a detected existing install (keeps data), then continue
   --non-interactive       Never read prompts; all values come from arguments/defaults
   --allow-root-agents     Permit root agents (default: true)
@@ -203,6 +203,7 @@ non_interactive=0
 dry_run=0
 migrate_v1=0
 install_dir_set=0
+[[ -z "${METIS_AI_INSTALL_DIR:-}" ]] || install_dir_set=1
 install_customizations=0
 allow_root_agents=true
 root_agents_set=0
@@ -286,7 +287,6 @@ while [[ $# -gt 0 ]]; do
     --commit) [[ $# -ge 2 ]] || die "--commit requires a value"; commit_sha="$2"; shift 2 ;;
     --native) force_native=1; shift ;;
     --docker) die "Docker installation is no longer available. Use the native installer." ;;
-    --migrate-v1) migrate_v1=1; shift ;;
     --replace-existing) replace_existing=1; shift ;;
     --non-interactive) non_interactive=1; shift ;;
     --allow-root-agents) allow_root_agents=true; root_agents_set=1; shift ;;
@@ -309,11 +309,37 @@ read_tty_line() {
   fi
 }
 
-if (( migrate_v1 )); then
-  (( install_dir_set )) || die "--migrate-v1 requires --install-dir for the existing installation."
-  if (( replace_existing || data_dir_set || root_agents_set || install_customizations )) || [[ -n "$commit_sha" ]]; then
-    die "--migrate-v1 preserves the existing configuration. Use only --install-dir, --service-name, --version and --dry-run."
+[[ "$service_name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "Service name may contain letters, numbers, underscores and hyphens."
+detect_existing_service() {
+  existing_service_state=""
+  existing_service_dir=""
+  if command -v systemctl >/dev/null 2>&1 && systemctl cat "${service_name}.service" >/dev/null 2>&1; then
+    existing_service_state="$(systemctl is-active "${service_name}.service" 2>/dev/null || true)"
+    existing_service_dir="$(systemctl show -p WorkingDirectory --value "${service_name}.service" 2>/dev/null || true)"
   fi
+}
+detect_existing_service
+
+# Only the stable installer can migrate native installations. The package's
+# migration runner rechecks the full V1 identity and runtime before stopping it.
+prebuilt=0
+if [[ -z "$commit_sha" && "$REPO_URL" == https://github.com/* ]]; then
+  prebuilt=1
+fi
+if (( prebuilt )) && [[ -n "$existing_service_dir" && -f "$existing_service_dir/.metis-ai-install.json" &&
+                         ! -e "$existing_service_dir/.metis-package-updates-v1" &&
+                         ( ! -e "$existing_service_dir/.metis-release.json" || -d "$existing_service_dir/.metis-v1-bridge" ) ]]; then
+  [[ "$existing_service_dir" == /* ]] || die "The registered service has no absolute installation directory."
+  if (( install_dir_set )); then
+    requested_install_dir="${install_dir/#\~/$HOME}"
+    [[ "$(realpath -m -- "$requested_install_dir")" == "$(realpath -e -- "$existing_service_dir")" ]] ||
+      die "The specified directory is not the selected Metis service's installation."
+  fi
+  if (( replace_existing || data_dir_set || root_agents_set || install_customizations )); then
+    die "Automatic V1 migration preserves the existing configuration. Do not combine it with replacement or configuration overrides."
+  fi
+  install_dir="$existing_service_dir"
+  migrate_v1=1
   non_interactive=1
 fi
 
@@ -415,12 +441,8 @@ else
 fi
 export METIS_AI_INSTALL_BASE="${METIS_AI_INSTALL_BASE:-https://raw.githubusercontent.com/f1shyondrugs/metis-ai/${commit_sha:-$release_version}}"
 
-existing_service_state=""
-existing_service_dir=""
-if command -v systemctl >/dev/null 2>&1 && systemctl cat "${service_name}.service" >/dev/null 2>&1; then
-  existing_service_state="$(systemctl is-active "${service_name}.service" 2>/dev/null || true)"
-  existing_service_dir="$(systemctl show -p WorkingDirectory --value "${service_name}.service" 2>/dev/null || true)"
-fi
+# Refresh after interactive setup/release lookup, before calling the package runner.
+detect_existing_service
 
 if (( dry_run )); then
   if (( migrate_v1 )); then
@@ -636,10 +658,8 @@ uninstall_detected_install() {
 
 # Stable releases are binary-only. Explicit commit/custom Git installs keep the
 # development path below; a missing package never triggers a local build.
-prebuilt=0
-if [[ -z "$commit_sha" && "$REPO_URL" == https://github.com/* ]]; then
+if (( prebuilt )); then
   [[ "$repo_slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid GitHub release repository."
-  prebuilt=1
 fi
 
 install_prebuilt_package() (
@@ -682,7 +702,6 @@ install_prebuilt_package() (
 )
 
 if (( migrate_v1 )); then
-  (( prebuilt )) || die "V1 migration requires a verified prebuilt release."
   [[ -f "$install_dir/.metis-ai-install.json" && -n "$existing_service_dir" ]] ||
     die "No registered native Metis install found for the specified directory and service name."
   [[ "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
@@ -692,11 +711,7 @@ if (( migrate_v1 )); then
 fi
 
 if [[ -e "$install_dir/.metis-release.json" ]] ||
-   { (( prebuilt )) && [[ -n "${existing_service_state:-}" || -e "$install_dir/.metis-package-updates-v1" ]]; }; then
-  if (( prebuilt )) && [[ -n "$existing_service_dir" && ! -e "$existing_service_dir/.metis-release.json" &&
-                         ! -e "$existing_service_dir/.metis-package-updates-v1" ]]; then
-    die "An existing source installation was detected. For a standard native V1 install, run the installer with --migrate-v1 --install-dir and the existing --service-name."
-  fi
+   { (( prebuilt )) && [[ -n "$existing_service_dir" || -n "$existing_service_state" || -e "$install_dir/.metis-package-updates-v1" ]]; }; then
   die "Metis is already installed. Use Settings > Updates to switch releases without reinstalling."
 fi
 

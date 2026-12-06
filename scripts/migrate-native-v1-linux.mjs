@@ -265,6 +265,10 @@ export async function migrateNativeV1({ installDir, service, tag, archive, shipp
     health: (_slot, manifest) => controller.health(port, manifest, 60),
   };
   const result = await activatePackage({ installRoot: root, dataDir: data, tag, archive, manager, record });
+  // The slot pointer is authoritative. Record the normal V2 capability too so
+  // a subsequent installer invocation does not re-download a migration package.
+  try { durableFile(path.join(root, ".metis-package-updates-v1"), "1\n", 0o600); }
+  catch { record("v2-capability-marker-not-written"); }
   return { ...result, backupPath };
 }
 

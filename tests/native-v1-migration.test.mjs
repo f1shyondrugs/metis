@@ -153,6 +153,7 @@ test("V1 migration starts the prebuilt release, keeps V1 argv and verifies the b
   for (const role of roles.slice(1)) assert.equal(fs.readFileSync(path.join(f.data, role + "-started"), "utf8"), result.active);
   f.checkFiles();
   f.checkBackup();
+  assert.equal(fs.readFileSync(path.join(f.root, ".metis-package-updates-v1"), "utf8"), "1\n");
   assert.equal(fs.readFileSync(path.join(f.root, ".metis-v1-run-service.sh"), "utf8"), original);
   assert.ok(f.events.indexOf("v1-database-backup") < f.events.indexOf("activated"));
   const count = f.events.length;
@@ -167,6 +168,7 @@ test("V1 migration verifies a real legacy restart and restores the original laun
   assert.equal(fs.readFileSync(path.join(f.root, "run-service.sh"), "utf8"), original);
   assert.equal(fs.statSync(path.join(f.root, "run-service.sh")).mode & 0o777, 0o700);
   assert.ok(!fs.existsSync(path.join(f.root, ".metis-release.json")));
+  assert.ok(!fs.existsSync(path.join(f.root, ".metis-package-updates-v1")));
   assert.ok(f.events.includes("rolled-back"));
   f.checkFiles();
   f.checkBackup();
@@ -188,6 +190,7 @@ test("an interrupted switch verifies the old V1 slot before retrying", { skip: p
   const file = path.join(f.data, "metis-package-transaction.json");
   const journal = JSON.parse(fs.readFileSync(file, "utf8"));
   fs.writeFileSync(file, JSON.stringify({ ...journal, phase: "activated" }));
+  fs.unlinkSync(path.join(f.root, ".metis-package-updates-v1"));
   f.events.length = 0;
   let legacyRecovered = false;
   const health = f.controller.health;
