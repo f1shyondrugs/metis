@@ -185,6 +185,7 @@ Options:
   --version TAG          Install the verified prebuilt release for this tag
   --commit SHA           Checkout a master commit SHA after fetch
   --native                Install with Node.js + systemd (default)
+  --migrate-v1          Migrate an existing native V1 systemd install; requires --install-dir
   --replace-existing     Uninstall a detected existing install (keeps data), then continue
   --non-interactive       Never read prompts; all values come from arguments/defaults
   --allow-root-agents     Permit root agents (default: true)
@@ -200,6 +201,9 @@ EOF
 
 non_interactive=0
 dry_run=0
+migrate_v1=0
+install_dir_set=0
+install_customizations=0
 allow_root_agents=true
 root_agents_set=0
 install_dir="$DEFAULT_DIR"
@@ -270,18 +274,19 @@ fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --install-dir) [[ $# -ge 2 ]] || die "--install-dir requires a value"; install_dir="$2"; shift 2 ;;
+    --install-dir) [[ $# -ge 2 ]] || die "--install-dir requires a value"; install_dir="$2"; install_dir_set=1; shift 2 ;;
     --data-dir) [[ $# -ge 2 ]] || die "--data-dir requires a value"; data_dir="$2"; data_dir_set=1; shift 2 ;;
-    --agent-cwd) [[ $# -ge 2 ]] || die "--agent-cwd requires a value"; agent_cwd="$2"; shift 2 ;;
-    --port) [[ $# -ge 2 ]] || die "--port requires a value"; port="$2"; shift 2 ;;
-    --host) [[ $# -ge 2 ]] || die "--host requires a value"; ai_chat_host="$2"; shift 2 ;;
-    --mcp-port) [[ $# -ge 2 ]] || die "--mcp-port requires a value"; mcp_port="$2"; shift 2 ;;
+    --agent-cwd) [[ $# -ge 2 ]] || die "--agent-cwd requires a value"; agent_cwd="$2"; install_customizations=1; shift 2 ;;
+    --port) [[ $# -ge 2 ]] || die "--port requires a value"; port="$2"; install_customizations=1; shift 2 ;;
+    --host) [[ $# -ge 2 ]] || die "--host requires a value"; ai_chat_host="$2"; install_customizations=1; shift 2 ;;
+    --mcp-port) [[ $# -ge 2 ]] || die "--mcp-port requires a value"; mcp_port="$2"; install_customizations=1; shift 2 ;;
              --service-name) [[ $# -ge 2 ]] || die "--service-name requires a value"; service_name="$2"; shift 2 ;;
-    --public-url) [[ $# -ge 2 ]] || die "--public-url requires a value"; public_url="$2"; shift 2 ;;
+    --public-url) [[ $# -ge 2 ]] || die "--public-url requires a value"; public_url="$2"; install_customizations=1; shift 2 ;;
     --version) [[ $# -ge 2 ]] || die "--version requires a value"; release_version="$2"; shift 2 ;;
     --commit) [[ $# -ge 2 ]] || die "--commit requires a value"; commit_sha="$2"; shift 2 ;;
     --native) force_native=1; shift ;;
     --docker) die "Docker installation is no longer available. Use the native installer." ;;
+    --migrate-v1) migrate_v1=1; shift ;;
     --replace-existing) replace_existing=1; shift ;;
     --non-interactive) non_interactive=1; shift ;;
     --allow-root-agents) allow_root_agents=true; root_agents_set=1; shift ;;
@@ -303,6 +308,14 @@ read_tty_line() {
     REPLY=""
   fi
 }
+
+if (( migrate_v1 )); then
+  (( install_dir_set )) || die "--migrate-v1 requires --install-dir for the existing installation."
+  if (( replace_existing || data_dir_set || root_agents_set || install_customizations )) || [[ -n "$commit_sha" ]]; then
+    die "--migrate-v1 preserves the existing configuration. Use only --install-dir, --service-name, --version and --dry-run."
+  fi
+  non_interactive=1
+fi
 
 if (( non_interactive == 0 )); then
   read_tty_line "Installation directory [$install_dir]: "
@@ -410,6 +423,11 @@ if command -v systemctl >/dev/null 2>&1 && systemctl cat "${service_name}.servic
 fi
 
 if (( dry_run )); then
+  if (( migrate_v1 )); then
+    printf 'Dry run: V1 migration for %s.service at %s to %s. Existing data and settings are preserved.\n' \
+      "$service_name" "$install_dir" "$release_version"
+    exit 0
+  fi
   cat <<EOF
 Dry run; no files or services will be changed.
   os:            linux
@@ -653,11 +671,32 @@ install_prebuilt_package() (
   # Only extract the byte-for-byte verified release, inside a private directory.
   tar -xzf "$scratch/$name" -C "$scratch" --no-same-owner
   local payload="$scratch/payload"
-  "$payload/.runtime/node" "$payload/scripts/native-install-bootstrap.mjs" "$install_dir" "$release_version"
+  if (( migrate_v1 )); then
+    [[ -f "$payload/scripts/migrate-native-v1-linux.mjs" ]] ||
+      die "This release does not provide the native V1 migration."
+    "$payload/.runtime/node" "$payload/scripts/migrate-native-v1-linux.mjs" \
+      --install-dir "$install_dir" --service-name "$service_name" --tag "$release_version" --archive "$scratch/$name"
+  else
+    "$payload/.runtime/node" "$payload/scripts/native-install-bootstrap.mjs" "$install_dir" "$release_version"
+  fi
 )
+
+if (( migrate_v1 )); then
+  (( prebuilt )) || die "V1 migration requires a verified prebuilt release."
+  [[ -f "$install_dir/.metis-ai-install.json" && -n "$existing_service_dir" ]] ||
+    die "No registered native Metis install found for the specified directory and service name."
+  [[ "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
+    die "The specified directory is not the selected Metis service's installation."
+  install_prebuilt_package linux
+  exit
+fi
 
 if [[ -e "$install_dir/.metis-release.json" ]] ||
    { (( prebuilt )) && [[ -n "${existing_service_state:-}" || -e "$install_dir/.metis-package-updates-v1" ]]; }; then
+  if (( prebuilt )) && [[ -n "$existing_service_dir" && ! -e "$existing_service_dir/.metis-release.json" &&
+                         ! -e "$existing_service_dir/.metis-package-updates-v1" ]]; then
+    die "An existing source installation was detected. For a standard native V1 install, run the installer with --migrate-v1 --install-dir and the existing --service-name."
+  fi
   die "Metis is already installed. Use Settings > Updates to switch releases without reinstalling."
 fi
 

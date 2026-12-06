@@ -4,11 +4,25 @@
 
 New stable server installs and stable server updates use the same prebuilt OS/architecture packages. The installer resolves the release, verifies its platform archive's SHA-256 before extraction, and creates the first slot and a stable launcher. Node and production dependencies come from the package; the installer does not need Git, pnpm or a compiler. The separate browser runtime is provisioned during initial setup. A missing package or invalid checksum fails instead of falling back to a build.
 
-Run later updates through **Settings → Updates**. Existing V2 installs (including a V2 bootstrap still running from its original checkout) already support stable packages; do not rerun the first-time installer over them. Installs predating V2 need the one-time V2 bootstrap from the v1.0.29 release or a fresh package install in a separate directory with a planned data migration. Existing runtime/configuration is not overwritten by the fresh installer. Explicit commit installs remain a separate source/development path.
+Run later updates through **Settings → Updates**. Existing V2 installs (including a V2 bootstrap still running from its original checkout) already support stable packages; do not rerun the first-time installer over them. Explicit commit installs remain a separate source/development path.
 
 The desktop keeps electron-updater 6. No Velopack/MSIX migration is performed.
 
 Windows server updates use an on-demand Task Scheduler action so stopping the old host's process tree cannot kill its updater. The task uses the current SID and already-effective elevation only; normal interactive accounts are never upgraded to Administrator. Built-in service identities retain their own identity. A custom non-interactive service account must use an operator-managed update task rather than borrowing credentials or silently changing logon rights. On Linux, managing existing system services still requires the OS authority configured by the installer; this change does not create a privileged helper or grant sudo rights.
+
+## Migrate a native Linux V1 installation
+
+From a separate host terminal, stop using the V1 **Update** button and run the installer from a release that includes `--migrate-v1`. The v1.0.30 installer does **not** have this option. Use the same OS user as the registered service; if that user is not root, authorize its existing `systemctl stop/start` permissions with `sudo -v` in the same terminal first. The migration does not grant service permissions.
+
+```bash
+bash metis-install.sh --migrate-v1 --install-dir /absolute/path/to/metis --service-name metis-ai
+```
+
+This path recognizes the standard Linux systemd install layouts from v1.0.25–v1.0.28. It refuses Docker, custom service launchers/drop-ins, and unsupported layouts instead of guessing. It does not update the Windows desktop app or apply to macOS/Windows server installs. For those older installations, use the matching v1.0.29 V2 bootstrap or a separate native installation and planned data migration. An old installer cannot discover this migration by itself.
+
+The migration verifies the package and all three existing services before stopping them. Allow a short maintenance window for the stop/start and finish active work first. Do not run this inside Metis itself, or start another installer or manual update concurrently. It keeps the existing systemd units, environment, service names, ports, data paths and V1 checkout intact. It takes a private SQLite backup at `DATA_DIR/metis-before-v1-migration.sqlite` and stores a copy of the original service launcher. It atomically selects a new package slot, checks the served version and assets, and restores the original launcher and verifies V1 again if the new start fails. If interrupted, rerun the same migration with the same release; it verifies recovery before another switch. An error that requires recovery is not success; keep the backup and consult the affected service logs. The database is never overwritten automatically.
+
+After success, use **Settings → Updates** for subsequent stable releases; no local build or reinstallation is needed.
 
 ## Server transaction
 
