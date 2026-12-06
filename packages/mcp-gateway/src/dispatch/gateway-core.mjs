@@ -203,7 +203,7 @@ const PRIVILEGED_TOOLS = new Set([
 const OWNER_SCOPED_MCP_TOOLS = new Set([
   ...Object.keys(ISSUE_ACTIONS),
   ...Object.keys(CALENDAR_ACTIONS),
-  "list_projects", "move_chat_to_project",
+  "list_projects", "list_chat_titles", "move_chat_to_project",
   "list_project_rules", "save_project_rule",
   "notify",
   "desktop_overlay",
@@ -586,6 +586,7 @@ const TOOL_CATEGORIES = new Map([
   ["update_chat_keywords", "write"],
   ["search_chats", "read"],
   ["list_projects", "read"],
+  ["list_chat_titles", "read"],
   ["move_chat_to_project", "write"],
   ["list_project_rules", "read"],
   ["save_project_rule", "write"],
@@ -1038,7 +1039,7 @@ function assertToolPolicy(name, context = {}, args = {}) {
     "list_workspaces", "create_plan", "edit_plan", "delete_plan",
     "create_canvas", "edit_canvas", "delete_canvas",
     "update_chat_title", "update_chat_keywords", "search_chats",
-    "list_projects", "move_chat_to_project",
+    "list_projects", "list_chat_titles", "move_chat_to_project",
   "list_project_rules", "save_project_rule",
   ]).has(name)) {
     throw new Error(`${name} is unavailable in Incognito.`);
@@ -1855,7 +1856,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         });
         return asText(await readInternalJson(response, "Project rules"));
       }
-      if (name === "update_chat_title" || name === "update_chat_keywords" || name === "search_chats" || name === "list_projects" || name === "move_chat_to_project") {
+      if (name === "update_chat_title" || name === "update_chat_keywords" || name === "search_chats" || name === "list_chat_titles" || name === "list_projects" || name === "move_chat_to_project") {
         const chatId = String(context.chatId || "").trim();
         const jobId = String(context.jobId || "").trim();
         if (!chatId || !jobId) throw new Error(`${name} requires a chat session context`);
@@ -1892,7 +1893,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           },
           body: JSON.stringify({
             ...args,
-            action: name === "search_chats" ? "search" : name === "list_projects" ? "projects" : name === "move_chat_to_project" ? "move-project" : "update",
+            action: name === "search_chats" ? "search" : name === "list_chat_titles" ? "list-titles" : name === "list_projects" ? "projects" : name === "move_chat_to_project" ? "move-project" : "update",
           }),
           signal: AbortSignal.timeout(30_000),
         });

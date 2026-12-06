@@ -45,6 +45,7 @@ import { pageIsReady, pageState, readChatPage, rebuildChatPage, syncChatPage, sy
 import { recordChatSyncEvent, type ChatSyncEventKind } from "@/server/chats/chat-sync";
 import { changeChatShareNote, publicChatNoteArtifacts, validateInitialChatShareNotes, type ChatShareNoteChange, type ChatShareNoteSelection } from "@/server/chats/chat-share-note-artifacts";
 import { DEFAULT_CHAT_SHARE_CONTENT } from "@/server/chats/chat-share-defaults";
+import { hasPrivateChatTitleTool } from "@/server/chats/chat-share-private-tools";
 
 const now = () => new Date().toISOString();
 
@@ -106,7 +107,7 @@ function publicChat(chat: Chat) {
     if (tool.kind === "plan" || tool.kind === "canvas" || tool.kind === "todo") return Boolean(content?.workspaces);
     return Boolean(content?.tools);
   });
-  const messages = chat.messages.map((message): ChatMessage => ({
+  const messages = chat.messages.filter(message => !hasPrivateChatTitleTool(message)).map((message): ChatMessage => ({
     id: message.id,
     role: message.role,
     createdAt: message.createdAt,
@@ -325,7 +326,7 @@ export function getChatNotePins(chatId: string, userId?: string): Pick<ChatSessi
 
 export function listChatsForUser(
   ownerId?: string,
-  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string; sidebar?: boolean; chatIds?: string[]; withSubchatStatus?: boolean } = {},
+  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string | null; sidebar?: boolean; chatIds?: string[]; withSubchatStatus?: boolean; excludeSubchats?: boolean } = {},
 ): ChatIndexEntry[] {
   // Expiry deletion runs in the background worker; sidebar reads never wait for a writer.
   const db = getDatabase();
@@ -347,7 +348,10 @@ export function listChatsForUser(
         (p.owner_id=? OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?))))`);
     params.push(ownerId, ownerId, ownerId);
   }
-  if (options.projectId) {
+  if (options.excludeSubchats) conditions.push(`NOT (${hasMetisSubchatOriginSql("chat_list")})`);
+  if (options.projectId === null) {
+    conditions.push("(project_id IS NULL OR project_id = '')");
+  } else if (options.projectId) {
     conditions.push("project_id = ?");
     params.push(options.projectId);
   } else if (options.sidebar) {

@@ -58,6 +58,25 @@ command transport only under full-access policy; otherwise update the client.
 There is one file per call, so existing edit snapshots and message Revert remain
 available.
 
+## Organizing chats
+
+`list_chat_titles` returns the authorized chat-index projection (ID, title,
+project ID and ownership), not messages. Omit the project filter for the All
+sidebar view, use a project ID for its own view, or use null for No Project.
+Use the same filter with the returned cursor. Sub-chats, archived chats,
+automation runs and Incognito chats are not listed.
+
+Listing requires a direct interactive run. A project with members limits the
+listing to that project; a publicly shared chat cannot list titles. Public views
+and clones omit turns containing the private title-list tool and its same-turn
+assistant text. Never copy private chat metadata into public artifacts.
+
+`move_chat_to_project` still moves the current chat when `chatId` is omitted.
+Moving another chat requires a direct private run, an explicitly requested,
+owned, inactive regular chat, and a private destination or No Project. To move
+another chat into a shared project, use that chat's project picker. No tool
+argument can substitute for consent to disclose another transcript.
+
 ## Reusable Sub-chats
 
 `delegate_subagent` starts a delegated run with a persistent `chatId`.

@@ -281,16 +281,33 @@ export function conversationCatalog() {
   },
   {
     name: "list_projects",
-    description: "List the signed-in user's existing chat projects with IDs, names, sharing state and the current chat's project. Use before assigning the current chat; never guess a project ID.",
+    description: "List the signed-in user's existing chat projects with IDs, names, sharing state and the current chat's project. Use before assigning a chat; never guess a project ID.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
-    name: "move_chat_to_project",
-    description: "Move the current chat to an existing project ID returned by list_projects, or null for No Project. Use when the user's work clearly belongs in that project. Only the current chat is moved; transcript and chat memories stay intact. Team-agent chats remain in their project. Project instructions and memory policy are refreshed on the next turn.",
+    name: "list_chat_titles",
+    description: "In a direct interactive chat, list authorized sidebar titles and project assignments without reading messages. Use only for an explicitly requested chat lookup or organization. Publicly shared chats and Incognito cannot use this tool; in a shared project, only that project's titles are available. Sub-chats, archived chats and automation runs are omitted. Use the same filter when passing nextCursor.",
     inputSchema: {
       type: "object",
-      properties: { projectId: { type: ["string", "null"], description: "Existing project ID from list_projects, or null for No Project." } },
+      properties: {
+        projectId: { type: ["string", "null"], description: "Project ID from list_projects, null for No Project, or omit for the visible sidebar." },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+        cursor: { type: "string", description: "nextCursor from the previous page." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "move_chat_to_project",
+    description: "Move a chat to an existing project ID from list_projects or null for No Project. Omit chatId for the current chat; only move it to a shared project when the user identified that destination. Specify another chatId from list_chat_titles only at the user's explicit request. Another chat must be your own inactive regular chat, and can only be moved from a direct private run into a private project or No Project. Do not move unrelated chats. Transcript and chat memories stay intact; project instructions refresh on the next turn.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: ["string", "null"], description: "Existing project ID from list_projects, or null for No Project." },
+        chatId: { type: "string", description: "Chat ID from list_chat_titles; omit for the current chat." },
+      },
       required: ["projectId"],
       additionalProperties: false,
     },

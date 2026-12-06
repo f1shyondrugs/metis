@@ -9,7 +9,7 @@ import { bearerTokenMatches } from "@/server/auth/security";
 import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
 import { getJob } from "@/server/db/db-jobs";
 import { transaction } from "@/server/db/sqlite";
-import { ChatProjectError, chatProjectChoices, moveChatToProject } from "@/server/chats/chat-projects";
+import { chatProjectTool } from "@/server/chats/chat-project-tools";
 import { projectRulesTool } from "@/server/projects/project-rules-tool";
 
 export const runtime = "nodejs";
@@ -44,28 +44,8 @@ export async function POST(req: Request) {
   if (body.action === "list-project-rules" || body.action === "save-project-rule") {
     return projectRulesTool(req, { chatId, userId, jobId }, body, body.action === "save-project-rule");
   }
-  if (body.action === "projects" || body.action === "move-project") {
-    if (!userId) return Response.json({ error: "Authenticated account required" }, { status: 401 });
-    const job = getJob(jobId);
-    if (!job || job.chatId !== chatId || job.userId !== userId) {
-      return Response.json({ error: "Invalid run context" }, { status: 403 });
-    }
-    if (chat.incognito || job.incognito) {
-      return Response.json({ error: "Project tools are unavailable in Incognito." }, { status: 400 });
-    }
-    if (body.action === "projects") {
-      return Response.json({ projects: chatProjectChoices(userId), currentProjectId: chat.projectId || null });
-    }
-    if (body.projectId !== null && (typeof body.projectId !== "string" || !body.projectId.trim())) {
-      return Response.json({ error: "projectId must be an existing project ID or null" }, { status: 400 });
-    }
-    try {
-      const result = moveChatToProject(chatId, typeof body.projectId === "string" ? body.projectId.trim() : null, userId);
-      return Response.json({ ...result, actor: "agent", jobId });
-    } catch (error) {
-      if (error instanceof ChatProjectError) return Response.json({ error: error.message }, { status: error.status });
-      throw error;
-    }
+  if (body.action === "projects" || body.action === "list-titles" || body.action === "move-project") {
+    return chatProjectTool(req, { chatId, userId, jobId }, body.action, body);
   }
   const action = body.action === "search" ? "search" : body.action === "title" ? "title" : "update";
   if (action === "search") {
