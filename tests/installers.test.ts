@@ -117,7 +117,7 @@ test("Linux installer reuses its saved Node when PATH has no node", { skip: proc
   const functions = [
     extract("read_env_key() {", "\n\nupsert_env_key()"),
     extract("version_at_least_22() {", "\n\ninstall_node()"),
-    extract("install_node() {", "\n\nif ! command -v git"),
+    extract("install_node() {", "\n\npackage_dir="),
   ].join("\n\n");
   const temp = mkdtempSync(path.join(os.tmpdir(), "metis saved node "));
   try {
@@ -277,8 +277,8 @@ test("installers print the Open URL and the .env path after install", () => {
   }
 });
 
-test("the release script publishes every installer option", () => {
-  const release = readFileSync(path.join(root, "scripts", "release.sh"), "utf8") + readFileSync(path.join(root, "scripts", "release-install-notes.sh"), "utf8");
+test("the CI release assets include every installer option", () => {
+  const release = readFileSync(path.join(root, "scripts", "release-assets.sh"), "utf8") + readFileSync(path.join(root, "scripts", "release-install-notes.sh"), "utf8");
   assert.doesNotMatch(release, /metis-docker-install\.sh/);
   assert.match(release, /metis-install\.sh/);
   assert.match(release, /metis-install\.ps1/);

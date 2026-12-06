@@ -37,10 +37,11 @@ for (const mode of ["missing", "corrupt", "verified", "existing"]) {
         'esac; done',
         'echo unexpected-curl >>"$TEST_TRACE"; exit 1',
       ].join("\n"));
-      for (const command of ["git", "pnpm", "npm", "brew", "sudo", "launchctl"]) {
+      for (const command of ["git", "pnpm", "npm", "brew", "sudo"]) {
         put(path.join(bin, command), '#!/bin/sh\necho forbidden-tool >>"$TEST_TRACE"\nexit 99\n');
       }
       put(path.join(bin, "systemctl"), '#!/bin/sh\n[ "$1" = cat ] && exit 1\necho forbidden-service >>"$TEST_TRACE"\nexit 99\n');
+      put(path.join(bin, "launchctl"), '#!/bin/sh\n[ "$1" = print ] && exit 1\necho forbidden-service >>"$TEST_TRACE"\nexit 99\n');
       // Fixtures abort at or before bootstrap; no service can be registered.
       const script = path.join(root, process.platform === "darwin" ? "install/macos.sh" : "install/linux.sh");
       const result = spawnSync("bash", [script, "--non-interactive", "--install-dir", dest, "--service-name", "metis-native-install-fixture",
