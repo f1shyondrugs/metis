@@ -1,8 +1,14 @@
 # Changelog
 
-All notable Metis AI releases are documented here. Release tags and draft
-releases are created with `pnpm release`. GitHub Actions publishes the release
-only after all five native server packages pass validation.
+All notable Metis AI releases are documented here. `pnpm release` pushes the tag.
+GitHub Actions publishes the release only after all five native server packages
+pass validation.
+
+## v1.0.30 — 2026-12-06
+
+- Install new self-hosted instances from verified, prebuilt platform packages with a bundled runtime. No Git clone, dependency installation or local Metis build is required.
+- Stage updates separately and verify the previous release identity on rollback. Publish installers, platform packages and checksums together only after the five native packages pass.
+- Add a custom JSON editor for model options, scoped chat-project tools and reusable Sub-chats. Preserve whitespace around streamed tool activity and improve update and command diagnostics.
 
 ## v1.0.29 — 2026-11-17
 

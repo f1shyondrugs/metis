@@ -60,6 +60,19 @@ for (const mode of ["missing", "corrupt", "verified", "existing"]) {
   });
 }
 
+test("bootstrap CLI runs when its parent directory is reached through a symlink", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "metis-bootstrap-path-"));
+  try {
+    const link = path.join(temp, "alias");
+    fs.symlinkSync(root, link, process.platform === "win32" ? "junction" : "dir");
+    const result = spawnSync(process.execPath, [path.join(link, "scripts/native-install-bootstrap.mjs")],
+      { encoding: "utf8", timeout: 10000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Expected installation directory and published tag/);
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+});
+
 test("Windows installer parses without running or registering anything", { skip: process.platform !== "win32" }, () => {
   const source = ["$t=$null;$e=$null",
     "[Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) 'install/windows.ps1'),[ref]$t,[ref]$e)|Out-Null",

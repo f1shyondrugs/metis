@@ -55,7 +55,10 @@ export function installInitialPackage(payload, destination, tag) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node resolves an ES module's real path; argv can still contain an alias
+// (for example macOS's /var → /private/var).
+if (process.argv[1] && fs.existsSync(process.argv[1]) &&
+    fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [destination, tag] = process.argv.slice(2);
   const payload = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   if (destination === "--health") {
