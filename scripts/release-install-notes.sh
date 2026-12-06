@@ -10,7 +10,7 @@ sed "s|@TAG@|$tag|g; s|@REPO@|$repo|g" <<'EOF'
 ## How to install
 
 These commands install this release, @TAG@, even after a newer release exists.
-Run downloads in an empty directory. The bootstrap verifies its platform download.
+Run downloads in an empty directory. The bootstrap verifies the platform installer and the prebuilt archive. No Git checkout or local Metis build is needed.
 
 ### Linux and macOS
 
@@ -21,7 +21,7 @@ grep ' metis-install.sh$' SHA256SUMS | (if command -v sha256sum >/dev/null; then
 bash metis-install.sh --version @TAG@
 ```
 
-Linux uses Node.js + systemd; macOS uses Node.js + launchd.
+Linux uses systemd; macOS uses launchd. Both use the bundled Node runtime.
 
 ### Windows
 
@@ -35,9 +35,9 @@ if ((Get-FileHash .\metis-install.ps1 -Algorithm SHA256).Hash -ne $expected) { t
 powershell -NoProfile -ExecutionPolicy Bypass -File .\metis-install.ps1 -Version @TAG@
 ```
 
-Windows uses the native runtime.
+Windows uses the bundled Node runtime and prebuilt background host.
 
-### Source tarball
+### Optional source tarball for developers
 
 Download `metis-ai-@TAG@.tar.gz` and verify its entry in SHA256SUMS.
 Extract it, copy `.env.example` to `.env`, then run `pnpm install && pnpm build`.

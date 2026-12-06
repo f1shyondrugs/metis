@@ -154,7 +154,7 @@ Options:
   --mcp-port PORT         MCP gateway port (default: 8787)
      --service-name NAME     launchd service prefix (default: metis-ai)
   --public-url URL        URL shown to users
-  --version TAG          Checkout a release tag such as v1.0.0 after fetch
+  --version TAG          Install the verified prebuilt release for this tag
   --commit SHA           Checkout a master commit SHA after fetch
   --native                Node.js + launchd background host (default)
   --replace-existing     Uninstall a detected existing install (keeps data), then continue
@@ -598,6 +598,51 @@ uninstall_detected_install() {
   rm -rf -- "$dir"
 }
 
+# Stable releases are binary-only. Explicit commit/custom Git installs keep the
+# development path below; a missing package never triggers a local build.
+prebuilt=0
+if [[ -z "$commit_sha" && "$REPO_URL" == https://github.com/* ]]; then
+  [[ "$repo_slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid GitHub release repository."
+  prebuilt=1
+fi
+
+install_prebuilt_package() (
+  set -euo pipefail
+  local platform="$1" arch name base checksum expected actual parent
+  case "$(uname -m)" in
+    x86_64|amd64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "No prebuilt Metis package for $(uname -m). No local build was started." ;;
+  esac
+  name="metis-server-$release_version-$platform-$arch.tar.gz"
+  base="https://github.com/$repo_slug/releases/download/$release_version"
+  parent="$(dirname "$install_dir")"
+  mkdir -p "$parent"
+  # This is a subshell variable, not function-local: Bash 3.2 can run EXIT
+  # after unwinding the function's local scope.
+  scratch="$(mktemp -d "$parent/.metis-download.XXXXXX")"
+  trap 'rm -rf -- "$scratch"' EXIT
+  checksum="$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 1024 "$base/$name.sha256")" ||
+    die "No checksum for $name. No local build was started."
+  expected="$(printf '%s\n' "$checksum" | awk -v file="$name" 'NF == 2 && ($2 == file || $2 == "*" file) {print $1}')"
+  [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || die "Invalid or ambiguous package checksum."
+  printf 'Downloading verified Metis release package: %s\n' "$name" >&2
+  curl -fSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 1200 --max-filesize 2147483648 "$base/$name" -o "$scratch/$name" ||
+    die "Could not download $name. No local build was started."
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$scratch/$name")";
+  else actual="$(shasum -a 256 "$scratch/$name")"; fi
+  [[ "${actual%% *}" == "$expected" ]] || die "Native package SHA256 mismatch."
+  # Only extract the byte-for-byte verified release, inside a private directory.
+  tar -xzf "$scratch/$name" -C "$scratch" --no-same-owner
+  local payload="$scratch/payload"
+  "$payload/.runtime/node" "$payload/scripts/native-install-bootstrap.mjs" "$install_dir" "$release_version"
+)
+
+if [[ -e "$install_dir/.metis-release.json" ]] ||
+   { (( prebuilt )) && [[ -n "${existing_service_state:-}" || -e "$install_dir/.metis-package-updates-v1" ]]; }; then
+  die "Metis is already installed. Use Settings > Updates to switch releases without reinstalling."
+fi
+
 if [[ -n "$existing_service_state" ]]; then
   same=0
   [[ -n "$existing_service_dir" && "$existing_service_dir" == "$install_dir" ]] && same=1
@@ -674,6 +719,18 @@ install_homebrew() {
   command -v brew >/dev/null 2>&1 || die "Homebrew installation completed but brew is not available."
 }
 
+package_dir=""
+if (( prebuilt )); then
+  [[ "$install_dir" == /* ]] || install_dir="$PWD/$install_dir"
+  if [[ -L "$install_dir" || ( -e "$install_dir" && ( ! -d "$install_dir" || -n "$(ls -A "$install_dir")" ) ) ]]; then
+    die "The release installer requires an empty install directory. Use Settings > Updates for an existing installation."
+  fi
+  package_dir="$(install_prebuilt_package darwin)"
+  node_home="$install_dir/.runtime"
+  node_bin="$node_home/bin/node"
+  pnpm_home=""
+  restore_stashed_data "$data_dir"
+else
 install_homebrew
 # A LaunchAgent does not load the owner's shell profile. Recover paths saved
 # by the previous native installation before checking tools for an update.
@@ -729,8 +786,9 @@ if [[ -n "$node_bin" ]]; then
   node_home="$(dirname "$(dirname "$node_bin")")"
 fi
 pnpm_home="$(dirname "$(command -v pnpm)")"
-secrets_key="$(openssl rand -hex 32)"
-mcp_token="$(openssl rand -hex 32)"
+fi
+secrets_key="$("$node_bin" -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
+mcp_token="$("$node_bin" -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
 
 mkdir -p "$data_dir" "$agent_cwd"
 adopt_env_stash "$install_dir"
@@ -781,6 +839,10 @@ exec "${METIS_NODE_BIN:?METIS_NODE_BIN is missing from .env}" "$@"
 EOF
 chmod 700 "$install_dir/run-service.sh"
 
+if (( prebuilt )); then
+  # The browser runtime (not the Metis application) is provisioned on first setup.
+  "$node_bin" "$package_dir/node_modules/playwright/cli.js" install chromium
+else
 (
   unset NODE_ENV
   set -a
@@ -801,6 +863,7 @@ chmod 700 "$install_dir/run-service.sh"
   bash scripts/build-production-slot.sh "$next_build_slot"
   upsert_env_key "$install_dir/.env" NEXT_DIST_DIR "$next_build_slot"
 )
+fi
 
 launch_dir="$HOME/Library/LaunchAgents"
 mkdir -p "$launch_dir"
@@ -883,6 +946,9 @@ if [[ -x /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServ
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app_bundle"
 fi
 
+if (( prebuilt )); then
+  "$node_bin" "$package_dir/scripts/native-install-bootstrap.mjs" --health "$port"
+else
 health_tries=30
 wait_for_health "http://127.0.0.1:$port/api/status" "$health_tries" ||
   die "Metis did not become healthy on web port $port. Check $data_dir/${service_name}-app.error.log for startup errors and port conflicts."
@@ -890,6 +956,8 @@ wait_for_frontend_assets "http://127.0.0.1:$port" ||
   die "The application started, but its browser assets are not available. Check launchctl or the service logs."
 wait_for_health "http://127.0.0.1:$mcp_port/health" "$health_tries" ||
   die "Metis MCP gateway did not become healthy on port $mcp_port. Check $data_dir/${service_name}-mcp.error.log for startup errors and port conflicts."
+
+fi
 
 printf '1\n' > "$install_dir/.metis-package-updates-v1"
 install_method="native"

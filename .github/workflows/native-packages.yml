@@ -1,7 +1,7 @@
 name: Native server packages
 on:
   pull_request:
-    paths: ['.github/workflows/native-packages.yml', 'scripts/*package*.mjs', 'scripts/run-installed-service.cjs', 'scripts/prepare-native-runtime.mjs', 'tests/native-runtime-config.test.mjs', 'install/**', 'server/updates/installer-update.ts', 'package.json', 'pnpm-lock.yaml', 'tests/package-update*']
+    paths: ['.github/workflows/native-packages.yml', 'scripts/*package*.mjs', 'scripts/native-install-bootstrap.mjs', 'scripts/release*.sh', 'public/install/**', 'tests/native-install*.mjs', 'scripts/run-installed-service.cjs', 'scripts/prepare-native-runtime.mjs', 'tests/native-runtime-config.test.mjs', 'install/**', 'server/updates/installer-update.ts', 'package.json', 'pnpm-lock.yaml', 'tests/package-update*']
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
       - name: Install native dependencies without symlink requirements
         run: pnpm install --frozen-lockfile --config.node-linker=hoisted
       - name: Verify updater transactions and native launchers
-        run: pnpm exec tsx --test tests/package-update.test.mjs tests/native-runtime-config.test.mjs tests/installer-update.test.ts
+        run: pnpm exec tsx --test tests/package-update.test.mjs tests/native-runtime-config.test.mjs tests/installer-update.test.ts tests/native-install.test.mjs
       - name: Typecheck and build
         shell: bash
         run: |
@@ -87,6 +87,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/download-artifact@v4
         with: { path: native-dist, merge-multiple: true }
       - name: Verify every platform before publication
@@ -104,7 +107,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "Metis $TAG" --generate-notes
+          bash scripts/release-assets.sh "$TAG" "$GH_REPO" native-dist
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            flags=()
+            if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$TAG" --verify-tag --draft --title "Metis AI $TAG" --notes-file native-dist/release-notes.md "${flags[@]}"
+          fi
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true || { echo "Refusing to replace a published release"; exit 1; }
-          gh release upload "$TAG" native-dist/* --clobber
+          gh release upload "$TAG" native-dist/*.tar.gz native-dist/*.tar.gz.sha256 native-dist/metis-*.sh native-dist/metis-*.ps1 native-dist/SHA256SUMS --clobber
           gh release edit "$TAG" --draft=false
