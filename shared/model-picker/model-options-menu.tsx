@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, MoreHorizontal, Telescope } from "lucide-react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import {
   Popover,
@@ -14,7 +14,10 @@ import { cn } from "@/shared/ui/utils";
 import {
   defaultParamsForModel,
   modelParametersForModel,
+  sanitizeModelParams,
 } from "@/shared/model-picker/model-params";
+import { applyCustomModelOptions, customModelOptionsEditorText } from "@/shared/model-picker/custom-model-options";
+import { customGenerationFields } from "@/shared/model-picker/custom-generation-options";
 import type { ModelInfo, ModelParamSelection, ModelParameter } from "@/shared/model-picker/model-types";
 
 function labelFor(param: ModelParameter, value: string) {
@@ -37,7 +40,8 @@ type MobileComposerControls = {
 type Props = {
   model: ModelInfo;
   modelParams: ModelParamSelection[];
-  onModelParamsChange: (params: ModelParamSelection[]) => void;
+  onModelParamsChange: (params: ModelParamSelection[], scope?: "chat") => void;
+  allowCustomJson?: boolean;
   mobileComposerControls?: MobileComposerControls;
   className?: string;
   disabled?: boolean;
@@ -50,6 +54,7 @@ export function ModelOptionsMenu({
   model,
   modelParams,
   onModelParamsChange,
+  allowCustomJson = false,
   mobileComposerControls,
   className,
   disabled = false,
@@ -61,6 +66,14 @@ export function ModelOptionsMenu({
   const defaults = defaultParamsForModel({ ...model, parameters });
   const [mobileModeOpen, setMobileModeOpen] = useState(false);
   const [mobilePermissionsOpen, setMobilePermissionsOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customDraft, setCustomDraft] = useState("");
+  const [customError, setCustomError] = useState("");
+  const customButton = useRef<HTMLButtonElement>(null);
+  const editorId = useId();
+  const customFields = customGenerationFields(model.providerId);
+  const canWrite = !disabled && !modelLockReason;
+  const showCustom = customOpen && allowCustomJson && canWrite;
   const selectedMobileMode = mobileComposerControls?.modes.find(
     (mode) => mode.id === mobileComposerControls.selectedModeId,
   ) ?? mobileComposerControls?.modes[0];
@@ -73,16 +86,17 @@ export function ModelOptionsMenu({
 
   function setParam(id: string, value: string) {
     if (disabled || modelLockReason) return;
-    const allowed = new Set(parameters.map((p) => p.id));
-    const next = [
-      ...modelParams.filter((p) => p.id !== id && allowed.has(p.id)),
+    onModelParamsChange(sanitizeModelParams(model, [
+      ...modelParams.filter((p) => p.id !== id),
       ...(value ? [{ id, value }] : []),
-    ].filter((p) => allowed.has(p.id));
-    onModelParamsChange(next);
+    ]));
   }
 
   return (
-    <Popover onOpenChange={onOpenChange}>
+    <Popover onOpenChange={open => {
+      if (!open) { setCustomOpen(false); setCustomError(""); }
+      onOpenChange?.(open);
+    }}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -227,14 +241,52 @@ export function ModelOptionsMenu({
           </div>
         ) : null}
 
-        <div className="hidden items-center justify-between gap-3 md:flex">
+        <div className={cn("hidden items-center justify-between gap-3 md:flex", allowCustomJson && "flex border-t border-border/35 px-1 pt-2 md:border-0 md:p-0")}>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{model.displayName}</p>
+            <p className="hidden truncate text-sm font-medium md:block">{model.displayName}</p>
             <p className="text-xs text-muted-foreground">Model options</p>
           </div>
+          {allowCustomJson ? (
+            <Button ref={customButton} variant="ghost" size="sm" type="button" className="min-h-8 shrink-0"
+              disabled={!canWrite} aria-expanded={showCustom} aria-controls={showCustom ? editorId : undefined}
+              onClick={() => {
+                if (showCustom) { setCustomOpen(false); return; }
+                setCustomDraft(customModelOptionsEditorText(model, modelParams));
+                setCustomError("");
+                setCustomOpen(true);
+              }}>
+              + Custom
+            </Button>
+          ) : null}
         </div>
 
-        {mobileComposerControls && parameters.length > 0 ? (
+        {showCustom ? (
+          <div id={editorId} className="min-w-0 space-y-2.5">
+            <label htmlFor={editorId + "-json"} className="text-xs font-medium">Custom model options JSON</label>
+            <textarea id={editorId + "-json"} autoFocus value={customDraft}
+              onChange={event => { setCustomDraft(event.target.value); setCustomError(""); }}
+              className="block h-32 w-full resize-y rounded-md border border-input bg-background px-2.5 py-2 font-mono text-base md:text-xs"
+              autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={Boolean(customError)}
+              aria-describedby={editorId + "-help" + (customError ? " " + editorId + "-error" : "")} />
+            <p id={editorId + "-help"} className="break-words text-xs text-muted-foreground">
+              JSON replaces matching options. Removing extra generation keys stops sending them.
+              {customFields.length ? " Extra keys: " + customFields.join(", ") + "." : " Only options supported by this model are accepted."}
+            </p>
+            {customError ? <p id={editorId + "-error"} role="alert" className="break-words text-xs text-destructive">{customError}</p> : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" type="button" onClick={() => { setCustomOpen(false); customButton.current?.focus(); }}>Cancel</Button>
+              <Button size="sm" type="button" disabled={!canWrite} onClick={() => {
+                const result = applyCustomModelOptions(model, modelParams, customDraft);
+                if (result.error !== undefined) { setCustomError(result.error); return; }
+                onModelParamsChange(result.params, "chat");
+                setCustomOpen(false);
+                customButton.current?.focus();
+              }}>Apply</Button>
+            </div>
+          </div>
+        ) : null}
+
+        {mobileComposerControls && !allowCustomJson && parameters.length > 0 ? (
           <div className="flex items-center justify-between border-t border-border/35 px-1 pt-2 md:hidden">
             <span className="text-[11px] font-medium text-muted-foreground">Model settings</span>
             {defaults.length > 0 ? (
@@ -253,7 +305,7 @@ export function ModelOptionsMenu({
         ) : null}
 
         {modelLockReason ? <p className="text-xs text-muted-foreground">{modelLockReason}</p> : null}
-        <fieldset disabled={disabled || Boolean(modelLockReason)} className="min-w-0 space-y-2.5 disabled:opacity-50 md:space-y-4">
+        <fieldset hidden={showCustom} disabled={!canWrite} className="min-w-0 space-y-2.5 disabled:opacity-50 md:space-y-4">
           {parameters.length === 0 ? (
             <p className="px-1 text-xs text-muted-foreground md:px-0">
               This model has no extra options.
@@ -322,14 +374,14 @@ export function ModelOptionsMenu({
           })}
         </fieldset>
 
-        {defaults.length > 0 ? (
+        {!showCustom && defaults.length > 0 ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="hidden h-7 px-0 text-xs text-muted-foreground md:inline-flex"
-            disabled={disabled || Boolean(modelLockReason)}
-                onClick={() => onModelParamsChange(defaults)}
+            className={cn("h-7 px-0 text-xs text-muted-foreground md:inline-flex", !allowCustomJson && "hidden")}
+            disabled={!canWrite}
+            onClick={() => onModelParamsChange(defaults)}
           >
             Reset defaults
           </Button>

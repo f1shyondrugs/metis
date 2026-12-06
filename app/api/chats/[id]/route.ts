@@ -1,5 +1,8 @@
 import { moveChatToTrash } from "@/server/chats/chat-trash";
-import { setChatModelChain } from "@/server/providers/model-chains";
+import { chatModelChain, setChatModelChain } from "@/server/providers/model-chains";
+import { CUSTOM_GENERATION_OPTIONS_ID, customGenerationOptionsFromParams } from "@/shared/model-picker/custom-generation-options";
+import { modelParamsEqual } from "@/shared/model-picker/model-params";
+import { parseModelKey } from "@/shared/model-picker/types";
 import { getChatMetadata } from "@/server/db/db-store";
 import { ensureChatPage, updateChatOffThread } from "@/server/chats/chat-page-loader";
 import { getDatabase } from "@/server/db/sqlite";
@@ -161,7 +164,25 @@ export async function PATCH(req: Request, { params }: Params) {
 
   const projectModel = projectModelOverride(teamAgent?.projectId, ownerId);
   if (projectModel) { body.modelId = projectModel.modelId; body.modelParams = projectModel.modelParams; }
-  if (requestedModelId && getChatMetadata(id, ownerId)?.modelId !== requestedModelId) setChatModelChain(ownerId, id, null);
+  if (requestedModelId || body.modelParams !== undefined) {
+    const current = getChatMetadata(id, ownerId);
+    if (!current) return Response.json({ error: "Not found" }, { status: 404 });
+    const selectingDifferentModel = Boolean(requestedModelId && current.modelId !== requestedModelId);
+    if (body.modelParams != null && (!Array.isArray(body.modelParams)
+      || body.modelParams.some(param => !param || typeof param.id !== "string" || typeof param.value !== "string"))) {
+      return Response.json({ error: "Invalid model options." }, { status: 400 });
+    }
+    const params = body.modelParams ?? undefined;
+    if (!projectModel && !selectingDifferentModel && body.modelParams !== undefined
+      && chatModelChain(ownerId, id) && !modelParamsEqual(current.modelParams, params)) {
+      return Response.json({ error: "Model options are set in Settings → Models → Model Chains." }, { status: 409 });
+    }
+    if (params?.some(param => param.id === CUSTOM_GENERATION_OPTIONS_ID)
+      && !customGenerationOptionsFromParams(params, parseModelKey(requestedModelId || current.modelId || "").providerKey)) {
+      return Response.json({ error: "Invalid custom generation options for this provider." }, { status: 400 });
+    }
+    if (selectingDifferentModel) setChatModelChain(ownerId, id, null);
+  }
   const sessionState = body.sessionState ? { ...body.sessionState } : body.sessionState;
   // Only the internal subagent route may widen a child's goal reference scope.
   if (sessionState) delete sessionState.goalOriginChatId;

@@ -2224,7 +2224,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       <ComposerControlsFooter
           state={{
             modelsLoaded, selectedMode, modes, runtimeMode, projectModelLock, selectedModelLabel,
-            selectedModel, selectedAttrs, modelMenuOpen, modelId, modelParams, modelOptionLock,
+            selectedModel, selectedAttrs, modelMenuOpen, modelId, modelParams, modelOptionLock, activeChatId,
             contextReady, contextUsed, contextTotal, contextModelMaximum, contextEstimated, latestUsage,
             contextSelection, contextCompacting, selectedUsage, selectedUsageProviderName,
           }}

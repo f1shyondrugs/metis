@@ -1,4 +1,5 @@
 "use client";
+import { CUSTOM_GENERATION_OPTIONS_ID } from "@/shared/model-picker/custom-generation-options";
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import type { ModelChain } from "@/server/providers/model-chain-types";
 import { toast } from "sonner";
@@ -81,7 +82,7 @@ export function createChatModelActions({
     if (activeChatIdRef.current === chatId) void refreshActiveChatFromServer(chatId);
   }
 
-  function applyModelParams(next: ModelParamSelection[]) {
+  function applyModelParams(next: ModelParamSelection[], scope?: "chat") {
     if (projectModel || chatModelChain.chain || loadingChatId) return;
     const chatId = activeChatIdRef.current;
     if (chatId) {
@@ -91,8 +92,11 @@ export function createChatModelActions({
     }
     setModelParams(next);
     stateRef.current.modelParams = next;
-    if (modelId) persistModelParamsByModel({ ...modelParamsByModel, [modelId]: next });
-    localStorage.setItem(PARAMS_STORAGE_KEY, JSON.stringify(next));
+    if (scope !== "chat") {
+      const defaults = next.filter(param => param.id !== CUSTOM_GENERATION_OPTIONS_ID);
+      if (modelId) persistModelParamsByModel({ ...modelParamsByModel, [modelId]: defaults });
+      localStorage.setItem(PARAMS_STORAGE_KEY, JSON.stringify(defaults));
+    }
     setAgentId(undefined);
   }
 

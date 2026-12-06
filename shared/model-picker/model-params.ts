@@ -6,6 +6,7 @@
 
 import { contextWindowForModel } from "./context-window";
 import type { NumericModelParameter, ProviderModelParameter } from "./types";
+import { CUSTOM_GENERATION_OPTIONS_ID, customGenerationOptionsFromParams } from "./custom-generation-options";
 
 export type ModelParamValue = {
   value: string;
@@ -66,7 +67,7 @@ export function selectedContext(params?: ReadonlyArray<ModelParamSelection>): st
   return params?.find(param => CONTEXT_IDS.has(param.id))?.value || null;
 }
 
-function canonicalParamId(id: string): string {
+export function canonicalParamId(id: string): string {
   if (CONTEXT_IDS.has(id)) return "context";
   if (id === "reasoning") return "effort";
   return id;
@@ -249,6 +250,8 @@ export function sanitizeModelParams(
     if (value === undefined) continue;
     result.push({ id, value });
   }
+  const custom = customGenerationOptionsFromParams(params ?? undefined, model.providerId);
+  if (custom) result.push({ id: CUSTOM_GENERATION_OPTIONS_ID, value: JSON.stringify(custom) });
   return orderModelParams(result);
 }
 
@@ -278,5 +281,5 @@ export function providerNativeParams(
     : maybeOptions;
   return selections
     .map((param) => ({ ...param, id: canonicalParamId(param.id) }))
-    .filter((param) => (options?.includeContext || param.id !== "context") && !REMOVED_PARAM_IDS.has(param.id));
+    .filter((param) => param.id !== CUSTOM_GENERATION_OPTIONS_ID && (options?.includeContext || param.id !== "context") && !REMOVED_PARAM_IDS.has(param.id));
 }

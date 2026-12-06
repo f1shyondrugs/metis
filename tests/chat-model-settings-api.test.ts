@@ -20,6 +20,36 @@ async function patch(id:string,modelParams:ModelParamSelection[],session=cookie)
 before(async()=>{modules=await loaded;const[auth,,,sqlite]=modules;const a=auth.createUser("chat-settings-owner","synthetic-password"),b=auth.createUser("chat-settings-member","synthetic-password"),c=auth.createUser("chat-settings-stranger","synthetic-password");owner=a.id;member=b.id;cookie="ai_chat_auth="+auth.authenticateUser(a.username,"synthetic-password")!.token;memberCookie="ai_chat_auth="+auth.authenticateUser(b.username,"synthetic-password")!.token;strangerCookie="ai_chat_auth="+auth.authenticateUser(c.username,"synthetic-password")!.token;const connection="fixture-connection";sqlite.getDatabase().prepare("INSERT INTO provider_connections(id,owner_id,provider_key,slug,label,auth_type,config,enabled,created_at,updated_at) VALUES (?, ?, 'openai', 'fixture', 'Fixture', 'api_key', '{}', 1, datetime('now'), datetime('now'))").run(connection,owner);sqlite.getDatabase().prepare("INSERT INTO provider_models(connection_id,canonical_id,display_name,capabilities,discovered_at) VALUES (?, 'fixture-model', 'Fixture model', '{}', datetime('now'))").run(connection);modelId=(await import("../shared/model-picker/types")).modelKey("openai","fixture-model",connection);});
 after(()=>{modules[3].getDatabase().close();rmSync(root,{recursive:true,force:true});});
 test("two chats with the same model keep complete independent parameters despite global defaults and reload",async()=>{const a=await create("Chat A",high),b=await create("Chat B",high);await patch(b.id,ultra);const preferences=await modules[6].PATCH(request("/api/preferences","PATCH",{modelId,modelParams:ultra,modelParamsByModel:{[modelId]:ultra}}));assert.equal(preferences.status,200);for(let repeat=0;repeat<2;repeat++){modules[1].clearStoreCaches();assert.deepEqual((await read(a.id)).modelParams,high);assert.deepEqual((await read(b.id)).modelParams,ultra);}const response=await modules[5].GET(request("/api/chats/"+a.id,"GET",undefined,strangerCookie),params(a.id));assert.equal(response.status,404);const foreignPatch=await modules[5].PATCH(request("/api/chats/"+a.id,"PATCH",{modelParams:ultra},strangerCookie),params(a.id));assert.equal(foreignPatch.status,404);assert.deepEqual((await read(a.id)).modelParams,high);});
+test("custom generation options survive a chat reload without changing a sibling or a model chain", async () => {
+  const { modelKey } = await import("../shared/model-picker/types");
+  const { CUSTOM_GENERATION_OPTIONS_ID } = await import("../shared/model-picker/custom-generation-options");
+  const { saveModelChain, setChatModelChain } = await import("../server/providers/model-chains");
+  const db = modules[3].getDatabase();
+  const connection = "fixture-compatible-custom";
+  db.prepare("INSERT INTO provider_connections(id,owner_id,provider_key,slug,label,auth_type,config,enabled,created_at,updated_at) VALUES (?, ?, 'compatible', 'custom-fixture', 'Custom fixture', 'local', '{}', 1, datetime('now'), datetime('now'))").run(connection, owner);
+  db.prepare("INSERT INTO provider_models(connection_id,canonical_id,display_name,capabilities,discovered_at) VALUES (?, 'custom-fixture', 'Custom fixture model', '{}', datetime('now'))").run(connection);
+  const selected = modelKey("compatible", "custom-fixture", connection);
+  const raw = [{ id: CUSTOM_GENERATION_OPTIONS_ID, value: '{"temperature":0.2}' }];
+  const ordinary = await create("Separate chat", high);
+  const chat = await create("Custom settings chat", []);
+  const url = "/api/chats/" + chat.id;
+  const save = await modules[5].PATCH(request(url, "PATCH", { modelId: selected, modelParams: raw }), params(chat.id));
+  assert.equal(save.status, 200);
+  modules[1].clearStoreCaches();
+  assert.deepEqual((await read(chat.id)).modelParams, raw);
+  assert.deepEqual((await read(ordinary.id)).modelParams, high);
+  assert.equal((await modules[5].PATCH(request(url, "PATCH", {
+    modelParams: [{ ...raw[0], value: '{"temperature":0.2,"model":"other"}' }],
+  }), params(chat.id))).status, 400);
+  assert.equal((await modules[5].PATCH(request(url, "PATCH", { modelId, modelParams: raw }), params(chat.id))).status, 400);
+
+  const chain = saveModelChain(owner, { name: "Custom lock fixture", steps: [{ modelId: selected }, { modelId }] });
+  setChatModelChain(owner, chat.id, chain.id);
+  const locked = await modules[5].PATCH(request(url, "PATCH", { modelId: selected, modelParams: [] }), params(chat.id));
+  assert.equal(locked.status, 409);
+  assert.deepEqual((await read(chat.id)).modelParams, raw);
+});
+
 test("a second session catches up to a model and effort saved during its in-flight read", async () => {
   const browserB = "ai_chat_auth=" + modules[0].authenticateUser("chat-settings-owner","synthetic-password")!.token;
   assert.notEqual(browserB, cookie);

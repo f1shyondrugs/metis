@@ -26,6 +26,7 @@ type ComposerControlsFooterProps = {
     modelId: string;
     modelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
     modelOptionLock: string | undefined;
+    activeChatId?: string | null;
     contextReady: boolean;
     contextUsed: number;
     contextTotal: number;
@@ -45,7 +46,7 @@ type ComposerControlsFooterProps = {
     setModelSearchOpen: React.Dispatch<React.SetStateAction<boolean>>;
     setModelProviderFilter: React.Dispatch<React.SetStateAction<string>>;
     renderModelDropdownContent: (align: "start" | "center") => React.JSX.Element;
-    applyModelParams: (next: import("@/shared/model-picker/model-types").ModelParamSelection[]) => void;
+    applyModelParams: (next: import("@/shared/model-picker/model-types").ModelParamSelection[], scope?: "chat") => void;
   };
 };
 
@@ -171,7 +172,9 @@ export function ComposerControlsFooter({ state, actions }: ComposerControlsFoote
             )}
             <span className="order-2 ml-auto flex size-8 shrink-0 items-center justify-center md:order-none md:ml-0 md:size-auto">
               <ModelOptionsMenu
+                key={`${state.activeChatId ?? "draft"}:${selectedModel.id}`}
                 model={selectedModel}
+                allowCustomJson={Boolean(modelId)}
                 modelParams={modelParams}
                 onModelParamsChange={applyModelParams}
                 modelLockReason={modelOptionLock}

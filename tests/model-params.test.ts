@@ -8,6 +8,44 @@ import {
   stripRemovedModelParams,
 } from "../shared/model-picker/model-params";
 
+import { applyCustomModelOptions, customModelOptionsEditorText } from "../shared/model-picker/custom-model-options";
+import { CUSTOM_GENERATION_OPTIONS_ID, customGenerationOptionsFromParams } from "../shared/model-picker/custom-generation-options";
+
+const customFixtureModel = {
+  id: "fixture",
+  providerId: "compatible",
+  parameters: [
+    { id: "effort", values: [{ value: "low" }, { value: "high" }] },
+    { id: "fast", values: [{ value: "true" }, { value: "false" }] },
+    { id: "context", values: [], customNumber: { min: 1024, max: 8192, step: 256, allowMagnitudeSuffix: true } },
+  ],
+};
+
+test("custom JSON overwrites selected keys and keeps the remaining chat options", () => {
+  const prior = [{ id: "effort", value: "low" }, { id: "context", value: "2048" }];
+  const applied = applyCustomModelOptions(customFixtureModel, prior, '{"reasoning":"high","fast":false,"temperature":0.25,"stop":["Stop"]}');
+  assert.equal(applied.error, undefined);
+  const params = applied.params!;
+  assert.deepEqual(params.filter(item => item.id !== CUSTOM_GENERATION_OPTIONS_ID), [
+    { id: "context", value: "2048" }, { id: "effort", value: "high" }, { id: "fast", value: "false" },
+  ]);
+  assert.deepEqual(customGenerationOptionsFromParams(params, "compatible"), { temperature: 0.25, stop: ["Stop"] });
+  assert.deepEqual(applyCustomModelOptions(customFixtureModel, [], customModelOptionsEditorText(customFixtureModel, params)).params, params);
+  assert.equal(customGenerationOptionsFromParams(applyCustomModelOptions(customFixtureModel, params, "{}").params, "compatible"), undefined);
+  assert.ok(providerNativeParams(params).every(item => item.id !== CUSTOM_GENERATION_OPTIONS_ID));
+  assert.equal(prior[0].value, "low");
+});
+
+test("custom JSON rejects invalid or protected fields atomically", () => {
+  for (const raw of ["null", "[]", "{", '{"effort":"unknown"}', '{"context":700}', '{"effort":"high","reasoning":"low"}',
+    '{"temperature":5}', '{"baseURL":"https://fixture.invalid"}', '{"messages":[]}', '{"tools":[]}', '{"max_tokens":5000}',
+    '{"__proto__":{}}', '{"uncensored":true}', " ".repeat(4097)]) {
+    assert.ok(applyCustomModelOptions(customFixtureModel, [], raw).error, raw.slice(0, 100));
+  }
+  assert.ok(applyCustomModelOptions({ ...customFixtureModel, providerId: "codex" }, [], '{"temperature":0.2}').error);
+  assert.equal(applyCustomModelOptions({ ...customFixtureModel, providerId: "codex" }, [], '{"effort":"high"}').error, undefined);
+});
+
 test("known context metadata does not invent a provider context selector", () => {
   const parameters = modelParametersForModel({
     id: "gpt-5.6-luna",

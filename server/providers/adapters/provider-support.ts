@@ -80,6 +80,7 @@ import {
   toolContractPrompt,
 } from "@/server/agents/agent-control";
 import { buildProviderPrompt } from "@/server/providers/prompt-context";
+import { customGenerationOptionsFromParams } from "@/shared/model-picker/custom-generation-options";
 
 export type Usage = {
   inputTokens?: number;
@@ -921,7 +922,11 @@ export function compatibleProviderOptionsForSelection(
   modelId: string,
   params?: ReadonlyArray<{ id: string; value: string }> | null,
 ) {
-  if (connection.providerKey !== "compatible") return undefined;
+  const { providerKey, id } = connection;
+  if (providerKey !== "compatible" && providerKey !== "ollama") return undefined;
+  const scope = `${providerKey}-${id}`;
+  const custom = customGenerationOptionsFromParams(params ?? undefined, providerKey);
+  if (providerKey === "ollama") return custom ? { [scope]: custom } : undefined;
   const selected = selectedReasoningEffort(params);
   const glm53 = isGlm53CompatibleModel(modelId);
   let reasoningEffort = selected;
@@ -933,9 +938,10 @@ export function compatibleProviderOptionsForSelection(
   const options = {
     ...(reasoningEffort && reasoningEffort !== "none" ? { reasoningEffort } : {}),
     ...(glm53 ? { thinking: { type: "enabled" } } : {}),
+    ...custom,
   };
   if (!Object.keys(options).length) return undefined;
-  return { [`compatible-${connection.id}`]: options };
+  return { [scope]: options };
 }
 
 export function anthropicProviderOptionsForSelection(
@@ -961,10 +967,7 @@ export function providerOptionsFor(context: ProviderContext) {
   if (context.connection.providerKey === "anthropic") {
     return anthropicProviderOptionsForSelection(context.modelId, params);
   }
-  if (context.connection.providerKey === "compatible") {
-    return compatibleProviderOptionsForSelection(context.connection, context.modelId, params);
-  }
-  return undefined;
+  return compatibleProviderOptionsForSelection(context.connection, context.modelId, params);
 }
 
 export function streamErrorText(value: unknown) {
