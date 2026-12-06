@@ -4,6 +4,11 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.31 — 2026-12-07
+
+- The stable Linux installer automatically migrates standard systemd V1 installations from v1.0.25–v1.0.28 to the native package updater. No migration flag is required.
+- Before switching, the installer verifies the release package and saves a private SQLite backup. If the candidate fails its health check, it restores the original V1 launcher. Normal V2 updates continue through Settings → Updates.
+
 ## v1.0.30 — 2026-12-06
 
 - Install new self-hosted instances from verified, prebuilt platform packages with a bundled runtime. No Git clone, dependency installation or local Metis build is required.

@@ -12,7 +12,7 @@ Windows server updates use an on-demand Task Scheduler action so stopping the ol
 
 ## Migrate a native Linux V1 installation
 
-From a separate host terminal, run the normal stable installer from a release that includes automatic V1 migration. No migration flag is required. The v1.0.30 installer does not include this migration. Use the same OS user as the registered service; if that user is not root, authorize its existing `systemctl stop/start` permissions with `sudo -v` in the same terminal first. The migration does not grant service permissions.
+From a separate host terminal, run the normal stable installer from v1.0.31 or later. No migration flag is required. The v1.0.30 installer does not include this migration. Use the same OS user as the registered service; if that user is not root, authorize its existing `systemctl stop/start` permissions with `sudo -v` in the same terminal first. The migration does not grant service permissions.
 
 ```bash
 bash metis-install.sh
