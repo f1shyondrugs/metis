@@ -47,6 +47,13 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
   </div>;
 }
 
+export function PickerKeyboardHint({ composerOnly = false }: { composerOnly?: boolean }) {
+  return <div className={cn("mt-1 items-center justify-between gap-2 border-t border-border/50 px-2.5 py-1.5 text-[11px] text-muted-foreground max-sm:hidden",
+    composerOnly ? "hidden sm:group-data-[composer-picker]/composer-picker:flex" : "hidden sm:flex")}>
+    <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Select</span><span><kbd>Esc</kbd> Close</span>
+  </div>;
+}
+
 export function PickerRow({ id, highlighted, label, icon, shortcut, badge, detail, checked, disabled, drilldown, onHighlight, onSelect }: {
   id: string; highlighted: boolean; label: string; icon?: ReactNode; shortcut?: string; badge?: string; detail?: ReactNode;
   checked?: boolean; disabled?: boolean; drilldown?: boolean; onHighlight: () => void; onSelect: () => void;

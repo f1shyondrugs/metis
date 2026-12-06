@@ -2,7 +2,6 @@ import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { deleteChatShare, getChatMetadata, updateChatShare } from "@/server/db/db-store";
 import { projectRole } from "@/server/projects/project-access";
 import type { ChatShare } from "@/server/db/store";
-import { parseSharePreview } from "@/shared/sharing/share-preview-metadata";
 import { chatShareNoteSettings, defaultChatShareNotes, MAX_CHAT_SHARE_NOTES, type ChatShareNoteSetting } from "@/server/chats/chat-share-note-artifacts";
 import { DEFAULT_CHAT_SHARE_CONTENT } from "@/server/chats/chat-share-defaults";
 import { z } from "zod";
@@ -28,7 +27,6 @@ function publicShare(share: ChatShare, noteArtifacts?: ChatShareNoteSetting[]) {
     active: share.active,
     passwordProtected: Boolean(share.passwordHash),
     content: share.content,
-    preview: share.preview,
     noteArtifacts,
     createdAt: share.createdAt,
     updatedAt: share.updatedAt,
@@ -52,7 +50,7 @@ export async function PATCH(req: Request, { params }: Params) {
   const userId = await getAuthenticatedUserId(req);
   if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers });
 
-  let body: { active?: boolean; password?: string | null; content?: ChatShare["content"]; preview?: unknown; noteArtifact?: unknown; initialNotes?: unknown };
+  let body: { active?: boolean; password?: string | null; content?: ChatShare["content"]; noteArtifact?: unknown; initialNotes?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -68,7 +66,10 @@ export async function PATCH(req: Request, { params }: Params) {
     return Response.json({ error: "password must be a string or null" }, { status: 400, headers });
   }
 
-  const { preview: rawPreview, noteArtifact: rawNoteChange, initialNotes: rawInitialNotes, ...patch } = body;
+  if (Object.hasOwn(body, "preview")) {
+    return Response.json({ error: "Share previews use the Metis preset." }, { status: 400, headers });
+  }
+  const { noteArtifact: rawNoteChange, initialNotes: rawInitialNotes, ...patch } = body;
   const initialNotes = rawInitialNotes === undefined ? undefined : initialNotesSchema.safeParse(rawInitialNotes);
   if (initialNotes && (!initialNotes.success || patch.active !== true || rawNoteChange !== undefined)) {
     return Response.json({ error: "Invalid initial note selection" }, { status: 400, headers });
@@ -77,12 +78,8 @@ export async function PATCH(req: Request, { params }: Params) {
   if (noteArtifact && !noteArtifact.success) {
     return Response.json({ error: "Invalid note selection" }, { status: 400, headers });
   }
-  const preview = rawPreview == null ? rawPreview : parseSharePreview(rawPreview);
-  if (rawPreview != null && !preview) {
-    return Response.json({ error: "Enter a valid social preview. Images must use a public HTTPS URL." }, { status: 400, headers });
-  }
   const { id } = await params;
-  const chat = updateChatShare(id, { ...patch, preview, noteArtifact: noteArtifact?.data, initialNotes: initialNotes?.data }, userId);
+  const chat = updateChatShare(id, { ...patch, noteArtifact: noteArtifact?.data, initialNotes: initialNotes?.data }, userId);
   if (!chat?.share) return Response.json({
     error: noteArtifact || initialNotes ? "This selection is unavailable. Reopen sharing settings to review the current version." : "Not found",
   }, { status: 404, headers });

@@ -1,6 +1,5 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { requestOriginAllowed } from "@/server/auth/request-network";
-import { parseSharePreview } from "@/shared/sharing/share-preview-metadata";
 import { createNoteShare, getNoteShare, NoteShareUnavailableError, revokeNoteShare, updateNoteShare } from "@/server/notebooks/note-sharing";
 
 export const runtime = "nodejs";
@@ -49,15 +48,11 @@ export async function PATCH(req: Request, { params }: Context) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       ("active" in body && typeof body.active !== "boolean") ||
       ("password" in body && body.password !== null && (typeof body.password !== "string" || body.password.length > 4096)) ||
-      Object.keys(body).some(key => !["active", "password", "preview"].includes(key))) {
+      Object.keys(body).some(key => !["active", "password"].includes(key))) {
     return Response.json({ error: "Invalid sharing settings" }, { status: 400, headers });
   }
-  const rawPreview = "preview" in body ? body.preview : undefined;
-  const preview = rawPreview == null ? rawPreview : parseSharePreview(rawPreview);
-  if (rawPreview != null && !preview)
-    return Response.json({ error: "Invalid social preview settings." }, { status: 400, headers });
   const { id } = await params;
-  try { return Response.json({ share: updateNoteShare(id, userId, { ...body, preview }) }, { headers }); }
+  try { return Response.json({ share: updateNoteShare(id, userId, body as { active?: boolean; password?: string | null }) }, { headers }); }
   catch (error) { return unavailable(error); }
 }
 

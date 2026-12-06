@@ -75,6 +75,9 @@ def read_history(path, root, limit):
 
 
 def text_messages(provider, raw):
+    if provider == "Cursor CLI":
+        yield from cursor_text_messages(raw)
+        return
     records = 0
     for line in raw.decode("utf-8-sig").split("\n"):
         if not line.strip():
@@ -111,6 +114,57 @@ def text_messages(provider, raw):
             raise ValueError("Unsupported provider.")
         if role and isinstance(text, str) and text.strip():
             yield role, text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def cursor_text_messages(raw):
+    # Same text-only contract as Metis' browser importer. Never import the
+    # aggregate result, tool contents, login metadata or partial streaming chunks.
+    lines = raw.decode("utf-8-sig").rstrip().split("\n")
+    if len(raw) > MAX_BATCH or not 4 <= len(lines) <= 10000:
+        raise ValueError("Invalid or oversized Cursor CLI export.")
+    session = None
+    messages = []
+    for index, line in enumerate(lines):
+        record = json.loads(line)
+        if not isinstance(record, dict):
+            raise ValueError("Invalid Cursor CLI event.")
+        sid = record.get("session_id")
+        if (not isinstance(sid, str) or not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", sid)
+                or (session is not None and session != sid)):
+            raise ValueError("Mixed or missing Cursor CLI conversation identity.")
+        session = sid
+        kind, subtype = record.get("type"), record.get("subtype")
+        if index == 0:
+            if kind != "system" or subtype != "init":
+                raise ValueError("Expected a complete Cursor CLI export.")
+            continue
+        if index == len(lines) - 1:
+            if kind != "result" or subtype != "success" or record.get("is_error") is not False or not isinstance(record.get("result"), str):
+                raise ValueError("Cursor CLI export did not end successfully.")
+            continue
+        if kind == "tool_call" and subtype in ("started", "completed"):
+            continue
+        message = record.get("message")
+        if (kind != ("assistant" if messages else "user") or not isinstance(message, dict) or message.get("role") != kind
+                or not isinstance(message.get("content"), list)
+                or (kind == "assistant" and ("timestamp_ms" in record or "model_call_id" in record))):
+            raise ValueError("Cursor CLI output must use stream-json without partial output.")
+        text = []
+        for block in message["content"]:
+            if not isinstance(block, dict) or not isinstance(block.get("type"), str):
+                raise ValueError("Invalid Cursor CLI message block.")
+            if block["type"] == "text":
+                value = block.get("text")
+                if not isinstance(value, str):
+                    raise ValueError("Invalid Cursor CLI text.")
+                if value.strip():
+                    text.append(value)
+        if not text or len(messages) >= 500:
+            raise ValueError("Invalid or oversized Cursor CLI conversation.")
+        messages.append((kind, "\n\n".join(text)))
+    if len(messages) < 2:
+        raise ValueError("Cursor CLI export has no complete text conversation.")
+    yield from messages
 
 
 def short_title(text):
@@ -188,15 +242,22 @@ def upload(url, body, code):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True, help="HTTPS address from Metis setup")
+    parser.add_argument("--cursor-export-dir", type=Path, help="Directory with explicitly exported Cursor CLI stream-json files")
     args = parser.parse_args()
     if not sys.stdin.isatty():
         parser.exit(2, "Run this command in an interactive terminal.\n")
     try:
         url = endpoint(args.url)
-        providers = [(provider, choices) for provider, (roots, prefix) in local_sources().items()
+        sources = local_sources()
+        if args.cursor_export_dir is not None:
+            directory = args.cursor_export_dir.expanduser()
+            if directory.is_symlink() or not directory.is_dir():
+                raise ValueError("Choose an existing directory of exported Cursor CLI conversations.")
+            sources["Cursor CLI"] = ((directory,), "")
+        providers = [(provider, choices) for provider, (roots, prefix) in sources.items()
                      if (choices := discover(roots, prefix))]
         if not providers:
-            print("No supported Codex or Claude Code chat histories were found on this computer.")
+            print("No supported chat histories were found. For Cursor CLI exports use --cursor-export-dir.")
             return 0
         for index, (provider, choices) in enumerate(providers, 1):
             print(f"{index}. {provider} ({len(choices)} recent local files)")

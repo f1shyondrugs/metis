@@ -184,7 +184,7 @@ test("a revoked grant during clone cannot write a note", async () => {
   assert.equal(notes.listNotes({ ownerId: member, projectId: null }).length, count);
 });
 
-test("open note shares have a generated notebook PNG, with explicit overrides and no locked preview", async () => {
+test("open note shares have a generated preset, ignoring legacy overrides; locked shares have no preview", async () => {
   const [, notes, shares] = modules;
   const { sharedNoteMetadata } = await import("../server/notebooks/note-share-metadata");
   const { GET } = await import("../app/share/notes/[token]/opengraph-image/route");
@@ -205,7 +205,7 @@ test("open note shares have a generated notebook PNG, with explicit overrides an
   assert.equal(bytes.readUInt32BE(16), 1200);
   assert.equal(bytes.readUInt32BE(20), 630);
   shares.updateNoteShare(root.id, owner, { preview: { imageUrl:"https://example.com/override.png" } });
-  assert.match(JSON.stringify(sharedNoteMetadata(token).openGraph), /override\.png/);
+  assert.deepEqual(sharedNoteMetadata(token).openGraph, original.openGraph);
   shares.updateNoteShare(root.id, owner, { password:"fixture-only", preview:null });
   assert.equal(sharedNoteMetadata(token).openGraph, undefined);
   assert.equal((await GET(request, tokenContext(token))).status, 404);
@@ -213,50 +213,31 @@ test("open note shares have a generated notebook PNG, with explicit overrides an
   assert.equal((await GET(request, tokenContext(token))).status, 404);
 });
 
-test("social preview is an explicit bounded share setting and never leaks on locked or revoked links", async () => {
+test("note shares reject custom preview writes and use the preset even with legacy metadata", async () => {
   const [, notes, shares, api] = modules;
-  const { socialShareMetadata } = await import("../shared/sharing/share-preview-metadata");
-  const root = notes.createNote({ ownerId: owner, title: "PRIVATE TITLE", content: "PRIVATE CONTENT" });
+  const { sharedNoteMetadata } = await import("../server/notebooks/note-share-metadata");
+  const root = notes.createNote({ ownerId: owner, title: "Notebook title", content: "Private notebook body" });
   const { token } = shares.createNoteShare(root.id, owner);
   const ctx = context(root.id);
-  const preview = { title: "Release notes", description: "A custom public preview", imageUrl: "https://example.com/cover.png" };
-  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
-  assert.equal((await api.PATCH(request(stranger, "PATCH", { preview }), ctx)).status, 404);
-  const foreign = new Request("https://metis.example/api/test", {
-    method: "PATCH", headers: { cookie: "ai_chat_auth=" + sessions.get(owner), origin: "https://other.example" },
-    body: JSON.stringify({ preview }),
-  });
-  assert.equal((await api.PATCH(foreign, ctx)).status, 403);
-  for (const invalid of [{ facebook: "unsupported" }, { title: "x".repeat(101) }, { title: null },
-    { imageUrl: "http://example.com/plain.png" }, { imageUrl: "https://127.0.0.1:3000/private.png" },
-    { imageUrl: "https://server.internal/secret.png" }, { imageUrl: "https://x:y@example.com/creds.png" }]) {
-    assert.equal((await api.PATCH(request(owner, "PATCH", { preview: invalid }), ctx)).status, 400);
+  const preview = { title: "Legacy custom title", description: "Legacy custom summary", imageUrl: "https://example.com/cover.png" };
+  const expected = sharedNoteMetadata(token);
+  for (const value of [preview, {}, null]) {
+    const response = await api.PATCH(request(owner, "PATCH", { preview: value, active: false }), ctx);
+    assert.equal(response.status, 400);
+    assert.deepEqual(sharedNoteMetadata(token), expected);
   }
-  const save = await api.PATCH(request(owner, "PATCH", { preview: { ...preview, title: "  Release notes  " } }), ctx);
-  assert.equal(save.status, 200);
-  assert.deepEqual((await save.json()).share.preview, preview);
-  assert.deepEqual((await (await api.GET(request(owner), ctx)).json()).share.preview, preview);
-  assert.deepEqual(shares.getPublicNoteShareSocialPreview(token), preview);
-  const metadata = socialShareMetadata("Shared notes", shares.getPublicNoteShareSocialPreview(token));
-  assert.deepEqual(metadata.openGraph, { type: "website", title: preview.title, description: preview.description,
-    images: [{ url: preview.imageUrl, alt: preview.title }] });
-  assert.doesNotMatch(JSON.stringify(metadata), /PRIVATE TITLE|PRIVATE CONTENT/);
-  assert.equal(metadata.referrer, "no-referrer");
-  assert.equal((await api.PATCH(request(owner, "PATCH", { password: "locked" }), ctx)).status, 200);
-  const locked = socialShareMetadata("Shared notes", shares.getPublicNoteShareSocialPreview(token));
-  assert.equal(locked.title, "Shared notes");
-  assert.equal(locked.openGraph, undefined);
-  assert.doesNotMatch(JSON.stringify(locked), /Release notes|custom public preview|cover.png/);
-  assert.deepEqual(shares.getNoteShare(root.id, owner)?.preview, preview);
-  shares.updateNoteShare(root.id, owner, { password: null, active: false });
-  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
-  shares.updateNoteShare(root.id, owner, { active: true });
-  assert.deepEqual(shares.getPublicNoteShareSocialPreview(token), preview);
-  assert.equal((await api.PATCH(request(owner, "PATCH", { preview: null }), ctx)).status, 200);
-  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
   shares.updateNoteShare(root.id, owner, { preview });
+  assert.deepEqual(shares.getNoteShare(root.id, owner)?.preview, preview, "legacy data is not deleted");
+  assert.deepEqual(sharedNoteMetadata(token), expected);
+  assert.doesNotMatch(JSON.stringify(expected), /Legacy custom|cover\.png|Private notebook body/);
+  assert.equal((await api.PATCH(request(owner, "PATCH", { password: "locked" }), ctx)).status, 200);
+  assert.equal(sharedNoteMetadata(token).openGraph, undefined);
+  assert.equal((await api.PATCH(request(owner, "PATCH", { password: null, active: false }), ctx)).status, 200);
+  assert.equal(sharedNoteMetadata(token).openGraph, undefined);
+  assert.equal((await api.PATCH(request(owner, "PATCH", { active: true }), ctx)).status, 200);
+  assert.deepEqual(sharedNoteMetadata(token), expected);
   shares.revokeNoteShare(root.id, owner);
-  assert.equal(shares.getPublicNoteShareSocialPreview(token), undefined);
+  assert.equal(sharedNoteMetadata(token).openGraph, undefined);
 });
 
 test("share management requires a real account and current private-note or accepted-project access", async () => {

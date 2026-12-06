@@ -154,7 +154,7 @@ test("chat share settings require the authenticated owning account", async () =>
   assert.equal(db.getChat(chat.id, owner.id)?.share, undefined);
 });
 
-test("chat social previews are generated only for active passwordless shares", async () => {
+test("chat shares use the preset and ignore legacy overrides; locked and revoked links show no card", async () => {
   const auth = await import("../server/auth/auth");
   const db = await import("../server/db/db-store");
   const { GET, PATCH, DELETE } = await import("../app/api/chats/[id]/share/route");
@@ -180,7 +180,7 @@ test("chat social previews are generated only for active passwordless shares", a
   assert.deepEqual(fallback, { title: "Shared chat", robots: { index: false, follow: false, noarchive: true }, referrer: "no-referrer" });
 
   const preview = { title: "Opt-in title", description: "Explicit summary & detail", imageUrl: "https://example.com/card.jpg" };
-  assert.equal((await PATCH(request("PATCH", ownerToken, { preview }), context)).status, 404);
+  assert.equal((await PATCH(request("PATCH", ownerToken, { preview }), context)).status, 400);
   assert.equal(db.getChat(chat.id, owner.id)?.share, undefined);
 
   const before = await PATCH(request("PATCH", ownerToken, { active: true }), context);
@@ -200,11 +200,12 @@ test("chat social previews are generated only for active passwordless shares", a
   assert.deepEqual(await metadata(chat.id), fallback);
   assert.deepEqual(await metadata(["other", shareId]), fallback);
 
-  assert.equal((await PATCH(request("PATCH", otherToken, { preview }), context)).status, 404);
-  const saved = await PATCH(request("PATCH", ownerToken, { preview: { ...preview, title: " Opt-in title " } }), context);
-  assert.equal(saved.status, 200);
-  assert.deepEqual((await saved.json()).share.preview, preview);
-  assert.deepEqual((await (await GET(request("GET", ownerToken), context)).json()).share.preview, preview);
+  assert.equal((await PATCH(request("PATCH", otherToken, { active: false }), context)).status, 404);
+  assert.equal((await PATCH(request("PATCH", ownerToken, { preview }), context)).status, 400);
+  // A legacy stored override must neither replace the preset nor appear in responses.
+  db.updateChatShare(chat.id, { preview }, owner.id);
+  assert.deepEqual(db.getChat(chat.id, owner.id)?.share?.preview, preview);
+  assert.equal((await (await GET(request("GET", ownerToken), context)).json()).share.preview, undefined);
   const publicUrl = "http://localhost/api/share?id=" + shareId;
   const fetchPublic = () => publicGet(new Request(publicUrl));
   assert.equal((await (await fetchPublic()).json()).chat.share.preview, undefined);
@@ -248,7 +249,7 @@ test("chat social previews are generated only for active passwordless shares", a
   await PATCH(request("PATCH", ownerToken, { active: true }), context);
   assert.deepEqual(await metadata(shareId), populated);
 
-  await PATCH(request("PATCH", ownerToken, { preview: null }), context);
+  assert.equal((await PATCH(request("PATCH", ownerToken, { preview: null }), context)).status, 400);
   assert.deepEqual(await metadata(shareId), populated);
   db.saveChat({ ...db.getChat(chat.id, owner.id)!, title: "Renamed share" });
   assert.equal((await metadata(shareId)).title, "Renamed share");
@@ -261,7 +262,6 @@ test("chat social previews are generated only for active passwordless shares", a
   assert.notDeepEqual(await tile(longImage, 105, 215, 690, 210), await tile(Buffer.from(png), 105, 215, 690, 210));
   assert.deepEqual(await tile(longImage, 800, 0, 400, 630), await tile(Buffer.from(png), 800, 0, 400, 630));
   assert.deepEqual(await tile(longImage, 0, 0, 800, 210), await tile(Buffer.from(png), 0, 0, 800, 210));
-  await PATCH(request("PATCH", ownerToken, { preview }), context);
   assert.equal((await DELETE(request("DELETE", ownerToken), context)).status, 200);
   assert.deepEqual(await metadata(shareId), fallback);
   assert.deepEqual(await metadata("unknown-token"), fallback);

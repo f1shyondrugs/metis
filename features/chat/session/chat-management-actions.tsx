@@ -147,17 +147,19 @@ export function createChatManagementActions({
     noteArtifact?: ChatShareNoteChange;
     initialNotes?: ChatShareNoteSelection[];
   }) {
-    if (!activeChatId || shareBusy) return false;
+    const chatId = activeChatId;
+    if (!chatId || shareBusy) return false;
     setShareBusy(true);
     setShareError("");
     try {
-      const res = await fetch(`/api/chats/${activeChatId}/share`, {
+      const res = await fetch(`/api/chats/${encodeURIComponent(chatId)}/share`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
       const data = (await res.json().catch(() => ({}))) as { share?: ChatShareSettings; error?: string };
       if (!res.ok || !data.share) throw new Error(data.error || "Unable to update share");
+      if (activeChatIdRef.current !== chatId) return false;
       setShareData(data.share);
       void loadChats();
       return true;

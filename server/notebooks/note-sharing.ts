@@ -189,21 +189,11 @@ function sharedScope(token: string): SharedScope | null {
   });
 }
 
-/** Social crawlers never inherit a signed-in account or a share password cookie. */
-export function getPublicNoteShareSocialPreview(token: string): SharePreview | undefined {
-  const scope = sharedScope(token);
-  return scope && !scope.share.password_hash ? storedPreview(scope.share.preview_json) : undefined;
-}
-
 /** The card reads the public root title only; no note body, banner, or attachment. */
 export function getPublicNoteShareCard(token: string) {
   const scope = sharedScope(token);
   if (!scope || scope.share.password_hash) return null;
-  const preview = storedPreview(scope.share.preview_json);
-  return {
-    title: boundedPreviewText(preview?.title ?? noteDisplayTitle(scope.root.title), 120) || "Shared notes",
-    preview,
-  };
+  return { title: boundedPreviewText(noteDisplayTitle(scope.root.title), 120) || "Shared notes" };
 }
 
 export function noteShareCookieName(token: string) {

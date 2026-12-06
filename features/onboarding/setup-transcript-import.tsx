@@ -39,7 +39,7 @@ export function SetupTranscriptImport({ disabled }: { disabled: boolean }) {
   return <SetupDisclosure label="Import chats from another computer (optional)">
     {secure ? <div className="space-y-3">
       <ol className="list-decimal space-y-2 pl-4">
-        <li><a href="/metis-setup-import.py" download className="underline underline-offset-2">Download the import script</a> on the computer with your Codex or Claude Code chats.</li>
+        <li><a href="/metis-setup-import.py" download className="underline underline-offset-2">Download the import script</a> on the computer with your Codex or Claude Code chats. For exported Cursor CLI chats, append <code>--cursor-export-dir PATH</code> (complete stream-json, without partial output).</li>
         <li>In that computer’s terminal, run <code className="mt-1 block break-all rounded bg-muted px-2 py-1 text-xs text-foreground">python3 metis-setup-import.py --url {origin}</code><span className="mt-1 block text-xs">On Windows, use <code>py -3</code> instead of <code>python3</code>.</span></li>
         <li>Choose the chats to send. Generate a one-time code and enter it when the script asks. Wait for the upload to finish before selecting Finish.</li>
       </ol>

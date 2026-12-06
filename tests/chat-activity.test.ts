@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chatActivityIndicator, projectActivityIndicator } from "../features/chat/session/chat-activity";
+import { chatActivityIndicator, projectActivityIndicator, sidebarProjectIndicator } from "../features/chat/session/chat-activity";
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-unread-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AGENT_CWD: dir, AI_CHAT_ROOT: dir });
 delete process.env.AI_CHAT_JOB_ID; delete process.env.AI_CHAT_WORKER_ID; delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
@@ -31,6 +31,17 @@ test("project work supersedes unread progress, includes the visible agent, and y
   }
   assert.equal(projectActivityIndicator([{ id: "open", unread: true, runStatus: "completed" }], "open"), null);
   assert.equal(projectActivityIndicator([{ id: "open" }, { id: "other", unread: true }], "open"), "unread");
+});
+
+test("other project badges use server aggregates even when their rows are not loaded", () => {
+  const page = [{ id: "local", projectId: "selected", unread: true }];
+  for (const indicator of ["question", "error", "running", "unread"] as const) {
+    assert.equal(sidebarProjectIndicator("other", "selected", page, { other: indicator }), indicator);
+    assert.equal(sidebarProjectIndicator("other", null, page, { other: indicator }), indicator);
+  }
+  assert.equal(sidebarProjectIndicator("other", "selected", [], {}), null);
+  assert.equal(sidebarProjectIndicator("selected", "selected", page, {}, "local"), null);
+  assert.equal(sidebarProjectIndicator("selected", "selected", page, {}), "unread");
 });
 
 test("durable message progress and bounded read acknowledgements survive refreshes", async t => {

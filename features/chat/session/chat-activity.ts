@@ -16,6 +16,16 @@ export function projectActivityIndicator(chats: readonly (ChatAttention & { id?:
     : indicators.includes("unread") ? "unread" : null;
 }
 
+export function sidebarProjectIndicator(projectId: string, selectedProjectId: string | null | undefined,
+    chats: readonly (ChatAttention & { id?: string; projectId?: string })[], indicators?: ProjectActivityIndicators,
+    visibleChatId?: string | null): ActivityIndicator {
+  // Only the selected project is represented by the complete active list scope.
+  // Other projects may not have any rows in the loaded/paginated chat list.
+  return projectId !== selectedProjectId && indicators !== undefined
+    ? indicators[projectId] ?? null
+    : projectActivityIndicator(chats.filter(chat => chat.projectId === projectId), visibleChatId);
+}
+
 /** Visible transcript changes count as progress; usage, leases and UI metadata do not. */
 export function messageActivity(message: { id: string; role: string; content?: string; thinking?: string; parts?: unknown[]; tools?: unknown[]; attachments?: unknown[] }) {
   const { id, role, content, thinking, parts, tools, attachments } = message;

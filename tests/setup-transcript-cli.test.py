@@ -52,6 +52,32 @@ class SetupImportTest(unittest.TestCase):
             self.assertEqual(result["messages"], [{"role": "user", "text": "Question"}, {"role": "assistant", "text": "Answer"}])
             self.assertNotIn("discard-me", json.dumps(result))
 
+    def test_cursor_uses_complete_same_session_text_and_never_uses_tool_or_result_blocks(self):
+        session = "c6b62c6f-7ead-4fd6-9922-e952131177ff"
+        def event(**record):
+            return {"session_id": session, **record}
+        def message(role, text):
+            return event(type=role, message={"role": role, "content": [{"type": "text", "text": text}]})
+        events = [
+            event(type="system", subtype="init", cwd="/discard-me"),
+            message("user", "Synthetic question"),
+            event(type="tool_call", subtype="completed", output="discard-me"),
+            message("assistant", "Synthetic answer"),
+            event(type="result", subtype="success", is_error=False, result="discard-me"),
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            file = self.write(root / "cursor.jsonl", events)
+            saved = cli["transcript"]("Cursor CLI", file, root)
+            self.assertEqual(saved["messages"], [
+                {"role":"user","text":"Synthetic question"}, {"role":"assistant","text":"Synthetic answer"},
+            ])
+            self.assertNotIn("discard-me", json.dumps(saved))
+            for invalid in [events[:-1], [*events[:3], {**events[3], "model_call_id":"partial"}, events[-1]],
+                            [*events[:-1], {**events[-1], "session_id":"10e11780-df2f-45dc-a1ff-4540af32e9c0"}]]:
+                with self.assertRaises(ValueError):
+                    cli["transcript"]("Cursor CLI", self.write(file, invalid), root)
+
     def test_sender_accepts_only_explicit_https_origin_no_redirect(self):
         self.assertEqual(cli["endpoint"]("https://metis.example.com"), "https://metis.example.com/api/setup/chat-import")
         for value in ("http://metis.example.com", "https://u@metis.example.com", "https://metis.example.com#x",

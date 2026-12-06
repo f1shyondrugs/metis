@@ -83,6 +83,7 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
   const [view, setView] = useState("account");
   const [source, setSource] = useState("");
   const [level, setLevel] = useState("");
+  const [range, setRange] = useState("168");
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>({ state: "loading" });
   const host = isHostAdmin && view === "host";
@@ -100,6 +101,7 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
     }, 10_000);
     const params = new URLSearchParams();
     if (host) params.set("scope", "host");
+    params.set("since", String(Date.now() - Number(range) * 3_600_000));
     if (!host) params.set("details", "1");
     if (!host && source) params.set("source", source);
     if (!host && level) params.set("level", level);
@@ -120,7 +122,7 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [host, level, revision, source]);
+  }, [host, level, range, revision, source]);
 
   function changeFilter(current: string, value: string, setValue: (value: string) => void) {
     if (value === current) return;
@@ -128,13 +130,14 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
     setValue(value);
   }
 
+  const rangeLabel = range === "1" ? "last hour" : range === "24" ? "last 24 hours" : "last 7 days";
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-sm text-muted-foreground">
         {host
           ? "Server update history and package updater diagnostics. This view does not include account events or host service logs."
           : "Agent and automation run outcomes, remote device operations, and reports from the web client, API, worker, and other sources attributed to your account."}
-        {" "}Showing up to 50 events from the last 7 days.
+        {" "}Showing up to 50 events from the {rangeLabel}.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         {isHostAdmin && (
@@ -149,6 +152,8 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
               onChange={value => changeFilter(level, value, setLevel)} />
           </>
         )}
+        <LogFilter label="Time range" value={range} options={[["1", "Last hour"], ["24", "Last 24 hours"], ["168", "Last 7 days"]]}
+          onChange={value => changeFilter(range, value, setRange)} />
         <Button type="button" variant="outline" size="action" className="h-11" onClick={refresh} disabled={snapshot.state === "loading"}>
           Refresh
         </Button>
@@ -160,9 +165,9 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
         : snapshot.state === "error" ? <LoadError message="Could not load application logs." onRetry={refresh} />
         : snapshot.logs.length === 0
           ? <p role="status" className="text-sm text-muted-foreground">
-              {host ? "No host maintenance events recorded in the last 7 days."
-                : source || level ? "No account events match these filters in the last 7 days."
-                : "No account events recorded in the last 7 days."}
+              {host ? "No host maintenance events recorded in the " + rangeLabel + "."
+                : source || level ? "No account events match these filters in the " + rangeLabel + "."
+                : "No account events recorded in the " + rangeLabel + "."}
             </p>
           : <ul aria-label={host ? "Recent host maintenance events" : "Recent account events"} className="divide-y divide-border border-y border-border">
             {snapshot.logs.map((log, index) => "level" in log ? <AccountLogRow key={index} log={log} /> : (

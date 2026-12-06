@@ -1,6 +1,6 @@
 # Settings → General → Application logs
 
-Settings shows at most 50 events from the previous seven days per view. This is a snapshot, not a live stream or a change to source retention.
+Settings shows at most 50 events per view. Choose the most recent hour, 24 hours, or seven days for either scope. This is a snapshot, not a live stream or a change to source retention.
 
 | Existing source | Settings behavior |
 | --- | --- |

@@ -85,6 +85,7 @@ export function ChatShareDialog({ state, actions, refs }: ChatShareDialogProps) 
                         key={key}
                         type="button"
                         disabled={shareBusy}
+                        aria-pressed={enabled}
                         onClick={() => toggleShareContent(key)}
                         className="flex w-full items-center justify-between gap-3 rounded-lg border border-border/60 p-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
                       >

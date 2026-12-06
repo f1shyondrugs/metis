@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { projectActivityIndicator, chatActivityIndicator, type ChatAttention, type ProjectActivityIndicators } from "@/features/chat/session/chat-activity";
+import { sidebarProjectIndicator, chatActivityIndicator, type ChatAttention, type ProjectActivityIndicators } from "@/features/chat/session/chat-activity";
 import { ChatActivityIndicator } from "@/features/chat/session/chat-activity-indicator";
 import { FolderPlus, Plus, Sparkles } from "lucide-react";
 import { ProjectColorPicker, ProjectIconPicker } from "@/features/projects/project-appearance-picker";
@@ -256,9 +256,7 @@ export function ProjectNav({
         className="size-4 rounded-full"
        />
        <span className="min-w-0 truncate">{project.name}</span>
-       <ChatActivityIndicator indicator={activeProjectId && project.id !== activeProjectId
-        ? projectActivity?.[project.id] ?? null
-        : projectActivityIndicator(chats.filter(chat => chat.projectId === project.id), activeChatId)}/>
+       <ChatActivityIndicator indicator={sidebarProjectIndicator(project.id, activeProjectId, chats, projectActivity, activeChatId)}/>
       </button>,
       )}
       </div>
