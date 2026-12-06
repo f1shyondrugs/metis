@@ -16,7 +16,7 @@ const {resolveService}=require("../scripts/run-installed-service.cjs");
 const tag="v1.2.3";
 function seedPrevious(f) {
   const active = "v1.0.0-" + process.platform + "-" + process.arch + "-old";
-  const root = path.join(f.root, ".metis-releases", active);
+  const root = path.join(fs.realpathSync(f.root), ".metis-releases", active);
   fs.mkdirSync(path.dirname(root), { recursive: true });
   fs.cpSync(f.payload, root, { recursive: true });
   const file = path.join(root, "package-manifest.json");

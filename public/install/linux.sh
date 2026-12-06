@@ -626,7 +626,7 @@ fi
 
 install_prebuilt_package() (
   set -euo pipefail
-  local platform="$1" arch name base checksum expected actual scratch parent
+  local platform="$1" arch name base checksum expected actual parent
   case "$(uname -m)" in
     x86_64|amd64) arch=x64 ;;
     aarch64|arm64) arch=arm64 ;;
@@ -636,6 +636,8 @@ install_prebuilt_package() (
   base="https://github.com/$repo_slug/releases/download/$release_version"
   parent="$(dirname "$install_dir")"
   mkdir -p "$parent"
+  # This is a subshell variable, not function-local: Bash 3.2 can run EXIT
+  # after unwinding the function's local scope.
   scratch="$(mktemp -d "$parent/.metis-download.XXXXXX")"
   trap 'rm -rf -- "$scratch"' EXIT
   checksum="$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 1024 "$base/$name.sha256")" ||
