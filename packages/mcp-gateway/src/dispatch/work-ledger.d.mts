@@ -31,7 +31,8 @@ export type LedgerSummary = {
 };
 
 export type ShellResult = {
-  exit_code: number;
+  exit_code: number | null;
+  exitCode?: number | null;
   stdout: string;
   stderr: string;
 };

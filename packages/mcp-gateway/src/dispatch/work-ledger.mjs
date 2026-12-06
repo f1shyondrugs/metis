@@ -60,9 +60,9 @@ export function evaluateClaim(claim, result) {
   const missing = claim.expect.filter((s) => !lower.includes(s.toLowerCase()));
   const foundRejected = claim.reject.filter((s) => lower.includes(s.toLowerCase()));
   const exitCode = result?.exit_code ?? result?.exitCode ?? null;
-  const exitOk = Number(exitCode) === 0;
+  const exitOk = exitCode === 0;
   const verified = exitOk && missing.length === 0 && foundRejected.length === 0;
-  const tail = text.trim().split("\n").slice(-4).join("\n").slice(0, 600);
+  const tail = text.trim().split("\n").slice(-4).join("\n").slice(-600);
   return {
     label: claim.label,
     command: claim.command,

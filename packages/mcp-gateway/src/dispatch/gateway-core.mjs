@@ -53,6 +53,7 @@ import { RESEARCH_WORKFLOW_TOOLS, createResearchWorkflow } from "../tools/resear
 import { researchCanvasArtifact } from "../tools/research/research-canvas-artifact.mjs";
 import { MEMORY_SCOPE_GUIDANCE } from "../tools/conversation/memory-instructions.mjs";
 import { researchSearchResults, researchFetchResults } from "../tools/research/research-web-results.mjs";
+import { captureCommandOutput } from "./command-output.mjs";
 import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
 import { isDockerEnv, rewriteDockerServiceUrl } from "../../../../shared/contracts/docker-urls.mjs";
 import { localServiceUrl } from "../../../../shared/contracts/local-service-ports.mjs";
@@ -1061,9 +1062,7 @@ function assertToolPolicy(name, context = {}, args = {}) {
 function runSpawn(cmd, args, timeoutSec, input = "", cwd = undefined, env = undefined, outputLimit = MAX_OUTPUT_BYTES) {
   return new Promise((resolve) => {
     const started = Date.now();
-    let stdout = "";
-    let stderr = "";
-    let truncated = false;
+    const output = captureCommandOutput(outputLimit);
     const identity = currentIdentity();
     if (process.env.METIS_VAULT_ADMIN_SOCKET || process.env.METIS_VAULT_RUNTIME_SOCKET) {
       // Fail closed before any launcher/native shell can inherit service rights.
@@ -1100,33 +1099,21 @@ function runSpawn(cmd, args, timeoutSec, input = "", cwd = undefined, env = unde
       }, 1500);
       forceKill.unref();
     }, timeoutSec * 1000);
-    const collect = (buf, which) => {
-      const s = buf.toString();
-      const current = Buffer.byteLength(stdout + stderr, "utf8");
-      if (current >= outputLimit) {
-        truncated = true;
-        return;
-      }
-      const left = outputLimit - current;
-      const part = Buffer.from(s).subarray(0, left).toString();
-      if (part.length < s.length) truncated = true;
-      if (which === "stdout") stdout += part;
-      else stderr += part;
-    };
     // Decode across chunk boundaries; snapshots must retain exact UTF-8 text.
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (d) => collect(d, "stdout"));
-    child.stderr.on("data", (d) => collect(d, "stderr"));
+    child.stdout.on("data", (data) => output.append("stdout", data));
+    child.stderr.on("data", (data) => output.append("stderr", data));
     child.on("error", (err) => {
       clearTimeout(timer);
-      resolve({ stdout, stderr: stderr + err.message, exit_code: -1, duration_ms: Date.now() - started, truncated });
+      output.append("stderr", err.message);
+      resolve({ ...output.result(), exit_code: -1, duration_ms: Date.now() - started });
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       clearTimeout(forceKill);
       signalResourceScope(plan, "SIGKILL"); // Reap detached descendants from this invocation only.
-      resolve({ stdout, stderr, exit_code: code ?? -1, signal, duration_ms: Date.now() - started, truncated });
+      resolve({ ...output.result(), exit_code: code ?? -1, signal, duration_ms: Date.now() - started });
     });
     child.stdin.on("error", () => {}); // Startup rejection/timeout can close the pipe before input is written.
     if (input) child.stdin.write(input);

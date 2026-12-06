@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import {
   normalizeClaims,
   evaluateClaim,
@@ -46,6 +49,19 @@ test("evaluateClaim verifies against real runShell result shape", () => {
   assert.deepEqual(rejectedMarker.foundRejected, ["boom"]);
 });
 
+test("verify_work never verifies a missing exit code, even when output matches", () => {
+  const claim = { label: "tests pass", command: "pnpm test", expect: ["tests passed"], reject: [] };
+  const withoutStatus = { stdout: "tests passed", stderr: "" };
+  for (const result of [withoutStatus, { ...withoutStatus, exit_code: null }]) {
+    const entry = evaluateClaim(claim, result);
+    assert.deepEqual(entry.matched, claim.expect);
+    assert.equal(entry.exitCode, null);
+    assert.equal(entry.verified, false);
+  }
+  assert.equal(evaluateClaim({ ...claim, expect: [] }, {}).verified, false);
+  assert.equal(evaluateClaim(claim, { ...withoutStatus, exitCode: 0 }).verified, true);
+});
+
 test("ledger records and reviews entries per job context", () => {
   const context = { jobId: "job-test-1", chatId: "chat-1" };
   const entries = [
@@ -82,18 +98,28 @@ test("compactReport summarizes verification outcome", () => {
 type Line = { jsonrpc: string; id?: number; result?: unknown; error?: unknown };
 
 function startGateway() {
-  const child = spawn("node", ["--experimental-vm-modules", "server/runtime/internal-mcp-server.mjs"], {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "metis-work-ledger-"));
+  mkdirSync(path.join(directory, "scripts"));
+  copyFileSync("scripts/audio-fingerprint.py", path.join(directory, "scripts/audio-fingerprint.py"));
+  const child = spawn(process.execPath, ["--experimental-vm-modules", "server/runtime/internal-mcp-server.mjs"], {
     cwd: process.cwd(),
     env: {
-      ...process.env,
-      AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:4000",
-      MCP_AGENT_CWD: os.homedir(),
+      NODE_ENV: "test",
+      PATH: process.env.PATH,
+      HOME: directory,
+      AI_CHAT_ROOT: directory,
+      AI_CHAT_MCP_STATE_DIR: path.join(directory, "mcp-state"),
+      AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1",
+      MCP_BEARER_TOKEN: "synthetic-work-ledger-token",
+      MCP_AGENT_CWD: directory,
       MCP_OS_UID: String(process.getuid?.() ?? 0),
       MCP_OS_GID: String(process.getgid?.() ?? 0),
       MCP_ALLOW_ROOT_AGENTS: "1",
     },
     stdio: ["pipe", "pipe", "pipe"],
   });
+  child.stdout.setEncoding("utf8");
+  const closed = once(child, "close");
   let buf = "";
   const pending = new Map<number, (value: Line) => void>();
   child.stdout.on("data", (chunk) => {
@@ -127,14 +153,21 @@ function startGateway() {
           pending.delete(id);
           reject(new Error(`timeout waiting for ${method} (stderr: ${collected.slice(-5).join("").slice(0, 300)})`));
         }
-      }, 30_000);
+      }, 30_000).unref();
     });
   const notify = (method: string) =>
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method }) + "\n");
-  return { child, call, notify };
+  return {
+    call, notify, directory,
+    async close() {
+      child.kill();
+      await closed;
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
 }
 
-test("stdio gateway exposes and executes the new tools end-to-end", async () => {
+test("stdio gateway exposes and executes the work ledger tools end-to-end", async (t) => {
   const gateway = startGateway();
   try {
     const init = await gateway.call("initialize", {
@@ -169,6 +202,55 @@ test("stdio gateway exposes and executes the new tools end-to-end", async () => 
     assert.equal(payload.results[0].verified, true);
     assert.equal(payload.results[1].verified, false);
 
+    await t.test("short command output is unchanged in both streams", async () => {
+      const result = await gateway.call("tools/call", {
+        name: "execute_command",
+        arguments: { cwd: gateway.directory, command: "printf 'stdout 🧪\\n'; printf 'stderr ä\\n' >&2" },
+      });
+      const payload = JSON.parse((result.result as { content: Array<{ text: string }> }).content[0].text);
+      assert.equal(payload.exit_code, 0);
+      assert.equal(payload.truncated, false);
+      assert.equal(payload.stdout, "stdout 🧪\n");
+      assert.equal(payload.stderr, "stderr ä\n");
+    });
+
+    await t.test("long command output preserves both streams' final errors within the byte limit", async () => {
+      const prefix = "GATEWAY_LOG_BEGIN";
+      const stdoutEnd = "test stdout: Prüfung fehlgeschlagen 🧪";
+      const stderrEnd = "test stderr: expected 3, received 4";
+      const log = `printf '%s\\n' '${prefix}'; node -e 'process.stdout.write("漢".repeat(1048576))'; printf '\\n%s\\n' '${stdoutEnd}'; printf '%s\\n' '${stderrEnd}' >&2`;
+      const result = await gateway.call("tools/call", {
+        name: "execute_command",
+        arguments: {
+          cwd: gateway.directory,
+          command: `${log}; exit 7`,
+        },
+      });
+      const toolResult = result.result as { isError?: boolean; content?: Array<{ text: string }> };
+      assert.ok(toolResult?.content?.[0]?.text, JSON.stringify(result.error));
+      assert.ok(!toolResult.isError, toolResult.content[0].text.slice(0, 400));
+      const command = JSON.parse(toolResult.content[0].text);
+      assert.equal(command.exit_code, 7);
+      assert.equal(command.truncated, true);
+      assert.ok(command.stdout.startsWith(prefix), "stdout prefix was lost");
+      assert.ok(command.stdout.endsWith(stdoutEnd + "\n"), "stdout failure at end of log was lost");
+      assert.equal(command.stderr, stderrEnd + "\n");
+      assert.ok(!command.stdout.includes("\uFFFD"), "truncation inserted a broken UTF-8 character");
+      assert.ok(Buffer.byteLength(command.stdout) + Buffer.byteLength(command.stderr) <= 2 * 1024 * 1024);
+
+      const verification = await gateway.call("tools/call", {
+        name: "verify_work",
+        arguments: { claims: [{ label: "long log", command: log, expect: [stdoutEnd], reject: [stderrEnd] }] },
+      });
+      const detail = JSON.parse((verification.result as { content: Array<{ text: string }> }).content[0].text).results[0];
+      assert.equal(detail.exitCode, 0);
+      assert.deepEqual(detail.matched, [stdoutEnd]);
+      assert.deepEqual(detail.foundRejected, [stderrEnd]);
+      assert.ok(detail.outputTail.includes(stdoutEnd), "ledger preview lost the end of stdout");
+      assert.ok(detail.outputTail.endsWith(stderrEnd), "ledger preview lost the end of stderr");
+      assert.equal(detail.verified, false);
+    });
+
     const stats = await gateway.call("tools/call", {
       name: "audio_fingerprint",
       arguments: { action: "stats" },
@@ -190,6 +272,6 @@ test("stdio gateway exposes and executes the new tools end-to-end", async () => 
     const invalidText = invalidResult?.content?.[0]?.text || JSON.stringify(invalid.error || {});
     assert.match(invalidText, /audio is required/i);
   } finally {
-    gateway.child.kill();
+    await gateway.close();
   }
 });
