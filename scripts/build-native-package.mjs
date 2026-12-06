@@ -50,6 +50,12 @@ try{
   fs.mkdirSync(path.join(payload,".runtime"));
   const runtime=path.join(payload,".runtime",process.platform==="win32"?"node.exe":"node");
   fs.copyFileSync(process.execPath,runtime);fs.chmodSync(runtime,0o755);
+  if (process.platform === "win32") {
+    const compiler = path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+    execFileSync(compiler, ["/nologo", "/target:winexe", "/reference:System.Windows.Forms.dll",
+      "/out:" + path.join(payload, ".runtime", "MetisHost.exe"), path.join(root, "install", "windows-host.cs")],
+      { stdio: "inherit", timeout: 60_000 });
+  }
   const manifest={schemaVersion:1,tag,version,commit:release.commit,platform:process.platform,arch:process.arch,nodeMajor:22,nodeVersion:process.versions.node,buildId:fs.readFileSync(path.join(payload,".next/BUILD_ID"),"utf8").trim()};
   fs.writeFileSync(path.join(payload,"package-manifest.json"),JSON.stringify(manifest,null,2));
   validatePackage(payload,{tag});

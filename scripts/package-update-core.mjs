@@ -115,6 +115,39 @@ export function acquireUpdateLock(lock){
     if(owner.pid===process.pid&&owner.token===token)fs.rmSync(lock,{recursive:true});
   };
 }
+export async function waitForPackageHealth(port, manifest, { attempts = 60 } = {}) {
+  port = Number(port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid web port");
+  const origin = "http://127.0.0.1:" + port;
+  const get = pathname => fetch(origin + pathname, { signal: AbortSignal.timeout(3000), redirect: "error" });
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const [status, version, home] = await Promise.all([get("/api/status"), get("/api/system/version"), get("/")]);
+      const state = await status.json(), identity = await version.json(), html = await home.text();
+      const asset = html.match(/\/_next\/static\/[^"'<>\s]+\.js/)?.[0];
+      if (status.ok && state.worker?.ok && state.mcp?.ok && version.ok && home.ok && asset &&
+          (!manifest || (identity.release?.tag === manifest.tag && identity.release?.commit === manifest.commit))) {
+        const script = await get(asset);
+        if (script.ok && (await script.arrayBuffer()).byteLength > 0) return true;
+      }
+    } catch { /* Startup and rollback can briefly refuse connections. */ }
+    if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  return false;
+}
+
+function readPreviousRelease(releases, pointer, platform, arch) {
+  if (!pointer) return [null, null]; // V2 bootstrap installations can roll back to the original source.
+  if (pointer.schemaVersion !== 1 || !/^v[0-9][A-Za-z0-9_.-]+$/.test(pointer.active)) {
+    throw Error("Invalid native release pointer");
+  }
+  const root = path.join(releases, pointer.active);
+  if (fs.realpathSync(root) !== root) throw Error("Symlinked native release");
+  const { tag } = JSON.parse(fs.readFileSync(path.join(root, "package-manifest.json"), "utf8"));
+  packageAssetName(tag, platform, arch);
+  return [root, validatePackage(root, { tag, platform, arch })];
+}
+
 export async function activatePackage({installRoot,dataDir,tag,archive,manager,platform=process.platform,arch=process.arch,record=()=>{}}){
   installRoot=fs.realpathSync(installRoot);
   const releases=path.join(installRoot,".metis-releases");
@@ -123,25 +156,28 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
   const releaseLock=acquireUpdateLock(path.join(releases,".update.lock"));
   const pointer=path.join(installRoot,".metis-release.json");
   const journal=path.join(dataDir,"metis-package-transaction.json");
-  let old=fs.existsSync(pointer)?JSON.parse(fs.readFileSync(pointer,"utf8")):null;
+  let old = null;
+  let previousRelease = [null, null];
   const stage=path.join(releases,"staging-"+randomUUID());
   let target,changed=false,stopped=false;
   const save=phase=>{atomicJson(journal,{schemaVersion:1,installRoot,phase,previousPointer:old,target:target?path.basename(target):null,updatedAt:new Date().toISOString()});record(phase);};
   try{
+    old = fs.existsSync(pointer) ? JSON.parse(fs.readFileSync(pointer, "utf8")) : null;
     // A previous interrupted activation must be recovered before another request.
     if(fs.existsSync(journal)){
       const previous=JSON.parse(fs.readFileSync(journal,"utf8"));
       if(!["complete","rolled-back","preparing"].includes(previous.phase)){
         if(previous.installRoot!==installRoot||previous.schemaVersion!==1)throw Error("Update journal target mismatch");
         const rollback=previous.previousPointer;
-        if(rollback && (rollback.schemaVersion!==1||!/^v[0-9][A-Za-z0-9_.-]+$/.test(rollback.active)))throw Error("Invalid recovery pointer");
+        const rollbackRelease = readPreviousRelease(releases, rollback, platform, arch);
         await manager.stop();
         if(rollback)atomicJson(pointer,rollback);else fs.rmSync(pointer,{force:true});
         await manager.start();
-        if(!await manager.health(null,null))throw Error("Interrupted-update rollback health check failed");
+        if(!await manager.health(...rollbackRelease))throw Error("Interrupted-update rollback health check failed");
         old=rollback;record("recovered");
       }
     }
+    previousRelease = readPreviousRelease(releases, old, platform, arch);
     packageAssetName(tag,platform,arch);
     save("preparing");
     await extractVerifiedPackage(archive,stage);
@@ -168,7 +204,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
         await manager.stop();
         if(changed){if(old)atomicJson(pointer,old);else fs.rmSync(pointer,{force:true});}
         await manager.start();
-        if(!await manager.health(null,null))throw Error("Rollback health check failed");
+        if(!await manager.health(...previousRelease))throw Error("Rollback health check failed");
         save("rolled-back");changed=false;
       }catch(rollbackError){save("rollback-failed");throw new AggregateError([error,rollbackError],"Native update failed and rollback needs recovery");}
     }

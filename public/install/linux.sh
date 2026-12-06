@@ -182,7 +182,7 @@ Options:
   --mcp-port PORT         MCP gateway port (default: 8787)
      --service-name NAME     systemd service prefix (default: metis-ai)
   --public-url URL        URL shown to users
-  --version TAG          Checkout a release tag such as v1.0.0 after fetch
+  --version TAG          Install the verified prebuilt release for this tag
   --commit SHA           Checkout a master commit SHA after fetch
   --native                Install with Node.js + systemd (default)
   --replace-existing     Uninstall a detected existing install (keeps data), then continue
@@ -616,6 +616,49 @@ uninstall_detected_install() {
   rm -rf -- "$dir"
 }
 
+# Stable releases are binary-only. Explicit commit/custom Git installs keep the
+# development path below; a missing package never triggers a local build.
+prebuilt=0
+if [[ -z "$commit_sha" && "$REPO_URL" == https://github.com/* ]]; then
+  [[ "$repo_slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid GitHub release repository."
+  prebuilt=1
+fi
+
+install_prebuilt_package() (
+  set -euo pipefail
+  local platform="$1" arch name base checksum expected actual scratch parent
+  case "$(uname -m)" in
+    x86_64|amd64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "No prebuilt Metis package for $(uname -m). No local build was started." ;;
+  esac
+  name="metis-server-$release_version-$platform-$arch.tar.gz"
+  base="https://github.com/$repo_slug/releases/download/$release_version"
+  parent="$(dirname "$install_dir")"
+  mkdir -p "$parent"
+  scratch="$(mktemp -d "$parent/.metis-download.XXXXXX")"
+  trap 'rm -rf -- "$scratch"' EXIT
+  checksum="$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 1024 "$base/$name.sha256")" ||
+    die "No checksum for $name. No local build was started."
+  expected="$(printf '%s\n' "$checksum" | awk -v file="$name" 'NF == 2 && ($2 == file || $2 == "*" file) {print $1}')"
+  [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || die "Invalid or ambiguous package checksum."
+  printf 'Downloading verified Metis release package: %s\n' "$name" >&2
+  curl -fSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 1200 --max-filesize 2147483648 "$base/$name" -o "$scratch/$name" ||
+    die "Could not download $name. No local build was started."
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$scratch/$name")";
+  else actual="$(shasum -a 256 "$scratch/$name")"; fi
+  [[ "${actual%% *}" == "$expected" ]] || die "Native package SHA256 mismatch."
+  # Only extract the byte-for-byte verified release, inside a private directory.
+  tar -xzf "$scratch/$name" -C "$scratch" --no-same-owner
+  local payload="$scratch/payload"
+  "$payload/.runtime/node" "$payload/scripts/native-install-bootstrap.mjs" "$install_dir" "$release_version"
+)
+
+if [[ -e "$install_dir/.metis-release.json" ]] ||
+   { (( prebuilt )) && [[ -n "${existing_service_state:-}" || -e "$install_dir/.metis-package-updates-v1" ]]; }; then
+  die "Metis is already installed. Use Settings > Updates to switch releases without reinstalling."
+fi
+
 if [[ -n "$existing_service_state" ]]; then
   existing_path="$(realpath -m "${existing_service_dir:-/nonexistent}")"
   install_path="$(realpath -m "$install_dir")"
@@ -718,6 +761,18 @@ install_node() {
   printf '%s' "$dir/node/bin/node"
 }
 
+package_dir=""
+if (( prebuilt )); then
+  [[ "$install_dir" == /* ]] || install_dir="$PWD/$install_dir"
+  if [[ -L "$install_dir" || ( -e "$install_dir" && ( ! -d "$install_dir" || -n "$(ls -A "$install_dir")" ) ) ]]; then
+    die "The release installer requires an empty install directory. Use Settings > Updates for an existing installation."
+  fi
+  package_dir="$(install_prebuilt_package linux)"
+  node_home="$install_dir/.runtime"
+  node_bin="$node_home/bin/node"
+  pnpm_home=""
+  restore_stashed_data "$data_dir"
+else
 if ! command -v git >/dev/null 2>&1; then
   confirm_install "git" && install_system_package git ||
     die "git is required."
@@ -760,6 +815,7 @@ pnpm_home=""
   export PATH="$pnpm_home:$PATH"
   [[ -x "$pnpm_home/pnpm" ]] || die "pnpm installation did not create an executable at $pnpm_home/pnpm."
 }
+fi
 
 rand_hex() {
   openssl rand -hex 32 2>/dev/null || {
@@ -822,6 +878,10 @@ exec "${METIS_NODE_BIN:?METIS_NODE_BIN is missing from .env}" "$@"
 EOF
 chmod 700 "$install_dir/run-service.sh"
 
+if (( prebuilt )); then
+  # The browser runtime (not the Metis application) is provisioned on first setup.
+  "$node_bin" "$package_dir/node_modules/playwright/cli.js" install --with-deps chromium
+else
 ensure_native_build_tools
 (
   unset NODE_ENV
@@ -844,6 +904,7 @@ ensure_native_build_tools
   bash scripts/build-production-slot.sh "$next_build_slot"
   upsert_env_key "$install_dir/.env" NEXT_DIST_DIR "$next_build_slot"
 )
+fi
 
 if command -v systemctl >/dev/null 2>&1; then
   service_dir="/etc/systemd/system"
@@ -910,7 +971,9 @@ EOF
   run_privileged systemctl enable "${service_name}.service" "${service_name}-worker.service" "${service_name}-mcp.service"
   run_privileged systemctl restart "${service_name}.service" "${service_name}-worker.service" "${service_name}-mcp.service"
 fi
-if command -v curl >/dev/null 2>&1; then
+if (( prebuilt )); then
+  "$node_bin" "$package_dir/scripts/native-install-bootstrap.mjs" --health "$port"
+elif command -v curl >/dev/null 2>&1; then
   health_tries=30
   wait_for_health "http://127.0.0.1:$port/api/status" "$health_tries" ||
     die "The application did not become healthy. Check systemctl status ${service_name}.service."

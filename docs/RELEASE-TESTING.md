@@ -17,10 +17,10 @@ rejection of removed installation options, SHA-256 checksums and version-pinned
 installation instructions. Run shell syntax checks for both `install/*.sh`
 and `public/install/*.sh`.
 
-Native installers preserve configured data directories and existing environment
-settings. Production builds use an inactive slot and switch only after success.
-They choose a Node heap limit from available memory unless explicitly configured.
-Exit code 134 indicates a process abort; inspect the build log to establish its cause.
+Fresh stable installers verify and stage a prebuilt package without a source checkout.
+Stable updates preserve data and settings, stage a separate release and roll back on
+failed health checks. Run `node --test tests/native-install.test.mjs tests/package-update.test.mjs`
+for transport and activation regression tests.
 
 ## Native integration tests
 
@@ -47,9 +47,10 @@ gh auth status
 pnpm release vX.Y.Z
 ```
 
-The release command runs contract checks and the production build, creates an
-annotated tag, pushes the commit and tag, then publishes the source archive,
-native bootstrap/platform installers and SHA256SUMS. It does not build or publish
-container images. GitHub Actions validates builds but does not publish releases.
-Download the published files and verify their checksums and source commit.
-A force push is not part of normal publishing.
+The release command runs contract checks and atomically pushes the commit and
+annotated tag. The Native server packages workflow builds and smoke-tests the exact
+tag on the five supported platform/architecture combinations. Only the publication
+job assembles and uploads the complete draft (prebuilt packages, source archive for
+developers, installers and checksums) and makes it public. Published tags and releases
+are not replaced. Download the published assets and verify their checksums and build
+identity; no container images are published.

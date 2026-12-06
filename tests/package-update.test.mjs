@@ -14,6 +14,16 @@ import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
 const {resolveService}=require("../scripts/run-installed-service.cjs");
 const tag="v1.2.3";
+function seedPrevious(f) {
+  const active = "v1.0.0-" + process.platform + "-" + process.arch + "-old";
+  const root = path.join(f.root, ".metis-releases", active);
+  fs.mkdirSync(path.dirname(root), { recursive: true });
+  fs.cpSync(f.payload, root, { recursive: true });
+  const file = path.join(root, "package-manifest.json");
+  const manifest = { ...JSON.parse(fs.readFileSync(file, "utf8")), tag: "v1.0.0", commit: "old-commit" };
+  atomicJson(file, manifest);
+  return { pointer: { schemaVersion: 1, active }, root, manifest };
+}
 async function fixture(){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),"metis-package-test-"));
   const root=path.join(home,"install"),data=path.join(home,"data"),payload=path.join(home,"payload");
@@ -172,9 +182,14 @@ test("preflight failure never stops services or switches the pointer",async()=>{
 });
 test("bad health restores old pointer before restarting and verifies rollback",async()=>{
   const f=await fixture();try{
-    const old={schemaVersion:1,active:"v1.0.0-linux-x64-old"};
+    const { pointer: old, root, manifest } = seedPrevious(f);
     atomicJson(path.join(f.root,".metis-release.json"),old);
-    f.manager.health=async target=>{f.events.push(target?"new-health":"old-health");return target===null;};
+    f.manager.health = async (target, identity) => {
+      if (target !== root) { f.events.push("new-health"); return false; }
+      f.events.push("old-health");
+      assert.deepEqual(identity, manifest);
+      return true;
+    };
     await assert.rejects(activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager}),/health/);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.root,".metis-release.json"))),old);
     assert.deepEqual(f.events,["preflight","stop","start","new-health","stop","start","old-health"]);
@@ -182,7 +197,7 @@ test("bad health restores old pointer before restarting and verifies rollback",a
 });
 test("interrupted activation recovers the durable old pointer before new staging",async()=>{
   const f=await fixture();try{
-    const old={schemaVersion:1,active:"v1.0.0-linux-x64-old"};
+    const { pointer: old } = seedPrevious(f);
     atomicJson(path.join(f.root,".metis-release.json"),{schemaVersion:1,active:"v1.1.0-linux-x64-crashed"});
     atomicJson(path.join(f.data,"metis-package-transaction.json"),{schemaVersion:1,installRoot:fs.realpathSync(f.root),phase:"activated",previousPointer:old});
     await activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager});
