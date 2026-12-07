@@ -1,12 +1,17 @@
 import {randomUUID} from "node:crypto";
 import {getDatabase} from "@/server/db/sqlite";
 import {z} from "zod";
+import {parseVaultReference} from "@/shared/contracts/credential-reference";
 async function gateway(){
  // @ts-expect-error Shared gateway ESM runtime boundary.
  return import("@/packages/mcp-gateway/index.mjs");
 }
 
-export const mcpInputRequestSchema=z.object({server:z.string().regex(/^[a-z0-9][a-z0-9._-]{1,63}$/),fields:z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).min(1).max(32)}).strict();
+const serverId=z.string().regex(/^[a-z0-9][a-z0-9._-]{1,63}$/);
+export const mcpInputRequestSchema=z.union([
+ z.object({server:serverId,fields:z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).min(1).max(32)}).strict(),
+ z.object({server:serverId,credential_refs:z.array(z.string().max(220)).min(1).max(32)}).strict(),
+]);
 type Row={id:string;owner:string;chat:string;job:string;server:string;fields:string;revision:string;expires:number;filled:number};
 function db(){
  const db=getDatabase();
@@ -14,10 +19,17 @@ function db(){
  return db;
 }
 export async function prepareMcpInput(owner:string,chat:string,job:string,raw:unknown) {
- const {server,fields}=mcpInputRequestSchema.parse(raw);
+ const input=mcpInputRequestSchema.parse(raw), {server}=input;
+ const refs="credential_refs" in input?input.credential_refs:null;
+ const fields="fields" in input?input.fields:input.credential_refs.map(value=>{
+  const reference=parseVaultReference(value);
+  if(!reference||reference.adapter!=="mcp"||reference.entryId!==server)throw Error("MCP credential reference does not match this connection.");
+  return reference.field;
+ });
  if(new Set(fields).size!==fields.length)throw Error("Duplicate environment fields.");
  const {getMcpEnvironment}=await gateway();
  const target=await getMcpEnvironment(server,{userId:owner});
+ if(refs&&fields.some(field=>!target.keys.includes(field)))throw Error("MCP credential reference is unavailable.");
  const id=randomUUID(),expires=0; // zero denotes a question-scoped request in the existing NOT NULL column
  db().prepare(`DELETE FROM mcp_protected_requests WHERE (expires > 0 AND expires <= ?)
    OR (expires = 0 AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.id=mcp_protected_requests.job

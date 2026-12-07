@@ -59,7 +59,7 @@ async function handle_ask_user(args, ctx) {
       ...(name === "request_runtime_mode_change" || options.modeChangeQuestion
         ? { "X-AI-Chat-Control-Tool": options.modeChangeQuestion ? "request_mode_change" : name } : {}),
     },
-    body: JSON.stringify(name==="request_runtime_mode_change"?{runtimeModeChange:args}:name==="mcp_request_credentials"?{mcpInput:args}:name.startsWith("console_")?{consoleLogin:{...args,action:name==="console_connect"?"connect":name==="console_authenticate"?"authenticate":"request_password",...(name==="console_request_password"?{replace:true}:{})}}:name === "browser_request_login" ? {browserLogin:{tabId:args.tab_id,selector:args.selector,usernameSelector:args.username_selector,emailSelector:args.email_selector,fields:args.fields,replace:args.replace,credentialId:args.credential_id}} : args),
+    body: JSON.stringify(name==="request_runtime_mode_change"?{runtimeModeChange:args}:name==="mcp_request_credentials"?{mcpInput:args}:name.startsWith("console_")?{consoleLogin:{...args,action:name==="console_connect"?"connect":name==="console_authenticate"?"authenticate":"request_password",...(name==="console_request_password"?{replace:true}:{})}}:name === "browser_request_login" ? {browserLogin:{tabId:args.tab_id,selector:args.selector,usernameSelector:args.username_selector,emailSelector:args.email_selector,fields:args.fields,replace:args.replace,credentialId:args.credential_id,credentialRefs:args.credential_refs}} : args),
     signal: options.signal,
     dispatcher: agentRuntimeDispatcher,
   });

@@ -30,6 +30,14 @@ test("protected MCP HTTP input enforces cookies, origin, current question and st
   assert.equal(response.status,200,await response.text());
   assert(!JSON.stringify(questions.getPendingQuestion(pending.questionId,owner.id)).includes("SYNTHETIC-NO-TRANSCRIPT"));
   assert(!readFileSync(path.join(root,"state","registry.json"),"utf8").includes("SYNTHETIC-NO-TRANSCRIPT"));
+  const refs={server:"test-mcp",credential_refs:["{{credentials.mcp.test-mcp.PASSWORD}}"]};
+  const named=await protectedInput.prepareMcpInput(owner.id,chat.id,job.id,refs);
+  assert.deepEqual(named.envFields,["PASSWORD"]);
+  assert(!JSON.stringify(named).includes("SYNTHETIC-NO-TRANSCRIPT"));
+  await assert.rejects(protectedInput.prepareMcpInput(owner.id,chat.id,job.id,{...refs,credential_refs:["{{credentials.mcp.another-mcp.PASSWORD}}"]}),/does not match/);
+  await assert.rejects(protectedInput.prepareMcpInput(owner.id,chat.id,job.id,{...refs,credential_refs:["{{credentials.mcp.test-mcp.MISSING}}"]}),/unavailable/);
+  const foreign=auth.createUser("unconnected-account","synthetic-test-password");
+  await assert.rejects(protectedInput.prepareMcpInput(foreign.id,chat.id,job.id,refs),/not found/i);
   assert.equal((await route.POST(req(payload))).status,409);
  }finally{pending.stop();rmSync(root,{recursive:true,force:true});}
 });

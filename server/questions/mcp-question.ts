@@ -11,6 +11,7 @@ import { z } from "zod";
 import { RUNTIME_MODES, RUNTIME_MODE_DETAILS } from "@/packages/mcp-gateway/src/policy/runtime-permissions.mjs";
 import { runtimeModeForChat, type RuntimeMode } from "@/shared/contracts/runtime-mode";
 import {prepareMcpInput} from "@/server/runtime/mcp-protected-input";
+import {credentialField, loginReferences} from "@/shared/contracts/credential-reference";
 import {parseProtectedLoginReply,type ProtectedLoginReply} from "@/server/auth/protected-login-contract";
 import {consoleVaultDescription,prepareProtectedConsole} from "@/server/auth/protected-console-login";
 import { protectedLoginFailure } from "@/server/auth/protected-login-errors";
@@ -57,9 +58,12 @@ export async function prepareMcpQuestion(ctx: McpQuestionContext): Promise<Respo
       secureBrowserInput=await prepareMcpInput(userId!,chatId,jobId,raw.mcpInput);
       input=normalizeAskUserInput({title:"Configure MCP credentials securely",description:`Connection: ${secureBrowserInput.origin}`,questions:[{key:"secure_login",type:"text",question:"Protected MCP input",required:false}],responseTemplate:"MCP credentials configured securely."});
     }else if(raw.consoleLogin){
-      const consoleInput=z.object({consoleLogin:z.object({action:z.enum(["connect","authenticate","request_password"]),method:z.enum(["ssh","sudo","su"]).optional(),user:z.string().regex(/^[a-z_][a-z0-9_.-]{0,63}$/).optional(),host:z.string().max(253).optional(),port:z.number().int().min(1).max(65535).optional(),replace:z.boolean().optional(),credential_id:z.string().uuid().optional()}).strict()}).strict().parse(raw).consoleLogin;
+      const consoleInput=z.object({consoleLogin:z.object({action:z.enum(["connect","authenticate","request_password"]),method:z.enum(["ssh","sudo","su"]).optional(),user:z.string().regex(/^[a-z_][a-z0-9_.-]{0,63}$/).optional(),host:z.string().max(253).optional(),port:z.number().int().min(1).max(65535).optional(),replace:z.boolean().optional(),credential_id:z.string().uuid().optional(),credential_refs:z.array(z.string().max(220)).length(1).optional()}).strict()}).strict().parse(raw).consoleLogin;
       if(consoleInput.action!=="request_password"&&(!consoleInput.method||!consoleInput.user))throw Error("Account and method required");
-      const {credential_id:credentialId,...consoleArgs}=consoleInput;
+      const {credential_id,credential_refs,...consoleArgs}=consoleInput;
+      const referenceId=credential_refs?loginReferences(credential_refs,"console",["password"]):undefined;
+      if(credential_refs&&(!referenceId||credential_id))throw Error("Choose one valid console password reference.");
+      const credentialId=referenceId||credential_id;
       if(credentialId&&(consoleArgs.action!=="connect"||consoleArgs.replace))throw Error("Use a named entry only for protected console reuse");
       const prepared=await prepareProtectedConsole(userId!,chatId,{...consoleArgs,...(credentialId?{credentialId}:{})});
       if(prepared.status!=="input_required"||!prepared.secureInput)return Response.json(prepared);
@@ -67,11 +71,15 @@ export async function prepareMcpQuestion(ctx: McpQuestionContext): Promise<Respo
       secureBrowserInput=prepared.secureInput;
       input=normalizeAskUserInput({title:"Enter console password securely",description:`${secureBrowserInput.origin}\n${consoleVaultDescription(prepared.vaultStatus)}`,questions:[{key:"secure_login",type:"text",question:"Protected login",required:false}],responseTemplate:"Password entered securely in the console."});
     }else if(raw.browserLogin) {
-      const login=z.object({browserLogin:z.object({tabId:z.string().max(200).optional(),selector:z.string().max(500).optional(),usernameSelector:z.string().max(500).optional(),emailSelector:z.string().max(500).optional(),fields:z.array(z.enum(["password","username","email"])).min(1).max(3).optional(),replace:z.boolean().optional(),credentialId:z.string().uuid().optional()}).strict()}).strict().parse(raw).browserLogin;
-      if(login.credentialId&&login.replace)throw Error("Use a named entry only for protected login reuse");
+      const login=z.object({browserLogin:z.object({tabId:z.string().max(200).optional(),selector:z.string().max(500).optional(),usernameSelector:z.string().max(500).optional(),emailSelector:z.string().max(500).optional(),fields:z.array(z.enum(credentialField)).min(1).max(3).optional(),replace:z.boolean().optional(),credentialId:z.string().uuid().optional(),credentialRefs:z.array(z.string().max(220)).min(1).max(3).optional()}).strict()}).strict().parse(raw).browserLogin;
+      const {credentialRefs,...loginArgs}=login;
+      const referenceId=credentialRefs?loginReferences(credentialRefs,"browser",login.fields??["password"]):undefined;
+      if(credentialRefs&&(!referenceId||login.credentialId))throw Error("Use references for the requested fields of one website entry.");
+      const credentialId=referenceId||login.credentialId;
+      if(credentialId&&login.replace)throw Error("Use a named entry only for protected login reuse");
       let prepared: ProtectedLoginReply;
       try {
-        prepared=parseProtectedLoginReply(await performSharedBrowserAction(userId!,chatId,{action:login.credentialId?"secure_input_prepare_named":"secure_input_prepare",...login,source:"agent",includeScreenshot:false}));
+        prepared=parseProtectedLoginReply(await performSharedBrowserAction(userId!,chatId,{action:credentialId?"secure_input_prepare_named":"secure_input_prepare",...loginArgs,credentialId,source:"agent",includeScreenshot:false}));
       } catch (error) {
         return Response.json(protectedLoginFailure(error), { status: 502 });
       }

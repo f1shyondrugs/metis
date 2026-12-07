@@ -1,5 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {loginReferences,parseVaultReference,vaultReference} from "../shared/contracts/credential-reference";
+
+test("credential references are complete adapter-bound fields, not string templates",()=>{
+ const id="f88a7a5e-d345-48a5-b44f-35df4149a552",another="effec4bb-8875-48be-8e8d-a72679fe04dc";
+ const password=vaultReference("browser",id,"password");
+ const user=vaultReference("browser",id,"username");
+ assert.equal(loginReferences([user,password],"browser",["password","username"]),id);
+ assert.equal(loginReferences([password],"browser",["password"]),id);
+ assert.equal(loginReferences([user],"browser",["password"]),null);
+ assert.equal(loginReferences([password,password],"browser",["password","username"]),null);
+ assert.equal(loginReferences([password,vaultReference("browser",another,"username")],"browser",["password","username"]),null);
+ assert.equal(loginReferences([password],"console",["password"]),null);
+ assert.equal(parseVaultReference(vaultReference("console",id,"email")),null);
+ assert.equal(parseVaultReference("literal prefix "+password),null);
+ assert.equal(parseVaultReference(password+"\n"),null);
+ assert.equal(parseVaultReference(password+" "+user),null);
+ assert.deepEqual(parseVaultReference(vaultReference("mcp","connection.name","SYNTHETIC_KEY")),{adapter:"mcp",entryId:"connection.name",field:"SYNTHETIC_KEY"});
+});
 import {consoleConnectionSchema,consoleTargetInfo,savedLoginSummaries} from "../shared/contracts/credential-vault";
 
 test("console connections preserve supported methods and reject arbitrary credential sinks",()=>{

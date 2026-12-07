@@ -57,7 +57,10 @@ test("vault discovery supports older live engines and reprojects metadata only",
   const full=await(await POST(req())).json();
   assert.deepEqual(full.credentials,legacy.credentials);
   const {revision:_,...namedMetadata}=named;
-  assert.deepEqual(full.namedEntries,[{...namedMetadata,usage:"browser_request_login"}]);
+  assert.deepEqual(full.namedEntries,[{...namedMetadata,usage:"browser_request_login",references:["password","username","email"].map(field=>({
+   field,reference:`{{credentials.browser.${named.id}.${field}}}`,
+  }))}]);
+  assert(full.credentials.some((entry:{kind:string;references?:unknown[]})=>entry.kind==="mcp"&&entry.references?.length));
   assert.equal(full.namedEntriesUnavailable,undefined);
   assertRequests("list","named_vault_list");
 
