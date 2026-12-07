@@ -508,13 +508,14 @@ export function conversationCatalog() {
   },
   {
     name: "list_memories",
-    description: `Find existing memories before writing. Use query to get up to three relevant same-scope previews, or id to read one full entry before editing. ${MEMORY_SCOPE_GUIDANCE}`,
+    description: `Find existing knowledge in Note Brain before writing. Use query for three relevant previews, or id for a full read. Set across_projects without scope to search accessible persistent knowledge read-only; it never changes the active project. ${MEMORY_SCOPE_GUIDANCE}`,
     inputSchema: {
       type: "object",
       properties: {
         scope: { type: "string", enum: [...MEMORY_SCOPES] },
         query: { type: "string", minLength: 1, maxLength: 2000, description: "Focused terms for the fact you intend to save." },
         id: { type: "string", description: "Exact memory ID for a full read; takes precedence over query." },
+        across_projects: { type: "boolean", description: "For focused read-only searches across permitted projects. Omit scope and supply query or id." },
       },
       additionalProperties: false,
     },

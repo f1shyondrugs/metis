@@ -45,7 +45,7 @@ import { pageIsReady, pageState, readChatPage, rebuildChatPage, syncChatPage, sy
 import { recordChatSyncEvent, type ChatSyncEventKind } from "@/server/chats/chat-sync";
 import { changeChatShareNote, publicChatNoteArtifacts, validateInitialChatShareNotes, type ChatShareNoteChange, type ChatShareNoteSelection } from "@/server/chats/chat-share-note-artifacts";
 import { DEFAULT_CHAT_SHARE_CONTENT } from "@/server/chats/chat-share-defaults";
-import { hasPrivateChatTitleTool } from "@/server/chats/chat-share-private-tools";
+import { hasPrivateContextTool } from "@/server/chats/chat-share-private-tools";
 
 const now = () => new Date().toISOString();
 
@@ -107,7 +107,7 @@ function publicChat(chat: Chat) {
     if (tool.kind === "plan" || tool.kind === "canvas" || tool.kind === "todo") return Boolean(content?.workspaces);
     return Boolean(content?.tools);
   });
-  const messages = chat.messages.filter(message => !hasPrivateChatTitleTool(message)).map((message): ChatMessage => ({
+  const messages = chat.messages.filter(message => !hasPrivateContextTool(message)).map((message): ChatMessage => ({
     id: message.id,
     role: message.role,
     createdAt: message.createdAt,

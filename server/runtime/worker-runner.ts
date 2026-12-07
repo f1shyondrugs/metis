@@ -2,6 +2,7 @@ import { refreshRunDeviceReferences } from "@/server/agents/context";
 import { assistantOriginPrompt } from "@/server/devices/assistant-origin";
 import { modeById } from "@/shared/contracts/modes";
 import { memoryWorkingPrompt } from "@/packages/mcp-gateway/src/tools/conversation/memory-instructions.mjs";
+import { projectIsShared } from "@/server/projects/project-access";
 import { SECURE_CREDENTIAL_INSTRUCTIONS } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 import { projectModelOverride, validateProjectModelSelection } from "@/server/projects/project-model-server";
 import { payloadRecord, payloadText as asText } from "@/shared/contracts/agent-payload";
@@ -921,6 +922,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
     updateJob(job.id, { agentId: agent.agentId, runId: job.id });
     updateChat(job.chatId, { agentId: agent.agentId }, job.userId);
     const project = !job.incognito && !chat.incognito && chat.projectId ? getProject(chat.projectId, job.userId) : null;
+    const allowedGlobalMemory = !chat.share?.active && !projectIsShared(project?.id) && project?.memoryMode !== "project_only";
     const skillSettings = projectSkillSettings(globalModelSettings, project);
     const currentReferences = refreshRunDeviceReferences(job.references ?? [], job.userId, Boolean(job.incognito || chat.incognito));
     const turnReferences = currentReferences.filter(reference => reference.kind !== "skill");
@@ -928,7 +930,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
     // Build prompt: native resume gets ONLY current turn + context; fresh/recovery gets bootstrap recap once
     let prompt = [
     metisAgentIdentity(),
-    project ? projectContextBlock(project, job.userId, undefined, { query: [job.message, job.referenceText, ...currentReferences.flatMap(reference => [reference.label, reference.detail, reference.path])].filter(Boolean).join("\n") }) : "",
+    project && !chat.share?.active ? projectContextBlock(project, job.userId, undefined, { query: [job.message, job.referenceText, ...currentReferences.flatMap(reference => [reference.label, reference.detail, reference.path])].filter(Boolean).join("\n") }) : "",
     projectTeamContextBlock(chat.id, job.userId),
     buildSkillContext(job.message, skillSettings, {
       modeId: activeMode.id,
@@ -973,7 +975,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
       "Use list_notes or search_notes when you need note IDs before linking them.",
       "To create an automation, call create_automation with name, prompt, and schedule (kind: once | interval | days | monthly). Recurring minute schedules must be at least 60. Use list_automations, update_automation, pause_automation, resume_automation, and delete_automation for existing ones. Do not claim an automation was created without a completed tool call. When referring to an automation, include its exact Markdown link using automation://<id>, for example [Name](automation://id).",
       "Workspace rule: create or edit a plan/canvas only when the active mode and user request allow it. Never claim a workspace exists until the tool result or persisted workspace confirms it.",
-      memoryWorkingPrompt({ agentMemory: project?.mode === "agents", includeGlobal: project?.memoryMode !== "project_only" }),
+      memoryWorkingPrompt({ agentMemory: project?.mode === "agents", includeGlobal: allowedGlobalMemory }),
       "To edit an existing workspace, call edit_plan or edit_canvas with its exact id and the changed title/content. Do not create a duplicate when the user asked to edit.",
       chatMetadataPrompt(chat, Boolean(job.incognito || chat.incognito)),
       job.automationId

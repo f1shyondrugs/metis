@@ -4,6 +4,7 @@ import { readAgentMemories, saveAgentMemory } from "@/server/agents/memory-write
 import { createMemory, deleteMemory, getChat, listMemories, updateMemory } from "@/server/db/db-store";
 import {
   getProject,
+  listProjects,
   MAX_PROJECT_MEMORY_CHARS,
   createProjectMemory,
   deleteProjectMemory,
@@ -13,6 +14,9 @@ import {
 import { getJob } from "@/server/db/db-jobs";
 import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
 import { bearerTokenMatches } from "@/server/auth/security";
+import { projectIsShared } from "@/server/projects/project-access";
+import { activeBrainMemory } from "@/server/notebooks/note-brain";
+import { brainPageHref } from "@/shared/contracts/note-brain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,12 +56,31 @@ export async function POST(req: Request) {
   if (body.scope !== undefined && !isMemoryScope(body.scope)) {
     return Response.json({ error: "scope must be chat, project or global" }, { status: 400 });
   }
+  const hasPublicAudience = Boolean(chat.share?.active);
+  const sharedProject = projectIsShared(project?.id);
+  const privateAllowed = !hasPublicAudience && !sharedProject && project?.memoryMode !== "project_only";
   const scope = body.scope ?? (project ? "project" : "global");
-  const availableScopes = availableMemoryScopes({hasProject: Boolean(project), includeGlobal: project?.memoryMode !== "project_only"});
+  const availableScopes = availableMemoryScopes({hasProject: Boolean(project), includeGlobal: privateAllowed});
+  if (body.across_projects !== undefined) {
+    if (action !== "list" || body.across_projects !== true || body.scope !== undefined
+      || (!userId || !(typeof body.id === "string" && body.id.trim() || typeof body.query === "string" && body.query.trim()))) {
+      return Response.json({ error: "Use across_projects only for a focused read, without scope." }, { status: 400 });
+    }
+    const result = readAgentMemories(body, () => {
+      if (hasPublicAudience) return [];
+      const projects = sharedProject && project ? [project] : listProjects(userId);
+      return [
+        ...(privateAllowed ? listMemories(userId).map(memory => ({ ...memory, projectId: null })) : []),
+        ...projects.flatMap(item => item.memories.map(memory => ({ ...memory, projectId: item.id }))),
+      ].filter(activeBrainMemory);
+    });
+    return result ? Response.json({ ...result, availableScopes }) : Response.json({ error: "Memory not found" }, { status: 404 });
+  }
   if (scope === "chat") return chatMemoryAction(userId, chat.id, action, body, availableScopes);
   if (scope === "project" && !project) return Response.json({ error: "No project is active" }, { status: 400 });
-  if (scope === "global" && project?.memoryMode === "project_only") {
-    return Response.json({ error: "Global memory access is disabled for this project. Use scope project." }, { status: 403 });
+  if (hasPublicAudience) return Response.json({ error: "Note Brain is not available in a publicly shared chat." }, { status: 403 });
+  if (scope === "global" && !privateAllowed) {
+    return Response.json({ error: "Global memory access is disabled for this project or audience. Use scope project." }, { status: 403 });
   }
   const projectId = scope === "project" ? project?.id : undefined;
   if (action === "access") return Response.json({ scope, availableScopes });
@@ -76,7 +99,9 @@ export async function POST(req: Request) {
       list,
       create: value => projectId ? createProjectMemory(projectId, value, tags, userId) : createMemory(value, tags, userId),
     });
-    return result ? Response.json({ scope, availableScopes, ...result }) : Response.json({ error: "Memory unavailable" }, { status: 403 });
+    return result ? Response.json({ scope, availableScopes, ...result,
+      ...(result.status === "created" ? { noteBrainPage: { id: result.memory.id, href: brainPageHref(result.memory.id) } } : {}),
+    }) : Response.json({ error: "Memory unavailable" }, { status: 403 });
   }
   if (action === "edit") {
     const id = typeof body.id === "string" ? body.id : "";
@@ -89,7 +114,7 @@ export async function POST(req: Request) {
       ? updateProjectMemory(projectId, id, patch, userId)
       : updateMemory(id, patch, userId);
     if (!memory) return Response.json({ error: "Memory not found" }, { status: 404 });
-    return Response.json({ scope, availableScopes, memory });
+    return Response.json({ scope, availableScopes, memory, noteBrainPage: { id: memory.id, href: brainPageHref(memory.id) } });
   }
   if (action === "delete") {
     const id = typeof body.id === "string" ? body.id : "";

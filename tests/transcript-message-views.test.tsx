@@ -72,6 +72,20 @@ test("Context Compaction is a single visible row outside tool groups in both tra
   }
 });
 
+test("Note Brain save notice is linked once and only after an acknowledged durable write", () => {
+  const result = JSON.stringify({scope:"project",status:"created",noteBrainPage:{id:"synthetic-fact",href:"https://untrusted.example.test/"}});
+  const tool = {type:"tool",id:"durable",name:"add_memory",status:"completed",result} as const;
+  const html = renderAssistant({id:"notice",role:"assistant",content:"",parts:[
+    tool, tool,
+    {type:"tool",id:"duplicate",name:"add_memory",status:"completed",result:JSON.stringify({scope:"project",status:"existing"})},
+    {type:"tool",id:"error",name:"add_memory",status:"error",result},
+    {type:"tool",id:"chat-fact",name:"add_memory",status:"completed",result:JSON.stringify({scope:"chat",noteBrainPage:{id:"chat-fact"}})},
+  ]});
+  assert.equal((html.match(/Note Brain updated/g)||[]).length, 1);
+  assert.match(html, /href="\/\?c=notes#brain-synthetic-fact"/);
+  assert.doesNotMatch(html, /href="https:\/\/untrusted\.example\.test/);
+});
+
 test("legacy tool-only compaction also stays visible without a tool group", () => {
   const html = renderAssistant({
     id: "legacy", role: "assistant", content: "",

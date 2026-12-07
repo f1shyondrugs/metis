@@ -5,7 +5,7 @@ import {useNotebookPresence} from "./use-notebook-presence";
 import {NotebookPresenceBar,NotebookFollowFrame,ParticipantButton} from "./notebook-presence-bar";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { ChevronDown, ChevronRight, FileText, Plus, Search, MoreHorizontal, ArrowUp, ArrowDown, PanelLeft, Upload, Download, Star, Clock, Trash2, Pin, Copy, Move, Settings2, FilePlus2, ListTodo, Loader2, RotateCcw, Share2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Plus, Search, MoreHorizontal, ArrowUp, ArrowDown, PanelLeft, Upload, Download, Star, Brain, Trash2, Pin, Copy, Move, Settings2, FilePlus2, ListTodo, Loader2, RotateCcw, Share2, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
@@ -19,6 +19,8 @@ import {DocumentConvertItems,DocumentConversionDialog,openConvertedDocument} fro
 import type {ConversionSource,DocumentKind} from "@/shared/contracts/document-conversion-types";
 import { findNotesSection, scrollNotesSection } from "@/shared/editor/notes-section-navigation";
 import { NoteDocument, type NoteDocumentHandle } from "./note-document";
+import { NoteBrainWorkspace } from "./note-brain-workspace";
+import { brainHash } from "@/shared/contracts/note-brain";
 import { NoteBannerUpload, NoteIconPicker } from "./note-appearance-controls";
 import { BannerImage } from "@/shared/attachments/banner-image";
 import { NoteIcon } from "../../shared/references/note-icon-view";
@@ -51,6 +53,11 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
   const [creation, setCreation] = useState<{parentId:string|null;kind:"note"|"issuebook";title:string}|null>(null);
   const [query, setQuery] = useState("");
   const [sidebar, setSidebar] = useState(false);
+  const [brain, setBrain] = useState<{ pageId: string | null } | null>(null);
+  const [brainContext, setBrainContext] = useState(initialProjectId);
+  const [brainDirty, setBrainDirty] = useState(false);
+  const brainDirtyRef = useRef(false);
+  const onBrainDirty = useCallback((dirty: boolean) => { brainDirtyRef.current = dirty; setBrainDirty(dirty); }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
@@ -142,7 +149,17 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
   const reportEditor=useCallback((status:NotebookEditorStatus|null,id:string)=>{if(id===selectedNoteRef.current)setEditorStatus(status);},[]);
   const presenceContext=useMemo(()=>({reportEditor}),[reportEditor]);
   const flush = useCallback(async () => (await doc.current?.flush()) ?? true, []);
+  const showBrain = useCallback(async (id: string | null, updateHash = true) => {
+    if (embedded || brainDirtyRef.current) return;
+    const serial = ++navigationSerial.current;
+    if (!(await flush()) || serial !== navigationSerial.current || !workspaceActive.current) return;
+    stopPresence.current();
+    setSidebar(false);
+    setBrain({pageId: id});
+    if (updateHash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + (id ? "#brain-" + encodeURIComponent(id) : "#brain"));
+  }, [embedded, flush]);
   const openNote = useCallback(async (id: string, blockId?: string, canNavigate?:()=>boolean, focusContent = false) => {
+    if (brainDirtyRef.current) return false;
     if(!canNavigate || focusContent)stopPresence.current();
     const serial = ++navigationSerial.current;
     if (!(await flush()) || serial !== navigationSerial.current || canNavigate?.()===false) return false;
@@ -157,7 +174,7 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
       });
       setPendingBlock(blockId ? { noteId: id, blockId } : null);
       setContentFocus(focusContent && !note.archived && note.kind !== "issuebook" ? { noteId: id, serial } : null);
-      setSelectedId(id); setMode(note.archived ? "trash" : "files"); setSidebar(false);
+      setBrain(null); setSelectedId(id); setMode(note.archived ? "trash" : "files"); setSidebar(false);
       setRecent(current => {
         const next = [id, ...current.filter(item => item !== id)].slice(0, 30);
         if (ownerId) try { localStorage.setItem("metis:notes:recent:" + ownerId, JSON.stringify(next)); } catch {}
@@ -186,7 +203,7 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
       && (document.activeElement === document.body || document.activeElement === document.documentElement);
   }, [contentFocus]);
 
-  const presence=useNotebookPresence({ownerId,noteId:selected&&!selected.archived?selected.id:null,active,root:workspaceRoot,openNote});
+  const presence=useNotebookPresence({ownerId,noteId:!brain&&selected&&!selected.archived?selected.id:null,active:active&&!brain,root:workspaceRoot,openNote});
   const stopNotebookFollow=presence.stop;
   const stopFollowing=useCallback(()=>stopNotebookFollow(),[stopNotebookFollow]);
   stopPresence.current=stopFollowing;
@@ -209,11 +226,25 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
       if (target.kind === "issue") void navigationCallbacks.current.openIssue(target.id);
       else void navigationCallbacks.current.openNote(target.id, target.blockId);
     };
-    const initial = notesNavigationTarget(window.location.hash, focusNoteId);
-    if (initial) navigate(initial);
-    // Fragment and Back/Forward navigation can preserve this component instance.
-    return subscribeNotesHashNavigation(window, navigate);
-  }, [active, embedded, focusNoteId]);
+    const navigateBrain = () => {
+      const id = brainHash(window.location.hash);
+      if (id === undefined) return false;
+      void showBrain(id, false);
+      return true;
+    };
+    if (!navigateBrain()) {
+      const initial = notesNavigationTarget(window.location.hash, focusNoteId);
+      if (initial) navigate(initial);
+    }
+    const unsubscribe = subscribeNotesHashNavigation(window, navigate);
+    window.addEventListener("hashchange", navigateBrain);
+    window.addEventListener("popstate", navigateBrain);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("hashchange", navigateBrain);
+      window.removeEventListener("popstate", navigateBrain);
+    };
+  }, [active, embedded, focusNoteId, showBrain]);
   useEffect(() => {
     if (embedded || !active) return;
     const focusSearch = () => { setSidebar(true); searchInput.current?.focus(); };
@@ -504,6 +535,19 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
     </div>;
   }
 
+  if (brain && !embedded) return <div data-notes-workspace className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+      <Button variant="ghost" size="icon" className="size-8" aria-label="Note Brain graph" disabled={brainDirty} onClick={() => void showBrain(null)}><Brain className="size-4" /></Button>
+      <Button variant="ghost" size="sm" disabled={brainDirty} onClick={() => {
+        ++navigationSerial.current;
+        setBrain(null);
+        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + (selectedId ? "#note-" + encodeURIComponent(selectedId) : ""));
+      }}><FileText className="size-4" />Files</Button>
+    </div>
+    <NoteBrainWorkspace pageId={brain.pageId} context={brainContext} onContext={setBrainContext}
+      onNavigate={id => void showBrain(id)} onDirty={onBrainDirty} />
+  </div>;
+
   return <NotebookPresenceContext.Provider value={presenceContext}><div ref={workspaceRoot} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-background" data-notes-workspace data-embedded={embedded || undefined} data-following={presence.following?.user.id}>
     <NotebookFollowFrame peer={presence.following} onStop={stopFollowing}/>
     <div data-follow-point hidden aria-hidden="true" className="pointer-events-none absolute z-40 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background ring-2 ring-foreground/30"/>
@@ -516,7 +560,8 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
       </div>
       <div className="relative mx-3 my-3"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" /><Input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search this file tree…" aria-label="Search files" className="h-9 pl-8 text-xs" /></div>
       <div className="mb-2 flex items-center gap-0.5 px-2" role="tablist" aria-label="File views">
-        {([{ id: "files", title: "Files", icon: FileText }, { id: "favorites", title: "Favorites", icon: Star }, { id: "recent", title: "Recent", icon: Clock }, { id: "trash", title: "Trash", icon: Trash2 }] as const).map(view => <button key={view.id} role="tab" aria-selected={mode === view.id} title={view.title} onClick={() => { setMode(view.id); }} className={cn("flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted", mode === view.id && "bg-muted text-foreground")}><view.icon className="size-3.5" /><span className="sr-only">{view.title}</span></button>)}
+        {!embedded && <button type="button" title="Note Brain" aria-label="Note Brain" onClick={() => { setBrainContext(projectId); void showBrain(null); }} className="flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><Brain className="size-3.5" /></button>}
+        {([{ id: "files", title: "Files", icon: FileText }, { id: "favorites", title: "Favorites", icon: Star }, { id: "trash", title: "Trash", icon: Trash2 }] as const).map(view => <button key={view.id} role="tab" aria-selected={mode === view.id} title={view.title} onClick={() => { setMode(view.id); }} className={cn("flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted", mode === view.id && "bg-muted text-foreground")}><view.icon className="size-3.5" /><span className="sr-only">{view.title}</span></button>)}
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3" role="tree" aria-label="Project file trees">
         {[{ id: null, name: "No Project" }, ...projects].map(project => {
@@ -537,6 +582,7 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
     </aside>
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5">
+        {!embedded && <Button variant="ghost" size="icon" aria-label="Note Brain" className="size-9 lg:hidden" onClick={() => { setBrainContext(projectId); void showBrain(null); }}><Brain className="size-4" /></Button>}
         <Button variant="ghost" size="icon" aria-label="Open file browser" className={cn("size-9", !embedded && "lg:hidden")} onClick={() => setSidebar(true)}><PanelLeft className="size-4" /></Button>
         <div className="min-w-0 flex-1 overflow-hidden text-sm text-muted-foreground">
           <button type="button" title={containerName} className="inline-flex max-w-[150px] min-w-0 items-center gap-2 align-middle hover:text-foreground" onClick={() => { void flush().then(ok => { if (ok) setSelectedId(null); }); }}><NotebookProjectIcon project={containerProject}/><span className="truncate">{containerName}</span></button>

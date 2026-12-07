@@ -25,7 +25,7 @@ export const SETTINGS_SECTIONS: Record<string, SettingsSection[]> = {
     { id: "settings-agent-runtime", label: "Runtime & recovery", keywords: "settings einstellungen runtime unlimited minutes subagents project agents provider limits reset recovery retry errors automatic continuing laufzeit zeitlimit warten fehler fehlerbehandlung wiederholen" },
     { id: "settings-subagent-model", label: "Subagent model", keywords: "delegation standard model modell unteragent" },
     { id: "settings-token-compression", label: "Token compression", keywords: "context tool results chat history rtk caveman kompression kontext" },
-    { id: "settings-memories", label: "Memories", keywords: "global memory facts preferences erinnerungen gedächtnis" },
+    { id: "settings-memories", label: "Note Brain", keywords: "memories global memory facts preferences erinnerungen gedächtnis" },
   ],
   devices: [
     { id: "settings-remote-clients", label: "Remote clients", keywords: "devices pairing desktop pc windows linux macos permissions geräte verbinden" },

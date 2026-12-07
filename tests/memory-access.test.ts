@@ -228,6 +228,78 @@ test("policy changes apply on the next tool call without recreating the chat", a
  m[1].updateProject(project.id,{memoryMode:"default"},owner);
  assert.equal((await call(chat.id,{action:"access",scope:"global"})).status,200);
 });
+test("Note Brain searches permitted projects but writes only the chat’s current project", async () => {
+ const source = fixture();
+ const destination = fixture();
+ const plain = m[0].createChat("No Project search", undefined, owner);
+ const foreignOwner = m[4].createUser("brain-foreign", "synthetic-password").id;
+ const hidden = m[1].createProject({ ownerId: foreignOwner, name: "Outside knowledge" });
+ const hiddenPage = m[1].createProjectMemory(hidden.id, "# Orbital dataset", [], foreignOwner)!;
+ const expected = m[1].createProjectMemory(destination.project.id, "# Orbital deployment checklist", [], owner)!;
+ for (const chat of [source.chat, plain]) {
+  const match = await call(chat.id, {action:"list",across_projects:true,query:"Orbital deployment checklist"});
+  assert.equal(match.body.memories[0]?.id, expected.id);
+  assert(!match.body.memories.some((entry:{id:string}) => entry.id === hiddenPage.id));
+  assert.equal((await call(chat.id, {action:"list",across_projects:true,id:expected.id})).body.memory.projectId, destination.project.id);
+  assert.equal((await call(chat.id, {action:"list",across_projects:true,id:hiddenPage.id})).status, 404);
+  assert.equal((await call(chat.id, {action:"edit",across_projects:true,id:expected.id,content:"Disallowed"})).status, 400);
+ }
+ assert.equal((await call(source.chat.id, {action:"edit",scope:"project",id:expected.id,content:"Disallowed"})).status, 404);
+ m[0].updateChat(source.chat.id, { projectId: destination.project.id }, owner);
+ const edited = await call(source.chat.id, {action:"edit",scope:"project",id:expected.id,content:"# Updated orbital checklist"});
+ assert.equal(edited.body.noteBrainPage.href, "/?c=notes#brain-" + expected.id);
+ const duplicate = await call(source.chat.id, {action:"add",scope:"project",content:"# Updated orbital checklist"});
+ assert.equal(duplicate.body.status, "existing");
+ assert.equal(duplicate.body.noteBrainPage, undefined);
+});
+
+test("shared-project runs get no private Note Brain content or metadata", async () => {
+ const shared = fixture();
+ const other = fixture();
+ const sharing = await import("../server/projects/project-sharing");
+ const member = m[4].createUser("brain-shared-member", "synthetic-password").id;
+ const invitation = sharing.inviteProjectMember(shared.project.id, owner, "brain-shared-member");
+ sharing.respondProjectInvitation(invitation.id, member, "accept");
+ const hidden = m[1].createProjectMemory(other.project.id, "# Private team scope", [], owner)!;
+ const personal = m[0].createMemory("# Private global", [], owner);
+ const visible = m[1].createProjectMemory(shared.project.id, "# Shared team scope", [], owner)!;
+ for (const id of [hidden.id, personal.id]) {
+  assert.equal((await call(shared.chat.id, {action:"list",across_projects:true,id})).status, 404);
+ }
+ assert.equal((await call(shared.chat.id, {action:"list",across_projects:true,id:visible.id})).body.memory.id, visible.id);
+ assert.equal((await call(shared.chat.id,{action:"list",scope:"global"})).status,403);
+});
+
+test("Note Brain HTTP graph and Markdown edits preserve existing ACL and storage", async () => {
+ const route = await import("../app/api/note-brain/route");
+ const [projects, auth] = [m[1], m[4]];
+ const target = projects.createProject({ownerId:owner,name:"Brain regression"});
+ const title = "# Verified Note Brain permission";
+ const publicPage = projects.createProjectMemory(target.id, title, [], owner)!;
+ const global = m[0].createMemory("# Brain crosslink\n\n[Project page](/?c=notes#brain-"+publicPage.id+")", [], owner);
+ const outsider = auth.createUser("brain-graph-outsider", "synthetic-password").id;
+ const token = (id:string) => auth.createUserSession(id).token;
+ const ownToken = token(owner), otherToken = token(outsider);
+ const request = (session:string, query:string, value?:unknown) => new Request("https://brain.example.test/api/note-brain"+query, {
+  method: value ? "PATCH" : "GET",
+  headers: {cookie:"ai_chat_auth="+session,origin:"https://brain.example.test","content-type":"application/json"},
+  ...(value ? {body:JSON.stringify(value)} : {}),
+ });
+ const index = await (await route.GET(request(ownToken,""))).json();
+ assert.equal(index.branches[0].name,"Global");
+ assert(index.branches.some((branch:{projectId:string}) => branch.projectId===target.id));
+ assert(index.edges.some((edge:{from:string;to:string}) => edge.from===global.id&&edge.to===publicPage.id));
+ assert(!JSON.stringify(await (await route.GET(request(otherToken,""))).json()).includes(publicPage.id));
+ assert.equal((await route.GET(request(otherToken,"?id="+publicPage.id))).status,404);
+ const page = (await (await route.GET(request(ownToken,"?id="+publicPage.id))).json()).page;
+ const patch = {id:page.id, context:target.id, revision:page.revision, markdown:title+"\n\nEdited from Notebooks."};
+ assert.equal((await route.PATCH(request(ownToken,"",{...patch,context:null}))).status,403);
+ assert.equal((await route.PATCH(request(otherToken,"",patch))).status,404);
+ assert.equal((await route.PATCH(request(ownToken,"",patch))).status,200);
+ assert.equal((await route.PATCH(request(ownToken,"",patch))).status,409);
+ assert.equal(projects.listProjectMemories(target.id,owner)[0].content,patch.markdown);
+});
+
 test("invalid, foreign, missing-project, incognito and forged run contexts fail closed", async () => {
  const {chat} = fixture();
  const other = m[4].createUser("other-memory-owner","password").id;

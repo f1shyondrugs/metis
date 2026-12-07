@@ -1,0 +1,36 @@
+# Note Brain
+
+Notebooks → Brain opens persistent knowledge as a graph. Global belongs to the
+signed-in account; each project branch uses that project's existing membership.
+Selecting a page opens the shared Notebooks Markdown editor. The existing
+memory IDs, persistence, tags and project permissions are unchanged.
+Chat working memory and Credential Vault entries are not part of this graph.
+
+## Links and edits
+
+A page link has the form `/?c=notes#brain-<page-id>`. A Markdown link to this
+route creates a connection. `[[Exact title]]` is resolved only when it matches
+one visible page; ambiguous names create no edge. The graph draws an overview;
+the list below includes the remaining branches and entries.
+
+In the editor, explicitly switch to the page's context before saving when it
+differs from your active context. The API checks your permission and uses the
+last read revision to reject a save over concurrent edits. It never relocates
+an entry. The existing Global and project management controls still handle
+administration of those stores.
+
+## Agent reads and writes
+
+For a focused cross-project lookup use
+`list_memories({ across_projects: true, query: "focused terms" })`. Read the full
+entry with its exact ID using `across_projects` and `id`. Do not pass `scope` on
+these requests. Ordinary scoped reads behave as before.
+
+Only the current chat's authorized project can receive project writes; a
+cross-project read and its result do not change that scope. A private chat's
+existing enabled Global scope remains available. A shared project chat may
+read only its own project knowledge; a publicly shared chat receives no Note
+Brain access. Incognito does not gain access. Private tool turns are not
+projected into public chat-share or clone payloads. A successful durable
+add/edit shows a direct page link under **Note Brain updated**. Duplicate,
+review-required and rejected writes do not show that success link.

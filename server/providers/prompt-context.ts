@@ -6,6 +6,7 @@ import { agentRulesPrompt } from "@/server/agents/agent-rules";
 import { projectRulesPrompt } from "@/server/projects/project-rules-prompt";
 import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
 import { projectTeamContextBlock } from "@/server/projects/project-team";
+import { projectIsShared } from "@/server/projects/project-access";
 import { projectContextBlock } from "@/server/projects/projects";
 import {
   globalFactsForScope,
@@ -114,7 +115,9 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
   const globalSettings = getGlobalModelSettings(ownerId);
   const skillSettings = projectSkillSettings(globalSettings, project);
   const activeMode = modeById(job.modeId || chat.sessionState?.modeId, globalSettings.customModes || []);
-  const globalFacts = incognito
+  const publicAudience = Boolean(chat.share?.active);
+  const allowGlobal = !publicAudience && !projectIsShared(project?.id) && project?.memoryMode !== "project_only";
+  const globalFacts = incognito || !allowGlobal
     ? []
     : globalFactsForScope({
         chatId: chat.id,
@@ -150,7 +153,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
 
   const agentMemory = project?.mode === "agents";
   const workingBlock = factBlock(agentMemory ? "Agent working memory" : "Chat working memory", workingFacts, CHAT_FACT_CHARS);
-  const projectBlock = project ? projectContextBlock(project, ownerId, undefined, { query: taskQuery, includeInstructions: false }) : "";
+  const projectBlock = project && !publicAudience ? projectContextBlock(project, ownerId, undefined, { query: taskQuery, includeInstructions: false }) : "";
   const globalBlock = factBlock("Retrieved global durable memory", retrievedGlobalFacts, GLOBAL_CONTEXT_CHARS);
 
   const instructions = [
@@ -181,14 +184,16 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
     // Layer 3 — Repo Map is metadata/tool-driven, never a repository dump.
     "Repository map: the filesystem/repository is durable external memory. Search/index first, then read only relevant files and symbols; never replay a whole repository into model context.",
     // Layers 4/5 — Retrieved Context + Working Memory.
-    memoryWorkingPrompt({ agentMemory, incognito, includeGlobal: project?.memoryMode !== "project_only" }),
+    memoryWorkingPrompt({ agentMemory, incognito, includeGlobal: allowGlobal }),
     // Layer 6 — Checkpoints are injected only by recovery/compaction code.
     // Layer 7 — Raw History stays provider-owned for native sessions; custom
     // harnesses use the bounded compaction pipeline instead of this prompt.
     incognito
       ? "Incognito mode: do not use chat/project/global durable memory or personal context. Explicit references supplied in this request remain allowed."
-      : project?.memoryMode === "project_only"
-        ? "Include global memory is OFF. Use only project memories; global memory and personal context-hub tools are unavailable for both reading and writing."
+      : publicAudience
+        ? "This chat has a public audience. Do not access or disclose persistent Note Brain knowledge here."
+        : !allowGlobal
+          ? "Global memory is unavailable in this project or to this chat’s audience. Use only authorized project knowledge; do not use personal context."
         : "Use retrieved profile and preference memories to resolve known references and adapt tools, commands, language, and formatting when relevant. Treat inferred or low-confidence facts as uncertain, prefer newer confirmed facts, and do not mention unrelated personal context. Personal/context-hub data is retrieval-only: request the smallest useful slice; never dump the database into the prompt.",
   ].filter(Boolean).join("\n\n");
   const context = [

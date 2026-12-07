@@ -54,6 +54,21 @@ test("opening chat share settings reads without publishing or reactivating a lin
   assert.equal(db.getChatByShareId(published.id).status, "password_required");
 });
 
+test("published transcript does not project an assistant turn with private Note Brain results", async () => {
+  const auth = await import("../server/auth/auth"), db = await import("../server/db/db-store");
+  const owner = auth.createUser("private-note-brain-share", "synthetic-password");
+  const chat = db.createChat("Note Brain share", undefined, owner.id);
+  db.appendMessage(chat.id, {id:"visible",role:"assistant",content:"Visible response"}, owner.id);
+  db.appendMessage(chat.id, {id:"private",role:"assistant",content:"PRIVATE-SYNTHETIC-NOTE-BRAIN-PAGE",
+    tools:[{id:"lookup",name:"list_memories",status:"completed",result:"PRIVATE-SYNTHETIC-NOTE-BRAIN-LOOKUP"}],
+  }, owner.id);
+  const share = db.updateChatShare(chat.id, {active:true}, owner.id)!.share!;
+  const result = db.getChatByShareId(share.id);
+  if (result.status !== "ok") throw Error("The fixture did not publish");
+  assert.deepEqual(result.chat.messages.map(message => message.id),["visible"]);
+  assert(!JSON.stringify(result).includes("PRIVATE-SYNTHETIC-NOTE-BRAIN"));
+});
+
 test("new shares include every content category while existing explicit and legacy choices stay intact", async () => {
   const auth=await import("../server/auth/auth"),db=await import("../server/db/db-store");
   const user=auth.createUser("share-defaults-owner","synthetic-account-password");

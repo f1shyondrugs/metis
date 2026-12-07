@@ -1,12 +1,14 @@
 "use client";
 
 import type { ComponentProps } from "react";
+import { Brain } from "lucide-react";
+import { brainPageHref, isBrainPageId } from "@/shared/contracts/note-brain";
 import type { Msg, MsgAttachment, ToolPart } from "@/shared/contracts/chat-client";
 import { FileEmbed } from "@/shared/attachments/file-embed";
 import { mimeTypeFromFileName } from "@/shared/attachments/file-types";
 import { StreamingMarkdown } from "@/shared/editor/markdown";
 import { ThinkingBlock } from "@/shared/editor/thinking-block";
-import { layoutAssistantParts } from "@/shared/contracts/tool-call-display";
+import { innerToolName, layoutAssistantParts, unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { cn } from "@/shared/ui/utils";
 import { AssistantImageGallery } from "@/features/devices/assistant-image-gallery";
 import { assistantGalleryImages, prepareAssistantMarkdown } from "@/features/devices/assistant-images";
@@ -42,6 +44,15 @@ type Props = {
   onBuildPlan: NonNullable<ToolGroupProps["onBuildPlan"]>;
   onOpenAttachment: (attachment: MsgAttachment) => void;
 };
+
+function noteBrainUpdate(tool: ToolPart) {
+  if (tool.status !== "completed" || !/(?:^|__)(?:add|edit)_memory$/.test(innerToolName(tool.name, tool.input, tool.result))) return null;
+  const result = unwrapToolRecord(tool.result);
+  const marker = result?.noteBrainPage;
+  if (!marker || typeof marker !== "object" || !("id" in marker) || !isBrainPageId(marker.id)) return null;
+  if (result?.scope !== "project" && result?.scope !== "global") return null;
+  return brainPageHref(marker.id);
+}
 
 export function AssistantMessageBody({
   message: m, activeChatId, researchTrackByTool, isResearchRunning, modelLabel,
@@ -83,6 +94,7 @@ export function AssistantMessageBody({
     return { viewBlocks, imageBlocks, responseImages, lastBlockIndex, fileLinks, editedFiles: editedFilesForMessage(m) };
   });
 
+  const noteBrainNotices = new Set<string>();
   return (
     <div className="assistant-message-text min-w-0 max-w-full text-[15px] leading-[1.55] text-foreground/95">
       {viewBlocks.map((block, bi, blocks) => {
@@ -118,6 +130,12 @@ export function AssistantMessageBody({
           return (
             <div key={`tools-${block.tools[0]?.id ?? bi}`}>
             {trackers.map(({toolId, progress}) => <ResearchProgressCard key={toolId} progress={progress} running={isResearchRunning(progress.runId)} />)}
+            {remainingTools.flatMap(tool => {
+              const href = noteBrainUpdate(tool);
+              if (!href || noteBrainNotices.has(tool.id)) return [];
+              noteBrainNotices.add(tool.id);
+              return [<a key={tool.id} href={href} className="mb-1 inline-flex min-h-7 items-center gap-2 rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"><Brain className="size-3.5" />Note Brain updated</a>];
+            })}
             {remainingTools.length ? <ToolCallGroup
               tools={remainingTools}
               messageId={m.id}

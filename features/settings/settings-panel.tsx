@@ -875,10 +875,11 @@ export function SettingsPanel({
  >
 <section className="flex flex-col gap-3">
                 <div>
-                  <h3 id="settings-memories" className="text-sm font-medium">Memories</h3>
+                  <h3 id="settings-memories" className="text-sm font-medium">Note Brain</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Global facts and preferences shared across chats. Projects manage their own memories in the Memories dialog; Include global memory controls whether their agents can read or write this list.
+                    Browse Global and project knowledge in Note Brain. Use this list to manage your Global entries.
                   </p>
+                  <Button asChild size="sm" variant="outline" className="mt-3"><a href="/?c=notes#brain"><Brain className="size-4" />Open Note Brain</a></Button>
                 </div>
                 <div className="flex gap-2">
                   <Input
@@ -1578,7 +1579,7 @@ export function SettingsPanel({
   <SettingsTile id="settings-agent-runtime" title="Runtime & recovery" meta="Runtime limits, provider waits and retries" icon={Settings2} onOpen={() => openSettingsPane("agent-settings")} />
   <SettingsTile id="settings-subagent-model" title="Subagent model" meta={subagentModelEnabled ? modelForSelection(models, subagentModelId)?.displayName || "Selected model unavailable" : "Agent chooses the model"} icon={Puzzle} onOpen={() => openSettingsPane("subagent-model")} />
   <SettingsTile id="settings-token-compression" title="Token compression" meta={compressionEnabled ? `On · ${compressionMode}` : "Off"} icon={Gauge} onOpen={() => openSettingsPane("compression")} />
-  <SettingsTile id="settings-memories" title="Memories" meta={memories.length ? `${memories.length} ${memories.length === 1 ? "memory" : "memories"}` : "No memories yet"} icon={Brain} onOpen={() => openSettingsPane("memories")} />
+  <SettingsTile id="settings-memories" title="Note Brain" meta={memories.length ? `${memories.length} ${memories.length === 1 ? "memory" : "memories"}` : "No memories yet"} icon={Brain} onOpen={() => openSettingsPane("memories")} />
  </SettingsOverview>
 </TabsContent>
 <TabsContent value="devices" className="mt-0">

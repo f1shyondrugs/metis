@@ -8,7 +8,14 @@ function isPrivateTitleTool(tool: ToolPart): boolean {
 }
 
 /** A tool result and the assistant text that may summarize it belong to the same private turn. */
-export function hasPrivateChatTitleTool(message: ChatMessage) {
-  return Boolean(message.tools?.some(isPrivateTitleTool)
-    || message.parts?.some(part => part.type === "tool" && isPrivateTitleTool(part)));
+function isPrivateContextTool(tool: ToolPart) {
+  if (isPrivateTitleTool(tool)) return true;
+  const privateMemory = /(?:^|__)(?:list_memories|(?:add|edit|delete)_memory)$/i;
+  return privateMemory.test(innerToolName(tool.name, tool.input, tool.result))
+    || privateMemory.test(tool.researchToolName ?? "");
+}
+
+export function hasPrivateContextTool(message: ChatMessage) {
+  return Boolean(message.tools?.some(isPrivateContextTool)
+    || message.parts?.some(part => part.type === "tool" && isPrivateContextTool(part)));
 }
