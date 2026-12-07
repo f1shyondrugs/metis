@@ -14,8 +14,9 @@ import type { ProviderContext } from "../server/providers/adapters/provider-supp
 // real provider requests or private account data are used.
 const source = ts.createSourceFile("ai-sdk.ts", readFileSync(new URL("../server/providers/adapters/ai-sdk.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const fn = source.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === "runAiSdk");
-assert.ok(fn);
-const adapterSource = ts.transpileModule(fn.getText(source) + "\nrunAiSdk;", {
+const step = source.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === "btwAwareMessages");
+assert.ok(fn && step);
+const adapterSource = ts.transpileModule(step.getText(source) + "\n" + fn.getText(source) + "\nrunAiSdk;", {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
@@ -33,6 +34,7 @@ async function fixture(
   toolSteps = 7,
   embedded = false,
   finalDeltas = ["All fixture results read."],
+  readBtw?: (steps: number) => string | undefined,
 ) {
   const { consumeAiStream } = await import("../server/providers/adapters/provider-support");
   const abort = new AbortController();
@@ -44,7 +46,7 @@ async function fixture(
     doStream: async options => {
       const current = ++round;
       if (current > 1) {
-        assert.match(JSON.stringify(options.prompt.at(-1)), new RegExp(`fixture-result-${mode === "stuck" ? 1 : current - 1}`));
+        assert.match(JSON.stringify(readBtw ? options.prompt : options.prompt.at(-1)), new RegExp(`fixture-result-${mode === "stuck" ? 1 : current - 1}`));
       }
       const callsTool = mode === "stuck" || current <= toolSteps;
       const chunks: ModelPart[] = [{ type: "stream-start", warnings: [] }];
@@ -95,6 +97,7 @@ async function fixture(
     contextModeOf: () => undefined,
     estimateContextTokens: () => 0,
     waitForJobUserInput: async () => {},
+    readWorkerBtwContext: () => readBtw?.(completed.length),
     stripProviderReasoning: (messages: unknown) => messages,
   }) as (context: ProviderContext) => Promise<unknown>;
   const context = {
@@ -120,6 +123,16 @@ test("plain-language requests and follow-ups both finish after more than four to
     assert.equal(f.publishedTools.filter(event => event.status === "completed").length, 7);
     assert.equal(f.texts.join(""), "All fixture results read.");
   }
+});
+
+test("AI SDK gets a /btw note on the next step of the same turn without duplicating context", async () => {
+  const note = "Synthetic note received while the initial tool step is running";
+  const f = await fixture("Original request", "normal", 2, false, undefined, count => count > 0 ? note : undefined);
+  await f.run();
+  const prompts = f.model.doStreamCalls.map(call => JSON.stringify(call.prompt));
+  assert.deepEqual(prompts.map(prompt => prompt.split(note).length - 1), [0, 1, 1]);
+  assert.ok(prompts.every(prompt => prompt.includes("Original request")));
+  assert.equal(f.texts.join(""), "All fixture results read.");
 });
 
 test("a reply without tools still needs only one model request", async () => {

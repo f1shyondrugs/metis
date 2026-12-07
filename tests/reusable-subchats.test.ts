@@ -27,7 +27,21 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
   ]);
   const owner = auth.createUser("reusable-subchat-owner", "synthetic-password").id;
   const outsider = auth.createUser("reusable-subchat-other", "synthetic-password").id;
-  const parent = chats.createChat("Parent", undefined, owner);
+  const providers = await import("../server/providers/provider-connections");
+  (await import("../server/providers/model-access")).ensureAllModelAccess(owner);
+  const connection = providers.upsertProviderConnection(owner, {
+    providerKey: "ollama", slug: "fixture", label: "Fixture", authType: "local", baseUrl: "http://127.0.0.1:1",
+  });
+  const foreignConnection = providers.upsertProviderConnection(outsider, {
+    providerKey: "ollama", slug: "fixture", label: "Fixture", authType: "local", baseUrl: "http://127.0.0.1:1",
+  });
+  assert.ok(connection && foreignConnection);
+  for (const id of [connection.id, foreignConnection.id]) {
+    providers.saveProviderModels(id, [{ id: "fixture-chat-model", displayName: "Fixture model" }]);
+  }
+  const modelId = `ollama:${connection.id}:fixture-chat-model`;
+  chats.saveGlobalModelSettings({ ...chats.getGlobalModelSettings(owner), subagentModelEnabled: true, subagentModelId: "gpt-6.1-sol" }, owner);
+  const parent = chats.createChat("Parent", undefined, owner, { id: modelId });
   const unrelated = chats.createChat("Unrelated", undefined, owner);
   const foreign = chats.createChat("Foreign", undefined, outsider);
   chats.updateChat(parent.id, { runtimeMode: "approval-required" }, owner);
@@ -58,7 +72,14 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
     }, body: JSON.stringify(body) }));
 
   const prior = run(parent.id, owner);
+  for (const invalidModel of ["gpt-6.1-sol", `ollama:${foreignConnection.id}:fixture-chat-model`, `ollama:${connection.id}:invented`]) {
+    const rejected = await request(prior, { title: "Catalog", prompt: "Initial assignment", modelId: invalidModel, wait: false });
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).error, /model is unavailable/);
+    assert.equal(jobs.listChildJobs(prior.jobId, owner).length, 0);
+  }
   const created = data(await call("delegate_subagent", { title: "Catalog", prompt: "Initial assignment", wait: false }, prior));
+  assert.equal(created.model, modelId, "A stale preferred Cursor model must not override the connected parent model");
   const child = created.chatId;
   assert.equal(chats.getChatMetadata(child, owner)?.runtimeMode, "approval-required");
   assert.equal(chats.listChatsForUser(owner, { sidebar: true }).find(chat => chat.id === child)?.parentChatId, parent.id);
@@ -91,6 +112,12 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
   chats.updateChat(child, { runtimeMode: "full-access" }, owner);
   assert.equal((await request(later, { action: "send", ...payload })).status, 403);
   chats.updateChat(child, { runtimeMode: "approval-required" }, owner);
+  providers.updateProviderConnection(connection.id, owner, { enabled: false });
+  const disconnected = await request(later, { action: "send", ...payload });
+  assert.equal(disconnected.status, 409);
+  assert.match((await disconnected.json()).error, /model is no longer available/);
+  assert.equal(jobs.listChildJobs(later.jobId, owner).length, 0);
+  providers.updateProviderConnection(connection.id, owner, { enabled: true });
   const followup = data(await call("subchat_send", payload, later));
   assert.equal(followup.chatId, child);
   assert.notEqual(followup.jobId, created.jobId);

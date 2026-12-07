@@ -49,6 +49,7 @@ export type MsgPart =
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
   | {
       type: "compaction";
+      id?: string;
       status: "started" | "completed" | "error";
       beforeTokens?: number;
       targetTokens?: number;

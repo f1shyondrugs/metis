@@ -22,6 +22,13 @@ export declare function runtimeModeRequiresApproval(runtimeMode: string, toolCat
 
 export declare function visibleToolsForContext(...args: unknown[]): unknown;
 
+export declare function dispatchNativeRunTool(
+  name: string,
+  args?: Record<string, unknown>,
+  options?: { context?: Record<string, unknown>; signal?: AbortSignal },
+  dispatch?: (name: string, args: Record<string, unknown>, options: unknown) => Promise<GatewayToolResult>,
+): Promise<GatewayToolResult>;
+
 export declare function dispatchGatewayTool(
   name: string,
   args: Record<string, unknown>,

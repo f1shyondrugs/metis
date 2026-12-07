@@ -3,6 +3,7 @@ import { Markdown } from "../../shared/editor/markdown";
 import { ThinkingBlock } from "../../shared/editor/thinking-block";
 import { ToolCallGroup, type ToolCallData } from "../chat/transcript/tool-call-chip";
 import { RunEventDivider } from "../chat/run/run-event-divider";
+import { ContextCompactionRow } from "../chat/transcript/context-compaction-row";
 import { layoutAssistantParts } from "@/shared/contracts/tool-call-display";
 import { partsFromFlat } from "@/features/chat/transcript/chat-message-parts";
 import type { ChatMessage } from "@/server/db/store";
@@ -23,7 +24,7 @@ export function DesktopAssistantMessage({message,streaming,onOpenChat}:{
         thinking={block.thinking?[{text:block.thinking.content,done:Boolean(block.thinking.done)||!streaming,durationMs:block.thinking.durationMs}]:undefined}
         live={streaming&&index===blocks.length-1} autoExpand={false}
         onOpenRaw={onOpenChat} onOpenDiff={onOpenChat} onOpenSubagent={onOpenChat} onOpenWorkspace={onOpenChat}/>;
-      if(block.type==="compaction")return <ToolCallGroup key={key} tools={[{id:key,name:"context_compaction",kind:"compaction",status:block.status==="started"?"running":block.status,detail:block.message}]} live={streaming&&block.status==="started"}/>;
+      if(block.type==="compaction")return <ContextCompactionRow key={block.id ? "compaction:"+block.id : key} event={block}/>;
       return <RunEventDivider key={key} event={block}/>;
     })}
     {message.errorMessage?<p role="alert">{message.errorMessage}</p>:null}

@@ -1,7 +1,7 @@
 "use client";
 import {
   appendRunBoundary, appendRunText, applyRunCompaction, applyRunThinking, applyRunTool,
-  applyRunWorkspace, clearRunText, finishRunMessage, readRunToolUpdate, updateAssistantMessage,
+  applyRunWorkspace, bindRunAssistantMessageId, clearRunText, finishRunMessage, readRunToolUpdate, updateAssistantMessage,
 } from "@/features/chat/run/run-transcript";
 import { createClientId } from "@/shared/contracts/client-id";
 import { notifyClientError } from "@/features/app-shell/client-error-notifications";
@@ -208,7 +208,7 @@ export function createChatRunLifecycle({
       ...(localAttachments.length ? { attachments: localAttachments } : {}),
       ...(referencesToSend.length ? { references: [...referencesToSend] } : {}),
     };
-    const optimisticAssistantId = `a-${Date.now()}`;
+    const optimisticAssistantId = `a-${createClientId()}`;
     let asstId = optimisticAssistantId;
     setMessages((m) => [
       ...m,
@@ -385,13 +385,7 @@ export function createChatRunLifecycle({
                 }];
               });
             } else {
-              setMessages((messages) =>
-                messages.map((message) =>
-                  message.id === previousId
-                    ? { ...message, id: serverMessageId }
-                    : message,
-                ),
-              );
+              setMessages(messages => bindRunAssistantMessageId(messages, previousId, serverMessageId));
             }
             retryAssistantPending = false;
             asstId = serverMessageId;

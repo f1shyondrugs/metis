@@ -156,6 +156,13 @@ export function createComposerInputActions({
       window.requestAnimationFrame(() => slashSearchInputRef.current?.focus());
       return;
     }
+    if (item.composerPrefix !== undefined) {
+      dismissSlashMenu();
+      setInput(item.composerPrefix + rest.trimStart());
+      setComposerSyncNonce(current => current + 1);
+      focusComposerAfterPicker(item.composerPrefix.length);
+      return;
+    }
     const cursor = slashMenu.trigger ? slashMenu.trigger.start ?? 0 : undefined;
     dismissSlashMenu();
     if (live !== rest) {

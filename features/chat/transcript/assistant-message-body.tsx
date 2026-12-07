@@ -16,7 +16,8 @@ import { ResearchProgressCard } from "./research-progress-card";
 import { partsFromFlat } from "./chat-message-parts";
 import { researchTrackKey, type researchTracks } from "./research-progress";
 import { deriveAssistantView, stripAssistantControlBlocks, stripInlineThinkingBlocks } from "./message-projection";
-import { ErrorMessageCard, formatMetricNumber } from "./transcript-surfaces";
+import { ErrorMessageCard } from "./transcript-surfaces";
+import { ContextCompactionRow } from "./context-compaction-row";
 import { EditedFiles } from "./edited-files-view";
 import { editedFilesForMessage } from "./edited-files";
 import { ToolCallGroup, type ToolCallData } from "./tool-call-chip";
@@ -90,25 +91,7 @@ export function AssistantMessageBody({
             modelLabel={modelLabel} />;
         }
         if (block.type === "compaction") {
-          const running = block.status !== "completed" && block.status !== "error";
-          const detail = [
-            typeof block.beforeTokens === "number" ? `${formatMetricNumber(block.beforeTokens)} before` : null,
-            typeof block.afterTokens === "number" ? `${formatMetricNumber(block.afterTokens)} after` : null,
-            typeof block.targetTokens === "number" ? `${formatMetricNumber(block.targetTokens)} target` : null,
-            typeof block.removedMessages === "number" ? `${block.removedMessages} messages` : null,
-          ].filter(Boolean).join(" · ");
-          return (
-            <ToolCallGroup
-              key={`compaction-${bi}`}
-              tools={[{
-                id: `compaction-${bi}`,
-                name: "context_compaction",
-                kind: "compaction",
-                status: running ? "running" : block.status === "error" ? "error" : "completed",
-                detail: detail || (running ? "Compacting context" : "Context compacted"),
-              }]}
-            />
-          );
+          return <ContextCompactionRow key={`compaction-${block.id ?? bi}`} event={block} />;
         }
         if (block.type === "thinking") {
           return (

@@ -10,6 +10,7 @@ export {
   StdioServerTransport,
   childCacheKey,
   dispatchGatewayTool,
+  dispatchNativeRunTool,
   modeToolCategory,
   runtimeModeRequiresApproval,
   shouldAutoApprove,

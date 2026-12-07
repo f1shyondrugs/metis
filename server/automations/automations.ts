@@ -853,8 +853,22 @@ function finalizeAutomationRunInTransaction(jobId: string) {
   const now = iso();
   const error = job.error?.slice(0, 2_000);
   const runChat = getChat(row.chatId, row.ownerId);
-  const reply = runChat?.messages.findLast((message) => message.role === "assistant");
-  const result = completed ? reply?.content?.trim() || "Automation run completed." : undefined;
+  // Use the completed job's own message, not a later response in the transcript.
+  const finalAssistant = completed ? getDatabase().prepare(
+    `SELECT json_extract(data, '$.messageId') AS messageId FROM run_events
+     WHERE chat_id = ? AND job_id = ? AND user_id = ? AND event = 'assistantId' ORDER BY id DESC LIMIT 1`,
+  ).get(row.chatId, jobId, row.ownerId) as { messageId: string } | undefined : undefined;
+  let reply = finalAssistant ? runChat?.messages.find(message => message.id === finalAssistant.messageId) : undefined;
+  if (!finalAssistant && completed && runChat?.automationRunId === row.id) {
+    // Older isolated runs may not have assistantId events; use only the saved turn.
+    const prompt = runChat.messages.findIndex(message => message.role === "user" && message.id === job.messageId);
+    if (prompt >= 0) {
+      const next = runChat.messages.findIndex((message, index) => index > prompt && message.role === "user");
+      reply = runChat.messages.slice(prompt + 1, next < 0 ? undefined : next).findLast(message => message.role === "assistant");
+    }
+  }
+  const result = completed && reply?.role === "assistant" && !reply.errorMessage
+    ? reply.content.trim() || undefined : undefined;
   const preview = result?.replace(/\s+/g, " ").slice(0, 320);
   // Runs queued before context snapshots existed cannot safely infer a destination.
   // Agent runs already write their result directly to the target chat.
@@ -885,13 +899,7 @@ function finalizeAutomationRunInTransaction(jobId: string) {
     && !runChat.automationRunId && project?.mode === "agents") {
     const agent = getProjectAgentForChat(row.chatId, row.ownerId);
     if (agent && !agent.archivedAt && agent.projectId === project.id) {
-      // Only the assistant message emitted by this job counts, not an older reply in the shared transcript.
-      const event = getDatabase().prepare(
-        `SELECT json_extract(data, '$.messageId') AS messageId FROM run_events
-         WHERE chat_id = ? AND job_id = ? AND user_id = ? AND event = 'assistantId' ORDER BY id DESC LIMIT 1`,
-      ).get(row.chatId, jobId, row.ownerId) as { messageId: string } | undefined;
-      const reply = runChat.messages.find((message) => message.id === event?.messageId);
-      resultStored = reply?.role === "assistant" && Boolean(reply.content.trim());
+      resultStored = Boolean(finalAssistant && result);
     }
   }
   getDatabase().prepare(

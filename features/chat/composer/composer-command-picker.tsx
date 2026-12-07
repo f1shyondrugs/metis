@@ -29,7 +29,7 @@ type CommandBase = { id: string; label: string; detail?: string; keywords?: stri
   current?: boolean; disabled?: boolean; context?: string; parentId?: string };
 export type ComposerCommand = CommandBase & (
   | { children: ComposerCommand[]; number?: { parameter: ModelParameter; value: string; apply: (value: string) => void }; empty?: string }
-  | { run: (context?: { cursor?: number }) => void; restoreFocus?: boolean }
+  | { run: (context?: { cursor?: number }) => void; restoreFocus?: boolean; composerPrefix?: string }
 );
 export type CommandScope = Extract<ComposerCommand, { children: ComposerCommand[] }> & { scopePath?: readonly string[] };
 
@@ -45,6 +45,7 @@ type CatalogInput = {
   onCreate: (type: "canvas" | "plan") => void;
   onSettings: () => void; onAgentHub: () => void; onCalendar: () => void; onChatSearch: () => void; onFiles: () => void;
   onGoal: (context?: { cursor?: number }) => void; goalDisabled?: boolean;
+  btwAvailable?: boolean;
 };
 const glyph = (Icon: typeof Cpu) => <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
 const parameterLabel = (parameter: ModelParameter) => parameter.displayName || parameter.id;
@@ -87,6 +88,12 @@ export function composerCommands(input: CatalogInput): ComposerCommand[] {
 
   return [
     ...(research ? [{ ...research, shortcut: shortcut(DEEP_RESEARCH_MODE_ID), keywords: "research recherche recherchemodus", icon: glyph(Telescope) }] : []),
+    ...(input.btwAvailable ? [
+      { id: "btw-question", label: "Ask a side question", shortcut: "/btw", keywords: "btw question",
+        detail: "The current run continues", icon: glyph(Link2), composerPrefix: "/btw ", run: () => {} },
+      { id: "btw-context", label: "Add context to this run", shortcut: "/btw --context", keywords: "btw context note",
+        detail: "Keep the original task", icon: glyph(NotebookPen), composerPrefix: "/btw --context ", run: () => {} },
+    ] : []),
     { id: "model", label: "Model", shortcut: "/model", icon: glyph(Cpu), keywords: "models modelle provider chain", detail: input.modelLock || input.modelLabel,
       disabled: Boolean(input.modelLock), children: modelRows, empty: "No available models. Connect a provider in Settings." },
     { id: "model-options", label: "Model options", shortcut: "/model-options", icon: glyph(SlidersHorizontal), keywords: "reasoning thinking effort model settings optionen",

@@ -1201,7 +1201,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     activeChatIdRef, messagesScrollRef, hasEarlierMessages, earlierMessagesRequestRef, enteringChatRef,
     setLoadingEarlierMessages, setEarlierMessagesError, messageOffset, stateRef,
     earlierMessagesAnchorRef, setMessages, setMessageOffset, setHasEarlierMessages,
-    lastMessageScrollTopRef,
+    lastMessageScrollTopRef, userScrollInputRef,
   }), [hasEarlierMessages, messageOffset]);
   const loadEarlierMessagesRef = useRef(loadEarlierMessages);
   loadEarlierMessagesRef.current = loadEarlierMessages;
@@ -1867,6 +1867,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     onSettings: () => openAccountPage("settings"), onAgentHub: () => openAccountPage("agent-hub"), onCalendar: openCalendar,
     onChatSearch: () => setCommandPaletteOpen(true), onFiles: () => fileInputRef.current?.click(),
     goalDisabled: Boolean(loadingChatId || reverting),
+    btwAvailable: Boolean(activeChatId && activeChatIsRunning && !incognito &&
+      !chats.find(chat => chat.id === activeChatId)?.projectId),
     onGoal: ({ cursor } = {}) => setGoalCommandEditor({ chatId: activeChatIdRef.current, initialGoal: chatGoal, cursor }),
   }) : [];
   const slashScope = slashMenu ? commandScope(slashCommands, slashMenu.path) : undefined;

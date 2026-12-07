@@ -9,6 +9,19 @@ export function updateAssistantMessage(messages: Msg[], id: string, update: (mes
   return messages.map(message => message.id === id ? update(message) : message);
 }
 
+export function bindRunAssistantMessageId(messages: Msg[], optimisticId: string, serverId: string): Msg[] {
+  if (optimisticId === serverId) return messages;
+  const optimistic = messages.find(message => message.id === optimisticId && message.role === "assistant");
+  if (!optimistic) return messages;
+  const durable = messages.find(message => message.id === serverId && message.role === "assistant");
+  // A checkpoint can already contain the answer under its durable ID. Keep
+  // the submitted turn's slot and the SSE-owned body; replay will supply the
+  // same saved text. Only capture positional metadata from the checkpoint.
+  const bound: Msg = { ...optimistic, id: serverId, historyPosition: durable?.historyPosition ?? optimistic.historyPosition };
+  return messages.flatMap(message => message.id === optimisticId ? [bound]
+    : message.id === serverId ? [] : [message]);
+}
+
 export function appendRunText(x: Msg, chunk: string, sequence: number): Msg {
   const parts = [...(x.parts ?? partsFromFlat(x))];
   for (let i = 0; i < parts.length; i++) {
@@ -107,6 +120,7 @@ export function applyRunCompaction(x: Msg, payload: Record<string, unknown>): Ms
       : "started";
   const nextCompaction: MsgPart = {
     type: "compaction",
+    id: typeof payload.id === "string" ? payload.id : undefined,
     status,
     beforeTokens: typeof payload.beforeTokens === "number" ? payload.beforeTokens : undefined,
     targetTokens: typeof payload.targetTokens === "number" ? payload.targetTokens : undefined,

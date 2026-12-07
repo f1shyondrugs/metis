@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
 const { AssistantMessageBody } = require("../features/chat/transcript/assistant-message-body") as typeof import("../features/chat/transcript/assistant-message-body");
 const { UserMessageBody } = require("../features/chat/transcript/user-message-body") as typeof import("../features/chat/transcript/user-message-body");
+const { DesktopAssistantMessage } = require("../features/devices/desktop-assistant-message") as typeof import("../features/devices/desktop-assistant-message");
 
 Object.assign(globalThis, { React });
 const noop = () => {};
@@ -34,6 +35,50 @@ test("user message preserves quote, expansion and the inline edit controls", () 
   assert.match(edit, /aria-label="Edit message"[^>]*disabled|disabled[^>]*aria-label="Edit message"/);
   assert.match(edit, /Replacement/);
   assert.match(edit, /Saving…/);
+});
+
+function renderAssistant(message: Msg) {
+  return renderToStaticMarkup(<AssistantMessageBody
+    message={message} activeChatId="chat" researchTrackByTool={new Map()}
+    isResearchRunning={() => false} modelLabel={id => id} toolBirths={new Map()}
+    workspaces={[]} hostnames={{}} editedFilesStreaming={false} buildDisabled={false}
+    onOpenDiff={noop} onOpenSubagent={noop} onOpenRaw={noop} onOpenWorkspace={noop}
+    onBuildPlan={noop} onOpenAttachment={noop}
+  />);
+}
+
+test("Context Compaction is a single visible row outside tool groups in both transcript views", () => {
+  const compaction = {
+    type: "compaction", id: "compact", name: "context_compaction", kind: "compaction",
+    systemTriggered: true, status: "completed", beforeTokens: 10_000, afterTokens: 5_000,
+  } as const;
+  const message = {
+    id: "assistant", role: "assistant", content: "",
+    parts: [
+      { type: "tool", id: "compact", name: "context_compaction", kind: "compaction", status: "completed" },
+      compaction,
+      { type: "tool", id: "read", name: "read_file", status: "completed" },
+      { type: "tool", id: "search", name: "grep_search", status: "completed" },
+    ],
+  } satisfies Msg;
+  for (const html of [
+    renderAssistant(message),
+    renderToStaticMarkup(<DesktopAssistantMessage message={message} streaming={false} onOpenChat={noop} />),
+  ]) {
+    assert.equal((html.match(/data-context-compaction/g) || []).length, 1);
+    assert.equal((html.match(/data-tool-call-group/g) || []).length, 1);
+    assert.match(html, /Context compaction[\s\S]*10,000 before · 5,000 after[\s\S]*data-tool-call-group/);
+    assert.doesNotMatch(html, /data-tool-kind="compaction"/);
+  }
+});
+
+test("legacy tool-only compaction also stays visible without a tool group", () => {
+  const html = renderAssistant({
+    id: "legacy", role: "assistant", content: "",
+    tools: [{ id: "old", name: "context_compaction", status: "error", detail: "Context was not shortened" }],
+  });
+  assert.match(html, /Context compaction failed[\s\S]*Context was not shortened/);
+  assert.doesNotMatch(html, /data-tool-call-group/);
 });
 
 test("assistant body retains intermediate activity and the final answer in order", () => {

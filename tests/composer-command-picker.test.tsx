@@ -13,7 +13,7 @@ import type { ModelInfo } from "@/shared/model-picker/model-types";
 
 Object.assign(globalThis, { React });
 
-function fixture(locks: { modelLock?: string; optionLock?: string } = {}, allowMagnitudeSuffix = false) {
+function fixture(locks: { modelLock?: string; optionLock?: string; btwAvailable?: boolean } = {}, allowMagnitudeSuffix = false) {
   const model: ModelInfo = {
     id: "fixture:main", displayName: "Fixture model", providerName: "Synthetic provider",
     parameters: [{ id: "effort", displayName: "Thinking", values: [{ value: "low" }, { value: "high", displayName: "High" }] },
@@ -58,6 +58,16 @@ test("typing finds Deep Research, commands inside groups, models, chains and wor
   assert(!commandResults(commands, ["workspace"], "").some(row => row.id === "tab:team"));
   assert(!commandResults(commands, ["mode"], "").some(row => row.id.includes("deep-research")));
   assert.equal(commandResults(commands, [], "reasoning")[0].parentId, "model-options");
+});
+
+test("/btw offers two draft-only choices during an eligible run", () => {
+  assert.deepEqual(commandResults(fixture().commands, [], "btw"), []);
+  const rows = commandResults(fixture({ btwAvailable: true }).commands, [], "btw");
+  assert.deepEqual(rows.flatMap(row => "run" in row ? [row.composerPrefix] : []).sort(), ["/btw ", "/btw --context "]);
+  const markup = renderToStaticMarkup(<ComposerCommandPicker query="btw" rows={rows} index={0}
+    onIndex={()=>{}} onQuery={()=>{}} onSelect={()=>{}} onKeyDown={()=>{}} />);
+  assert.match(markup, /Ask a side question/);
+  assert.match(markup, /Add context to this run/);
 });
 
 test("/goal is an ordinary action in the slash catalog and receives the invocation position", () => {

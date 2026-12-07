@@ -143,7 +143,7 @@ export function integrationCatalog() {
       properties: {
         title: { type: "string", description: "Short human-readable subagent name." },
         prompt: { type: "string", description: "Tight, self-contained delegated task. Avoid overlapping file ownership with sibling agents." },
-        modelId: { type: "string", description: "Optional configured model id. Defaults to the configured subagent model, then the parent model." },
+        modelId: { type: "string", description: "Optional exact model ID from a connected provider on this account. Do not guess IDs. Omit to use an available configured subagent model or inherit the parent model." },
         modeId: { type: "string", description: "Optional narrower child mode when the parent is in Agent mode." },
         wait: { type: "boolean", default: true, description: "Wait for the child result. Set false when launching several independent subagents in parallel." },
         timeoutMs: AGENT_RUNTIME_SCHEMA,

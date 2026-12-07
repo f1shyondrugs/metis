@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect } from "react";
-import { anchoredTranscriptScrollTop, pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction } from "@/features/chat/session/chat-scroll";
+import { restoreTranscriptReadingAnchor, pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction, type TranscriptReadingAnchor } from "@/features/chat/session/chat-scroll";
 
 
 type UseReplyModifierBindings = {
@@ -33,7 +33,7 @@ type UseAbortOldTranscriptPageBindings = {
   earlierMessagesRequestRef: React.RefObject<AbortController | null>;
   setLoadingEarlierMessages: React.Dispatch<React.SetStateAction<boolean>>;
   setEarlierMessagesError: React.Dispatch<React.SetStateAction<boolean>>;
-  earlierMessagesAnchorRef: React.RefObject<{ node: HTMLElement; top: number; root: HTMLDivElement; } | null>;
+  earlierMessagesAnchorRef: React.RefObject<TranscriptReadingAnchor | null>;
 };
 export function useAbortOldTranscriptPage(read: () => UseAbortOldTranscriptPageBindings, dependencies: React.DependencyList) {
   useEffect(() => {
@@ -208,7 +208,7 @@ type UseTrackTranscriptScrollBindings = {
   userScrollInputRef: React.RefObject<boolean>;
   programmaticScrollRef: React.RefObject<boolean>;
   programmaticUntilRef: React.RefObject<number>;
-  earlierMessagesAnchorRef: React.RefObject<{ node: HTMLElement; top: number; root: HTMLDivElement; } | null>;
+  earlierMessagesAnchorRef: React.RefObject<TranscriptReadingAnchor | null>;
   userScrollInputTimerRef: React.RefObject<number | null>;
   userDetachedFromBottomRef: React.RefObject<boolean>;
   enteringChatRef: React.RefObject<boolean>;
@@ -251,9 +251,8 @@ export function useTrackTranscriptScroll(read: () => UseTrackTranscriptScrollBin
     };
     const pinIfStuckToBottom = () => {
       const anchor = earlierMessagesAnchorRef.current;
-      if (anchor?.root === el && anchor.node.isConnected && userDetachedFromBottomRef.current) {
-        const nextTop = anchoredTranscriptScrollTop(el.scrollTop, anchor.node.getBoundingClientRect().top, anchor.top);
-        if (Math.abs(nextTop - el.scrollTop) > 0.5) el.scrollTop = nextTop;
+      if (anchor?.root === el && userDetachedFromBottomRef.current) {
+        if (userScrollInputRef.current || !restoreTranscriptReadingAnchor(anchor)) earlierMessagesAnchorRef.current = null;
         lastMessageScrollTopRef.current = el.scrollTop;
         return;
       }
@@ -285,6 +284,7 @@ export function useTrackTranscriptScroll(read: () => UseTrackTranscriptScrollBin
       setShowScrollDown(true);
     };
     const attachToBottom = () => {
+      earlierMessagesAnchorRef.current = null;
       userDetachedFromBottomRef.current = false;
       stickToBottomRef.current = true;
       setShowScrollDown(false);
@@ -294,6 +294,8 @@ export function useTrackTranscriptScroll(read: () => UseTrackTranscriptScrollBin
       const atBottom = distance <= AT_BOTTOM_PX;
       const nearBottom = distance < SHOW_JUMP_PX;
       const previousTop = lastMessageScrollTopRef.current;
+      const anchor = earlierMessagesAnchorRef.current;
+      if (anchor?.root === el && Math.abs(el.scrollTop - anchor.lastScrollTop) > 1) earlierMessagesAnchorRef.current = null;
       const scrolledUp = el.scrollTop + 1 < previousTop;
       const scrolledDown = el.scrollTop > previousTop + 1;
       lastMessageScrollTopRef.current = el.scrollTop;
