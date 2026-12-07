@@ -410,7 +410,14 @@ test("subagents inherit the chat goal and parent-scoped goal references", async 
   const { POST } = await import("../app/api/internal/mcp-subagent/route");
   const { createUser } = await import("../server/auth/auth");
   const ownerId = createUser("goal-parent-owner", "synthetic-password").id;
-  const parent = createChat("Goal parent", undefined, ownerId);
+  const providers = await import("../server/providers/provider-connections");
+  (await import("../server/providers/model-access")).ensureAllModelAccess(ownerId);
+  const connection = providers.upsertProviderConnection(ownerId, {
+    providerKey: "ollama", slug: "goal-fixture", label: "Goal fixture", authType: "local", baseUrl: "http://127.0.0.1:1",
+  });
+  assert.ok(connection);
+  providers.saveProviderModels(connection.id, [{ id: "fixture-chat-model", displayName: "Fixture model" }]);
+  const parent = createChat("Goal parent", undefined, ownerId, { id: `ollama:${connection.id}:fixture-chat-model` });
   const note = createNote({ ownerId, chatId: parent.id, scope: "chat", title: "Goal source", content: "Use the compact layout" });
   updateChat(parent.id, { sessionState: {
     goal: "Follow @Goal source",

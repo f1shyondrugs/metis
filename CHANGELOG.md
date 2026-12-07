@@ -4,6 +4,12 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.32 — 2026-12-07
+
+- Add `/btw --context` to send a note to the current run without interrupting or replacing it. The standalone `/btw` question still opens separately.
+- Keep assistant messages unique through streaming and reconnect, and preserve the visible mobile scroll position while older messages load.
+- Deliver automation results to their configured chat, show context compaction on its own timeline row, and validate delegated model selection against connected providers.
+
 ## v1.0.31 — 2026-12-07
 
 - The stable Linux installer automatically migrates standard systemd V1 installations from v1.0.25–v1.0.28 to the native package updater. No migration flag is required.

@@ -5,8 +5,18 @@ import path from "node:path";
 import test from "node:test";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
 const dir=mkdtempSync(path.join(os.tmpdir(),"metis-input-continuation-"));
-Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,AI_CHAT_ROOT:dir,AI_CHAT_SECRETS_KEY:"00".repeat(32)});
+Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,AI_CHAT_ROOT:process.cwd(),AI_CHAT_SECRETS_KEY:"00".repeat(32)});
 for(const key of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[key];
+// This fixture mocks the native turn. Use the checked-in dependency versions and
+// isolate runtime settings with the test database; never resolve an npm release.
+test.before(async () => {
+ const runtimes=await import("../server/providers/runtime-updates");
+ const { bundledRuntimeVersion }=await import("../server/providers/managed-cli");
+ for(const id of ["codex","codex-sdk"] as const){
+  assert.ok(bundledRuntimeVersion(id),`Missing installed test dependency: ${id}`);
+  await runtimes.setRuntimeAutoUpdate(id,false);
+ }
+});
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
 const loaded=Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/db-questions"),import("../server/providers/provider-connections"),import("../server/providers/codex/adapter"),import("../server/providers/runner"),import("../app/api/chat/answer/route")]);
 async function fixture(){
