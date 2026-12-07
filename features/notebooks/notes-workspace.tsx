@@ -5,7 +5,7 @@ import {useNotebookPresence} from "./use-notebook-presence";
 import {NotebookPresenceBar,NotebookFollowFrame,ParticipantButton} from "./notebook-presence-bar";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { ChevronDown, ChevronRight, FileText, Plus, Search, MoreHorizontal, ArrowUp, ArrowDown, PanelLeft, Upload, Download, Star, Brain, Trash2, Pin, Copy, Move, Settings2, FilePlus2, ListTodo, Loader2, RotateCcw, Share2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Plus, Search, Globe, MoreHorizontal, ArrowUp, ArrowDown, PanelLeft, Upload, Download, Star, Brain, Trash2, Pin, Copy, Move, Settings2, FilePlus2, ListTodo, Loader2, RotateCcw, Share2, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
@@ -19,7 +19,7 @@ import {DocumentConvertItems,DocumentConversionDialog,openConvertedDocument} fro
 import type {ConversionSource,DocumentKind} from "@/shared/contracts/document-conversion-types";
 import { findNotesSection, scrollNotesSection } from "@/shared/editor/notes-section-navigation";
 import { NoteDocument, type NoteDocumentHandle } from "./note-document";
-import { NoteBrainWorkspace } from "./note-brain-workspace";
+import { NoteBrainActions, NoteBrainContent, NoteBrainTree, useNoteBrain } from "./note-brain-workspace";
 import { brainHash } from "@/shared/contracts/note-brain";
 import { NoteBannerUpload, NoteIconPicker } from "./note-appearance-controls";
 import { BannerImage } from "@/shared/attachments/banner-image";
@@ -55,9 +55,18 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
   const [sidebar, setSidebar] = useState(false);
   const [brain, setBrain] = useState<{ pageId: string | null } | null>(null);
   const [brainContext, setBrainContext] = useState(initialProjectId);
+  const [brainQuery, setBrainQuery] = useState("");
+  const [brainBranch, setBrainBranch] = useState<string | null | undefined>(null);
   const [brainDirty, setBrainDirty] = useState(false);
   const brainDirtyRef = useRef(false);
   const onBrainDirty = useCallback((dirty: boolean) => { brainDirtyRef.current = dirty; setBrainDirty(dirty); }, []);
+  const brainState = useNoteBrain(brain?.pageId, brainContext, onBrainDirty);
+  const selectedBrainBranch = brain?.pageId
+    ? brainState.index?.branches.find(branch => branch.pages.some(page => page.id === brain.pageId))?.projectId
+    : undefined;
+  useEffect(() => {
+    if (selectedBrainBranch !== undefined) setBrainBranch(selectedBrainBranch);
+  }, [selectedBrainBranch, brain?.pageId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
@@ -149,12 +158,12 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
   const reportEditor=useCallback((status:NotebookEditorStatus|null,id:string)=>{if(id===selectedNoteRef.current)setEditorStatus(status);},[]);
   const presenceContext=useMemo(()=>({reportEditor}),[reportEditor]);
   const flush = useCallback(async () => (await doc.current?.flush()) ?? true, []);
-  const showBrain = useCallback(async (id: string | null, updateHash = true) => {
+  const showBrain = useCallback(async (id: string | null, updateHash = true, keepSidebar = false) => {
     if (embedded || brainDirtyRef.current) return;
     const serial = ++navigationSerial.current;
     if (!(await flush()) || serial !== navigationSerial.current || !workspaceActive.current) return;
     stopPresence.current();
-    setSidebar(false);
+    if (!keepSidebar) setSidebar(false);
     setBrain({pageId: id});
     if (updateHash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + (id ? "#brain-" + encodeURIComponent(id) : "#brain"));
   }, [embedded, flush]);
@@ -535,34 +544,48 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
     </div>;
   }
 
-  if (brain && !embedded) return <div data-notes-workspace className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
-      <Button variant="ghost" size="icon" className="size-8" aria-label="Note Brain graph" disabled={brainDirty} onClick={() => void showBrain(null)}><Brain className="size-4" /></Button>
-      <Button variant="ghost" size="sm" disabled={brainDirty} onClick={() => {
-        ++navigationSerial.current;
-        setBrain(null);
-        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + (selectedId ? "#note-" + encodeURIComponent(selectedId) : ""));
-      }}><FileText className="size-4" />Files</Button>
-    </div>
-    <NoteBrainWorkspace pageId={brain.pageId} context={brainContext} onContext={setBrainContext}
-      onNavigate={id => void showBrain(id)} onDirty={onBrainDirty} />
-  </div>;
+  function openBrainTab(keepSidebar = false) {
+    if (brain || brainDirtyRef.current) return;
+    setBrainContext(projectId);
+    void showBrain(null, true, keepSidebar);
+  }
+
+  function showFileView(view: Mode) {
+    if (brainDirtyRef.current) return;
+    setMode(view);
+    if (!brain) return;
+    ++navigationSerial.current;
+    setBrain(null);
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + (selectedId ? "#note-" + encodeURIComponent(selectedId) : ""));
+  }
+
+  function brainBranchName(id: string | null) {
+    return id === null ? "Global" : brainState.index?.branches.find(branch => branch.projectId === id)?.name
+      || projects.find(project => project.id === id)?.name || "this project";
+  }
+
+  function brainBranchIcon(id: string | null) {
+    return id === null ? <Globe className="size-4 shrink-0 text-muted-foreground" />
+      : <NotebookProjectIcon project={projects.find(project => project.id === id)} />;
+  }
 
   return <NotebookPresenceContext.Provider value={presenceContext}><div ref={workspaceRoot} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-background" data-notes-workspace data-embedded={embedded || undefined} data-following={presence.following?.user.id}>
     <NotebookFollowFrame peer={presence.following} onStop={stopFollowing}/>
     <div data-follow-point hidden aria-hidden="true" className="pointer-events-none absolute z-40 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background ring-2 ring-foreground/30"/>
     <div className="relative flex min-h-0 flex-1">
     {sidebar && <button type="button" className={cn("absolute inset-0 z-20 bg-black/40", !embedded && "lg:hidden")} aria-label="Close file browser" onClick={() => setSidebar(false)} />}
-    <aside aria-label="Notes file browser" className={cn("absolute inset-y-0 left-0 z-30 w-[280px] max-w-full shrink-0 flex-col border-r border-border bg-background", !embedded && "lg:relative lg:z-0 lg:flex lg:w-[260px]", sidebar ? "flex" : "hidden")}>
+    <aside aria-label={brain ? "Note Brain file browser" : "Notes file browser"} className={cn("absolute inset-y-0 left-0 z-30 w-[280px] max-w-full shrink-0 flex-col border-r border-border bg-background", !embedded && "lg:relative lg:z-0 lg:flex lg:w-[260px]", sidebar ? "flex" : "hidden")}>
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
-        <span className="text-sm font-medium">Files</span>
-        <div className="flex items-center gap-0.5"><Button variant="ghost" size="icon" className="size-8" aria-label="New root file" disabled={working} onClick={() => setCreation({parentId:null,kind:"note",title:""})}><Plus className="size-4" /></Button><Button variant="ghost" size="icon" className={cn("size-8", !embedded && "lg:hidden")} aria-label="Close file browser" onClick={() => setSidebar(false)}><X className="size-4" /></Button></div>
+        <span className="text-sm font-medium">{brain ? "Note Brain" : "Files"}</span>
+        <div className="flex items-center gap-0.5">{!brain && <Button variant="ghost" size="icon" className="size-8" aria-label="New root file" disabled={working} onClick={() => setCreation({parentId:null,kind:"note",title:""})}><Plus className="size-4" /></Button>}<Button variant="ghost" size="icon" className={cn("size-8", !embedded && "lg:hidden")} aria-label="Close file browser" onClick={() => setSidebar(false)}><X className="size-4" /></Button></div>
       </div>
-      <div className="relative mx-3 my-3"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" /><Input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search this file tree…" aria-label="Search files" className="h-9 pl-8 text-xs" /></div>
+      <div className="relative mx-3 my-3"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" /><Input ref={searchInput} value={brain ? brainQuery : query} onChange={event => (brain ? setBrainQuery : setQuery)(event.target.value)} placeholder="Search this file tree…" aria-label={brain ? "Search Note Brain pages" : "Search files"} className="h-9 pl-8 text-xs" /></div>
       <div className="mb-2 flex items-center gap-0.5 px-2" role="tablist" aria-label="File views">
-        {!embedded && <button type="button" title="Note Brain" aria-label="Note Brain" onClick={() => { setBrainContext(projectId); void showBrain(null); }} className="flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><Brain className="size-3.5" /></button>}
-        {([{ id: "files", title: "Files", icon: FileText }, { id: "favorites", title: "Favorites", icon: Star }, { id: "trash", title: "Trash", icon: Trash2 }] as const).map(view => <button key={view.id} role="tab" aria-selected={mode === view.id} title={view.title} onClick={() => { setMode(view.id); }} className={cn("flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted", mode === view.id && "bg-muted text-foreground")}><view.icon className="size-3.5" /><span className="sr-only">{view.title}</span></button>)}
+        {!embedded && <button type="button" role="tab" aria-selected={!!brain} title="Note Brain" aria-label="Note Brain" onClick={() => openBrainTab(true)} className={cn("flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted", brain && "bg-muted text-foreground")}><Brain className="size-3.5" /></button>}
+        {([{ id: "files", title: "Files", icon: FileText }, { id: "favorites", title: "Favorites", icon: Star }, { id: "trash", title: "Trash", icon: Trash2 }] as const).map(view => <button key={view.id} role="tab" aria-selected={!brain && mode === view.id} title={view.title} disabled={brainDirty} onClick={() => showFileView(view.id)} className={cn("flex min-h-9 flex-1 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-50", !brain && mode === view.id && "bg-muted text-foreground")}><view.icon className="size-3.5" /><span className="sr-only">{view.title}</span></button>)}
       </div>
+      {brain ? <NoteBrainTree state={brainState} pageId={brain.pageId} branchId={brainBranch} query={brainQuery}
+        onBranch={setBrainBranch} onPage={id => void showBrain(id)} locked={brainDirty} branchIcon={brainBranchIcon} /> : <>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3" role="tree" aria-label="Project file trees">
         {[{ id: null, name: "No Project" }, ...projects].map(project => {
           const active = projectId === project.id;
@@ -579,11 +602,26 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
         <Button asChild variant="ghost" size="sm" className="flex-1 text-xs"><a href={"/api/notes/export?projectId=" + encodeURIComponent(scopeKey(projectId))} download><Download className="size-3.5" />Export</a></Button>
         <input ref={importInput} type="file" accept=".md,.zip,text/markdown,application/zip" multiple hidden aria-label="Import Markdown files or project archive" onChange={event => { void importFiles(event.target.files); }} />
       </div>
+      </>}
     </aside>
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5">
-        {!embedded && <Button variant="ghost" size="icon" aria-label="Note Brain" className="size-9 lg:hidden" onClick={() => { setBrainContext(projectId); void showBrain(null); }}><Brain className="size-4" /></Button>}
-        <Button variant="ghost" size="icon" aria-label="Open file browser" className={cn("size-9", !embedded && "lg:hidden")} onClick={() => setSidebar(true)}><PanelLeft className="size-4" /></Button>
+        {!embedded && !sidebar && <Button variant="ghost" size="icon" aria-label="Note Brain" aria-pressed={!!brain} className="size-9 lg:hidden" onClick={() => openBrainTab()}><Brain className="size-4" /></Button>}
+        <Button variant="ghost" size="icon" aria-label="Open file browser" aria-expanded={sidebar} className={cn("size-9", !embedded && "lg:hidden")} onClick={() => setSidebar(true)}><PanelLeft className="size-4" /></Button>
+        {brain ? <>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-sm text-muted-foreground">
+            <button type="button" aria-label="Note Brain overview" title="Note Brain overview" disabled={brainDirty || !brain.pageId} onClick={() => void showBrain(null)}
+              className="inline-flex min-w-0 shrink-0 items-center gap-1.5 text-left hover:text-foreground disabled:cursor-default">
+              <Brain className="size-4 shrink-0" /><span className={cn(brain.pageId && "hidden sm:inline")}>Note Brain</span>
+            </button>
+            {brainState.currentPage && <><ChevronRight className="size-3 shrink-0" />
+              <span className="hidden min-w-0 truncate sm:inline">{brainBranchName(brainState.currentPage.projectId)}</span>
+              <ChevronRight className="hidden size-3 shrink-0 sm:block" />
+              <span className="min-w-0 truncate text-foreground" title={brainState.currentPage.title}>{brainState.currentPage.title}</span>
+            </>}
+          </div>
+          <NoteBrainActions state={brainState} onContext={setBrainContext} branchName={brainBranchName} />
+        </> : <>
         <div className="min-w-0 flex-1 overflow-hidden text-sm text-muted-foreground">
           <button type="button" title={containerName} className="inline-flex max-w-[150px] min-w-0 items-center gap-2 align-middle hover:text-foreground" onClick={() => { void flush().then(ok => { if (ok) setSelectedId(null); }); }}><NotebookProjectIcon project={containerProject}/><span className="truncate">{containerName}</span></button>
           {crumbs.map((note, index) => <span key={note.id}><ChevronRight className="mx-1 inline size-3 align-middle" /><button className={cn("max-w-[160px] truncate align-middle hover:text-foreground", index === crumbs.length - 1 && "text-foreground")} onClick={() => void openNote(note.id)}>{label(note)}</button></span>)}
@@ -604,7 +642,10 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
             return {kind:"note",id:note.id,version:note.version,title:note.title,content:note.content};
           }}
           onConverted={result=>{if(selectedNoteRef.current===conversion.source.id)openConvertedDocument(result);}}/>:null}
+        </>}
       </header>
+      {brain ? <NoteBrainContent key={brain.pageId || "overview"} pageId={brain.pageId} state={brainState}
+        onPage={id => void showBrain(id)} onBranch={id => { setBrainQuery(""); setBrainBranch(id); setSidebar(true); }} /> : <>
       <NotebookPresenceBar noteId={selectedId} peers={presence.sessions} self={presence.self} connected={presence.connected} status={editorStatus?.noteId===selectedId?editorStatus.label:undefined} notice={presence.notice} following={presence.following} onFollow={presence.follow} onStop={stopFollowing} onReconnect={presence.reconnect}/>
       {error && <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"><span className="min-w-0 flex-1">{error}</span><Button variant="outline" size="sm" onClick={() => void load(projectId)}>Retry</Button><Button variant="ghost" size="icon" className="size-7" aria-label="Dismiss error" onClick={() => setError("")}><X className="size-3.5" /></Button></div>}
       {working && <div role="status" className="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Saving changes…</div>}
@@ -625,6 +666,7 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
           {activeNotes.length > 0 && <div className="mt-8 grid w-full gap-1 text-left">{activeNotes.filter(note => !note.parentId).slice(0, 6).map(note => <button key={note.id} onClick={() => void openNote(note.id)} className="flex min-h-10 items-center gap-2 rounded-md px-3 text-sm hover:bg-muted"><FileText className="size-3.5 text-muted-foreground" /><span className="truncate">{label(note)}</span></button>)}</div>}
         </div>}
       </div>}
+      </>}
     </main>
     </div>
     <Dialog open={Boolean(creation)} onOpenChange={open=>{if(!open&&!working)setCreation(null);}}><DialogContent onCloseAutoFocus={event => {

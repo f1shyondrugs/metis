@@ -1,9 +1,11 @@
 # Note Brain
 
-Notebooks → Brain opens persistent knowledge as a graph. Global belongs to the
-signed-in account; each project branch uses that project's existing membership.
-Selecting a page opens the shared Notebooks Markdown editor. The existing
-memory IDs, persistence, tags and project permissions are unchanged.
+Notebooks → Brain uses the regular Notebooks layout. Global and project
+branches appear in the searchable file tree on the left. The right pane shows
+the graph until you open a page; it then shows the shared Markdown editor.
+Use the Note Brain breadcrumb to return to the graph without leaving the tab.
+Global belongs to the signed-in account; every project branch uses its existing
+membership. Memory IDs, persistence, tags and permissions are unchanged.
 Chat working memory and Credential Vault entries are not part of this graph.
 
 ## Links and edits
@@ -11,7 +13,7 @@ Chat working memory and Credential Vault entries are not part of this graph.
 A page link has the form `/?c=notes#brain-<page-id>`. A Markdown link to this
 route creates a connection. `[[Exact title]]` is resolved only when it matches
 one visible page; ambiguous names create no edge. The graph draws an overview;
-the list below includes the remaining branches and entries.
+the file tree includes the remaining branches and entries.
 
 In the editor, explicitly switch to the page's context before saving when it
 differs from your active context. The API checks your permission and uses the
