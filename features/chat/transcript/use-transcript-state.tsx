@@ -1,4 +1,5 @@
 "use client";
+import type { TranscriptReadingAnchor } from "@/features/chat/session/chat-scroll";
 import { researchTracks } from "@/features/chat/transcript/research-progress";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { projectChatTranscript } from "@/features/chat/run/chat-program-events";
@@ -29,7 +30,7 @@ export function useTranscriptState() {
   const [earlierMessagesError, setEarlierMessagesError] = useState(false);
   const earlierMessagesRequestRef = useRef<AbortController | null>(null);
   const earlierMessagesSentinelRef = useRef<HTMLDivElement>(null);
-  const earlierMessagesAnchorRef = useRef<{ node: HTMLElement; top: number; root: HTMLDivElement } | null>(null);
+  const earlierMessagesAnchorRef = useRef<TranscriptReadingAnchor | null>(null);
   const [activeDiff, setActiveDiff] = useState<ActiveDiff | null>(null);
   const [activeRawTool, setActiveRawTool] = useState<ActiveRawTool | null>(null);
   const [showScrollDown, setShowScrollDown] = useState(false);

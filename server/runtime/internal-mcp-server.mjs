@@ -4,6 +4,7 @@ import {
   Server,
   StdioServerTransport,
   dispatchGatewayTool,
+  dispatchNativeRunTool,
   visibleToolsForContext,
 } from "../../packages/mcp-gateway/index.mjs";
 import { DEVICE_ROUTING_PROMPT } from "../../packages/mcp-gateway/src/tools/devices/device-routing.mjs";
@@ -41,10 +42,11 @@ const server = new Server(
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: visibleToolsForContext(context) }));
 server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-  const result = await dispatchGatewayTool(
+  const result = await dispatchNativeRunTool(
     request.params.name,
     request.params.arguments || {},
     { context: { ...context, transport: "internal" }, signal: extra?.signal },
+    dispatchGatewayTool,
   );
   return result;
 });

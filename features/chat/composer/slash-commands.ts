@@ -7,7 +7,7 @@ export const BUILT_IN_SLASH_COMMANDS: ReadonlyArray<{
 }> = [
   { id: "model", label: "/model", description: "Choose a model" },
   { id: "goal", label: "/goal", description: "Open the chat goal editor; /goal reset clears it" },
-  { id: "btw", label: "/btw", description: "Ask a side question without replacing the current run" },
+  { id: "btw", label: "/btw", description: "Ask a side question or use /btw --context to add context to the current run" },
 ];
 
 export const SLASH_SCOPES = ["model", "model-options", "mode", "access", "workspace", "chat"] as const;
@@ -54,6 +54,14 @@ export function goalCommandAction(argument: string): { kind: "reset" } | { kind:
   const goal = argument.trim().slice(0, 4_000);
   return !goal || /^(?:reset|clear)$/i.test(goal) ? { kind: "reset" } : { kind: "set", goal };
 }
+
+export function btwCommandArgument(argument: string) {
+  const hint = argument.match(/^--context(?:\s+([\s\S]*))?$/i);
+  return hint ? { kind: "context" as const, text: (hint[1] || "").trim() }
+    : { kind: "question" as const, text: argument.trim() };
+}
+
+export type BtwSubmission = { chatId: string; argument: string; requestId: string; pending: boolean; jobId?: string };
 
 export function matchSlashCommand(input: string): { id: SlashCommandId; argument: string } | null {
   const match = input.trim().match(/^\/([a-z-]+)(?:\s+([\s\S]*))?$/i);

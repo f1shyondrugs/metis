@@ -25,19 +25,22 @@ export function isToolRunning(status?: string): boolean {
   return Boolean(status && RUNNING_TOOL_STATUSES.has(status.toLowerCase()));
 }
 
+export type ContextCompactionBlock = {
+  type: "compaction";
+  id?: string;
+  status: "started" | "completed" | "error";
+  beforeTokens?: number;
+  targetTokens?: number;
+  afterTokens?: number;
+  removedMessages?: number;
+  message?: string;
+};
+
 export type AssistantViewBlock<TTool> =
   | import("../../server/providers/provider-retry").ProviderRetryPart
   | import("../../features/chat/run/run-control-event").RunControlPart
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
-  | {
-      type: "compaction";
-      status: "started" | "completed" | "error";
-      beforeTokens?: number;
-      targetTokens?: number;
-      afterTokens?: number;
-      removedMessages?: number;
-      message?: string;
-    }
+  | ContextCompactionBlock
   | { type: "text"; content: string }
   | {
  type: "tools";
@@ -49,15 +52,7 @@ type LayoutPart<TTool> =
   | import("../../server/providers/provider-retry").ProviderRetryPart
   | import("../../features/chat/run/run-control-event").RunControlPart
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
-  | {
-      type: "compaction";
-      status: "started" | "completed" | "error";
-      beforeTokens?: number;
-      targetTokens?: number;
-      afterTokens?: number;
-      removedMessages?: number;
-      message?: string;
-    }
+  | ContextCompactionBlock
   | { type: "text"; content: string }
   | ({ type: "tool" } & TTool);
 
@@ -454,6 +449,7 @@ export function layoutAssistantParts<TTool extends { kind?: string }>(
   // Every tool uses the same activity stream. Only updates to the same call
   // identity merge; separate calls keep their place, including task updates.
   const byIdentity = new Map<string, TTool & { type: "tool" }>();
+  const compactionIds = new Set(parts.flatMap(part => part.type === "compaction" && part.id ? [part.id] : []));
   const normalized: Array<LayoutPart<TTool>> = [];
   for (const part of parts) {
     if (part.type !== "tool") {
@@ -465,6 +461,12 @@ export function layoutAssistantParts<TTool extends { kind?: string }>(
     const next = withEnrichedToolDisplay(tool as unknown as TTool & {
       name?: string; input?: string; result?: string; kind?: string;
     }) as unknown as TTool;
+    const represented = next as TTool & { id?: string; callId?: string; name?: string };
+    if (represented.name?.trim().toLowerCase() === "context_compaction"
+      && [represented.id, represented.callId].some(id => id && compactionIds.has(id))) {
+      // Retain the structured event, not the legacy tool mirror of its ID.
+      continue;
+    }
     const key = toolIdentity(next);
     const existing = byIdentity.get(key);
     if (existing) Object.assign(existing, next);
@@ -504,7 +506,18 @@ export function layoutAssistantParts<TTool extends { kind?: string }>(
       const last = blocks.at(-1);
       if (last?.type === "text") last.content = joinAssistantText(last.content, part.content);
       else blocks.push({ type: "text", content: part.content });
-    } else tools.push(part);
+    } else {
+      const legacy = part as TTool & { id?: string; name?: string; detail?: string; status?: string };
+      if (legacy.name?.trim().toLowerCase() === "context_compaction") {
+        flushTools();
+        flushThinking();
+        blocks.push({
+          type: "compaction", id: legacy.id, message: legacy.detail,
+          status: isToolRunning(legacy.status) || legacy.status === "started" ? "started"
+            : /^(error|failed|canceled|cancelled)$/i.test(legacy.status || "") ? "error" : "completed",
+        });
+      } else tools.push(part);
+    }
   }
   flushTools();
   flushThinking();
@@ -1174,7 +1187,9 @@ export function adoptOptimisticAssistantId<T extends MergeableChatMessage>(curre
 }
 
 export function mergeChatMessages<T extends MergeableChatMessage>(current: T[], incoming: T[], streamedAssistantId?: string) {
-  const live = adoptOptimisticAssistantId(current, incoming);
+  // A live reader receives the exact assistantId. Guessing from message
+  // order can adopt an unrelated assistant message (e.g. an automation).
+  const live = streamedAssistantId ? current : adoptOptimisticAssistantId(current, incoming);
   const byId = new Map(live.map((message) => [message.id, message]));
   const visibleIds = new Set(byId.keys());
   const insertBefore = new Map<string, string[]>();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUILT_IN_SLASH_COMMANDS, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger, slashTriggerIdentity } from "../features/chat/composer/slash-commands";
+import { BUILT_IN_SLASH_COMMANDS, btwCommandArgument, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger, slashTriggerIdentity } from "../features/chat/composer/slash-commands";
 
 test("built-in slash commands are discoverable at the composer start", () => {
   assert.deepEqual(BUILT_IN_SLASH_COMMANDS.map((command) => command.id), ["model", "goal", "btw"]);
@@ -47,6 +47,13 @@ test("slash command parser keeps goal arguments and rejects unknown commands", (
   assert.equal(matchSlashCommand("Keep the draft /btw What about this?"), null);
   assert.equal(matchSlashCommand("/unknown text"), null);
   assert.equal(matchSlashCommand("Send /model"), null);
+});
+
+test("btw context must be explicit, and empty or multiline context stays distinct from a question", () => {
+  assert.deepEqual(btwCommandArgument("What about this?"), { kind: "question", text: "What about this?" });
+  assert.deepEqual(btwCommandArgument("--context"), { kind: "context", text: "" });
+  assert.deepEqual(btwCommandArgument("--context line one\nline two"), { kind: "context", text: "line one\nline two" });
+  assert.equal(btwCommandArgument("What does --context do?").kind, "question");
 });
 
 test("goal text sends normally while bare goal and reset clear it", () => {

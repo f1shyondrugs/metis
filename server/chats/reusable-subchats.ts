@@ -3,6 +3,7 @@ import { enqueueJob, getJobForMessageId, listChildJobs } from "@/server/db/db-jo
 import { appendMessage, getChatMetadata, getChatPage, getGlobalModelSettings, updateChat } from "@/server/db/db-store";
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import { recentSubchatMessageEvents } from "@/server/db/db-subchat-inbox";
+import { resolveSubchatModel } from "@/server/providers/subchat-models";
 import type { AgentJob } from "@/server/chats/jobs";
 import { allModes } from "@/shared/contracts/modes";
 import { RUNTIME_MODES, runtimeModeForChat } from "@/shared/contracts/runtime-mode";
@@ -94,9 +95,13 @@ export function enqueueSubchatFollowUp(parent: Parent, chatId: string, prompt: s
     if (listChildJobs(parent.job.id, parent.ownerId).length >= limits.maxChildren) {
       throw new SubchatRequestError(409, `A parent run may start at most ${limits.maxChildren} child runs.`);
     }
+    const modelId = resolveSubchatModel(parent.ownerId, child.modelId);
+    if (!modelId) {
+      throw new SubchatRequestError(409, "This sub-chat’s model is no longer available. Reconnect its provider or select an available model in the sub-chat.");
+    }
     const job = enqueueJob({
       chatId, userId: parent.ownerId, message: prompt, messageId,
-      modeId, modelId: child.modelId, modelParams: child.modelParams,
+      modeId, modelId, modelParams: child.modelParams,
       parentChatId: parent.chat.id, parentJobId: parent.job.id,
       subagentTitle: child.title, subagentDedupeId: messageId,
       subagentRequired: limits.wait, subagentDepth: limits.depth,

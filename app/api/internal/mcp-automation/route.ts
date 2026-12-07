@@ -1,5 +1,4 @@
-import { getAuthenticatedUserId } from "@/server/auth/auth";
-import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";
+import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
 import {
   createAutomation,
   deleteAutomation,
@@ -40,8 +39,8 @@ export async function POST(req: Request) {
   }
   const jobId = req.headers.get("x-ai-chat-job-id")?.trim() || "";
   if (!jobId) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!internalRunLeaseAuthorized(req, jobId)) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const ownerId = req.headers.get("x-ai-chat-user-id")?.trim() || await getAuthenticatedUserId(req);
+  if (!internalRunContextAuthorized(req, jobId)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const ownerId = req.headers.get("x-ai-chat-user-id")?.trim();
   if (!ownerId) return Response.json({ error: "Account context is required" }, { status: 401 });
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   try {
@@ -55,7 +54,8 @@ export async function POST(req: Request) {
       return Response.json(withAutomationLink(createAutomation({
         ownerId,
         creator: "agent",
-        chatId: typeof body.chatId === "string" ? body.chatId : req.headers.get("x-ai-chat-id") || undefined,
+        chatId: (typeof body.chatId === "string" ? body.chatId.trim() : "")
+          || req.headers.get("x-ai-chat-id")?.trim(),
         name: typeof body.name === "string" ? body.name : "",
         prompt: typeof body.prompt === "string" ? body.prompt : "",
         modeId: typeof body.modeId === "string" ? body.modeId : "agent",

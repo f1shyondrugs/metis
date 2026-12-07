@@ -1,4 +1,5 @@
 "use client";
+import type { BtwSubmission } from "@/features/chat/composer/slash-commands";
 import { type PendingChatQuestion as PendingQuestion } from "@/features/chat/transcript/question-contract";
 import { useCallback, useRef, useState } from "react";
 import type { ToolPart, Msg, ChatRuntime } from "@/shared/contracts/chat-client";
@@ -44,7 +45,7 @@ export function useChatRunState() {
   const [answeringQuestion, setAnsweringQuestion] = useState(false);
   const [questionError, setQuestionError] = useState<string | null>(null);
   const [questionFieldErrors, setQuestionFieldErrors] = useState<Record<string, string>>({});
-  const sideQuestionRequest = useRef<{ chatId: string; question: string; requestId: string; pending: boolean } | null>(null);
+  const sideQuestionRequest = useRef<BtwSubmission | null>(null);
   const runtimeRef = useRef<Map<string, ChatRuntime>>(new Map());
   const notifyAttentionRef = useRef<(chatId: string, questionId: string, body: string) => void>(() => {});
   const notifiedQuestionRef = useRef<string | null>(null);

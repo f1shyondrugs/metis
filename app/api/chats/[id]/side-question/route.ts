@@ -1,6 +1,7 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { requestOriginAllowed } from "@/server/auth/request-network";
 import { startSideQuestion } from "@/server/chats/chat-side-question";
+import { queueRunContext } from "@/server/chats/run-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return Response.json({ error: "Expected a JSON body" }, { status: 415 });
   }
-  const input = await req.json().catch(() => null) as { question?: unknown; requestId?: unknown } | null;
+  const input = await req.json().catch(() => null) as { question?: unknown; requestId?: unknown; context?: unknown; jobId?: unknown } | null;
+  if (input && Object.hasOwn(input, "context")) {
+    if (typeof input.context !== "string" || typeof input.jobId !== "string" || typeof input.requestId !== "string" ||
+        Object.hasOwn(input, "question")) return Response.json({ error: "Run, text and request ID are required." }, { status: 400 });
+    const status = queueRunContext((await params).id, userId, input.jobId, input.requestId, input.context);
+    if (status === "queued") return Response.json({ status }, { status: 202 });
+    if (status === "not_found") return Response.json({ error: "Run context requires a private, non-incognito chat you own." }, { status: 404 });
+    if (status === "not_running") return Response.json({ error: "This run is no longer active. The context was not sent." }, { status: 409 });
+    if (status === "conflict") return Response.json({ error: "This request conflicts with an earlier note." }, { status: 409 });
+    if (status === "limit") return Response.json({ error: "This run already has the maximum of six context notes." }, { status: 429 });
+    return Response.json({ error: "Enter a valid context note (maximum 2,000 characters)." }, { status: 400 });
+  }
   if (typeof input?.question !== "string" || typeof input.requestId !== "string") {
     return Response.json({ error: "A side question and request ID are required" }, { status: 400 });
   }

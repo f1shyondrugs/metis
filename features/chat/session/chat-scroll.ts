@@ -83,3 +83,62 @@ export function shouldLoadEarlierMessages(options: {
 export function anchoredTranscriptScrollTop(scrollTop: number, currentAnchorTop: number, previousAnchorTop: number) {
   return Math.max(0, scrollTop + currentAnchorTop - previousAnchorTop);
 }
+
+export type TranscriptReadingAnchor = {
+  id: string;
+  node: HTMLElement;
+  root: HTMLDivElement;
+  offset: number;
+  lastScrollTop: number;
+};
+
+export function captureTranscriptReadingAnchor(root: HTMLDivElement): TranscriptReadingAnchor | null {
+  const { top, bottom } = root.getBoundingClientRect();
+  for (const node of root.querySelectorAll<HTMLElement>("[data-message-id]")) {
+    const rect = node.getBoundingClientRect();
+    const id = node.dataset.messageId;
+    if (id && rect.bottom > top && rect.top < bottom) {
+      return { id, node, root, offset: rect.top - top, lastScrollTop: root.scrollTop };
+    }
+  }
+  return null;
+}
+
+export function restoreTranscriptReadingAnchor(anchor: TranscriptReadingAnchor) {
+  const { root, id } = anchor;
+  // With native overflow anchoring disabled, a different scrollTop before
+  // our write means the user or another transcript action already moved.
+  if (!root.isConnected || Math.abs(root.scrollTop - anchor.lastScrollTop) > 1) return false;
+  const node = anchor.node.dataset.messageId === id && root.contains(anchor.node)
+    ? anchor.node
+    : root.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+  if (!node) return false;
+  anchor.node = node;
+  const top = node.getBoundingClientRect().top - root.getBoundingClientRect().top;
+  const next = anchoredTranscriptScrollTop(root.scrollTop, top, anchor.offset);
+  if (Math.abs(next - root.scrollTop) > 0.5) root.scrollTop = next;
+  anchor.lastScrollTop = root.scrollTop;
+  return true;
+}
+
+/** Do not insert or move scrollTop while a swipe/wheel or its momentum is still moving. */
+export function waitForTranscriptInputToSettle(
+  userScrolling: () => boolean, lastScroll: () => number, signal: AbortSignal,
+): Promise<void> {
+  const check = () => !userScrolling() && performance.now() - lastScroll() >= 120;
+  if (signal.aborted || check()) return Promise.resolve();
+  return new Promise(resolve => {
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const poll = () => {
+      if (signal.aborted || check()) finish();
+      else timer = setTimeout(poll, 40);
+    };
+    signal.addEventListener("abort", finish, { once: true });
+    poll();
+  });
+}

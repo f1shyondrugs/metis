@@ -61,6 +61,7 @@ import { appendAgentTrace } from "@/server/agents/agent-trace";
 import { parseAgentTranscript, stripTranscriptDump } from "@/shared/contracts/agent-transcript";
 import { snapshotInterruptedJob } from "@/server/runtime/recovery";
 import { markWorkerJobError } from "@/server/runtime/worker-failure";
+import { resolveSubchatModel } from "@/server/providers/subchat-models";
 import { createSnapshot } from "@/server/agents/shared-context";
 import { allModes } from "@/shared/contracts/modes";
 import { subchatMessagePrompt } from "@/server/chats/subchat-user-messages";
@@ -590,13 +591,15 @@ async function runQueuedJobAttempt(job: AgentJob) {
     compressionMode,
     compressionToolResults: Boolean(compressionSettings?.compressToolResults ?? true),
   };
-  const configuredSubagentModel = job.extendedModelId ||
-    (globalModelSettings.subagentModelEnabled ? globalModelSettings.subagentModelId : undefined);
+  const preferredSubagentModel = globalModelSettings.subagentModelEnabled ? globalModelSettings.subagentModelId : undefined;
+  const extendedSubagentModel = job.userId ? resolveSubchatModel(job.userId, job.extendedModelId) : undefined;
+  const configuredSubagentModel = extendedSubagentModel
+    ?? (job.userId ? resolveSubchatModel(job.userId, preferredSubagentModel) : undefined);
   const configuredSubagentModelParams = configuredSubagentModel
     ? stripRemovedModelParams(
-      job.extendedModelParams?.length
+      extendedSubagentModel && job.extendedModelParams?.length
         ? job.extendedModelParams
-        : globalModelSettings.modelParamsByModel?.[configuredSubagentModel] || [],
+        : globalModelSettings.modelParamsByModel?.[(extendedSubagentModel ? job.extendedModelId : preferredSubagentModel) || ""] || [],
     ) || []
     : [];
   const customSubagentDefinitions = configuredSubagentModel
@@ -622,7 +625,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
   const subagentModelInstruction =
     configuredSubagentModel
       ? `Subagent model policy: whenever you delegate work to a subagent, use model "${configuredSubagentModel}". Do not override this configured model with another model.`
-      : "Subagent model policy: no standard subagent model is configured. Choose the subagent model yourself.";
+      : "Subagent model policy: pass an explicit modelId only for a model known to be available on this account’s connected providers. Otherwise omit modelId to inherit an available model; never guess one.";
   const heartbeat = setInterval(() => {
     touchJob(job.id);
     const active = tools.filter((tool) => isActiveToolStatus(tool.status));

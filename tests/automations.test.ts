@@ -118,6 +118,92 @@ test("automation runs are isolated, durable, tool-capable jobs with long runtime
   assert.ok(getChat(contextChat.id, user.id), "the user-selected context chat is preserved");
 });
 
+test("scheduled runs use the initiating chat by default or an explicit destination and persist only the final reply", async t => {
+  const [auth, store, automation, jobs] = modules;
+  const { POST: agentAutomation } = await import("../app/api/internal/mcp-automation/route");
+  const { GET: readChat } = await import("../app/api/chats/[id]/route");
+  const { aiSdkAdapter } = await import("../server/providers/adapters/ai-sdk");
+  const { runAlternativeProviderJob } = await import("../server/providers/runner");
+  const providers = await import("../server/providers/provider-connections");
+  const access = await import("../server/providers/model-access");
+  const user = auth.createUser("delivery-product-owner", "test-password");
+  const other = auth.createUser("delivery-product-outsider", "test-password");
+  const origin = store.createChat("Origin", undefined, user.id);
+  const target = store.createChat("Explicit target", undefined, user.id);
+  const connection = providers.upsertProviderConnection(user.id, {
+    providerKey: "ollama", authType: "local", slug: "fixture-model", label: "Fixture model",
+    baseUrl: "http://127.0.0.1:1",
+  });
+  assert.ok(connection);
+  providers.saveProviderModels(connection.id, [{ id: "fixture-model", displayName: "Fixture model" }]);
+  access.ensureAllModelAccess(user.id);
+  const modelId = `ollama:${connection.id}:fixture-model`;
+  const initiatingJob = jobs.enqueueJob({ chatId: origin.id, userId: user.id, message: "Create an automation", modelId });
+  const lease = jobs.claimNextJob({ workerId: "automation-product-initiator" })!;
+  assert.equal(lease.id, initiatingJob.id);
+  const headers = {
+    authorization: "Bearer automation-test-token",
+    "x-ai-chat-id": origin.id, "x-ai-chat-user-id": user.id, "x-ai-chat-job-id": lease.id,
+    "x-ai-chat-worker-id": lease.leaseOwner!, "x-ai-chat-lease-token": lease.leaseToken!,
+  };
+  const make = async (targetId?: string, override: Record<string, string> = {}) => agentAutomation(new Request("http://fixture/api/internal/mcp-automation", {
+    method: "POST", headers: { ...headers, ...override },
+    body: JSON.stringify({ action: "create", name: "Fixture delivery", prompt: "Return the result", modelId,
+      ...(targetId === undefined ? {} : { chatId: targetId }),
+      schedule: { kind: "once", at: new Date(Date.now() + 60_000).toISOString() },
+    }),
+  }));
+  assert.equal((await make(undefined, { "x-ai-chat-id": target.id })).status, 401);
+  assert.notEqual((await make(store.createChat("Foreign", undefined, other.id).id)).status, 200);
+  const fromOrigin = await make(" ");
+  assert.equal(fromOrigin.status, 200);
+  const sourceAutomation = (await fromOrigin.json()).automation;
+  assert.equal(sourceAutomation.chatId, origin.id);
+  const toExplicit = await make(target.id);
+  assert.equal(toExplicit.status, 200);
+  const explicitAutomation = (await toExplicit.json()).automation;
+  assert.equal(explicitAutomation.chatId, target.id);
+  jobs.updateJob(lease.id, { status: "completed" }, { control: true });
+  store.appendMessage(origin.id, { role: "assistant", content: "Setup explanation" }, user.id);
+
+  const localModel = t.mock.method(aiSdkAdapter, "runTurn", async (context: Parameters<typeof aiSdkAdapter.runTurn>[0]) => {
+    context.onText("Fixed synthetic final answer.");
+    return {};
+  });
+  async function persistedMessages(id: string) {
+    const session = auth.createUserSession(user.id);
+    const response = await readChat(new Request("http://fixture/api/chats/" + id, {
+      headers: { cookie: "ai_chat_auth=" + session.token },
+    }), { params: Promise.resolve({ id }) });
+    assert.equal(response.status, 200);
+    return (await response.json()).chat.messages as { id: string; content: string; role: string }[];
+  }
+  for (const [created, expectedDestination] of [[sourceAutomation, origin], [explicitAutomation, target]] as const) {
+    // Exercise the scheduled queue path and real worker persistence, substituting only the model.
+    const queued = automation.queueAutomationRun(created, "scheduled");
+    assert.notEqual(queued.run.chatId, expectedDestination.id);
+    const job = jobs.claimNextJob({ workerId: "automation-product-worker" })!;
+    assert.equal(job.id, queued.job.id);
+    await runAlternativeProviderJob(job, store.getChat(job.chatId, user.id)!);
+    assert.equal(jobs.getJob(job.id)?.status, "completed", jobs.getJob(job.id)?.error);
+    // A later assistant message in the same transcript must not become this run's result.
+    store.appendMessage(job.chatId, { role: "user", content: "Another turn" }, user.id);
+    store.appendMessage(job.chatId, { role: "assistant", content: "Different answer" }, user.id);
+    automation.finalizeAutomationRunForJob(job.id);
+    automation.reconcileTerminalAutomationRuns((_id, error) => { throw error; });
+    automation.finalizeAutomationRunForJob(job.id);
+    store.clearStoreCaches();
+    for (let reload = 0; reload < 2; reload++) {
+      const messages = await persistedMessages(expectedDestination.id);
+      assert.deepEqual(messages.filter(m => m.id === `automation-result-${queued.run.id}`).map(m => m.content), ["Fixed synthetic final answer."]);
+      assert.ok(!messages.some(m => m.content === "Different answer"));
+    }
+  }
+  assert.equal(localModel.mock.callCount(), 2);
+  assert.deepEqual((await persistedMessages(origin.id)).map(m => m.content), ["Setup explanation", "Fixed synthetic final answer."]);
+  assert.deepEqual((await persistedMessages(target.id)).map(m => m.content), ["Fixed synthetic final answer."]);
+});
+
 test("result publication rolls back with finalization and recovers once to the queued destination", () => {
   const { createUser } = modules[0];
   const { appendMessage, createChat, getChat } = modules[1];

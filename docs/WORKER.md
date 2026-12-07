@@ -42,6 +42,12 @@ do not receive synthetic review prompts.
 `reconcileSubagentParent` appends the lifecycle-review message with
 `appendMessageInTransaction` inside the enqueue transaction. `transaction()`
 nests with SAVEPOINT so a nested writer cannot fatal-exit the worker.
+## Side questions and run context
+
+- In an active private chat, `/btw <question>` queues a separate **Ask** chat using a bounded text snapshot. It uses a normal worker slot; the original job, its queue and cancellation state do not change.
+- `/btw --context <note>` attaches a text-only note to the **exact active job**. AI SDK runs read it when preparing a model step; native runs receive it with the next completed Metis tool call. Neither path cancels or starts a provider turn. Queued means accepted, not read: if the run has no next supported boundary, the note is not delivered or carried to another run.
+- Project, shared, archived and incognito sources are outside this private-chat flow. Context notes are bounded per run, are not transcript messages and are removed from the inbox at terminal status. They may become part of the current provider's model context or native tool output.
+
 ## Model switches, provider waits and error retries
 
 Settings → Agent → Settings keeps provider reset waits enabled by default. When

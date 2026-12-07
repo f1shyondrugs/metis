@@ -8,6 +8,7 @@ import { cancelAgentJob, enqueueJob, getJob, listChildJobs } from "@/server/db/d
 import { agentRuntimeDeadline, resolveAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 import { bearerTokenMatches } from "@/server/auth/security";
 import { parseWorkerConcurrency } from "@/server/runtime/worker-scheduler";
+import { resolveSubchatModel } from "@/server/providers/subchat-models";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -145,11 +146,24 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
     return Response.json({ error: `A parent agent may have at most ${MAX_CHILDREN} children.` }, { status: 409 });
   }
   const requestedModel = typeof body.modelId === "string" ? body.modelId.trim().slice(0, 300) : "";
-  const modelId = requestedModel
-    || parentJob.extendedModelId
-    || (preferences.subagentModelEnabled ? preferences.subagentModelId : undefined)
-    || parentJob.modelId
-    || parentChat.modelId;
+  const fallbackModels = [
+    parentJob.extendedModelId,
+    preferences.subagentModelEnabled ? preferences.subagentModelId : undefined,
+    parentJob.modelId,
+    parentChat.modelId,
+  ];
+  let modelId: string | undefined;
+  for (const candidate of requestedModel ? [requestedModel] : fallbackModels) {
+    modelId = resolveSubchatModel(userId, candidate);
+    if (modelId) break;
+  }
+  if (!modelId) {
+    return Response.json({
+      error: requestedModel
+        ? "That model is unavailable for this account. Choose a connected model or omit modelId to inherit an available model."
+        : "No available sub-chat model is configured. Connect a provider and select a model first.",
+    }, { status: 400 });
+  }
   const requestedMode = typeof body.modeId === "string" ? body.modeId.trim().slice(0, 80) : "";
   const parentModeId = parentJob.modeId || parentChat.sessionState?.modeId || "agent";
   // Delegation must not become a permission-escalation path. Read-only/custom

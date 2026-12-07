@@ -368,6 +368,18 @@ export function getDatabase(): DatabaseSync {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS jobs_status_created ON jobs(status, updated_at);
+    CREATE TABLE IF NOT EXISTS run_context_notes (
+      job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+      request_id TEXT NOT NULL,
+      text TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      offered_to_native INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(job_id, request_id)
+    );
+    CREATE TRIGGER IF NOT EXISTS clear_finished_run_context
+      AFTER UPDATE OF status ON jobs
+      WHEN NEW.status IN ('completed','cancelled','error','interrupted')
+      BEGIN DELETE FROM run_context_notes WHERE job_id = NEW.id; END;
     CREATE INDEX IF NOT EXISTS jobs_chat_owner ON jobs(chat_id, user_id);
     CREATE INDEX IF NOT EXISTS jobs_subchat_parent ON jobs(user_id, json_extract(data, '$.parentChatId'), chat_id)
       WHERE json_type(data, '$.parentJobId') = 'text' AND json_type(data, '$.subagentDedupeId') = 'text';

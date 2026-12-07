@@ -4,7 +4,8 @@ import { FormEvent, KeyboardEvent } from "react";
 import { getUploadStatus } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
 import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
-import { goalCommandAction, matchSlashCommand, slashTrigger } from "@/features/chat/composer/slash-commands";
+import { btwCommandArgument, goalCommandAction, matchSlashCommand, slashTrigger, type BtwSubmission } from "@/features/chat/composer/slash-commands";
+import { createClientId } from "@/shared/contracts/client-id";
 import { composerLiveText, decideComposerSend, hasUnfinishedComposerUploads, isDuplicateComposerSend, shouldIgnoreComposerEnter } from "@/features/chat/composer/composer-send";
 import { voiceDictionaryCorrection } from "@/features/chat/composer/voice-dictionary-correction";
 import { reportClientError, reportUxEvent } from "@/features/app-shell/client-telemetry";
@@ -26,7 +27,7 @@ type createChatSubmitBindings = {
   restoredAttachments: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[];
   references: import("@/shared/contracts/chat-client").ReferenceItem[];
   referenceText: string;
-  sideQuestionRequest: React.RefObject<{ chatId: string; question: string; requestId: string; pending: boolean; } | null>;
+  sideQuestionRequest: React.RefObject<BtwSubmission | null>;
   setInputGuarded: (value: string, reason?: "submitted" | "queued" | undefined) => void;
   setComposerSyncNonce: React.Dispatch<React.SetStateAction<number>>;
   loadChats: () => Promise<void>;
@@ -107,46 +108,65 @@ export function createChatSubmit({
     const slashCommand = !isOverride ? matchSlashCommand(text) : null;
     if (slashCommand?.id === "btw") {
       setSlashMenu(null);
-      if (!slashCommand.argument) {
-        toast.info("Type /btw followed by a side question.");
+      const input = btwCommandArgument(slashCommand.argument);
+      if (!input.text) {
+        toast.info("Use /btw <question> or /btw --context <note>.");
         return;
       }
       if (!activeChatId || incognito || pendingFilesRef.current.length || restoredAttachments.length ||
           references.length || referenceText.trim()) {
-        toast.error("Ask a text-only side question in an active private chat.");
+        toast.error("Use /btw with text only in an active private chat.");
         return;
       }
       const previous = sideQuestionRequest.current;
       if (previous?.pending) return;
-      const question = slashCommand.argument;
-      const submission = {
-        chatId: activeChatId, question,
-        requestId: previous?.chatId === activeChatId && previous.question === question
-          ? previous.requestId : crypto.randomUUID(),
+      const argument = slashCommand.argument;
+      const sameSubmission = previous?.chatId === activeChatId && previous.argument === argument;
+      const submission: BtwSubmission = {
+        chatId: activeChatId, argument,
+        requestId: sameSubmission ? previous.requestId : createClientId(),
+        jobId: sameSubmission ? previous.jobId : undefined,
         pending: true,
       };
       sideQuestionRequest.current = submission;
       try {
+        if (input.kind === "context" && !submission.jobId) {
+          const active = await fetch(`/api/runs?chatId=${encodeURIComponent(activeChatId)}&status=1`, { cache: "no-store" });
+          const { job } = await active.json().catch(() => ({})) as { job?: { id?: string } };
+          if (!active.ok || !job?.id || activeChatIdRef.current !== activeChatId) {
+            throw new Error("No active run was found for this context note.");
+          }
+          submission.jobId = job.id;
+        }
         const response = await fetch(`/api/chats/${encodeURIComponent(activeChatId)}/side-question`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question, requestId: submission.requestId }),
+          body: JSON.stringify({ requestId: submission.requestId, ...(input.kind === "context"
+            ? { context: input.text, jobId: submission.jobId } : { question: input.text }) }),
         });
-        const result = await response.json().catch(() => ({})) as { chatId?: string; error?: string };
-        if (!response.ok || !result.chatId) throw new Error(result.error || "Could not send the side question.");
+        const result = await response.json().catch(() => ({})) as { chatId?: string; status?: string; error?: string };
+        if (!response.ok || (input.kind === "context" ? result.status !== "queued" : !result.chatId)) {
+          throw new Error(result.error || "Could not send /btw to this run.");
+        }
         sideQuestionRequest.current = null;
         if (activeChatIdRef.current === activeChatId &&
             textareaRef.current && composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {
           setInputGuarded("", "submitted");
           setComposerSyncNonce(value => value + 1);
         }
-        const sideChatId = result.chatId;
+        if (input.kind === "context") {
+          toast.success("Context queued for this run", {
+            description: "Metis will offer it at the next supported step if the run continues.",
+          });
+          return;
+        }
+        const sideChatId = result.chatId!;
         void loadChats();
         toast.success("Side question queued", {
           description: "The original run continues.",
           action: { label: "Open side chat", onClick: () => { void loadChat(sideChatId); } },
         });
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not send the side question.");
+        toast.error(error instanceof Error ? error.message : "Could not send /btw to this run.");
       } finally {
         submission.pending = false;
       }

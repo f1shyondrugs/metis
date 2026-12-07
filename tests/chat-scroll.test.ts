@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction, visibleTranscriptMessages, hiddenTranscriptMessageCount, anchoredTranscriptScrollTop } from "../features/chat/session/chat-scroll";
+import { pinScrollTop, shouldPinOpenedChat, shouldLoadEarlierMessages, transcriptScrollAction, visibleTranscriptMessages, hiddenTranscriptMessageCount, anchoredTranscriptScrollTop, captureTranscriptReadingAnchor, restoreTranscriptReadingAnchor, waitForTranscriptInputToSettle } from "../features/chat/session/chat-scroll";
 
 test("pinScrollTop lands on the last visible page", () => {
   assert.equal(pinScrollTop(2000, 600), 1400);
@@ -97,4 +97,60 @@ test("prepending estimated-height rows preserves the visible message offset as l
 test("anchor correction keeps partially visible messages and never scrolls before the top", () => {
   assert.equal(anchoredTranscriptScrollTop(1000, 750, -20), 1770);
   assert.equal(anchoredTranscriptScrollTop(0, -100, 20), 0);
+});
+
+test("reading anchor is viewport-relative and follows height changes above it, not later scrolling", () => {
+  let offset = 100;
+  let heightAbove = 20;
+  const root = {
+    isConnected: true,
+    scrollTop: 10,
+    getBoundingClientRect: () => ({ top: offset, bottom: offset + 160 }),
+    querySelectorAll: () => [aboveViewport, node],
+    contains: (target: unknown) => target === node,
+  };
+  const aboveViewport = {
+    dataset: { messageId: "older" },
+    getBoundingClientRect: () => ({ top: 0, bottom: 40 }),
+  };
+  const node = {
+    dataset: { messageId: "stable" },
+    getBoundingClientRect: () => {
+      const top = offset + heightAbove - root.scrollTop;
+      return { top, bottom: top + 50 };
+    },
+  };
+  const anchor = captureTranscriptReadingAnchor(root as unknown as HTMLDivElement)!;
+  assert.equal(anchor.id, "stable");
+  assert.equal(anchor.offset, 10);
+  heightAbove += 460;
+  assert.equal(restoreTranscriptReadingAnchor(anchor), true);
+  assert.equal(Number(root.scrollTop), 470);
+  offset += 40; // browser chrome / composer geometry shifts both row and viewport
+  heightAbove += 90; // delayed image above the anchor
+  assert.equal(restoreTranscriptReadingAnchor(anchor), true);
+  assert.equal(Number(root.scrollTop), 560);
+  root.scrollTop -= 35; // active fling between the resize and its callback
+  heightAbove += 50;
+  assert.equal(restoreTranscriptReadingAnchor(anchor), false);
+  assert.equal(Number(root.scrollTop), 525);
+});
+
+test("an older page waits while the reader is moving and lets an aborted request finish", async () => {
+  const controller = new AbortController();
+  let active = true;
+  let lastScroll = performance.now();
+  let settled = false;
+  const done = waitForTranscriptInputToSettle(() => active, () => lastScroll, controller.signal).then(() => { settled = true; });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(settled, false);
+  active = false;
+  lastScroll = performance.now();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(settled, false, "momentum scroll can continue after input");
+  await done;
+  assert.equal(settled, true);
+  const aborted = waitForTranscriptInputToSettle(() => true, () => performance.now(), controller.signal);
+  controller.abort();
+  await aborted;
 });

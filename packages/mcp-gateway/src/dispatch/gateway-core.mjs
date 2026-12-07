@@ -1508,7 +1508,7 @@ function createServerForSession(context = {}) {
   server.setRequestHandler(
     CallToolRequestSchema,
     async (request, extra) =>
-      dispatchGatewayTool(request.params.name, request.params.arguments || {}, {
+      dispatchNativeRunTool(request.params.name, request.params.arguments || {}, {
         context,
         signal: extra?.signal,
       }),
@@ -2983,6 +2983,37 @@ function compressGatewayResult(result, context) {
         : item,
     ),
   };
+}
+
+// Native providers cannot accept a new user turn mid-stream without changing
+// provider state. A completed Metis tool is their next safe delivery boundary.
+export async function dispatchNativeRunTool(name, args = {}, options = {}, dispatch = dispatchGatewayTool) {
+  const result = await dispatch(name, args, options);
+  const context = options.context || {};
+  const lease = internalLeaseHeaders(context);
+  if (!Array.isArray(result?.content) || context.incognito || context.automation ||
+      !context.jobId || !context.chatId || !context.userId || options.signal?.aborted ||
+      !lease["X-AI-Chat-Worker-Id"] || !lease["X-AI-Chat-Lease-Token"]) return result;
+  try {
+    const response = await fetch(new URL("run-context", INTERNAL_URL), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
+        "X-AI-Chat-Id": String(context.chatId),
+        "X-AI-Chat-User-Id": String(context.userId),
+        "X-AI-Chat-Job-Id": String(context.jobId),
+        ...lease,
+      },
+      signal: requestSignal(options.signal, 1_000),
+    });
+    if (!response.ok) return result;
+    const body = await response.json();
+    if (typeof body.context !== "string" || !body.context || body.context.length > 26_000) return result;
+    return { ...result, content: [...result.content, { type: "text", text: body.context }] };
+  } catch {
+    // An unavailable supplementary channel must never fail the original tool.
+    return result;
+  }
 }
 
 async function dispatchGatewayToolCompressed(name, args = {}, options = {}) {

@@ -1,4 +1,5 @@
 import { waitForJobUserInput } from "@/server/agents/user-question-wait";
+import { readWorkerBtwContext } from "@/server/chats/run-context";
 import {
   mkdtemp,
   readFile,
@@ -29,6 +30,21 @@ import { createAiSdkStepGuard } from "@/server/agents/agent-efficiency";
 import { unsupported, type ProviderAdapterShape, type ProviderResult } from "./contract";
 import { contextModeOf, estimateContextTokens } from "@/shared/model-picker/context-window";
 
+function btwAwareMessages(context: ProviderContext) {
+  let previous: string | undefined;
+  return (messages: ModelMessage[]): ModelMessage[] => {
+    const notes = readWorkerBtwContext(context.job.id, context.job.chatId, context.job.userId);
+    const clean = stripProviderReasoning(messages);
+    // This SDK carries prepareStep messages across steps. Keep unchanged
+    // context in place; replace only the block that this run inserted.
+    const index = previous === undefined ? -1 : clean.findLastIndex(message => message.role === "user" && message.content === previous);
+    if (notes && notes === previous && index >= 0) return clean;
+    previous = notes;
+    const unannotated = index < 0 ? clean : clean.filter((_message, i) => i !== index);
+    return notes ? [...unannotated, { role: "user", content: notes }] : unannotated;
+  };
+}
+
 async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
   const tools = {
     ...(await agentToolsFor(context)),
@@ -50,6 +66,7 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
     reservedTokens,
   );
   const guardStep = createAiSdkStepGuard();
+  const withContext = btwAwareMessages(context);
   const stream = (nextMessages: ModelMessage[]) =>
     streamText({
       maxRetries: 0,
@@ -69,7 +86,7 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
       prepareStep: async ({ messages, steps }) => {
         await waitForJobUserInput(context.job.id, context.job.userId, context.signal);
         guardStep(steps);
-        return { messages: stripProviderReasoning(messages) };
+        return { messages: withContext(messages) };
       },
       abortSignal: context.signal,
       stopWhen: () => false,
@@ -161,6 +178,7 @@ async function runOAuthAiSdk(
       reservedTokens,
     );
     const guardStep = createAiSdkStepGuard();
+    const withContext = btwAwareMessages(context);
     const stream = (nextMessages: ModelMessage[]) =>
       streamText({
         maxRetries: 0,
@@ -177,7 +195,7 @@ async function runOAuthAiSdk(
         prepareStep: async ({ messages, steps }) => {
           await waitForJobUserInput(context.job.id, context.job.userId, context.signal);
           guardStep(steps);
-          return { messages: stripProviderReasoning(messages) };
+          return { messages: withContext(messages) };
         },
         abortSignal: context.signal,
       });
