@@ -606,7 +606,7 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
     </aside>
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5">
-        {!embedded && !sidebar && <Button variant="ghost" size="icon" aria-label="Note Brain" aria-pressed={!!brain} className="size-9 lg:hidden" onClick={() => openBrainTab()}><Brain className="size-4" /></Button>}
+        {!embedded && !sidebar && !brain && <Button variant="ghost" size="icon" aria-label="Note Brain" className="size-9 lg:hidden" onClick={() => openBrainTab()}><Brain className="size-4" /></Button>}
         <Button variant="ghost" size="icon" aria-label="Open file browser" aria-expanded={sidebar} className={cn("size-9", !embedded && "lg:hidden")} onClick={() => setSidebar(true)}><PanelLeft className="size-4" /></Button>
         {brain ? <>
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-sm text-muted-foreground">

@@ -41,7 +41,7 @@ function BrainGraph({ index, openPage, selectBranch }: { index: BrainIndex; open
   });
   const points = new Map(branchNodes.flatMap(branch => branch.pageNodes.map(page => [page.id, page] as const)));
   return <div className="my-auto w-full min-w-0 overflow-hidden">
-    <svg viewBox="0 0 920 540" role="group" aria-label="Note Brain connection graph" className="mx-auto block h-auto w-full max-w-[980px] text-muted-foreground">
+    <svg viewBox="105 30 710 486" role="group" aria-label="Note Brain connection graph" className="mx-auto block h-auto w-full max-w-[780px] text-muted-foreground">
       <g fill="none" stroke="currentColor" aria-hidden="true">
         {branchNodes.map(branch => <path key={branch.projectId || "global"} opacity=".4" d={`M${center.x},${center.y} L${branch.x},${branch.y}`} />)}
         {branchNodes.flatMap(branch => branch.pageNodes.map(page => <line key={page.id} x1={branch.x} y1={branch.y} x2={page.x} y2={page.y} opacity=".35" />))}
