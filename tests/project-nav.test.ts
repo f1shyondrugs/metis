@@ -16,10 +16,10 @@ test("All project view shows chats from every project by default", () => {
  assert.deepEqual(filterProjectChats(chats, [{ id: "a" }, { id: "b" }]).map(chat => chat.id), ["free", "a", "b"]);
 });
 
-test("assigned chats show a project avatar; unassigned chats do not", () => {
+test("directly assigned roots show a project avatar; inherited children and unassigned chats do not", () => {
  const shellSource = readShellSource();
  const row = shellSource.slice(shellSource.indexOf("renderChat={(chat) => {"));
- assert.match(row, /c\.projectId \? \(\(\) => \{/);
+ assert.match(row, /c\.projectId && !c\.isSubchat && !c\.parentChatId \? \(\(\) => \{/);
  assert.match(row, /<ProjectAvatar/);
  assert.match(row, /label=\{project\.name\}/);
  assert.match(row, /sidebarProjects\.find\(\(item\) => item\.id === c\.projectId\)/);

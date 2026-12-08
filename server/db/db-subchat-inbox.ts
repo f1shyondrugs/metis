@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canAccessChat } from "@/server/projects/project-access";
 import { getDatabase } from "@/server/db/sqlite";
 import { hasMetisSubchatOriginSql, METIS_SUBCHAT_JOB_SQL } from "@/server/db/subchat-provenance";
 
@@ -21,14 +22,14 @@ export function isMetisSubchat(chatId: string) {
 }
 
 export function recordNormalSubchatUserTurn(ownerId: string | undefined, chatId: string, messageId: string, message: string) {
-  if (!ownerId) return;
-  const row = getDatabase().prepare(`SELECT ${ownedSubchatParentSql} AS parentChatId
-    FROM chat_list WHERE id = ? AND owner_id = ? AND project_id IS NULL AND incognito = 0`)
-    .get(chatId, ownerId) as { parentChatId: string | null } | undefined;
-  if (!row?.parentChatId) return;
+  if (!ownerId || !canAccessChat(chatId,ownerId)) return;
+  const row = getDatabase().prepare(`SELECT ${ownedSubchatParentSql} AS parentChatId,owner_id AS creator
+    FROM chat_list WHERE id = ? AND project_id IS NULL AND incognito = 0`)
+    .get(chatId) as { parentChatId: string | null; creator:string } | undefined;
+  if (!row?.parentChatId || !canAccessChat(row.parentChatId,row.creator) || !canAccessChat(chatId,row.creator)) return;
   getDatabase().prepare(`INSERT OR IGNORE INTO subchat_message_events
     (message_id, owner_id, parent_chat_id, child_chat_id, content_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(messageId, ownerId, row.parentChatId, chatId, createHash("sha256").update(message).digest("hex"), new Date().toISOString());
+    .run(messageId, row.creator, row.parentChatId, chatId, createHash("sha256").update(message).digest("hex"), new Date().toISOString());
 }
 
 export function subchatMessageEvent(ownerId: string, childChatId: string, messageId: string) {
@@ -58,7 +59,8 @@ export function canDrainArchivedSubchat(ownerId: string | undefined, chatId: str
 }
 
 export function recentSubchatMessageEvents(ownerId: string, parentChatId: string, since: string) {
-  return getDatabase().prepare(`
+  if(!canAccessChat(parentChatId,ownerId))return [];
+  const rows=getDatabase().prepare(`
     SELECT c.id AS chatId, c.title, max(e.created_at) AS receivedAt, count(*) AS count
     FROM subchat_message_events e JOIN chat_list c ON c.id = e.child_chat_id
     WHERE e.owner_id = ? AND e.parent_chat_id = ? AND e.created_at >= ?
@@ -66,4 +68,5 @@ export function recentSubchatMessageEvents(ownerId: string, parentChatId: string
       AND NOT EXISTS (SELECT 1 FROM deleted_chats WHERE id IN (c.id, e.parent_chat_id))
     GROUP BY c.id ORDER BY receivedAt DESC LIMIT 5`)
     .all(ownerId, parentChatId, since) as { chatId: string; title: string; receivedAt: string; count: number }[];
+  return rows.filter(r=>canAccessChat(r.chatId,ownerId));
 }

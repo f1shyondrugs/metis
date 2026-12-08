@@ -193,6 +193,9 @@ test("existing and new shared descendants follow accepted membership on actual r
  const msg="peer-descendant-message";assert.equal((await send(peer.token,msg)).status,202);
  const sj=jobs.getJobForMessageId(grand.id,msg)!;
  assert.equal(sj.userId,peer.id);assert.equal(store.getChat(grand.id)?.messages.find(m=>m.id===msg)?.authorId,peer.id);
+ const {recentSubchatMessageEvents}=await import("../server/db/db-subchat-inbox");
+ assert.ok(recentSubchatMessageEvents(owner.id,old.id,"2000").some(e=>e.chatId===grand.id));
+ assert.deepEqual(recentSubchatMessageEvents(outsider.id,old.id,"2000"),[]);
  const mixed=child(grand.id,peer.id,sj.id);
  assert.equal(store.getChatMetadata(mixed.id,owner.id)?.projectId,project.id);
  assert.equal(store.getChatMetadata(mixed.id,peer.id)?.projectId,project.id);
