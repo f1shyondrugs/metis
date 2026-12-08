@@ -1,3 +1,4 @@
+import { assertRootPackageCode } from "./linux-package-trust";
 import { launchWindowsUpdateTask } from "../../scripts/package-windows-task.mjs";
 import { existsSync } from "node:fs";
 import { execFile, spawn } from "node:child_process";
@@ -231,6 +232,10 @@ async function runSystemdInstaller(plan: InstallerUpdatePlan, args: string[], ro
   const unit = plan.unitName;
   if (!unit) throw new Error("Linux installer updates require a systemd unit name.");
   log(`Starting installer via systemd-run (${unit}).`);
+  const pkg = plan.kind === "package";
+  const uid=process.geteuid?.(),gid=process.getegid?.();
+  if (pkg && (uid == null || gid == null)) throw Error("Cannot verify package updater identity.");
+  if (pkg && uid === 0) assertRootPackageCode(root,plan.command);
   if (await installerUpdateIsRunning(unit.slice(0, -INSTALLER_UPDATE_UNIT_SUFFIX.length))) {
     throw new Error("An installer update is already running.");
   }
@@ -242,14 +247,15 @@ async function runSystemdInstaller(plan: InstallerUpdatePlan, args: string[], ro
   const offset = createInstallerLogCursor();
   // Start forwarding at this job, rather than replaying every previous installer run.
   await streamInstallerLog(plan.logFile, offset, () => undefined).catch(() => undefined);
-  await execFileAsync("systemd-run", [
+  await execFileAsync(pkg ? "/usr/bin/systemd-run" : "systemd-run", [
     `--unit=${unit}`,
+    ...(pkg ? [`--uid=${uid}`,`--gid=${gid}`] : []),
     "--no-block",
     "--description=Metis AI installer update",
     `--property=StandardOutput=append:${plan.logFile}`,
     `--property=StandardError=append:${plan.logFile}`,
     "--property=PrivateTmp=no",
-    ...installerSystemdEnvironment(process.env, root),
+    ...(pkg ? ["--setenv=PATH=/usr/sbin:/usr/bin:/sbin:/bin",`--setenv=HOME=${os.userInfo().homedir}`] : installerSystemdEnvironment(process.env, root)),
     ...installerExitCommand(plan, args),
   ], { timeout: 30_000, maxBuffer: 1024 * 1024 });
 
