@@ -195,6 +195,10 @@ export function cancelQuestionAsResponse(questionId: string, userId?: string, ex
   return transitionQuestion(questionId, "cancelled", userId, { response: true, expectedVersion });
 }
 
+export function expireQuestion(questionId: string, owner: string) {
+  return transitionQuestion(questionId, "expired", owner);
+}
+
 export function cancelQuestion(questionId: string, userId?: string): ResolvedQuestion | false {
   return transitionQuestion(questionId, "cancelled", userId);
 }

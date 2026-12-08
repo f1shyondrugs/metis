@@ -1,7 +1,7 @@
-import { getPendingQuestion } from "../db/db-questions";
-import { getDatabase } from "../db/sqlite";
-import { getJob } from "../db/db-jobs";
-import { getChatMetadata } from "../db/db-store";
+import { expireQuestion, getPendingQuestion } from "../db/db-questions";
+import { getDatabase, transaction } from "../db/sqlite";
+import { appendRunEvent, getJob, updateJob } from "../db/db-jobs";
+import { getChatMetadata, updateChat } from "../db/db-store";
 import { browserLoginRequest } from "../workspaces/browser-login-client";
 
 /** Resolve the authoritative question; a request ID in a transcript is not authorization. */
@@ -20,7 +20,20 @@ export function activeProtectedQuestion(owner:string, questionId:string) {
 export async function renewActiveProtectedQuestion(owner:string, questionId:string) {
   const current=activeProtectedQuestion(owner,questionId);
   if(!current || current.secure.kind==="mcp" || current.secure.expiresAt!==null)return false;
-  await browserLoginRequest(owner,current.chatId,"renew_input",{requestId:current.secure.requestId},true);
+  const id=current.secure.requestId;
+  const reply=await browserLoginRequest(owner,current.chatId,"renew_input",{requestId:id},true);
+  if(!current.secure.kind && reply.status==="handle_lost" && reply.requestId===id){
+    transaction(()=>{
+      const latest=activeProtectedQuestion(owner,questionId);
+      if(!latest || latest.jobId!==current.jobId || latest.chatId!==current.chatId || latest.secure.requestId!==id || latest.secure.kind || latest.secure.expiresAt!==null)return;
+      if(!expireQuestion(questionId,owner))return;
+      const error="The original protected form expired. Request a fresh form to continue.";
+      updateJob(latest.jobId,{status:"interrupted",error},{control:true});
+      updateChat(latest.chatId,{runStatus:"interrupted",pendingQuestion:null},owner);
+      appendRunEvent(latest.jobId,latest.chatId,owner,"status",{status:"interrupted",questionId,error});
+    });
+    return false;
+  }
   return true;
 }
 

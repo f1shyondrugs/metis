@@ -166,6 +166,10 @@ export async function POST(req: Request) {
   }
   const answers = outcome.answers;
   const resolved = getPendingQuestion(pending.questionId, userId);
+  // Renewal already interrupted the exact durable wait. A late transport must
+  // not interrupt a newer attempt or publish a second terminal event.
+  if (resolved?.status === "expired" && resolved.secureBrowserInput?.expiresAt === null && !resolved.secureBrowserInput.kind)
+    return Response.json({error:"The original protected form expired. Request a fresh form to continue."},{status:409});
   if (!resolved || resolved.status !== "answered" && !resolved.cancelled) {
     const nextJobStatus = resolved?.status === "cancelled" ? "cancelled" : "interrupted";
     const currentJob = getJob(jobId);

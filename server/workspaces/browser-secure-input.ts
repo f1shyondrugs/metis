@@ -144,9 +144,12 @@ export class SecureBrowserInputs {
   }
 
   renew(owner: string, chat: string, requestId: string, page: Page) {
+    const held = this.requests.get(requestId);
+    if (!held || (held.owner === owner && held.chat === chat && Date.parse(held.expiresAt) <= Date.now())) return false;
     const input = this.get(owner, chat, requestId);
     if (input.page !== page || page.isClosed() || input.url !== page.url()) throw new ProtectedLoginError("protected_form_changed");
     input.expiresAt = new Date(Date.now() + this.ttl).toISOString();
+    return true;
   }
 
   status(owner: string, chat: string, requestId: string) { return this.get(owner, chat, requestId).filled; }

@@ -24,6 +24,11 @@ test("a waiting website form renews only its original page and does not become r
   assert.equal(writes,0);visible=true;
   await inputs.fill("owner","chat",requestId,"synthetic");assert.equal(writes,1);
   await assert.rejects(inputs.fill("owner","chat",requestId,"synthetic"));assert.equal(writes,1);
+  const fresh=await inputs.prepare("owner","chat",page);
+  now+=6*60_000;
+  assert.equal(inputs.renew("owner","chat",fresh.requestId,page),false);
+  await assert.rejects(inputs.fill("owner","chat",fresh.requestId,"synthetic"));
+  assert.equal(writes,1);
 });
 
 test("delayed forms survive an inactive UI; cancellation during console recheck never releases a password",async t=>{
@@ -32,6 +37,7 @@ test("delayed forms survive an inactive UI; cancellation during console recheck 
   const [auth,store,jobs,questions,active,route]=await Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/db/db-jobs"),import("../server/db/db-questions"),import("../server/auth/active-protected-question"),import("../app/api/browser/secure-input/route")]);
   const owner=auth.createUser("wait-owner","fixture-only");
   const cookie="ai_chat_auth="+auth.authenticateUser(owner.username,"fixture-only")!.token;
+  let renewal:((id:string)=>{status:string;requestId?:string})|undefined;
   let beforeFill=()=>{};const seen:string[]=[];
   const broker=http.createServer(async(req,res)=>{
     let raw="";for await(const chunk of req)raw+=chunk;
@@ -39,6 +45,11 @@ test("delayed forms survive an inactive UI; cancellation during console recheck 
     assert.equal(message.owner,owner.id);assert.equal(message.management,true);
     if(message.operation!=="fill"&&message.operation!=="console_fill")assert(!Object.hasOwn(message.input,"password"));
     if(message.operation==="console_recheck")beforeFill();
+    if(message.operation==="renew_input" && renewal){
+      const reply=renewal(message.input.requestId);
+      if(reply.status==="disconnect"){req.socket.destroy();return;}
+      res.end(JSON.stringify(reply));return;
+    }
     res.end(JSON.stringify({status:"verified"}));
   });
   await new Promise<void>(resolve=>broker.listen(process.env.METIS_BROWSER_LOGIN_SOCKET,resolve));
@@ -64,4 +75,29 @@ test("delayed forms survive an inactive UI; cancellation during console recheck 
     }finally{q.stop();}
   }
   assert.deepEqual(seen,["renew_input","fill","renew_input","console_recheck"]);
+  const chat=store.createChat("Recovery",undefined,owner.id),job=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:"fixture"});
+  jobs.updateJob(job.id,{status:"running"});jobs.updateJob(job.id,{status:"waiting_input"});
+  const secure={requestId:randomUUID(),origin:"fixture",expiresAt:null};
+  const make=()=>questions.createPendingQuestion({questions:[{key:"secure_login",type:"text",question:"Protected input"}]},chat.id,owner.id,{jobId:job.id,secureBrowserInput:secure});
+  const q=make(),replacement=make();
+  try{
+    const show=(item:typeof q)=>store.updateChat(chat.id,{pendingQuestion:{...item,secureBrowserInput:secure}},owner.id);
+    show(q);
+    renewal=()=>({status:"disconnect"});
+    await active.renewWaitingProtectedQuestions();
+    assert(active.activeProtectedQuestion(owner.id,q.questionId));
+    renewal=()=>({status:"handle_lost",requestId:randomUUID()});
+    await active.renewWaitingProtectedQuestions();
+    assert(active.activeProtectedQuestion(owner.id,q.questionId));
+    renewal=id=>{show(replacement);return {status:"handle_lost",requestId:id};};
+    await active.renewActiveProtectedQuestion(owner.id,q.questionId);
+    assert(active.activeProtectedQuestion(owner.id,replacement.questionId));
+    assert.equal(questions.getPendingQuestion(q.questionId,owner.id)?.status,"waiting_for_user");
+    renewal=id=>({status:"handle_lost",requestId:id});
+    await active.renewWaitingProtectedQuestions();
+    assert.equal(questions.getPendingQuestion(replacement.questionId,owner.id)?.status,"expired");
+    assert.equal(jobs.getJob(job.id)?.status,"interrupted");
+    assert(!store.getChatMetadata(chat.id,owner.id)?.pendingQuestion);
+    assert(!active.activeProtectedQuestion(owner.id,replacement.questionId));
+  }finally{q.stop();replacement.stop();}
 });

@@ -316,8 +316,8 @@ export class SavedBrowserLogins {
       const consoleRequest=this.consoleRequests.get(id);
       if(consoleRequest?.owner===owner&&consoleRequest.chat===chat){consoleRequest.touched=Date.now();return {status:"waiting"};}
       const request=this.requests.get(id),session=this.sessions.get(owner+":"+chat);
-      if(!session||!request||request.owner!==owner||request.chat!==chat)throw new ProtectedLoginError("session_unavailable");
-      this.inputs.renew(owner,chat,id,session.page);
+      if(request && (request.owner!==owner||request.chat!==chat))throw new ProtectedLoginError("session_unavailable");
+      if(!session || !request || !this.inputs.renew(owner,chat,id,session.page))return {status:"handle_lost",requestId:id};
       session.used=Date.now();
       return {status:"waiting"};
     }
