@@ -94,7 +94,8 @@ if [[ -z "${HOME:-}" ]]; then
 fi
 
 APP_NAME="Metis AI"
-REPO_URL="${METIS_AI_REPO_URL:-https://github.com/f1shyondrugs/metis-ai.git}"
+UPSTREAM_REPO_URL="https://github.com/f1shyondrugs/metis-ai.git"
+REPO_URL="${METIS_AI_REPO_URL:-$UPSTREAM_REPO_URL}"
 NODE_VERSION="${METIS_NODE_VERSION:-22.16.0}"
 DEFAULT_DIR="${METIS_AI_INSTALL_DIR:-$HOME/metis-ai}"
 
@@ -711,7 +712,7 @@ upsert_env_key() {
 claude_upstream_refs() (
   cd /
   /usr/bin/env -i PATH=/usr/bin:/bin HOME=/ GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-    /usr/bin/git ls-remote https://github.com/f1shyondrugs/metis-ai.git "$@"
+    /usr/bin/git ls-remote "$UPSTREAM_REPO_URL" "$@"
 )
 
 claude_trusted_file() {
@@ -733,14 +734,15 @@ PY
 prepare_source_claude() {
   local origin helper=scripts/claude-native-install.py
   local key head refs sha ref match=0 file peer registry
-  case "${REPO_URL%.git}" in https://github.com/f1shyondrugs/metis-ai|https://github.com/f1shyondrugs/metis) ;; *) return 0 ;; esac
+  local canonical="${UPSTREAM_REPO_URL%.git}"
+  case "${REPO_URL%.git}" in "$canonical"|"${canonical%-ai}") ;; *) return 0 ;; esac
   [[ -f "$install_dir/$helper" ]] || return 0
   command -v systemctl >/dev/null || return 0
   for key in METIS_CLAUDE_CLI_SIGN_IN_URL METIS_CLAUDE_CLI_ENROLL_SOCKET METIS_CLAUDE_CODE_CLI; do
     [[ -z "${!key:-}" && -z "$(read_env_key "$install_dir/.env" "$key")" ]] || return 0
   done
   origin="$(git -C "$install_dir" remote get-url origin)" || return 1
-  case "${origin%.git}" in https://github.com/f1shyondrugs/metis-ai|https://github.com/f1shyondrugs/metis) ;;
+  case "${origin%.git}" in "$canonical"|"${canonical%-ai}") ;;
     *) echo "Skipping Claude preparation for a non-upstream checkout." >&2; return 0 ;; esac
 
   # No sudo of checkout scripts, including when a checksum was supplied by the
