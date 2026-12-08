@@ -13,13 +13,8 @@ remains selectable, and existing connections keep their saved authentication met
    rename the connection later. If the server cannot start enrollment, Metis
    shows the reason instead of saving a new connection. An existing connection
    has an **Open Claude Code sign-in** action; do not delete it to retry.
-2. A private sign-in tab opens. If pop-ups are blocked, use the link in the
-   settings panel. In terminal mode, open the link printed by the official CLI
-   in **your own browser** and sign in to Anthropic there.
-3. When Anthropic displays a one-time code, paste it only at the original
-   Claude Code prompt in the private terminal. Never paste the code into
-   Metis chat or a provider settings field. Finish the CLI login, return to the
-   connection, and select **Check sign-in**.
+2. A private sign-in tab opens. If pop-ups are blocked, choose **Open private sign-in tab** in Settings. Copy the address printed by the CLI using **Copy sign-in link** (or the browser’s Copy command if clipboard access is unavailable). Check the destination and open it in your own browser.
+3. Paste the returned code in the masked field **in the private sign-in tab** and choose **Send code to CLI**. It goes to the same running CLI with a single Enter, not to chat or provider settings. Expand **Full CLI terminal** for interactive choices or manual entry. Return to the connection and select **Check sign-in**.
 
 The prepared Linux path needs no SSH, Docker, extra public hostname or separate
 browser on the server. Metis relays the official login terminal, without saving
@@ -43,7 +38,7 @@ is authorized for the exact owner and connection and ends on disconnect or
 after five minutes. The terminal display is sandboxed with an opaque origin:
 it cannot access application cookies or the network. The browser sends keystrokes
 only to the authorized CLI session. Operator-configured external sign-in portals
-continue to use their separate HTTPS origins.
+continue to use their separate HTTPS origins. The bundled external terminal portal gets the guide when its own service assets are updated; a web A/B switch does not install an external service or change a custom portal.
 
 An older updater cannot run a provisioning hook it does not contain. On an
 existing installation that has not yet provisioned this service, an operator

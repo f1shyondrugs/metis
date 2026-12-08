@@ -4,6 +4,11 @@
 <link rel="stylesheet" href="/assets/css/xterm.css"><link rel="stylesheet" href="/portal.css">
 <main><header><div><h1>Claude Code sign-in</h1><p id="status" role="status">Opening the private sign-in terminal…</p></div>
 <button id="finish" type="button" disabled>Close session</button></header>
-<p id="guide">Open the official sign-in link shown by Claude Code in your own browser. If Claude shows a one-time code, paste it only into the official prompt below. Do not paste it into Metis chat.</p>
-<div id="screen" aria-label="Private Claude Code sign-in terminal"></div></main>
+<p>Use the address printed by Claude Code in your own browser. Enter any returned code here, never in chat.</p>
+<label for="address">CLI sign-in address</label>
+<div class="row"><input id="address" readonly placeholder="Waiting for the CLI…"><button id="copy" disabled type="button">Copy link</button></div>
+<form id="entry" autocomplete="off"><label for="code">One-time code</label>
+<div class="row"><input type="password" id="code" maxlength="1024" autocomplete="off" disabled required><button id="submit" disabled>Send to CLI</button></div></form>
+<button id="toggle" type="button" aria-controls="screen" aria-expanded="false">Show terminal</button>
+<div id="screen" hidden aria-label="Private Claude Code sign-in terminal"></div></main>
 <script defer src="/assets/lib/xterm.js"></script><script defer src="/portal.js"></script></html>

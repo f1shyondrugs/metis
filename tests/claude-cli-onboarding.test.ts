@@ -44,6 +44,8 @@ test("host preflight explains a blocked portal for both new and saved connection
   assert.match(existing, /Refresh providers/);
   assert.match(existing, /<button[^>]* disabled=""/);
   const manual = renderToStaticMarkup(createElement(ClaudeCliSignIn, { ...props, connectionId: "saved", enrollment: { available: true }, initial: { kind: "manual", url } }));
+  assert.match(manual, /bg-primary/);
+  assert.match(existing, /bg-primary/);
   assert.match(manual, /rel="noopener noreferrer"/);
   assert.doesNotMatch(manual, /<button/);
   const opened = renderToStaticMarkup(createElement(ClaudeCliSignIn, { ...props, initial: { kind: "opened" } }));

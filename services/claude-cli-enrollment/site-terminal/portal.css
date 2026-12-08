@@ -5,5 +5,10 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 h1 { margin: 0; font-size: 19px }
 p { margin: 5px 0; color: #bbb; line-height: 1.45 }
 button { font: inherit; background: #262930; color: #fff; padding: 6px 12px; border: 1px solid #535863; border-radius: 6px }
-button:disabled { opacity: .5 }
+label { display: block; margin: 14px 0 4px }
+.row { display: flex; gap: 8px; max-width: 720px }
+input { flex: 1; min-width: 0; font: inherit; padding: 8px; border-radius: 6px }
+#toggle { margin: 12px 8px 0 0 }
+input,button {font-size:16px;min-height:44px} button {cursor:pointer} button:disabled { opacity: .5;cursor:default } #copy,#submit {background:#f3f4f6;color:#18191c;font-weight:600} :focus-visible {outline:2px solid Highlight;outline-offset:2px}
+@media (max-width:540px){.row{flex-direction:column}.row button{align-self:flex-start}header{align-items:flex-start}}
 #screen { margin-top: 12px; min-height: 290px; overflow-x: auto; padding: 10px; border: 1px solid #535863; background: #111 }

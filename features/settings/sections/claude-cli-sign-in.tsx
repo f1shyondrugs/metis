@@ -59,9 +59,9 @@ export function ClaudeCliSignIn({ launchRef, connectionId, enrollment, disabled,
     <p>{blocked ? enrollmentReason(enrollment?.reason) : "Sign in using the private tab, then return here and select Check sign-in. Each connection keeps its own login."}</p>
     {hostUnavailable && <p>Refresh providers to recheck sign-in availability.</p>}
     {!blocked && result?.kind === "manual" ? (
-      <Button asChild size="sm" variant="outline"><a href={result.url} target="_blank" rel="noopener noreferrer"
+      <Button asChild size="sm" variant="default"><a href={result.url} target="_blank" rel="noopener noreferrer"
         onClick={() => setResult({ kind: "opened" })}>Open private sign-in tab</a></Button>
-    ) : <Button type="button" size="sm" variant={connectionId ? "outline" : "default"} disabled={disabled || blocked || opening}
+    ) : <Button type="button" size="sm" variant="default" disabled={disabled || blocked || opening}
       onClick={() => void connect()}><ExternalLink aria-hidden="true" className="size-4" />
       {opening ? "Opening private sign-in…" : connectionId ? "Open Claude Code sign-in" : "Connect and sign in"}
     </Button>}

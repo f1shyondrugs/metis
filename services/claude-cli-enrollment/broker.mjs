@@ -113,7 +113,7 @@ export function createEnrollmentBroker({ origin, assetRoot, siteRoot, startDeskt
       res.writeHead(200, {
         ...noStore, "Content-Type": type, "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": `default-src 'none'; script-src 'self'; style-src 'self'${terminal ? " 'unsafe-inline'" : ""}; img-src 'self' data:; connect-src 'self' ${origin.replace("https:", "wss:")}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
-        "Permissions-Policy": "camera=(), microphone=(), clipboard-read=(), clipboard-write=()",
+        "Permissions-Policy": "camera=(), microphone=(), clipboard-read=(), clipboard-write=" + (terminal && url === "/" ? "(self)" : "()"),
       });
       const stream = createReadStream(resolved);
       stream.on("error", () => res.destroy());
