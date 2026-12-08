@@ -71,7 +71,8 @@ import {
 } from "@/shared/contracts/tool-call-display";
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
 import { LoopGuard, toolCycleSignature } from "@/server/agents/agent-efficiency";
-import { buildMcpContext, getMcpBridgeEnv, getMcpServers } from "@/server/runtime/mcp";
+import { buildMcpContext, getMcpBridgeEnv, getMcpServers, getVerifiedWorkerGateway } from "@/server/runtime/mcp";
+import type { UserExecutionIdentity } from "@/server/auth/user-access";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { mcpBridgeHttpTools, mcpBridgeTools } from "@/server/runtime/mcp-bridge";
 import { DEVICE_TOOL_DESCRIPTIONS } from "@/packages/mcp-gateway/src/tools/devices/device-routing.mjs";
@@ -102,6 +103,7 @@ export type ProviderContext = {
   chat: Chat;
   connection: ProviderConnectionWithSecret;
   modelId: string;
+  webVerifiedIdentity?: UserExecutionIdentity;
   signal: AbortSignal;
   onText: (value: string) => void;
   onTool: (tool: ToolPart) => void;
@@ -1441,6 +1443,12 @@ export function modeMcpEnv(context: ProviderContext): Record<string, string> {
 
 export async function agentToolsFor(context: ProviderContext): Promise<ToolSet> {
   const mcpContext = providerMcpContext(context);
+  if (context.webVerifiedIdentity) {
+    const gateway = getVerifiedWorkerGateway(mcpContext, context.webVerifiedIdentity);
+    // Fail closed on HTTP/lease rejection. A stdio child would inherit a
+    // different OS identity and is not authorized by the web proof.
+    return mcpBridgeHttpTools({url: gateway.url, headers: gateway.headers});
+  }
   const env = modeMcpEnv(context);
   const connect = async (useHttp: boolean) => {
     if (useHttp) {

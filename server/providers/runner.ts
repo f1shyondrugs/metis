@@ -60,6 +60,7 @@ import {
 } from "@/server/providers/session-bindings";
 import { withEditedFileTracking, withLocalFileEditSnapshot } from "@/server/workspaces/file-edit-snapshot";
 import { getAgentCwd } from "@/server/runtime/mcp";
+import { requestWorkerExecutionIdentity, usesWebExecutionIdentity } from "@/server/runtime/worker-execution-identity";
 import { isJobWaitingForUser } from "@/server/agents/user-input-resume";
 import { parkEndedUserInputWriter, commitWithUserInputContinuation } from "@/server/db/db-jobs";
 import {withNativeRuntime} from "./native-sandbox";
@@ -69,7 +70,11 @@ async function runProvider(context: ProviderContext): Promise<ProviderResult> {
   const providerKey =
     context.connection.providerKey ||
     parseModelKey(context.job.modelId).providerKey;
-  return withNativeRuntime(context.job.userId!,getAgentCwd(context.job.userId),()=>providerAdapterForExecution(providerExecution(providerKey)).runTurn(context));
+  const adapter = providerAdapterForExecution(providerExecution(providerKey));
+  // Compatible models execute out-of-process; their only tool transport here
+  // is the signed HTTP gateway. This path does not start a local provider CLI.
+  if (context.webVerifiedIdentity) return adapter.runTurn(context);
+  return withNativeRuntime(context.job.userId!, getAgentCwd(context.job.userId), () => adapter.runTurn(context));
 }
 
 export async function runAlternativeProviderJob(job: AgentJob, initialChat: Chat) {
@@ -82,7 +87,6 @@ async function runAlternativeProviderAttempt(
   initialChat: Chat,
 ) {
   const runStartedAt = Date.now();
-  const agentCwd = getAgentCwd(job.userId || undefined);
   let completionCommitted = false;
   const rawParsed = parseModelKey(job.modelId || initialChat.modelId || "");
   const normalizedModelId = normalizeLegacyProviderModelId(
@@ -129,6 +133,10 @@ async function runAlternativeProviderAttempt(
   ) {
     throw new Error(`${definition.name} requires a configured credential.`);
   }
+
+  const webVerifiedIdentity = usesWebExecutionIdentity(parsed.providerKey)
+    ? await requestWorkerExecutionIdentity(job) : undefined;
+  const agentCwd = webVerifiedIdentity?.workspaceRoot ?? getAgentCwd(job.userId);
 
   const assistantMessageId = crypto.randomUUID();
   let chat = getChat(job.chatId, job.userId) || initialChat;
@@ -398,6 +406,7 @@ async function runAlternativeProviderAttempt(
       chat,
       connection: credential,
       modelId: parsed.modelId,
+      webVerifiedIdentity,
       signal: controller.signal,
       onText,
       onTool,

@@ -11,7 +11,7 @@ import {
 } from "@/server/providers/capabilities";
 import { config } from "@/server/runtime/config";
 import { normalizeRuntimeMode } from "@/shared/contracts/runtime-mode";
-import { getUserAccess, getUserExecutionIdentity, isHostAdmin, requireUserExecutionIdentity } from "@/server/auth/user-access";
+import { getUserAccess, getUserExecutionIdentity, isHostAdmin, requireUserExecutionIdentity, type UserExecutionIdentity } from "@/server/auth/user-access";
 export { getUserExecutionIdentity } from "@/server/auth/user-access";
 
 export type McpServerMap = Record<
@@ -185,28 +185,20 @@ export function getMcpBridgeEnv(context: McpContext = {}): Record<string, string
   );
 }
 
-export function getMcpServers(context: McpContext = {}): McpServerMap {
-  const appRoot = config.root;
-  if (!context.userId?.trim()) {
-    throw new Error("Agent tools require an authenticated account with an OS user mapping.");
-  }
-  const identity = requireUserExecutionIdentity(context.userId);
-  const agentCwd = getUserAgentCwd(context.userId);
-  const teamChat = config.databasePath && context.chatId ? (() => { try { return getDatabase().prepare("SELECT 1 FROM project_agents WHERE chat_id = ? AND owner_id = ?").get(context.chatId, context.userId); } catch { return null; } })() : null;
+function restrictTeamTools(context: McpContext) {
+  const teamChat = config.databasePath && context.chatId ? (() => { try { return getDatabase().prepare("SELECT 1 FROM project_agents WHERE chat_id = ? AND owner_id = ?").get(context.chatId, context.userId!); } catch { return null; } })() : null;
   if (teamChat) {
     const policy = JSON.parse(context.modePolicy || "{}");
     context.modePolicy = JSON.stringify({ ...policy, toolOverrides: { ...policy.toolOverrides, delegate_subagent: false, subchat_send: false, subchat_configure: false } });
   }
-  const env = getMcpBridgeEnv(context);
+  return context;
+}
 
-  // Internal native agent runtimes use the already-running Streamable HTTP MCP
-  // gateway. A signed token carries the exact per-run context instead of
-  // trusting caller headers or spawning a fresh stdio gateway every turn.
+// Internal native agent runtimes use the already-running Streamable HTTP gateway.
+function signedHttpGateway(context: McpContext, identity: UserExecutionIdentity, agentCwd: string): McpServerMap | null {
   if (
-    config.mcpBearerToken &&
-    config.mcpPublicUrl &&
-    typeof identity.uid === "number" &&
-    typeof identity.gid === "number"
+    context.userId && config.mcpBearerToken && config.mcpPublicUrl &&
+    typeof identity.uid === "number" && typeof identity.gid === "number"
   ) {
     const token = signTrustedMcpSession({
       v: 1,
@@ -246,6 +238,26 @@ export function getMcpServers(context: McpContext = {}): McpServerMap {
     };
   }
 
+  return null;
+}
+
+/** Only trusted worker code calls this after receiving the lease-bound web proof. */
+export function getVerifiedWorkerGateway(context: McpContext, identity: UserExecutionIdentity): McpServerMap["gateway"] & {type: "http"} {
+  const session = signedHttpGateway(restrictTeamTools({...context}), identity, identity.workspaceRoot)?.gateway;
+  if (!session || session.type !== "http") throw Error("The unprivileged worker requires the signed HTTP gateway.");
+  return session;
+}
+
+export function getMcpServers(context: McpContext = {}): McpServerMap {
+  if (!context.userId?.trim()) {
+    throw new Error("Agent tools require an authenticated account with an OS user mapping.");
+  }
+  const identity = requireUserExecutionIdentity(context.userId);
+  const agentCwd = getUserAgentCwd(context.userId);
+  const signed = signedHttpGateway(restrictTeamTools(context), identity, agentCwd);
+  if (signed) return signed;
+  const appRoot = config.root;
+  const env = getMcpBridgeEnv(context);
   // Safe fallback for development installs without a configured MCP bearer.
   return {
     gateway: {
