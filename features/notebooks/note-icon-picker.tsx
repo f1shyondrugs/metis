@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useMemo, useRef, useState, type ReactNode, type CSSProperties, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties, type KeyboardEvent } from "react";
 import { FileText, Loader2, Pencil, Search } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/shared/ui/button";
@@ -11,6 +11,8 @@ import { NoteIcon } from "../../shared/references/note-icon-view";
 import { noteLucideIcon, parseNoteIcon, searchNoteIcons } from "@/shared/references/note-icon";
 import { projectIconLabel } from "@/shared/references/project-appearance";
 import { PROJECT_COLORS } from "@/shared/contracts/project-constants";
+import { ImageFramingDialog } from "@/shared/attachments/image-framing-dialog";
+import { createCroppedNoteIcon,makeIconPreview } from "./custom-note-icon";
 import { cn } from "@/shared/ui/utils";
 
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
@@ -22,12 +24,16 @@ const emojiTheme = {
   "--epr-focus-bg-color": "var(--muted)", "--epr-emoji-size": "24px",
 } as CSSProperties;
 
-export function NoteIconPicker({ value, onChange, label="Page",fallback,disabled=false }: { value: string | null | undefined; onChange: (icon: string | null) => void;label?:string;fallback?:ReactNode;disabled?:boolean }) {
+export function NoteIconPicker({ value, onChange, label="Page",fallback,disabled=false,noteId }: { noteId?:string; value: string | null | undefined; onChange: (icon: string | null) => void;label?:string;fallback?:ReactNode;disabled?:boolean }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("icons");
   const [query, setQuery] = useState("");
   const [color, setColor] = useState<string | null>(null);
   const [limit, setLimit] = useState(60);
+  const upload = useRef<HTMLInputElement>(null), pending = useRef<AbortController|null>(null);
+  const [preview,setPreview]=useState<string|null>(null), [imageError,setImageError]=useState(""), [working,setWorking]=useState(false);
+  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
+  useEffect(()=>()=>{pending.current?.abort();},[]);
   const list = useRef<HTMLDivElement>(null);
   const { resolvedTheme, forcedTheme } = useTheme();
   const selected = parseNoteIcon(value);
@@ -51,9 +57,9 @@ export function NoteIconPicker({ value, onChange, label="Page",fallback,disabled
     const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, index + offsets[event.key]));
     buttons[next]?.focus();
   }
-  return <Popover open={open} onOpenChange={next => {
+  return <><Popover open={open} onOpenChange={next => {
     setOpen(next);
-    if (next) { setQuery(""); setLimit(60); setColor(selected?.kind === "lucide" ? selected.color : null); setTab("icons"); }
+    if (next) { setQuery(""); setLimit(60); setColor(selected?.kind === "lucide" ? selected.color : null); setTab(selected?.kind==="image"&&noteId?"custom":"icons"); setImageError(""); }
   }}>
     <PopoverTrigger asChild>
       <button type="button" disabled={disabled} aria-label={(value?"Change ":"Add ")+label.toLowerCase()+" icon"} title={value ? "Change icon" : "Add icon"}
@@ -65,7 +71,7 @@ export function NoteIconPicker({ value, onChange, label="Page",fallback,disabled
     <PopoverContent align="start" className="flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-3 overflow-y-auto p-3" style={{ maxHeight: "min(36rem, var(--radix-popover-content-available-height))" }} aria-label={label+" icon picker"}>
       <p className="text-sm font-medium">{label} icon</p>
       <Tabs value={tab} onValueChange={setTab} className="min-h-0 gap-3">
-        <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="icons">Icons</TabsTrigger><TabsTrigger value="emojis">Emojis</TabsTrigger></TabsList>
+        <TabsList className={cn("grid w-full", noteId?"grid-cols-3":"grid-cols-2")}><TabsTrigger value="icons">Icons</TabsTrigger><TabsTrigger value="emojis">Emojis</TabsTrigger>{noteId&&<TabsTrigger value="custom">Custom</TabsTrigger>}</TabsList>
         <TabsContent value="icons" className="min-h-0 space-y-3">
           <div className="space-y-1.5"><p className="text-xs font-medium text-muted-foreground">Icon color</p>
             <div className="flex flex-wrap gap-1" aria-label="Page icon colors">
@@ -98,8 +104,25 @@ export function NoteIconPicker({ value, onChange, label="Page",fallback,disabled
             {open && tab === "emojis" ? <EmojiPicker colorScheme={(forcedTheme || resolvedTheme) === "dark" ? "dark" : "light"} width="100%" height={340} emojiStyle="native" searchPlaceholder="Search emojis…" autoFocusSearch previewConfig={{ showPreview: false }} onEmojiClick={data => choose(data.emoji)} /> : null}
           </Suspense></div>
         </TabsContent>
+        {noteId && <TabsContent value="custom" className="space-y-3">
+          <p className="text-sm text-muted-foreground">Upload an image and crop it to a square. Only the thumbnail is saved.</p>
+          <Button type="button" variant="outline" className="min-h-11 w-full" onClick={()=>upload.current?.click()}>Choose image…</Button>
+          <input ref={upload} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload page icon image" onChange={async event=>{
+            const file=event.target.files?.[0];event.target.value="";if(!file)return;
+            try{const url=await makeIconPreview(file);setImageError("");setOpen(false);setPreview(url);}catch(e){setImageError(e instanceof Error?e.message:"Could not open image.");}
+          }}/>
+          {imageError && <p role="alert" className="text-xs text-destructive">{imageError}</p>}
+        </TabsContent>}
       </Tabs>
       {value ? <Button type="button" variant="ghost" className="h-11 w-full shrink-0 text-muted-foreground" onClick={() => choose(null)}>Remove icon</Button> : null}
     </PopoverContent>
-  </Popover>;
+  </Popover>
+    {noteId && <ImageFramingDialog value={preview} kind="icon" busy={working} error={imageError} onClose={()=>{if(!working){setPreview(null);setImageError("");}}} onApply={async framed=>{
+      if(!preview || pending.current)return;
+      const abort=new AbortController();pending.current=abort;setWorking(true);setImageError("");
+      try{const icon=await createCroppedNoteIcon(noteId,preview,framed,abort.signal);if(!abort.signal.aborted){choose(icon);setPreview(null);}}
+      catch(e){if(!abort.signal.aborted)setImageError(e instanceof Error?e.message:"Could not crop image.");}
+      finally{if(!abort.signal.aborted){pending.current=null;setWorking(false);}}
+    }}/>}
+  </>;
 }

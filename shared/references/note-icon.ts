@@ -1,10 +1,13 @@
 import { normalizeProjectColor, projectIconName, searchProjectIcons } from "@/shared/references/project-appearance";
 
-export type NoteIconValue = { kind: "lucide"; name: string; color: string | null } | { kind: "emoji"; text: string };
+import { NOTE_IMAGE_TAG, noteImageSource } from "./note-image-icon";
+
+export type NoteIconValue = { kind:"image"; src:string } | { kind: "lucide"; name: string; color: string | null } | { kind: "emoji"; text: string };
 
 /** Keep legacy Unicode/text icons intact; structured glyphs stay in the existing icon field. */
 export function parseNoteIcon(value: string | null | undefined): NoteIconValue | null {
   if (!value) return null;
+  if (value.startsWith(NOTE_IMAGE_TAG)) { const src=noteImageSource(value); return src?{kind:"image",src}:null; }
   if (!value.startsWith("lucide:")) return { kind: "emoji", text: value };
   const parts = value.split(":");
   if (parts.length < 2 || parts.length > 3) return null;

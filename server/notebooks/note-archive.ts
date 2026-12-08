@@ -29,6 +29,9 @@ const MANIFEST_PATH = ".metis/pages.json";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
+import { MAX_NOTE_ICON,NOTE_IMAGE_TAG,noteImageSource } from "@/shared/references/note-image-icon";
+const archivedIcon=z.string().max(MAX_NOTE_ICON).refine(v=>v.startsWith(NOTE_IMAGE_TAG)?!!noteImageSource(v):v.length<=100);
+
 const attachmentSchema = z.object({
   id: z.string().min(1).max(200), path: z.string().min(1).max(16_000),
   name: z.string().min(1).max(255), mimeType: z.string().max(200),
@@ -39,7 +42,7 @@ const pageSchema = z.object({
   id: z.string().min(1).max(200), path: z.string().min(1).max(16_000),
   parentId: z.string().min(1).max(200).nullable().default(null),
   title: z.string().max(200), formatVersion: z.literal(NOTE_FORMAT_VERSION).default(NOTE_FORMAT_VERSION),
-  sortKey: z.number().finite().optional(), icon: z.string().max(100).nullable().optional(),
+  sortKey: z.number().finite().optional(), icon: archivedIcon.nullable().optional(),
   cover: z.string().max(2_048).nullable().optional(), fullWidth: z.boolean().optional(), favorite: z.boolean().optional(),
   kind: z.enum(["note", "project", "image", "file"]).optional(), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
   archived: z.boolean().optional(),

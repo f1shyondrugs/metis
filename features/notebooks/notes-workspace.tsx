@@ -709,7 +709,7 @@ export function NotesWorkspace({ initialProjectId = null, focusNoteId, embedded 
       <DialogFooter><Button variant="outline" onClick={() => setMoveNote(null)}>Cancel</Button><Button disabled={working || !moveNote} onClick={() => { if (moveNote) void move(moveNote, moveProject, moveParent || null); }}>Move tree</Button></DialogFooter>
     </DialogContent></Dialog>
     <Dialog open={appearance} onOpenChange={setAppearance}><DialogContent><DialogHeader><DialogTitle>Page appearance</DialogTitle></DialogHeader>
-      <div className="flex items-center gap-2"><NoteIconPicker value={icon} onChange={value => setIcon(value || "")} />{selected && <NoteBannerUpload key={selected.id} noteId={selected.id} value={cover} onChange={value => setCover(value || "")} />}</div>
+      <div className="flex items-center gap-2"><NoteIconPicker noteId={selected?.id} value={icon} onChange={value => setIcon(value || "")} />{selected && <NoteBannerUpload key={selected.id} noteId={selected.id} value={cover} onChange={value => setCover(value || "")} />}</div>
       {cover && <BannerImage src={cover} alt="Banner preview" className="h-28 rounded-lg"/>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={fullWidth} onChange={event => setFullWidth(event.target.checked)} />Full width</label>
       <DialogFooter><Button variant="outline" onClick={() => setAppearance(false)}>Cancel</Button><Button onClick={() => { if (selected) void patch(selected, { icon: icon || null, cover: cover || null, fullWidth }).then(note => { if (note) setAppearance(false); }).catch(cause => setError(cause.message)); }}>Save</Button></DialogFooter>

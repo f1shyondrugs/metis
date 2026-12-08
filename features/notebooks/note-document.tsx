@@ -237,7 +237,7 @@ export const NoteDocument = forwardRef<NoteDocumentHandle, Props>(function NoteD
     <BannerHeader value={document.cover} alt="Page banner" bannerClassName="h-36 rounded-lg">
     <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-1" aria-label={document.issueId ? "Issue appearance" : "Note appearance"}>
-        <NoteIconPicker value={document.icon} onChange={icon => update({ icon })} />
+        <NoteIconPicker noteId={document.id} value={document.icon} onChange={icon => update({ icon })} />
         <NoteBannerUpload noteId={note.id} value={document.cover} onChange={cover => update({ cover })} />
       </div>
       <span className="flex items-center gap-1.5" role="status">

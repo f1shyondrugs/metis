@@ -12,11 +12,11 @@ import { BannerImage } from "@/shared/attachments/banner-image";
 import { parseImageFraming, validImageCrop, withImageFraming, withBannerStyle, type BannerStyle } from "@/shared/attachments/image-framing";
 
 export function ImageFramingDialog({ value, kind, onApply, onClose, busy = false, error }: {
-  value: string | null; kind: "banner" | "profile"; onApply: (value: string) => void; onClose: () => void; busy?: boolean; error?: string;
+  value: string | null; kind: "banner" | "profile" | "icon"; onApply: (value: string) => void; onClose: () => void; busy?: boolean; error?: string;
 }) {
   return <Dialog open={Boolean(value)} onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl data-[state=open]:animate-none data-[state=closed]:animate-none">
-      <DialogHeader><DialogTitle>{kind === "profile" ? "Adjust profile picture" : "Adjust banner"}</DialogTitle>
+      <DialogHeader><DialogTitle>{kind === "icon" ? "Crop page icon" : kind === "profile" ? "Adjust profile picture" : "Adjust banner"}</DialogTitle>
         <DialogDescription>Show the whole image, or drag and zoom to choose a crop.</DialogDescription></DialogHeader>
       {value && <ImageFramingEditor key={value} value={value} kind={kind} onApply={onApply} onClose={onClose} busy={busy} externalError={error}/>}
     </DialogContent>
@@ -24,7 +24,7 @@ export function ImageFramingDialog({ value, kind, onApply, onClose, busy = false
 }
 
 function ImageFramingEditor({ value, kind, onApply, onClose, busy, externalError }: {
-  value: string; kind: "banner" | "profile"; onApply: (value: string) => void; onClose: () => void; busy: boolean; externalError?: string;
+  value: string; kind: "banner" | "profile" | "icon"; onApply: (value: string) => void; onClose: () => void; busy: boolean; externalError?: string;
 }) {
   const parsed = useMemo(() => parseImageFraming(value), [value]);
   const initialArea = parsed.framing?.mode === "crop" ? parsed.framing.area : undefined;
@@ -56,8 +56,8 @@ function ImageFramingEditor({ value, kind, onApply, onClose, busy, externalError
       {error ? <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center text-sm">
         <p>Could not load this image.</p><Button variant="outline" onClick={() => { setError(false); setLoaded(false); setRetry(n => n + 1); }}><RefreshCw className="size-4" aria-hidden="true"/>Retry</Button>
       </div> : !loaded ? <div role="status" className="flex h-full items-center justify-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" aria-hidden="true"/>Loading image…</div> :
-      mode === "fit" ? <div className="flex h-full items-center justify-center p-4">{kind === "banner" ? <BannerImage src={fitValue} alt="Whole image preview" className="aspect-[4/1] w-full"/> : <FramedImage src={fitValue} alt="Whole image preview" circle className="size-48 ring-1 ring-border sm:size-56"/>}</div> :
-      <Cropper image={parsed.source} crop={crop} zoom={zoom} aspect={kind === "profile" ? 1 : 4} cropShape={kind === "profile" ? "round" : "rect"}
+      mode === "fit" ? <div className="flex h-full items-center justify-center p-4">{kind === "banner" ? <BannerImage src={fitValue} alt="Whole image preview" className="aspect-[4/1] w-full"/> : <FramedImage src={fitValue} alt="Whole image preview" circle={kind==="profile"} className="size-48 ring-1 ring-border sm:size-56"/>}</div> :
+      <Cropper image={parsed.source} crop={crop} zoom={zoom} aspect={kind === "banner" ? 4 : 1} cropShape={kind === "profile" ? "round" : "rect"}
         minZoom={1} maxZoom={4} rotation={0} zoomSpeed={1} style={{}} classes={{}} mediaProps={{}} restrictPosition={true} keyboardStep={10} onCropChange={setCrop} onZoomChange={setZoom} onCropAreaChange={setArea}
         initialCroppedAreaPercentages={restoreArea} zoomWithScroll={false}
         cropperProps={{ "aria-label": "Drag image to position crop. Use arrow keys to move." }} />}
@@ -79,7 +79,7 @@ function ImageFramingEditor({ value, kind, onApply, onClose, busy, externalError
     {kind === "banner" && mode === "crop" && area && validImageCrop(area) && <BannerImage
       src={withBannerStyle(withImageFraming(parsed.source, { mode: "crop", area }), style)}
       alt="Banner style preview" className="aspect-[4/1] w-full rounded-lg"/>}
-    <p className="text-xs leading-relaxed text-muted-foreground">{mode === "fit" ? "The entire image stays visible. Empty space is kept around it when needed." : "Drag the image or use arrow keys. Your original stays available for later adjustments."}</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">{mode === "fit" ? "The entire image stays visible. Empty space is kept around it when needed." : kind === "icon" ? "Drag the image or use arrow keys. Only this square thumbnail will be saved." : "Drag the image or use arrow keys. Your original stays available for later adjustments."}</p>
     {externalError && <p role="alert" className="text-sm text-destructive">{externalError}</p>}
     <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
       <Button type="button" disabled={busy || !loaded || error || mode === "crop" && (!area || !validImageCrop(area))}

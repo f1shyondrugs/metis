@@ -274,6 +274,8 @@ export function listNoteActivities(noteId: string, ownerId?: string) {
   return rows.map((row) => parseData<NoteActivity>(row)).filter((item): item is NoteActivity => Boolean(item));
 }
 
+import {MAX_NOTE_ICON,NOTE_IMAGE_TAG,noteImageSource} from "@/shared/references/note-image-icon";
+
 export function validateNoteInput(input: NoteWriteInput, issueDocument = false) {
   if (input.title !== undefined) noteText(input.title, issueDocument ? 300 : 200, "Title");
   if (input.content !== undefined) noteText(input.content, issueDocument ? 100_000 : MAX_NOTE_CONTENT_LENGTH, "Content");
@@ -290,7 +292,10 @@ export function validateNoteInput(input: NoteWriteInput, issueDocument = false) 
     throw new NoteValidationError("Unsupported note formatVersion.");
   }
   for (const key of ["icon", "cover"] as const) {
-    if (input[key] !== undefined && input[key] !== null) noteText(input[key], key === "icon" ? 100 : 2_048, key);
+    const value=input[key];
+    if (key==="icon" && typeof value==="string" && value.startsWith(NOTE_IMAGE_TAG)) {
+      if(value.length>MAX_NOTE_ICON||!noteImageSource(value))throw new NoteValidationError("Invalid custom page icon.");
+    } else if (value !== undefined && value !== null) noteText(value, key === "icon" ? 100 : 2_048, key);
   }
   for (const key of ["fullWidth", "favorite"] as const) {
     if (input[key] !== undefined && typeof input[key] !== "boolean") throw new NoteValidationError(`${key} must be a boolean.`);
