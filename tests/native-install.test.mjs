@@ -11,9 +11,10 @@ import * as tar from "tar";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tag = "v9.8.7";
 
-for (const mode of ["missing", "corrupt", "verified", "prepared", "existing", "migration", "migration-resume", "migration-conflict", "migration-dry-run", "managed-v2"]) {
-  const hasService = mode.startsWith("migration") || mode === "managed-v2";
-  test("release installer transport: " + mode, { skip: process.platform === "win32" || ((hasService || mode === "prepared") && process.platform !== "linux") }, async () => {
+for (const mode of ["missing", "corrupt", "verified", "prepared", "upgrade-prepare", "existing", "migration", "migration-resume", "migration-conflict", "migration-dry-run", "managed-v2"]) {
+  const prepare = mode === "prepared" || mode === "upgrade-prepare";
+  const hasService = mode.startsWith("migration") || mode === "managed-v2" || mode === "upgrade-prepare";
+  test("release installer transport: " + mode, { skip: process.platform === "win32" || ((hasService || prepare) && process.platform !== "linux") }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "metis-installer-test-"));
     try {
       const bin = path.join(tmp, "bin"), dest = path.join(tmp, "install");
@@ -24,7 +25,7 @@ for (const mode of ["missing", "corrupt", "verified", "prepared", "existing", "m
       put(path.join(tmp, "payload/.runtime/node"), '#!/bin/sh\necho "VERIFIED_PAYLOAD_REACHED $*" >&2\nexit 42\n');
       fs.mkdirSync(path.join(tmp, "payload/scripts"));
       put(path.join(tmp, "payload/scripts/migrate-native-v1-linux.mjs"), "", false);
-      if (mode === "prepared") {
+      if (prepare) {
         // This is a fixed synthetic operator: it cannot register a unit or run a command.
         for (const [file, contents] of Object.entries({
           "scripts/claude-native-install.py": 'import pathlib,sys\n' +
@@ -41,10 +42,14 @@ for (const mode of ["missing", "corrupt", "verified", "prepared", "existing", "m
       await tar.c({ cwd: tmp, gzip: true, file: archive }, ["payload"]);
       const digest = mode === "corrupt" ? "0".repeat(64) : createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
       if (mode === "existing" || hasService) fs.mkdirSync(dest);
-      if (mode === "existing" || mode === "migration-resume" || mode === "managed-v2") {
+      if (mode === "existing" || mode === "migration-resume" || mode === "managed-v2" || mode === "upgrade-prepare") {
         put(path.join(dest, ".metis-release.json"), '{"schemaVersion":1,"active":"v1.0.0-old"}', false);
       }
       if (hasService) put(path.join(dest, ".metis-ai-install.json"), '{}', false);
+      if (mode === "upgrade-prepare") {
+        put(path.join(dest,".metis-package-updates-v1"),"1",false);
+        put(path.join(dest,".env"),"MCP_PORT=49632\n",false);
+      }
       if (mode === "migration-resume" || mode === "managed-v2") fs.mkdirSync(path.join(dest, ".metis-v1-bridge"));
       if (mode === "managed-v2") put(path.join(dest, ".metis-package-updates-v1"), "1\n", false);
       put(path.join(bin, "curl"), [
@@ -59,9 +64,10 @@ for (const mode of ["missing", "corrupt", "verified", "prepared", "existing", "m
       for (const command of ["git", "pnpm", "npm", "brew", "sudo", "apt-get", "dnf", "yum", "pacman"]) {
         put(path.join(bin, command), '#!/bin/sh\necho forbidden-tool >>"$TEST_TRACE"\nexit 99\n');
       }
-      if(mode==="prepared") put(path.join(bin,"sudo"), '#!/bin/sh\n[ "$1" = /usr/bin/env ] || exit 99\nexec "$@"\n');
+      if(prepare) put(path.join(bin,"sudo"), '#!/bin/sh\n[ "$1" = /usr/bin/env ] || exit 99\nexec "$@"\n');
       put(path.join(bin, "systemctl"), [
         '#!/bin/sh',
+        'case "$*" in *"-p User --value"*) printf "%s\\n" "$USER";exit 0;; esac',
         'if [ "$TEST_HAS_SERVICE" = yes ]; then case "$1" in',
         'cat) exit 0;; is-active) echo active; exit 0;; show) echo "$TEST_INSTALL"; exit 0;;',
         'esac; fi',
@@ -80,17 +86,22 @@ for (const mode of ["missing", "corrupt", "verified", "prepared", "existing", "m
       }
       const args = hasService ? [] : ["--non-interactive", "--install-dir", dest, "--service-name", "metis-native-install-fixture",
         "--version", tag, "--port", "49631", "--mcp-port", "49632", "--deny-root-agents"];
+      if (mode === "upgrade-prepare") args.push("--prepare-claude","--service-name","metis-native-install-fixture","--version",tag);
       if (mode === "migration-conflict") args.push("--install-dir", path.join(tmp, "different"));
       if (mode === "migration-dry-run") args.push("--dry-run");
       // The migration and recovery cases deliberately invoke the installer with no arguments.
       const result = spawnSync("bash", [script, ...args], {
-        env: { ...process.env, HOME: tmp, PATH: bin + path.delimiter + process.env.PATH, USER: os.userInfo().username, METIS_AI_REPO_URL: mode==="prepared" ? "https://github.com/f1shyondrugs/metis-ai.git" : "https://github.com/example/metis.git",
+        env: { ...process.env, HOME: tmp, PATH: bin + path.delimiter + process.env.PATH, USER: os.userInfo().username, METIS_AI_REPO_URL: prepare ? "https://github.com/f1shyondrugs/metis-ai.git" : "https://github.com/example/metis.git",
           METIS_AI_INSTALL_DIR: "", TEST_HAS_SERVICE: hasService ? "yes" : "no",
           TEST_MODE: mode, TEST_TAG: tag, TEST_TRACE: trace, TEST_ARCHIVE: archive, TEST_DIGEST: digest, TEST_INSTALL: dest }, encoding: "utf8", timeout: 15000,
       });
       assert.ifError(result.error);
-      if(mode==="prepared") assert.equal(fs.readFileSync(path.join(tmp,"prepared"),"utf8"),"confirmed");
-      if (mode === "migration-dry-run") {
+      if(prepare) assert.equal(fs.readFileSync(path.join(tmp,"prepared"),"utf8"),"confirmed");
+      if (mode === "upgrade-prepare") {
+        assert.equal(result.status,0,result.stderr);
+        assert.doesNotMatch(result.stderr,/VERIFIED_PAYLOAD_REACHED/);
+        assert.match(result.stdout,/Claude preparation finished/);
+      } else if (mode === "migration-dry-run") {
         assert.equal(result.status, 0);
         assert.match(result.stdout, /Dry run: V1 migration for metis-ai.service/);
         assert.ok(result.stdout.includes(dest));

@@ -257,6 +257,7 @@ Options:
      --service-name NAME     systemd service prefix (default: metis-ai)
   --public-url URL        URL shown to users
   --version TAG          Install the verified prebuilt release for this tag
+  --prepare-claude       Prepare only Claude for an existing registered V2 install; no app update
   --commit SHA           Checkout a master commit SHA after fetch
   --native                Install with Node.js + systemd (default)
   A recognized native Linux V1 installation migrates automatically when using a stable release.
@@ -276,6 +277,7 @@ EOF
 non_interactive=0
 dry_run=0
 migrate_v1=0
+prepare_only=0
 install_dir_set=0
 [[ -z "${METIS_AI_INSTALL_DIR:-}" ]] || install_dir_set=1
 install_customizations=0
@@ -362,6 +364,7 @@ while [[ $# -gt 0 ]]; do
     --native) force_native=1; shift ;;
     --docker) die "Docker installation is no longer available. Use the native installer." ;;
     --replace-existing) replace_existing=1; shift ;;
+    --prepare-claude) prepare_only=1; non_interactive=1; shift ;;
     --non-interactive) non_interactive=1; shift ;;
     --allow-root-agents) allow_root_agents=true; root_agents_set=1; shift ;;
     --deny-root-agents) allow_root_agents=false; root_agents_set=1; shift ;;
@@ -400,7 +403,17 @@ prebuilt=0
 if [[ -z "$commit_sha" && "$REPO_URL" == https://github.com/* ]]; then
   prebuilt=1
 fi
-if (( prebuilt )) && [[ -n "$existing_service_dir" && -f "$existing_service_dir/.metis-ai-install.json" &&
+if (( prepare_only )); then
+  [[ "$prebuilt" == 1 && -n "$existing_service_dir" && "$existing_service_dir" == /* && -f "$existing_service_dir/.metis-ai-install.json" &&
+     ( -f "$existing_service_dir/.metis-release.json" || -f "$existing_service_dir/.metis-package-updates-v1" ) ]] ||
+     die "Claude preparation needs a registered native V2 installation and an official stable release."
+  if (( replace_existing || data_dir_set || root_agents_set || install_customizations )); then die "Preparation preserves the existing configuration."; fi
+  if (( install_dir_set )); then
+    [[ "$(realpath -m -- "$install_dir")" == "$(realpath -e -- "$existing_service_dir")" ]] || die "Installation does not match the selected service."
+  fi
+  install_dir="$existing_service_dir"
+fi
+if (( prebuilt && ! prepare_only )) && [[ -n "$existing_service_dir" && -f "$existing_service_dir/.metis-ai-install.json" &&
                          ! -e "$existing_service_dir/.metis-package-updates-v1" &&
                          ( ! -e "$existing_service_dir/.metis-release.json" || -d "$existing_service_dir/.metis-v1-bridge" ) ]]; then
   [[ "$existing_service_dir" == /* ]] || die "The registered service has no absolute installation directory."
@@ -519,6 +532,7 @@ export METIS_AI_INSTALL_BASE="${METIS_AI_INSTALL_BASE:-https://raw.githubusercon
 detect_existing_service
 
 if (( dry_run )); then
+  if (( prepare_only )); then printf 'Dry run: prepare only the native Claude runtime at %s.\n' "$install_dir"; exit 0; fi
   if (( migrate_v1 )); then
     printf 'Dry run: V1 migration for %s.service at %s to %s. Existing data and settings are preserved.\n' \
       "$service_name" "$install_dir" "$release_version"
@@ -843,6 +857,10 @@ install_prebuilt_package() (
   # Only extract the byte-for-byte verified release, inside a private directory.
   tar -xzf "$scratch/$name" -C "$scratch" --no-same-owner
   local payload="$scratch/payload"
+  if (( prepare_only )); then
+    [[ ( "$repo_slug" == f1shyondrugs/metis-ai || "$repo_slug" == f1shyondrugs/metis ) && -f "$payload/scripts/claude-native-install.py" ]] ||
+      die "The verified official release does not provide Claude preparation."
+  fi
   # Older packages and custom repositories cannot introduce a privileged action.
   if [[ ( "$repo_slug" == f1shyondrugs/metis-ai || "$repo_slug" == f1shyondrugs/metis ) && -f "$payload/scripts/claude-native-install.py" ]]; then
     local peer mcp_native="$mcp_port" key explicit=""
@@ -851,7 +869,7 @@ install_prebuilt_package() (
       if [[ -f "$install_dir/.env" && -n "$(read_env_key "$install_dir/.env" "$key")" ]]; then explicit=1; fi
     done
     if [[ -z "$explicit" ]]; then
-      if (( migrate_v1 )); then
+      if (( migrate_v1 || prepare_only )); then
         local wu worker registered_port
         wu="$(systemctl show -p User --value "$service_name.service")"
         worker="$(systemctl show -p User --value "$service_name-worker.service")"
@@ -877,6 +895,7 @@ install_prebuilt_package() (
         "$expected" "$service_name" "$install_dir" "$peer" "$mcp_native" "$gateway_arg" < "$scratch/$name" >&2
     fi
   fi
+  if (( prepare_only )); then return 0; fi
   if (( migrate_v1 )); then
     [[ -f "$payload/scripts/migrate-native-v1-linux.mjs" ]] ||
       die "This release does not provide the native V1 migration."
@@ -887,6 +906,14 @@ install_prebuilt_package() (
   fi
 )
 
+if (( prepare_only )); then
+  [[ -n "$existing_service_dir" && "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
+    die "Registered install changed before preparation."
+  ensure_bubblewrap installer
+  install_prebuilt_package linux
+  echo "Claude preparation finished. Existing explicit configurations were preserved; use Settings > Updates for the application."
+  exit 0
+fi
 if (( migrate_v1 )); then
   [[ -f "$install_dir/.metis-ai-install.json" && -n "$existing_service_dir" ]] ||
     die "No registered native Metis install found for the specified directory and service name."
