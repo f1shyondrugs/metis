@@ -58,7 +58,7 @@ jobs:
         run: pnpm exec tsx --test tests/package-update.test.mjs tests/native-runtime-config.test.mjs tests/installer-update.test.ts tests/native-install.test.mjs tests/claude-native-install.test.mjs tests/native-v1-migration.test.mjs
       - name: Verify native Linux Bubblewrap provisioning
         if: runner.os == 'Linux'
-        run: node --test tests/bubblewrap-installer.test.mjs tests/bubblewrap-updater.test.mjs
+        run: node --test tests/bubblewrap-installer.test.mjs tests/bubblewrap-updater.test.mjs tests/claude-source-installer.test.mjs
       - name: Typecheck and build
         shell: bash
         run: |

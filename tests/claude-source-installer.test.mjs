@@ -40,7 +40,7 @@ claude_upstream_refs(){ printf '%s\\t%s\\n' "$advertised" "$advertised_ref"; }
 test("source installer copies agree; preparation follows checkout, preserved env and Bubblewrap, before build/switch",()=>{
   assert.equal(installer,readFileSync(new URL("../public/install/linux.sh",import.meta.url),"utf8"));
   const at=["if (( dry_run ));",'assert_available_ports "$port" "$mcp_port"\nensure_bubblewrap installer',
-    'git -C "$install_dir" reset --hard "$update_ref"', 'apply_merged_runtime_ports "$install_dir/.env"\nprepare_source_claude\n',
+    'git -C "$install_dir" reset --hard "$update_ref"', 'apply_merged_runtime_ports "$install_dir/.env"\nif (( ! prebuilt )); then prepare_source_claude; fi\n',
     'bash scripts/build-production-slot.sh', 'run_privileged systemctl restart'].map(s=>installer.indexOf(s));
   assert.ok(at.every((n,i)=>n>=0 && (!i||n>at[i-1])));
 });
