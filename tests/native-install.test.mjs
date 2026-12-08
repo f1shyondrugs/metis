@@ -11,9 +11,9 @@ import * as tar from "tar";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tag = "v9.8.7";
 
-for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "migration-resume", "migration-conflict", "migration-dry-run", "managed-v2"]) {
+for (const mode of ["missing", "corrupt", "verified", "prepared", "existing", "migration", "migration-resume", "migration-conflict", "migration-dry-run", "managed-v2"]) {
   const hasService = mode.startsWith("migration") || mode === "managed-v2";
-  test("release installer transport: " + mode, { skip: process.platform === "win32" || (hasService && process.platform !== "linux") }, async () => {
+  test("release installer transport: " + mode, { skip: process.platform === "win32" || ((hasService || mode === "prepared") && process.platform !== "linux") }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "metis-installer-test-"));
     try {
       const bin = path.join(tmp, "bin"), dest = path.join(tmp, "install");
@@ -24,6 +24,19 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
       put(path.join(tmp, "payload/.runtime/node"), '#!/bin/sh\necho "VERIFIED_PAYLOAD_REACHED $*" >&2\nexit 42\n');
       fs.mkdirSync(path.join(tmp, "payload/scripts"));
       put(path.join(tmp, "payload/scripts/migrate-native-v1-linux.mjs"), "", false);
+      if (mode === "prepared") {
+        // This is a fixed synthetic operator: it cannot register a unit or run a command.
+        for (const [file, contents] of Object.entries({
+          "scripts/claude-native-install.py": 'import pathlib,sys\n' +
+            'assert sys.flags.isolated and sys.flags.dont_write_bytecode\n' +
+            'assert sys.argv[1:5] == ["provision","--service","metis-native-install-fixture","--install-dir"]\n' +
+            'assert sys.argv[5] == '+JSON.stringify(dest)+'\n' +
+            'assert sys.argv[6:] == ["--peer-uid","'+process.getuid()+'","--mcp-port","49632"]\n' +
+            'pathlib.Path('+JSON.stringify(path.join(tmp,"prepared"))+').write_text("confirmed")\n',
+          "scripts/claude-native-registry.txt":"https://registry.fixture.invalid/",
+          "services/claude-native/bridge.py":"# fixture", "services/claude-native/runtime.py":"# fixture",
+        })) { const filePath=path.join(tmp,"payload",file);fs.mkdirSync(path.dirname(filePath),{recursive:true});put(filePath,contents,false); }
+      }
       const archive = path.join(tmp, "fixture.tar.gz");
       await tar.c({ cwd: tmp, gzip: true, file: archive }, ["payload"]);
       const digest = mode === "corrupt" ? "0".repeat(64) : createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
@@ -46,6 +59,7 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
       for (const command of ["git", "pnpm", "npm", "brew", "sudo", "apt-get", "dnf", "yum", "pacman"]) {
         put(path.join(bin, command), '#!/bin/sh\necho forbidden-tool >>"$TEST_TRACE"\nexit 99\n');
       }
+      if(mode==="prepared") put(path.join(bin,"sudo"), '#!/bin/sh\n[ "$1" = /usr/bin/env ] || exit 99\nexec "$@"\n');
       put(path.join(bin, "systemctl"), [
         '#!/bin/sh',
         'if [ "$TEST_HAS_SERVICE" = yes ]; then case "$1" in',
@@ -61,7 +75,7 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
         // Transport tests supply an already provisioned binary. Never install host packages.
         put(path.join(bin, "bwrap"), "#!/bin/sh\nexit 0\n");
         const fixtureScript = path.join(tmp, "linux.sh");
-        put(fixtureScript, fs.readFileSync(script, "utf8").replaceAll("/usr/bin/bwrap", '"$HOME/bin/bwrap"'));
+        put(fixtureScript, fs.readFileSync(script, "utf8").replaceAll("/usr/bin/bwrap", '"$HOME/bin/bwrap"').replace("/run/metis-claude-install.", tmp+"/private-stage."));
         script = fixtureScript;
       }
       const args = hasService ? [] : ["--non-interactive", "--install-dir", dest, "--service-name", "metis-native-install-fixture",
@@ -70,11 +84,12 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
       if (mode === "migration-dry-run") args.push("--dry-run");
       // The migration and recovery cases deliberately invoke the installer with no arguments.
       const result = spawnSync("bash", [script, ...args], {
-        env: { ...process.env, HOME: tmp, PATH: bin + path.delimiter + process.env.PATH, METIS_AI_REPO_URL: "https://github.com/example/metis.git",
+        env: { ...process.env, HOME: tmp, PATH: bin + path.delimiter + process.env.PATH, USER: os.userInfo().username, METIS_AI_REPO_URL: mode==="prepared" ? "https://github.com/f1shyondrugs/metis-ai.git" : "https://github.com/example/metis.git",
           METIS_AI_INSTALL_DIR: "", TEST_HAS_SERVICE: hasService ? "yes" : "no",
           TEST_MODE: mode, TEST_TAG: tag, TEST_TRACE: trace, TEST_ARCHIVE: archive, TEST_DIGEST: digest, TEST_INSTALL: dest }, encoding: "utf8", timeout: 15000,
       });
       assert.ifError(result.error);
+      if(mode==="prepared") assert.equal(fs.readFileSync(path.join(tmp,"prepared"),"utf8"),"confirmed");
       if (mode === "migration-dry-run") {
         assert.equal(result.status, 0);
         assert.match(result.stdout, /Dry run: V1 migration for metis-ai.service/);
@@ -83,7 +98,7 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
         const migration = /VERIFIED_PAYLOAD_REACHED.*migrate-native-v1-linux\.mjs.*--install-dir.*--archive/;
         assert.notEqual(result.status, 0);
         assert.match(result.stderr, {
-          missing: /No checksum/, corrupt: /SHA256 mismatch/, verified: /VERIFIED_PAYLOAD_REACHED.*native-install-bootstrap\.mjs/,
+          missing: /No checksum/, corrupt: /SHA256 mismatch/, verified: /VERIFIED_PAYLOAD_REACHED.*native-install-bootstrap\.mjs/, prepared: /VERIFIED_PAYLOAD_REACHED.*native-install-bootstrap\.mjs/,
           existing: /already installed/, migration, "migration-resume": migration,
           "migration-conflict": /specified directory is not the selected Metis service/, "managed-v2": /Use Settings > Updates/,
         }[mode]);
