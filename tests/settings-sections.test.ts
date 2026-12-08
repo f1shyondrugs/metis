@@ -138,6 +138,15 @@ test("overview sections preserve navigation order and each visible section has a
         assert.equal(onOpen.expression.text, trigger.expression.parameters[0].name.getText(source));
         continue;
       }
+      if (literalAttribute(row, "id") === "settings-quick-import") {
+        const importer = elements(overview, "SettingsQuickImport").find(item => elements(item, "SettingsTile").includes(row));
+        assert.ok(importer, "Quick import tile opens the production import dialog");
+        const trigger = attribute(importer, "renderTrigger");
+        assert.ok(trigger && ts.isJsxExpression(trigger) && trigger.expression && ts.isArrowFunction(trigger.expression));
+        assert.equal(trigger.expression.body, row);
+        assert.equal(onOpen.expression.getText(source), trigger.expression.parameters[0].name.getText(source));
+        continue;
+      }
       assert.ok(nodes(onOpen.expression, ts.isCallExpression).some(call =>
         ts.isIdentifier(call.expression) && call.expression.text === "openSettingsPane"), literalAttribute(row, "id"));
     }

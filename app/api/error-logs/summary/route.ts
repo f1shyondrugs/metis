@@ -1,6 +1,8 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { isErrorLogLevel, isAccountLogSource, queryAccountErrorLogSummary } from "@/server/runtime/error-logs";
 import { queryHostLogSummary } from "@/server/settings/settings-host-logs";
+import { readServiceJournal } from "@/server/settings/settings-service-journal";
+import { config } from "@/server/runtime/config";
 import { isHostAdmin } from "@/server/auth/user-access";
 
 export const runtime = "nodejs";
@@ -14,17 +16,17 @@ export async function GET(req: Request) {
   }
   const params = new URL(req.url).searchParams;
   const scope = params.get("scope") ?? "account";
-  if (scope !== "account" && scope !== "host") {
+  if (scope !== "account" && scope !== "host" && scope !== "services") {
     return Response.json({ error: "Invalid scope" }, { status: 400, headers });
   }
-  if (scope === "host" && !isHostAdmin(userId)) {
+  if (scope !== "account" && !isHostAdmin(userId)) {
     return Response.json({ error: "Forbidden" }, { status: 403, headers });
   }
   const source = params.get("source") ?? undefined;
   const level = params.get("level") ?? undefined;
   const sinceParam = Number(params.get("since") || "0");
   const limitParam = Number(params.get("limit"));
-  if (scope === "host" && (params.has("source") || params.has("level"))) {
+  if (scope !== "account" && (params.has("source") || params.has("level"))) {
     return Response.json({ error: "Source and severity filters apply to account events only" }, { status: 400, headers });
   }
   if (source && !isAccountLogSource(source)) {
@@ -34,6 +36,13 @@ export async function GET(req: Request) {
     return Response.json({ error: "Invalid level" }, { status: 400, headers });
   }
   try {
+    if (scope === "services") {
+      const now = Date.now();
+      const cutoff = Math.min(now, Math.max(now - 7 * 86_400_000, Number.isFinite(sinceParam) ? sinceParam : 0));
+      const limit = Math.max(1, Math.min(50, Math.trunc(limitParam) || 50));
+      const result = await readServiceJournal(config.serviceName, cutoff, now);
+      return Response.json({ journalStatus: result.status, logs: result.logs.slice(0, limit) }, { headers });
+    }
     if (scope === "host") {
       const logs = await queryHostLogSummary(
         Number.isFinite(sinceParam) ? sinceParam : 0,

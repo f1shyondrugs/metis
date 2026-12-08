@@ -14,6 +14,7 @@ export type LocalDeviceState = {
 export type DesktopBridge = {
   openDeviceSettings: () => Promise<void>;
   deviceState?: () => Promise<LocalDeviceState>;
+  deviceLogs?: () => Promise<unknown>;
   onboardingContext?: () => Promise<{installationId:string;server:string}>;
   openServerSettings?: () => Promise<void>;
   requestDesktopPermissions?: () => Promise<unknown>;

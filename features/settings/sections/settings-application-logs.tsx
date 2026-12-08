@@ -12,8 +12,18 @@ import { Button } from "@/shared/ui/button";
 import type { ErrorLogLevel, AccountLogSource, queryAccountErrorLogSummary } from "@/server/runtime/error-logs";
 import type { queryHostLogSummary } from "@/server/settings/settings-host-logs";
 
-type Log = ReturnType<typeof queryAccountErrorLogSummary>[number] | Awaited<ReturnType<typeof queryHostLogSummary>>[number];
-type Snapshot = { state: "loading" } | { state: "error" } | { state: "ready"; logs: Log[] };
+import type { ServiceLog } from "@/server/settings/settings-service-journal";
+import { desktopBridge } from "@/features/devices/desktop-bridge";
+
+const desktopEvents = {
+  connecting: ["Connecting", "info"], online: ["Connected", "info"],
+  offline: ["Disconnected", "warn"], error: ["Connection error", "error"],
+} as const;
+type DesktopEvent = keyof typeof desktopEvents;
+type DesktopLog = { ts: number; source: "local-desktop"; event: DesktopEvent };
+
+type Log = ReturnType<typeof queryAccountErrorLogSummary>[number] | Awaited<ReturnType<typeof queryHostLogSummary>>[number] | ServiceLog | DesktopLog;
+type Snapshot = { state: "loading" } | { state: "error" } | { state: "ready"; logs: Log[]; journalUnavailable?: boolean };
 const sourceLabel = {
   frontend: "Web client", api: "Web API", worker: "Runtime worker",
   ws: "WebSocket", telegram: "Telegram", browser: "Browser tools", system: "System", "remote-audit": "Remote device operations", "agent-runs": "Agent run outcomes", "automation-runs": "Automation run outcomes",
@@ -86,7 +96,17 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
   const [range, setRange] = useState("168");
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>({ state: "loading" });
+  const [desktopAvailable, setDesktopAvailable] = useState(false);
+  useEffect(() => { setDesktopAvailable(typeof desktopBridge()?.deviceLogs === "function"); }, []);
+  const desktop = desktopAvailable && view === "desktop";
+  const services = isHostAdmin && view === "services";
   const host = isHostAdmin && view === "host";
+  const account = !host && !services && !desktop;
+  const scopes = [
+    ["account", "My account"],
+    ...(isHostAdmin ? [["host", "Host maintenance"], ["services", "Host services"]] : []),
+    ...(desktopAvailable ? [["desktop", "This desktop"]] : []),
+  ] as Array<[string, string]>;
 
   function refresh() {
     setSnapshot({ state: "loading" });
@@ -100,18 +120,31 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
       setSnapshot({ state: "error" });
     }, 10_000);
     const params = new URLSearchParams();
-    if (host) params.set("scope", "host");
-    params.set("since", String(Date.now() - Number(range) * 3_600_000));
-    if (!host) params.set("details", "1");
-    if (!host && source) params.set("source", source);
-    if (!host && level) params.set("level", level);
+    if (!account) params.set("scope", services ? "services" : "host");
+    const now = Date.now();
+    const since = now - Number(range) * 3_600_000;
+    params.set("since", String(since));
+    if (account) params.set("details", "1");
+    if (account && source) params.set("source", source);
+    if (account && level) params.set("level", level);
     void (async () => {
       try {
+        if (desktop) {
+          const native = await desktopBridge()?.deviceLogs?.();
+          if (!Array.isArray(native)) throw new Error("Desktop history unavailable");
+          const logs: DesktopLog[] = native.slice(0, 50).flatMap(row => {
+            if (!row || !Number.isSafeInteger(row.ts) || row.ts < since || row.ts > Date.now() ||
+                typeof row.event !== "string" || !Object.hasOwn(desktopEvents, row.event)) return [];
+            return [{ ts: Number(row.ts), source: "local-desktop", event: row.event as DesktopEvent }];
+          });
+          if (!controller.signal.aborted) setSnapshot({ state: "ready", logs });
+          return;
+        }
         const response = await fetch("/api/error-logs/summary?" + params, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Log request failed");
-        const data = await response.json() as { logs?: Log[] };
+        const data = await response.json() as { logs?: Log[]; journalStatus?: "available" | "unavailable" };
         if (!Array.isArray(data.logs)) throw new Error("Invalid log snapshot");
-        if (!controller.signal.aborted) setSnapshot({ state: "ready", logs: data.logs });
+        if (!controller.signal.aborted) setSnapshot({ state: "ready", logs: data.logs, journalUnavailable: services && data.journalStatus !== "available" });
       } catch {
         if (!controller.signal.aborted) setSnapshot({ state: "error" });
       } finally {
@@ -122,7 +155,7 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [host, level, range, revision, source]);
+  }, [account, desktop, services, level, range, revision, source]);
 
   function changeFilter(current: string, value: string, setValue: (value: string) => void) {
     if (value === current) return;
@@ -134,17 +167,19 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-sm text-muted-foreground">
-        {host
-          ? "Server update history and package updater diagnostics. This view does not include account events or host service logs."
+        {desktop ? "Recent connection events for this desktop and the current paired Metis server. History resets when the app restarts or the pairing changes."
+          : services ? "Recent system journal events for the Metis web, worker and gateway services."
+          : host
+          ? "Server update history and package updater diagnostics."
           : "Agent and automation run outcomes, remote device operations, and reports from the web client, API, worker, and other sources attributed to your account."}
         {" "}Showing up to 50 events from the {rangeLabel}.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        {isHostAdmin && (
-          <LogFilter label="Scope" value={view} options={[["account", "My account"], ["host", "Host maintenance"]]}
+        {scopes.length > 1 && (
+          <LogFilter label="Scope" value={view} options={scopes}
             onChange={value => changeFilter(view, value, setView)} />
         )}
-        {!host && (
+        {account && (
           <>
             <LogFilter label="Source" value={source} options={[["", "All sources"], ...Object.entries(sourceLabel)]}
               onChange={value => changeFilter(source, value, setSource)} />
@@ -159,22 +194,32 @@ export function SettingsApplicationLogs({ isHostAdmin = false }: { isHostAdmin?:
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        {host ? "Raw service output and local device logs are not shown." : "Open an event to see its details. Raw messages, stack traces, and local device logs are not shown."}
+        {desktop ? "Only connection status is shown. Nothing is uploaded."
+          : !account ? "Raw service output and device log files are not shown."
+          : "Open an event to see its details. Raw messages and stack traces are not shown."}
       </p>
       {snapshot.state === "loading" ? <p role="status" className="text-sm text-muted-foreground">Loading application logs…</p>
         : snapshot.state === "error" ? <LoadError message="Could not load application logs." onRetry={refresh} />
+        : snapshot.journalUnavailable ? <p role="status" className="text-sm text-muted-foreground">The system journal is not available to this installation.</p>
         : snapshot.logs.length === 0
           ? <p role="status" className="text-sm text-muted-foreground">
-              {host ? "No host maintenance events recorded in the " + rangeLabel + "."
+              {desktop ? "No desktop connection events recorded in the " + rangeLabel + "."
+                : services ? "No Metis service events recorded in the " + rangeLabel + "."
+                : host ? "No host maintenance events recorded in the " + rangeLabel + "."
                 : source || level ? "No account events match these filters in the " + rangeLabel + "."
                 : "No account events recorded in the " + rangeLabel + "."}
             </p>
-          : <ul aria-label={host ? "Recent host maintenance events" : "Recent account events"} className="divide-y divide-border border-y border-border">
-            {snapshot.logs.map((log, index) => "level" in log ? <AccountLogRow key={index} log={log} /> : (
+          : <ul aria-label={desktop ? "Recent desktop connection events" : services ? "Recent Metis service events" : host ? "Recent host maintenance events" : "Recent account events"} className="divide-y divide-border border-y border-border">
+            {snapshot.logs.map((log, index) => "level" in log ? <AccountLogRow key={index} log={log} /> : log.source === "local-desktop" ? (
+              <li key={index} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>{desktopEvents[log.event][0]} · {levelLabel[desktopEvents[log.event][1]]}</span>
+                <LogTime ts={log.ts} />
+              </li>
+            ) : (
               <li key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="capitalize">{log.detail.replaceAll("-", " ")}</span>
-                  <span className="text-muted-foreground"> · {hostLabel[log.source]}{"code" in log && log.code ? " · " + log.code : ""}</span>
+                  <span className="capitalize">{log.source === "service-journal" ? levelLabel[log.detail] : log.detail.replaceAll("-", " ")}</span>
+                  <span className="text-muted-foreground"> · {log.source === "service-journal" ? ({ web: "Metis web", worker: "Metis worker", gateway: "Metis gateway" })[log.service] : hostLabel[log.source]}{"code" in log && log.code ? " · " + log.code : ""}</span>
                 </span>
                 <LogTime ts={log.ts} />
               </li>

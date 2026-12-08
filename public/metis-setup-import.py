@@ -239,11 +239,53 @@ def upload(url, body, code):
         return len(result["chatIds"])
 
 
+def export_mcp_config(source, destination):
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib  # Optional for this conversion on Python 3.10.
+    with source.open("rb") as file:
+        raw = file.read(3_000_001)
+    if len(raw) > 3_000_000:
+        raise ValueError("Selected configuration is too large.")
+    original = tomllib.loads(raw.decode("utf-8")).get("mcp_servers")
+    if not isinstance(original, dict):
+        raise ValueError("No Codex MCP servers found.")
+    servers = {}
+    for name, config in original.items():
+        if not isinstance(config, dict):
+            continue
+        if isinstance(config.get("url"), str):
+            target = urlsplit(config["url"])
+            if target.scheme == "https" and target.hostname and not (target.username or target.password or target.query or target.fragment):
+                servers[name] = {"url": config["url"]}
+        elif isinstance(config.get("command"), str):
+            arguments = config.get("args", [])
+            if isinstance(arguments, list) and all(isinstance(value, str) for value in arguments):
+                servers[name] = {"command": config["command"], "args": arguments}
+    if not servers:
+        raise ValueError("No supported Codex MCP servers found.")
+    data = json.dumps({"mcpServers": servers}, ensure_ascii=False, indent=2).encode("utf-8")
+    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
+        file.write(data + b"\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", required=True, help="HTTPS address from Metis setup")
+    command = parser.add_mutually_exclusive_group(required=True)
+    command.add_argument("--url", help="HTTPS address from Metis setup")
+    command.add_argument("--export-mcp-config", nargs=2, type=Path, metavar=("CODEX_TOML", "NEW_JSON"),
+                         help="Project Codex MCP configuration into a local file for Quick import; no upload")
     parser.add_argument("--cursor-export-dir", type=Path, help="Directory with explicitly exported Cursor CLI stream-json files")
     args = parser.parse_args()
+    if args.export_mcp_config:
+        try:
+            export_mcp_config(*args.export_mcp_config)
+            print("Local JSON created. Review it for secrets before opening Quick import.")
+            return 0
+        except (ImportError, OSError, ValueError, UnicodeError):
+            print("Could not export. Use Python 3.11+, a valid Codex config and a new output file.", file=sys.stderr)
+            return 1
     if not sys.stdin.isatty():
         parser.exit(2, "Run this command in an interactive terminal.\n")
     try:

@@ -102,7 +102,7 @@ test("overview navigation preserves host-admin boundaries and valid parent desti
     }
   }
   assert.deepEqual(settingsOverviewSections("admin", false), []);
-  assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared", "settings-import-transcript"]);
+  assert.deepEqual(settingsOverviewSections("chats", false).map(section => section.id), ["settings-archived", "settings-deleted", "settings-shared", "settings-import-transcript", "settings-quick-import"]);
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-users"));
   assert.ok(settingsOverviewSections("admin", true).some(section => section.id === "settings-server-variables"));
   assert.ok(!settingsOverviewSections("admin", true).some(section => section.id === "settings-maintenance"));

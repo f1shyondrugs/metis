@@ -261,6 +261,7 @@ export function integrationCatalog() {
         env: { type: "object", additionalProperties: { type: "string" } },
         headers: { type: "object", additionalProperties: { type: "string" } },
         enabled: { type: "boolean", default: true },
+        create_only: { type: "boolean", description: "Do not replace an existing registry entry." },
         tags: { type: "array", items: { type: "string" } },
         note: { type: "string" },
       },

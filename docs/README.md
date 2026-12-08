@@ -18,6 +18,7 @@ Canonical docs live here. Root keeps only GitHub/agent entry points: `README.md`
 | [CPU-PARALLELISM.md](./CPU-PARALLELISM.md) | Per-core monitoring, current execution model and measured scaling recommendations |
 | [ICLOUD-CALENDAR-MANAGEMENT.md](./ICLOUD-CALENDAR-MANAGEMENT.md) | iCloud calendar colors, creation and atomic event moves preserving complete iCalendar resources |
 | [MCP-CREDENTIALS.md](./MCP-CREDENTIALS.md) | Protected MCP environment input, encrypted connection settings and session-preserving rollout |
+| [QUICK-IMPORT.md](./QUICK-IMPORT.md) | Review and import local MCP definitions and personal skill packages |
 | [PROTECTED-LOGINS.md](./PROTECTED-LOGINS.md) | Protected credential forms, encrypted browser/console reuse and deployment requirements |
 | [NATIVE-RUNTIME-ISOLATION.md](./NATIVE-RUNTIME-ISOLATION.md) | Native provider isolation and protected file boundaries |
 | [CLAUDE-CODE-CLI.md](./CLAUDE-CODE-CLI.md) | Official Claude Code subscription login with isolated CLI profiles |

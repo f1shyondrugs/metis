@@ -2423,13 +2423,16 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         await loadRegistry();
         const entry=mutateRegistry(REGISTRY_PATH,registry=>{
           const existing = registry.findIndex(s => s.id === args.id && (!s.ownerId || s.ownerId === context.userId));
+          if (args.create_only && registry.some(server => server.id === args.id)) return null;
           const previous = existing >= 0 ? registry[existing] : null;
-          const entry = { ...previous, ...args, ownerId: context.userId };
+          const { create_only, ...serverArgs } = args;
+          const entry = { ...previous, ...serverArgs, ownerId: context.userId };
           // Rebind preserved credentials when a connection target is edited.
           if (entry.env) entry.env = encryptMcpEnv(entry, args.env ?? preservedMcpEnv(previous || entry));
           if (existing >= 0) registry[existing] = entry; else registry.push(entry);
           return entry;
         });
+        if (!entry) return asText({ ok: true, exists: true });
         await loadRegistry(true);
         const {env: _env, headers: _headers, ...safe} = entry;
         return asText({ ok: true, server: {...safe, configured_env_keys:Object.keys(entry.env||{}), configured_header_keys:Object.keys(entry.headers||{})} });

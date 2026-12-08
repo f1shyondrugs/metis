@@ -1,5 +1,6 @@
 "use client";
 import { ChatTranscriptImport } from "@/features/chat/session/chat-transcript-import";
+import { SettingsQuickImport } from "@/features/settings/sections/settings-quick-import";
 import { CustomSelect, SettingsTile } from "@/features/settings/navigation/settings-navigation-controls";
 import { LoadError } from "@/shared/ui/load-error";
 import { SettingsApplicationLogs } from "@/features/settings/sections/settings-application-logs";
@@ -1596,6 +1597,9 @@ export function SettingsPanel({
   {onTranscriptImported && <ChatTranscriptImport onImported={onTranscriptImported} renderTrigger={openImport =>
     <SettingsTile id="settings-import-transcript" title="Import transcript" meta="Review and import a local chat transcript" icon={FileUp} onOpen={openImport} />
   } />}
+  <SettingsQuickImport admin={Boolean(isHostAdmin)} renderTrigger={openImport =>
+    <SettingsTile id="settings-quick-import" title="Quick import" meta="Review and import a skill package or MCP configuration" icon={FileUp} onOpen={openImport} />
+  } />
  </SettingsOverview>
 </TabsContent>
 <TabsContent value="admin" className="mt-0">

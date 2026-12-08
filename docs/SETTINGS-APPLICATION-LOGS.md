@@ -11,12 +11,16 @@ Settings shows at most 50 events per view. Choose the most recent hour, 24 hours
 | Server update history and persisted job fallback | Explicit host-admin-only view. Shows time and update status, not IDs, version labels, error text or installer logs. |
 | Package updater diagnostics | Same host-only view. Shows time, an allowlisted phase and optional allowlisted error code. No tags, platform data, raw diagnostics or installer output. |
 
+Host administrators also have a **Host services** view on native Linux/systemd. It uses the installation's existing service name and its `-worker` and `-mcp` companion units, projects time, component and severity only, and reports when the journal cannot be read. It does not grant journal permissions or expose service messages.
+
+Recent native desktop builds also expose **This desktop**, a local, in-memory history of connection transitions for the current server pairing. It does not read client log files, copy another pairing's events, or upload data. Earlier clients do not expose this scope.
+
 Account and host views are separate. An administrator's account view does not include another account's records. The server checks the host-admin role again for each host request. The existing error ingestion, raw error/tool diagnostics, and update diagnostics APIs remain separate from these projections.
 
 ## Not included
 
 - Web/API/WebSocket, worker/provider, browser tools, Telegram and MCP gateway output that does not reach the scoped stores above.
 - Per-run event payloads and agent trace files, raw automation and integration state, model usage signals, and MCP tool audit or registry change files. These are separate operational records, not additional Settings log sources.
-- Desktop/Electron, updater-on-device and local remote-client log files, and any host journal, service stdout/stderr or debug output.
+- Desktop/Electron, updater-on-device and local remote-client log files, plus raw host journal messages, stdout/stderr and debug output.
 
-Settings does not start collectors, read service journals or device files, or change device permissions.
+Settings does not start collectors, read device files, change device permissions, or grant additional host access.

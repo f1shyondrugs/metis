@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import runpy
@@ -77,6 +78,34 @@ class SetupImportTest(unittest.TestCase):
                             [*events[:-1], {**events[-1], "session_id":"10e11780-df2f-45dc-a1ff-4540af32e9c0"}]]:
                 with self.assertRaises(ValueError):
                     cli["transcript"]("Cursor CLI", self.write(file, invalid), root)
+
+    @unittest.skipUnless(find_spec("tomllib") or find_spec("tomli"), "requires a TOML parser")
+    def test_codex_config_conversion_is_local_and_excludes_auth_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, out = root / "config.toml", root / "mcp.json"
+            source.write_text("""
+secret = "discard-me"
+[mcp_servers.docs]
+url = "https://docs.example.invalid/mcp"
+bearer_token_env_var = "discard-me"
+[mcp_servers.docs.http_headers]
+Authorization = "discard-me"
+[mcp_servers.local]
+command = "node"
+args = ["./mcp.js"]
+[mcp_servers.local.env]
+KEY = "discard-me"
+[mcp_servers.skip]
+url = "https://docs.example.invalid/mcp?token=discard-me"
+""", encoding="utf-8")
+            cli["export_mcp_config"](source, out)
+            self.assertEqual(json.loads(out.read_text()), {"mcpServers": {
+                "docs": {"url": "https://docs.example.invalid/mcp"},
+                "local": {"command": "node", "args": ["./mcp.js"]},
+            }})
+            with self.assertRaises(FileExistsError):
+                cli["export_mcp_config"](source, out)
 
     def test_sender_accepts_only_explicit_https_origin_no_redirect(self):
         self.assertEqual(cli["endpoint"]("https://metis.example.com"), "https://metis.example.com/api/setup/chat-import")

@@ -35,6 +35,7 @@ export const SETTINGS_SECTIONS: Record<string, SettingsSection[]> = {
     { id: "settings-deleted", label: "Recently deleted", keywords: "deleted trash recycle bin restore recover chats gelöscht geloscht papierkorb wiederherstellen" },
     { id: "settings-shared", label: "Shared chats", keywords: "sharing public links teilen freigaben" },
     { id: "settings-import-transcript", label: "Import transcript", keywords: "chat import history codex jsonl verlauf importieren" },
+    { id: "settings-quick-import", label: "Quick import", keywords: "import skills MCP Claude Codex Cursor configuration importieren" },
   ],
   admin: [
     { id: "settings-admin-tool-policy", label: "Security & permissions", keywords: "host tool policy terminal files allow block approval security sicherheit berechtigungen bestätigung" },

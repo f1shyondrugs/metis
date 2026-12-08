@@ -87,6 +87,9 @@ test("Settings logs HTTP and SQLite enforce account isolation, host authorizatio
     assert.equal((await read()).status, 401);
     assert.equal((await read(undefined, "?scope=host")).status, 401);
     assert.equal((await read(memberCookie, "?scope=host")).status, 403);
+    assert.equal((await read(undefined, "?scope=services")).status, 401);
+    assert.equal((await read(memberCookie, "?scope=services")).status, 403);
+    assert.equal((await read(adminCookie, "?scope=services&source=worker")).status, 400);
     assert.equal((await read(adminCookie, "?scope=all")).status, 400);
     const result = await read(memberCookie, "?limit=9999&since=1&userId=" + admin.id);
     assert.equal(result.status, 200);
