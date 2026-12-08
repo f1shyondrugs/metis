@@ -1,1 +1,1 @@
-export function formatBtwContext(notes: readonly string[]): string | undefined;
+export function formatBtwContext(notes: readonly string[], messages?: readonly string[]): string | undefined;

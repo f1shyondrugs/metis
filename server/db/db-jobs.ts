@@ -9,6 +9,7 @@ import { modeById } from "@/shared/contracts/modes";
 import { hasUserInputResponse, userInputProgress, type UserInputProgress } from "@/server/agents/user-input-progress";
 import { providerRateLimit, type ProviderRateLimit } from "@/server/providers/provider-rate-limit";
 import { getProviderLimitResumeEnabled } from "@/server/providers/provider-rate-limit-settings";
+import { takeUnseenInlineAtCompletion } from "@/server/chats/btw-inbox";
 import { providerContinuationPrompt } from "@/server/providers/provider-continuation";
 import { goalCompletionToken, readGoalChecklistCheckpoint } from "@/server/chats/goal-completion";
 import { currentChatTodos } from "@/features/chat/transcript/chat-todos";
@@ -894,6 +895,21 @@ export function commitWithUserInputContinuation(jobId: string, complete: () => v
         const queued = updateJob(job.id, { status: "queued", userInputWriterEnded: undefined, ...(agentId ? { agentId } : {}) },
           { expectedRevision: jobRevision(job) });
         if (!queued) throw new Error("Could not queue the saved user answer.");
+        return "queued" as const;
+      }
+    }
+    // Serialize late /btw acceptance with successful completion. The provider has
+    // already returned; retire this writer naturally before resuming the same job.
+    if (!job.incognito && !job.parentJobId && !job.automationId && !job.projectHandoffId &&
+        (!job.agentRuntimeDeadlineAt || Date.parse(job.agentRuntimeDeadlineAt) > Date.now()) &&
+        hasActiveWorkerLease(getDatabase(), job.id, iso())) {
+      const pending = takeUnseenInlineAtCompletion(job.id,job.chatId,job.userId);
+      if (pending) {
+        appendRunEvent(job.id,job.chatId,job.userId,"status",{status:"resuming",message:"Answering your message in this chat."});
+        if (!updateJob(job.id,{status:"switching",resumePrompt:providerContinuationPrompt(job,pending),
+          resumeRequestedAt:iso(),...(agentId ? {agentId} : {})},{expectedRevision:jobRevision(job)})) {
+          throw new Error("Could not continue with the saved chat message.");
+        }
         return "queued" as const;
       }
     }

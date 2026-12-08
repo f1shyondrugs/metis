@@ -445,7 +445,10 @@ export function modelMessages(
   onCompaction?: (event: CompactionEvent) => void,
   reservedTokens = 0,
 ): ModelMessage[] {
-  const messages = chatToModelMessages(chat);
+  // This run receives its own /btw entries at prepareStep, not a second time
+  // from a freshly loaded transcript. Other runs keep their normal chat history.
+  const messages = chatToModelMessages({ ...chat, messages:chat.messages.filter(m =>
+    m.role !== "user" || !m.id.startsWith("btw:" + job.id + ":")) });
   if (!messages.some((message) => message.role === "user") && job.message?.trim()) {
     messages.push({ role: "user", content: job.message.trim() });
   }

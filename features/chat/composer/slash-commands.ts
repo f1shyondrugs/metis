@@ -7,7 +7,7 @@ export const BUILT_IN_SLASH_COMMANDS: ReadonlyArray<{
 }> = [
   { id: "model", label: "/model", description: "Choose a model" },
   { id: "goal", label: "/goal", description: "Open the chat goal editor; /goal reset clears it" },
-  { id: "btw", label: "/btw", description: "Ask a side question or use /btw --context to add context to the current run" },
+  { id: "btw", label: "/btw", description: "Ask or add context in this chat without stopping the current run" },
 ];
 
 export const SLASH_SCOPES = ["model", "model-options", "mode", "access", "workspace", "chat"] as const;

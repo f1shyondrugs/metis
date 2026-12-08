@@ -42,11 +42,11 @@ do not receive synthetic review prompts.
 `reconcileSubagentParent` appends the lifecycle-review message with
 `appendMessageInTransaction` inside the enqueue transaction. `transaction()`
 nests with SAVEPOINT so a nested writer cannot fatal-exit the worker.
-## Side questions and run context
+## Inline messages during a run
 
-- In an active private chat, `/btw <question>` queues a separate **Ask** chat using a bounded text snapshot. It uses a normal worker slot; the original job, its queue and cancellation state do not change.
-- `/btw --context <note>` attaches a text-only note to the **exact active job**. AI SDK runs read it when preparing a model step; native runs receive it with the next completed Metis tool call. Neither path cancels or starts a provider turn. Queued means accepted, not read: if the run has no next supported boundary, the note is not delivered or carried to another run.
-- Project, shared, archived and incognito sources are outside this private-chat flow. Context notes are bounded per run, are not transcript messages and are removed from the inbox at terminal status. They may become part of the current provider's model context or native tool output.
+- Send `/btw <message>` once to add a user message to the current chat without creating another chat, enqueueing a separate job or cancelling the provider. The composer also accepts the older `/btw --context <note>` spelling.
+- AI SDK adapters offer the message at the next model step; native sessions use their next completed Metis tool call. If no such boundary occurs before successful completion, the completion transaction schedules a continuation of **the same job**, after the old writer exits. A stop, error, expired deadline or access change is not permission to restart.
+- The API binds the message to a specific active run, persists it by stable ID and returns the same receipt on a retry. Only the owning account in an ordinary private chat (including a non-shared project) can submit. The transcript survives restart; the transient inbox is bounded to six entries of 2,000 characters and is cleared on terminal status. Old API clients sending context-only notes keep their original ephemeral semantics.
 
 ## Model switches, provider waits and error retries
 

@@ -93,6 +93,36 @@ test("run context reaches its own native tool/model boundary without altering th
   assert.equal((await send(payload)).status,409);
   const following = jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:"Future turn"});
   assert.notEqual(following.id,lease.id);
+  t.after(() => { jobs.cancelAgentJob(following.id,owner.id); });
   assert.equal((await send(payload)).status,409);
   assert.equal(db.getDatabase().prepare("SELECT COUNT(*) AS count FROM run_context_notes").get()?.count,0);
+});
+
+test("an inline question seen at a real delivery boundary is not scheduled again at completion",async t=>{
+  const [auth,chats,db,jobs,api,internal,inbox]=await setup;
+  const owner=auth.createUser("btw-inline-boundary","synthetic-password"), token=auth.createUserSession(owner.id).token;
+  for (const kind of ["sdk","native"] as const) {
+    const chat=chats.createChat("Inline "+kind,undefined,owner.id);
+    const queued=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:"Original task"});
+    const lease=jobs.claimNextJob({workerId:"btw-"+kind})!;
+    assert.equal(queued.id,lease.id);
+    const question="How many samples for "+kind+"?";
+    const r=await api.POST(new Request("http://localhost/api/chats/"+chat.id+"/side-question",{method:"POST",
+      headers:{cookie:"ai_chat_auth="+token,origin:"http://localhost","content-type":"application/json"},
+      body:JSON.stringify({jobId:lease.id,requestId:randomUUID(),question})}),{params:Promise.resolve({id:chat.id})});
+    assert.equal(r.status,202);
+    if (kind==="sdk") {
+      Object.assign(process.env,{AI_CHAT_JOB_ID:lease.id,AI_CHAT_WORKER_ID:lease.leaseOwner,AI_CHAT_JOB_LEASE_TOKEN:lease.leaseToken});
+      try {assert.ok(inbox.readWorkerBtwContext(lease.id,chat.id,owner.id)?.includes(question));}
+      finally {for(const k of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[k];}
+    } else {
+      const offer=()=>internal.POST(new Request("http://localhost/api/internal/run-context",{method:"POST",headers:{
+        Authorization:"Bearer "+process.env.MCP_BEARER_TOKEN,"x-ai-chat-id":chat.id,"x-ai-chat-user-id":owner.id,
+        "x-ai-chat-job-id":lease.id,"x-ai-chat-worker-id":lease.leaseOwner!,"x-ai-chat-lease-token":lease.leaseToken!}}));
+      assert.ok((await (await offer()).json()).context.includes(question));
+      assert.equal((await (await offer()).json()).context,undefined);
+    }
+    assert.equal(jobs.commitWithUserInputContinuation(lease.id,()=>{jobs.updateJob(lease.id,{status:"completed"});}),"completed");
+    assert.equal(db.getDatabase().prepare("SELECT COUNT(*) AS n FROM run_context_notes WHERE job_id=?").get(lease.id)?.n,0);
+  }
 });

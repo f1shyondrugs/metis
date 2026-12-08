@@ -3,6 +3,7 @@ import { createMessageDerivationCache } from "@/features/chat/transcript/message
 import { stripTranscriptDump } from "@/shared/contracts/agent-transcript";
 import { isLegacyCodexNoiseTool } from "@/features/chat/transcript/chat-message-parts";
 import { reconcileChatMessageWindow } from "@/features/chat/session/chat-message-window";
+import { orderInlineBtw } from "./inline-btw-order";
 import { mergeChatMessages } from "@/shared/contracts/tool-call-display";
 
 export function flatFromParts(parts: MsgPart[]): {
@@ -85,7 +86,7 @@ export function mapApiMessages(
   const latestAssistantId = runStatus === "error"
     ? [...messages].reverse().find((message) => message.role === "assistant")?.id
     : undefined;
-  return messages.map((m) => {
+  return orderInlineBtw(messages).map((m) => {
     const legacyError = !m.errorMessage &&
       m.role === "assistant" &&
       (m.id === latestAssistantId || /^⚠\s*/.test(m.content))
@@ -98,6 +99,7 @@ export function mapApiMessages(
       role: m.role,
       programEvent: m.programEvent,
       questionAnswer: m.questionAnswer,
+      btwReplyId: m.btwReplyId,
       importedTextEncoding: m.importedTextEncoding,
       contextTokenEstimate: m.contextTokenEstimate,
       eventsUrl: m.eventsUrl, eventOffset: m.eventOffset, historyPosition: m.historyPosition, contentUrl: m.contentUrl,
@@ -154,7 +156,7 @@ export function normalizeSuggestions(value: unknown): Suggestion[] {
 }
 
 export function mergeMessages(current: Msg[], incoming: Msg[], streamedAssistantId?: string): Msg[] {
-  return mergeChatMessages(current, incoming, streamedAssistantId);
+  return orderInlineBtw(mergeChatMessages(current, incoming, streamedAssistantId));
 }
 
 export function prependMessages(current: Msg[], incoming: Msg[]): Msg[] {

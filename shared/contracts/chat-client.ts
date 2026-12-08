@@ -69,6 +69,7 @@ export type Suggestion = { label: string; prompt: string };
 export type MsgAttachment = ChatAttachment;
 
 export type Msg = {
+  btwReplyId?: string;
   importedTextEncoding?: Chat["messages"][number]["importedTextEncoding"];
   authorId?: string;
   authorName?: string;
@@ -157,6 +158,7 @@ export type ChatIndexEntry = {
 
 export type Chat = ChatIndexEntry & {
   messages: Array<{
+    btwReplyId?: string;
     importedTextEncoding?: typeof IMPORTED_CHAT_TEXT_ENCODING;
     authorId?: string;
     authorName?: string;

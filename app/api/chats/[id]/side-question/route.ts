@@ -1,6 +1,6 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { requestOriginAllowed } from "@/server/auth/request-network";
-import { startSideQuestion } from "@/server/chats/chat-side-question";
+import { insertInlineBtw } from "@/server/chats/chat-side-question";
 import { queueRunContext } from "@/server/chats/run-context";
 
 export const runtime = "nodejs";
@@ -27,21 +27,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (status === "limit") return Response.json({ error: "This run already has the maximum of six context notes." }, { status: 429 });
     return Response.json({ error: "Enter a valid context note (maximum 2,000 characters)." }, { status: 400 });
   }
-  if (typeof input?.question !== "string" || typeof input.requestId !== "string") {
-    return Response.json({ error: "A side question and request ID are required" }, { status: 400 });
+  if (typeof input?.question !== "string" || typeof input.jobId !== "string" || typeof input.requestId !== "string") {
+    return Response.json({ error: "Run, message and request ID are required. Refresh an older client before retrying." }, { status: 400 });
   }
-  try {
-    const result = startSideQuestion((await params).id, userId, input.requestId, input.question);
-    switch (result.status) {
-      case "ok": return Response.json({ chatId: result.chatId, jobId: result.jobId }, { status: 202 });
-      case "invalid": return Response.json({ error: "Enter a valid side question (maximum 2,000 characters)." }, { status: 400 });
-      case "not_found": return Response.json({ error: "Side questions require a private, non-incognito chat you own." }, { status: 404 });
-      case "not_running": return Response.json({ error: "Start a run in this chat before asking a side question." }, { status: 409 });
-      case "model_unavailable": return Response.json({ error: "The active model is not available for a side question." }, { status: 409 });
-      case "snapshot_unavailable": return Response.json({ error: "Chat history is not ready. Try the side question again shortly." }, { status: 503 });
-      case "conflict": return Response.json({ error: "This side-question request conflicts with an earlier one." }, { status: 409 });
-    }
-  } catch {
-    return Response.json({ error: "Could not create the side question." }, { status: 500 });
+  const chatId = (await params).id;
+  const result = insertInlineBtw(chatId,userId,input.jobId,input.requestId,input.question);
+  switch (result.status) {
+    case "accepted": return Response.json({status:result.status, chatId, jobId:input.jobId, message:result.message}, {status:202,headers:{"Cache-Control":"no-store"}});
+    case "invalid": return Response.json({error:"Enter a message of up to 2,000 characters."},{status:400});
+    case "not_found": return Response.json({error:"Use /btw in a private, non-incognito chat you own."},{status:404});
+    case "not_running": return Response.json({error:"That run is no longer active. Your draft was not sent."},{status:409});
+    case "conflict": return Response.json({error:"This request ID was already used for a different message."},{status:409});
+    case "limit": return Response.json({error:"This run already has six interjections."},{status:429});
   }
 }

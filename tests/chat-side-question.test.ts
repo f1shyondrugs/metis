@@ -10,44 +10,39 @@ Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH
 const fixtures = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"), import("../server/db/db-jobs"), import("../server/providers/model-access"), import("../app/api/chats/[id]/side-question/route")]);
 after(async () => { (await fixtures)[2].getDatabase().close(); rmSync(root, { recursive:true, force:true }); });
 const proxyModelId = "side-question-fixture";
-function request(token: string | undefined, requestId: string, question: string, headers: Record<string,string> = {}) {
+function request(token: string | undefined, requestId: string, question: string, headers: Record<string,string> = {}, jobId="test-job") {
   return new Request("http://localhost/api/chats/fixture/side-question", {
     method:"POST",headers:{"Content-Type":"application/json",...(token?{cookie:"ai_chat_auth="+token}:{}),...headers},
-    body:JSON.stringify({requestId,question}),
+    body:JSON.stringify({requestId,question,jobId}),
   });
 }
 
-test("side question uses the active model and snapshots a bounded transcript without altering the parent job or draft", async () => {
-  const [auth,store,,jobs,access,route] = await fixtures;
-  const owner = auth.createUser("side-owner", "fixture-password");
-  const token = auth.authenticateUser("side-owner", "fixture-password")!.token;
-  access.ensureAllModelAccess(owner.id);
-  const source = store.createChat("Parent",undefined,owner.id,{id:proxyModelId});
-  store.saveChat({...source,sessionState:{input:"Keep this draft",goal:"Keep the original goal"},runStatus:"running",messages:[
-    {id:"m1",role:"assistant",content:"Snapshot context",createdAt:source.createdAt},
-    {id:"m2",role:"system",content:"Do not copy unshown instructions",createdAt:source.createdAt},
-  ]});
-  const parentJob = jobs.enqueueJob({chatId:source.id,userId:owner.id,message:"Actual parent run",modelId:proxyModelId});
-  const before = store.getChat(source.id, owner.id);
-  const api = (id:string,question:string) => route.POST(request(token,id,question),{params:Promise.resolve({id:source.id})});
-  const requestId = randomUUID();
-  const accepted = await api(requestId,"What does the context mean?");
-  const side = await accepted.json();
-  assert.equal(accepted.status,202, JSON.stringify(side));
-  assert.notEqual(side.chatId,source.id);
-  const sideChat = store.getChat(side.chatId, owner.id)!;
-  assert.equal(sideChat.runtimeMode,"approval-required");
-  assert.equal(sideChat.sessionState?.modeId,"ask");
-  assert.equal(sideChat.sessionState?.goal,undefined);
-  assert.deepEqual(sideChat.messages.map(x=>x.content), ["Snapshot context","What does the context mean?"]);
-  assert.equal(jobs.getJob(side.jobId)?.modeId,"ask");
-  assert.equal(jobs.getJob(side.jobId)?.modelId,proxyModelId);
-  assert.equal(jobs.getJob(side.jobId)?.parentJobId,undefined);
-  assert.equal(jobs.getActiveParentJob(source.id)?.id,parentJob.id);
-  assert.deepEqual(store.getChat(source.id,owner.id),before);
-  assert.deepEqual(await (await api(requestId,"What does the context mean?")).json(),side);
-  assert.equal((await api(requestId,"Different input")).status,409);
-  assert.equal(store.listChatsForUser(owner.id).length,2);
+test("inline /btw is one transcript message; no new chat, job, mode or queue change", async () => {
+  const [auth,store,sqlite,jobs,,route] = await fixtures;
+  const owner=auth.createUser("inline-owner","fixture-password"), token=auth.createUserSession(owner.id).token;
+  const source=store.createChat("Main task",undefined,owner.id,{id:proxyModelId});
+  store.updateChat(source.id,{sessionState:{input:"Preserved draft",goal:"Original goal"}},owner.id);
+  const initial=jobs.enqueueJob({chatId:source.id,userId:owner.id,message:"Original task",modeId:"agent"});
+  const lease=jobs.claimNextJob({workerId:"owner-worker"})!;
+  assert.equal(lease.id,initial.id);
+  jobs.appendRunEvent(lease.id,source.id,owner.id,"assistantId",{messageId:"working-reply"});
+  const before=jobs.getJob(lease.id), key=randomUUID();
+  const post=(id:string,text:string,job=lease.id)=>route.POST(request(token,id,text,{},job),{params:Promise.resolve({id:source.id})});
+  const response=await post(key,"Which version?");
+  const receipt=await response.json();
+  assert.equal(response.status,202,JSON.stringify(receipt)); assert.equal(receipt.chatId,source.id); assert.equal(receipt.jobId,lease.id);
+  assert.equal(receipt.message.btwReplyId,"working-reply"); assert.equal(receipt.message.content,"/btw Which version?");
+  assert.deepEqual(await (await post(key,"Which version?")).json(),receipt);
+  assert.equal((await post(key,"Changed")).status,409);
+  assert.equal((await post(randomUUID(),"Too late","different-run")).status,409);
+  const main=store.getChat(source.id,owner.id)!;
+  assert.equal(main.messages.filter(m=>m.id===receipt.message.id).length,1); assert.equal(main.queuedMessages?.length??0,0);
+  assert.equal(main.sessionState?.input,"Preserved draft"); assert.equal(main.sessionState?.goal,"Original goal");
+  assert.equal(store.listChatsForUser(owner.id).length,1); assert.deepEqual(jobs.getJob(lease.id),before);
+  jobs.cancelAgentJob(lease.id,owner.id);
+  assert.deepEqual(await (await post(key,"Which version?")).json(),receipt);
+  assert.equal(sqlite.getDatabase().prepare("SELECT COUNT(*) AS n FROM jobs WHERE chat_id=?").get(source.id)?.n,1);
+  assert.equal((await post(randomUUID(),"Cancelled")).status,409);
 });
 
 test("side question refuses cross-site, foreign, incognito and inactive chats without copying", async () => {
@@ -65,4 +60,54 @@ test("side question refuses cross-site, foreign, incognito and inactive chats wi
   assert.equal((await call(parent.id,token("side-a"))).status,409);
   assert.equal(store.listChatsForUser(a.id).length,1);
   assert.equal(store.listChatsForUser(b.id).length,0);
+});
+
+test("late /btw resumes the same job after a natural finish and gets a reply with no manual resend",async t=>{
+  const [auth,store,sqlite,jobs,access,route]=await fixtures;
+  const [providers,adapter,runner]=await Promise.all([import("../server/providers/provider-connections"),import("../server/providers/adapters/ai-sdk"),import("../server/providers/runner")]);
+  const owner=auth.createUser("late-inline-owner","fixture-password"); access.ensureAllModelAccess(owner.id);
+  const connection=providers.upsertProviderConnection(owner.id,{providerKey:"ollama",slug:"btw",label:"Fixture",authType:"local",baseUrl:"http://127.0.0.1:1"})!;
+  providers.saveProviderModels(connection.id,[{id:"fixture",displayName:"Fixture"}]);
+  const modelId="ollama:"+connection.id+":fixture";
+  const project=(await import("../server/projects/projects")).createProject({ownerId:owner.id,name:"Private fixture"});
+  const chat=store.createChat("Main",undefined,owner.id,{id:modelId},{projectId:project.id});
+  const input="Report the test result.", question="How many checks passed?",key=randomUUID();
+  store.appendMessage(chat.id,{id:"task",role:"user",content:input},owner.id);
+  const job=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:input,messageId:"task",modelId});
+  const token=auth.createUserSession(owner.id).token;
+  const post=()=>route.POST(request(token,key,question,{},job.id),{params:Promise.resolve({id:chat.id})});
+  let calls=0;
+  t.mock.method(adapter.aiSdkAdapter,"runTurn",async(ctx:import("../server/providers/adapters/provider-support").ProviderContext)=>{
+    assert.equal(ctx.job.id,job.id);assert.equal(ctx.job.chatId,chat.id);
+    if (++calls===1) {
+      ctx.onText("The build passed.");
+      assert.equal((await post()).status,202);
+      assert.equal(jobs.getJob(job.id)?.status,"running");
+    } else {
+      assert.match(ctx.job.resumePrompt??"",/How many checks passed/);
+      ctx.onText("Three checks passed.");
+    }
+    return {};
+  });
+  const first=jobs.claimNextJob({workerId:"btw-late-one"})!;
+  await runner.runAlternativeProviderJob(first,store.getChat(chat.id,owner.id)!);
+  assert.equal(jobs.getJob(job.id)?.status,"switching");
+  jobs.requeueSwitchingJob(job.id);
+  const next=jobs.claimNextJob({workerId:"btw-late-two"})!;
+  assert.equal(next.id,first.id);
+  await runner.runAlternativeProviderJob(next,store.getChat(chat.id,owner.id)!);
+  assert.equal(jobs.getJob(job.id)?.status,"completed"); assert.equal(calls,2);
+  const transcript=store.getChat(chat.id,owner.id)!.messages;
+  assert.equal(transcript.filter(m=>m.role==="user").length,2);
+  assert.equal(transcript.at(-1)?.content,"Three checks passed.");
+  assert.equal(store.listChatsForUser(owner.id).length,1);
+  assert.equal(sqlite.getDatabase().prepare("SELECT COUNT(*) AS n FROM jobs WHERE chat_id=?").get(chat.id)?.n,1);
+  assert.equal((await post()).status,202,"lost acknowledgment is recoverable after completion");
+});
+
+test("inline timeline keeps multiple interjections before their specific reply, not unrelated replies",async()=>{
+  const {orderInlineBtw}=await import("../features/chat/transcript/inline-btw-order");
+  const m=(id:string,role:string,btwReplyId?:string)=>({id,role,btwReplyId});
+  const ordered=orderInlineBtw([m("one","assistant"),m("working","assistant"),m("q1","user","working"),m("q2","user","working"),m("late","assistant")]);
+  assert.deepEqual(ordered.map(x=>x.id),["one","q1","q2","working","late"]);assert.deepEqual(orderInlineBtw(ordered),ordered);
 });
