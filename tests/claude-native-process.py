@@ -138,6 +138,8 @@ class Process(unittest.TestCase):
                 bridge.stdin.flush()
                 self.assertTrue(select.select([bridge.stdout],[],[],5)[0])
                 self.assertEqual(bridge.stdout.read(1),b'!')
+                if callable(hold):
+                    hold()
                 bridge.terminate()
             output,err = bridge.communicate(data,timeout=35)
             self.assertEqual(broker.communicate(timeout=5)[1],b'')
@@ -147,8 +149,8 @@ class Process(unittest.TestCase):
                 p.kill()
                 p.wait()
 
-    def args(self):
-        claims = {'userId':'alice','exp':time.time()*1000+60000,'v':1,'trustedInternal':True}
+    def args(self, chat='qa-chat'):
+        claims = {'chatId':chat,'userId':'alice','exp':time.time()*1000+60000,'v':1,'trustedInternal':True}
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip('=')
         g = {'type':'http','url':'http://127.0.0.1:8787/mcp','headers':
              {'Authorization':'Bearer metis-v1.'+payload+'.'+'A'*43}}
@@ -223,6 +225,18 @@ class Process(unittest.TestCase):
             self.assertEqual(self.invoke('run',self.args()),(17,b'',b'err'))
             after = marker.stat()
             self.assertEqual((before.st_ino,before.st_mtime_ns),(after.st_ino,after.st_mtime_ns))
+
+    def test_distinct_chats_can_overlap_and_status_still_works(self):
+        def overlap():
+            self.assertEqual(self.invoke('status')[0],0)
+            self.assertEqual(self.invoke('run',self.args('second'), data=b'second')[0],17)
+            self.assertEqual(self.invoke('run',self.args('first'), data=b'same')[0],125)
+            self.assertEqual(self.invoke('login', data=b'replace\\n')[0],125)
+        self.invoke('run',self.args('first'),hold=overlap)
+        key = hashlib.sha256(json.dumps(['alice','one']).encode()).hexdigest()
+        dirs = list((self.state/key).glob('chat-*/projects'))
+        self.assertGreaterEqual(len(dirs),2)
+        self.assertNotEqual(dirs[0].stat().st_ino, dirs[1].stat().st_ino)
 
     def test_cancel(self):
         self.invoke('run',self.args(),hold=True)

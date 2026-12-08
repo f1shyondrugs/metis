@@ -100,7 +100,8 @@ def gateway(raw, owner):
     # Only the gateway holds the HMAC key. Never send this envelope elsewhere.
     require(claims['userId'] == owner and claims['trustedInternal'] is True
             and claims['v'] == 1 and claims['exp'] > time.time() * 1000)
-    return json.dumps(obj).encode()
+    require(type(claims.get('chatId')) is str and re.fullmatch(ID, claims['chatId']))
+    return json.dumps(obj).encode(), claims['chatId']
 
 
 def sdk(args, owner):
@@ -129,7 +130,7 @@ def sdk(args, owner):
         if flag in fixed:
             require(val == fixed[flag])
         elif flag == '--mcp-config':
-            config = gateway(val, owner)
+            config, chat = gateway(val, owner)
             val = '/config/mcp.json'
         elif flag == '--model':
             require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,191}', val))
@@ -146,7 +147,7 @@ def sdk(args, owner):
                         '--output-format','--input-format'} <= seen)
     if '--print' not in seen:
         out.append('--print')
-    return out + ['--settings', '{"disableAllHooks":true}', '--disable-slash-commands'], config
+    return out + ['--settings', '{"disableAllHooks":true}', '--disable-slash-commands'], config, chat
 
 
 def private(path):
@@ -162,11 +163,15 @@ def trusted(path):
 
 
 def scan(path):
-    # Exclusive per-profile lock; no sandbox of this profile is alive during scan.
+    # Inspect metadata only. The official CLI may atomically rotate its own
+    # state while a different chat holds a shared connection lease.
     total = count = 0
     for root, dirs, files in os.walk(path, onerror=lambda e: raise_error(e)):
         for name in dirs + files:
-            s = (Path(root)/name).lstat()
+            try:
+                s = (Path(root)/name).lstat()
+            except FileNotFoundError:
+                continue
             require(s.st_uid == os.getuid() and not s.st_mode & 0o022 and (stat.S_ISDIR(s.st_mode) or
                     (stat.S_ISREG(s.st_mode) and s.st_nlink == 1)))
             count += 1
@@ -175,17 +180,18 @@ def scan(path):
 
 
 def raise_error(e):
-    raise e
+    if not isinstance(e, FileNotFoundError):
+        raise e
 
 
 @contextlib.contextmanager
-def profile(meta):
+def profile(meta, chat=None):
     root = Path(os.environ['STATE_DIRECTORY'])
     require(root.is_absolute() and root.resolve() == root)
     private(root)
     if meta['op'] == 'health':
         with tempfile.TemporaryDirectory(dir=root) as scratch:
-            yield Path(scratch)
+            yield Path(scratch), None
         return
     key = hashlib.sha256(json.dumps([meta['owner'], meta['connection']]).encode()).hexdigest()
     base = root/key
@@ -193,13 +199,30 @@ def profile(meta):
     private(base)
     fd = os.open(base, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        # Keep the lock itself outside the CLI's mount.
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Do not replace credentials during a turn. Ordinary status / SDK calls
+        # share the CLI-owned account state; distinct chats never share transcripts.
+        lease = fcntl.LOCK_EX if meta['op'] == 'login' else fcntl.LOCK_SH
+        fcntl.flock(fd, lease | fcntl.LOCK_NB)
         current = base/'saved'
         current.mkdir(mode=0o700, exist_ok=True)
         private(current)
         scan(current)
-        yield current
+        if chat is None:
+            yield current, None
+        else:
+            lane = base/('chat-' + hashlib.sha256(chat.encode()).hexdigest())
+            lane.mkdir(mode=0o700, exist_ok=True)
+            private(lane)
+            lane_fd = os.open(lane, os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                fcntl.flock(lane_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                projects = lane/'projects'
+                projects.mkdir(mode=0o700, exist_ok=True)
+                private(projects)
+                scan(projects)
+                yield current, projects
+            finally:
+                os.close(lane_fd)
     finally:
         os.close(fd)
 
@@ -231,7 +254,7 @@ def client_network_filter():
     return fd
 
 
-def sandbox(work, config, stack, op):
+def sandbox(work, projects, config, stack, op):
     cli = Path(__file__).absolute().with_name('claude')
     trusted(cli)
     argv = ['/usr/bin/bwrap','--unshare-all','--unshare-user','--share-net',
@@ -246,6 +269,8 @@ def sandbox(work, config, stack, op):
                        'LANG':'C.UTF-8','TERM':'xterm','DISABLE_AUTOUPDATER':'1',
                        'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1'}.items():
         argv.extend(['--setenv',key,value])
+    if projects is not None:
+        argv.extend(['--bind',str(projects),'/profile/projects'])
     fds = []
     # Only the immutable auth subcommand (no caller arguments) may listen
     # for its official loopback OAuth callback.
@@ -312,14 +337,14 @@ def serve(sock):
         select.select([sock],[],[])
         os.kill(os.getpid(), signal.SIGTERM)
     threading.Thread(target=watch,daemon=True).start()
-    config = None
+    config, chat = None, None
     if op == 'run':
-        args, config = sdk(meta['args'],meta['owner'])
+        args, config, chat = sdk(meta['args'],meta['owner'])
     else:
         args = {'health':['--version'],'status':['--safe-mode','--setting-sources','','auth','status'],
                 'login':['--safe-mode','--setting-sources','','auth','login','--claudeai']}[op]
-    with profile(meta) as work, contextlib.ExitStack() as stack:
-        argv, fds = sandbox(work,config,stack,op)
+    with profile(meta, chat) as (work, projects), contextlib.ExitStack() as stack:
+        argv, fds = sandbox(work,projects,config,stack,op)
         stdio = [inp,out,err]
         if op in ('health','status'):
             stdio = [subprocess.DEVNULL,subprocess.PIPE,subprocess.DEVNULL]
