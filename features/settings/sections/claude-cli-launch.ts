@@ -93,9 +93,19 @@ export async function launchClaudeCli(
     };
     const mode = await read("GET");
     if (mode.available === false) return { kind: "error", message: enrollmentReason(mode.reason) };
-    const url = portalUrl((mode.managed === true ? await read("POST") : mode).url);
+    let url: string;
+    if (mode.prepared === true) {
+      // Only a fixed Metis-owned page may open on the app origin. No server-supplied path.
+      const origin = new URL(appOrigin);
+      if (origin.protocol !== "https:" && !(origin.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(origin.hostname))) throw new Error();
+      const { ticket } = await read("POST");
+      if (typeof ticket !== "string" || !/^[0-9a-f]{64}$/.test(ticket)) throw new Error();
+      url = new URL(`/api/providers/${encodeURIComponent(id)}/claude-terminal#${ticket}`, origin.origin).href;
+    } else {
+      url = portalUrl((mode.managed === true ? await read("POST") : mode).url);
+      if (new URL(url).origin === appOrigin) throw new Error();
+    }
     signal.throwIfAborted();
-    if (new URL(url).origin === appOrigin) throw new Error();
     if (tab && !tab.closed) {
       try {
         tab.location.replace(url);

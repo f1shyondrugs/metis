@@ -3,6 +3,8 @@ import { requestOriginAllowed } from "@/server/auth/request-network";
 import { claudeEnrollment } from "@/server/providers/claude-code/enrollment-preflight";
 import { claudeCliProfile, isClaudeCliConnection } from "@/server/providers/claude-code/cli-login";
 import { startManagedClaudeCliSignIn } from "@/server/providers/claude-code/cli-browser-enrollment";
+import { claudeTerminals } from "@/server/providers/claude-code/terminal-sessions";
+import { privateTerminalOrigin } from "@/server/providers/claude-code/terminal-request";
 import { withNativeRuntime } from "@/server/providers/native-sandbox";
 import { getProviderConnection } from "@/server/providers/provider-connections";
 
@@ -29,7 +31,7 @@ export async function GET(req: Request, context: Context) {
   if (result.error) return result.error;
   const enrollment = await claudeEnrollment(req, result.id);
   if (!enrollment.available) return Response.json(enrollment, { headers });
-  return Response.json("managed" in enrollment ? { managed: true } : { url: enrollment.url }, { headers });
+  return Response.json("prepared" in enrollment ? { prepared: true } : "managed" in enrollment ? { managed: true } : { url: enrollment.url }, { headers });
 }
 
 export async function POST(req: Request, context: Context) {
@@ -40,6 +42,12 @@ export async function POST(req: Request, context: Context) {
   if (result.error) return result.error;
   const enrollment = await claudeEnrollment(req, result.id);
   if (!enrollment.available) return Response.json({ ...enrollment, error: enrollment.reason }, { headers, status: 503 });
+  if ("prepared" in enrollment) {
+    if (!privateTerminalOrigin(req)) return Response.json({ error: "Private sign-in requires HTTPS or localhost." }, { headers, status: 403 });
+    const ticket = claudeTerminals.issue(result.ownerId, result.id);
+    if (!ticket) return Response.json({ error: "A private sign-in is already open. Close it or retry in a minute." }, { headers, status: 409 });
+    return Response.json({ ticket }, { headers, status: 201 });
+  }
   if (!("managed" in enrollment)) {
     return Response.json({ error: "Use the configured external sign-in link instead." }, { headers, status: 503 });
   }
