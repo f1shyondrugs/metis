@@ -43,7 +43,7 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
         'esac; done',
         'echo unexpected-curl >>"$TEST_TRACE"; exit 1',
       ].join("\n"));
-      for (const command of ["git", "pnpm", "npm", "brew", "sudo"]) {
+      for (const command of ["git", "pnpm", "npm", "brew", "sudo", "apt-get", "dnf", "yum", "pacman"]) {
         put(path.join(bin, command), '#!/bin/sh\necho forbidden-tool >>"$TEST_TRACE"\nexit 99\n');
       }
       put(path.join(bin, "systemctl"), [
@@ -56,7 +56,14 @@ for (const mode of ["missing", "corrupt", "verified", "existing", "migration", "
       ].join("\n"));
       put(path.join(bin, "launchctl"), '#!/bin/sh\n[ "$1" = print ] && exit 1\necho forbidden-service >>"$TEST_TRACE"\nexit 99\n');
       // Fixtures abort at or before bootstrap; no service can be registered.
-      const script = path.join(root, process.platform === "darwin" ? "install/macos.sh" : "install/linux.sh");
+      let script = path.join(root, process.platform === "darwin" ? "install/macos.sh" : "install/linux.sh");
+      if (process.platform === "linux") {
+        // Transport tests supply an already provisioned binary. Never install host packages.
+        put(path.join(bin, "bwrap"), "#!/bin/sh\nexit 0\n");
+        const fixtureScript = path.join(tmp, "linux.sh");
+        put(fixtureScript, fs.readFileSync(script, "utf8").replaceAll("/usr/bin/bwrap", '"$HOME/bin/bwrap"'));
+        script = fixtureScript;
+      }
       const args = hasService ? [] : ["--non-interactive", "--install-dir", dest, "--service-name", "metis-native-install-fixture",
         "--version", tag, "--port", "49631", "--mcp-port", "49632", "--deny-root-agents"];
       if (mode === "migration-conflict") args.push("--install-dir", path.join(tmp, "different"));

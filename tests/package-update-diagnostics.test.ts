@@ -9,4 +9,7 @@ test("package diagnostics export only allowlisted metadata",()=>{
   assert.equal(report.events.length,1);assert.equal(report.events[0].code,"DISK_FULL");
   assert.ok(!JSON.stringify(report).includes("PRIVATE"));
   assert.ok(!JSON.stringify(report).includes("private.test"));
+  const time="2026-11-17T12:00:00.000Z";
+  const events=[{time,phase:"ensure-bubblewrap"},{time,phase:"failed",code:"BUBBLEWRAP_PREFLIGHT_FAILED"}];
+  assert.deepEqual(sanitizePackageDiagnostics({events}).events, events);
 });

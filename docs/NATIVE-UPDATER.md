@@ -26,6 +26,21 @@ The migration verifies the package and all three existing services before stoppi
 
 After success, use **Settings → Updates** for subsequent stable releases; no local build or reinstallation is needed.
 
+## Bubblewrap on native Linux servers
+
+The Linux server installer installs the distribution's `bubblewrap` package if
+`/usr/bin/bwrap` is missing. This applies to stable installations, supported
+V1 migrations, and explicit source installations. Settings package updates
+using the new runner check the same dependency before taking services offline.
+An unattended updater without package-install privileges stops and asks a host
+administrator to install it. An update launched by an older runner cannot
+retroactively run this preflight; provision the package once if needed.
+macOS, Windows, and Remote Client installers are unchanged.
+
+Installing the binary does not turn on native isolation, change OS account
+mappings or namespace policies, or provision Claude's private sign-in service.
+See [Claude Code CLI](./CLAUDE-CODE-CLI.md) for the separate enrollment prerequisites.
+
 ## Server transaction
 
 1. Resolve the exact published tag and platform asset through GitHub. Require HTTPS and a matching GitHub SHA256 digest or exact checksum sidecar. Retry transient interrupted downloads, never bad checksums.

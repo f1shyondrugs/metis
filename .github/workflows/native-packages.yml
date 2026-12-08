@@ -1,7 +1,7 @@
 name: Native server packages
 on:
   pull_request:
-    paths: ['.github/workflows/native-packages.yml', 'scripts/*package*.mjs', 'scripts/native-install-bootstrap.mjs', 'scripts/migrate-native-v1-linux.mjs', 'scripts/release*.sh', 'public/install/**', 'tests/native-install*.mjs', 'tests/native-v1-migration.test.mjs', 'scripts/run-installed-service.cjs', 'scripts/prepare-native-runtime.mjs', 'tests/native-runtime-config.test.mjs', 'install/**', 'server/updates/installer-update.ts', 'package.json', 'pnpm-lock.yaml', 'tests/package-update*']
+    paths: ['.github/workflows/native-packages.yml', 'scripts/*package*.mjs', 'scripts/native-install-bootstrap.mjs', 'scripts/migrate-native-v1-linux.mjs', 'scripts/release*.sh', 'public/install/**', 'tests/native-install*.mjs', 'tests/native-v1-migration.test.mjs', 'scripts/run-installed-service.cjs', 'scripts/prepare-native-runtime.mjs', 'tests/native-runtime-config.test.mjs', 'install/**', 'server/updates/installer-update.ts', 'package.json', 'pnpm-lock.yaml', 'tests/package-update*', 'tests/bubblewrap-*.test.mjs']
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -56,6 +56,9 @@ jobs:
         run: pnpm install --frozen-lockfile --config.node-linker=hoisted
       - name: Verify updater transactions and native launchers
         run: pnpm exec tsx --test tests/package-update.test.mjs tests/native-runtime-config.test.mjs tests/installer-update.test.ts tests/native-install.test.mjs tests/native-v1-migration.test.mjs
+      - name: Verify native Linux Bubblewrap provisioning
+        if: runner.os == 'Linux'
+        run: node --test tests/bubblewrap-installer.test.mjs tests/bubblewrap-updater.test.mjs
       - name: Typecheck and build
         shell: bash
         run: |
