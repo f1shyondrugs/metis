@@ -1,0 +1,387 @@
+"""Per-connection broker. No listener, shell, caller environment or logging."""
+import datetime
+import base64
+import contextlib
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import pty
+import re
+import resource
+import select
+import platform
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+
+LIMIT = 1 << 20
+FAIL = 125
+ID = r'[a-zA-Z0-9_@-][a-zA-Z0-9_.@-]{0,191}'
+
+
+def require(ok):
+    if not ok:
+        raise ValueError('invalid request')
+
+
+def unique(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs))
+    return result
+
+
+def decode(raw):
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def readn(sock, size):
+    buf = bytearray()
+    while len(buf) < size:
+        chunk = sock.recv(size - len(buf))
+        require(chunk)
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def request(sock):
+    uid = os.environ['METIS_CLAUDE_PEER_UID']
+    require(re.fullmatch(r'[0-9]+', uid) and os.getuid() != 0)
+    _, peer, _ = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    require(peer in (0, int(uid)))
+    data, aux, flags, _ = sock.recvmsg(4, socket.CMSG_SPACE(12), socket.MSG_CMSG_CLOEXEC)
+    require(not flags & socket.MSG_CTRUNC and len(aux) == 1)
+    level, kind, raw = aux[0]
+    require(level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS and len(raw) == 12)
+    fds = struct.unpack('3i', raw)
+    for fd in fds:
+        mode = os.fstat(fd).st_mode
+        require(stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode))
+    size, = struct.unpack('!I', data + readn(sock, 4 - len(data)))
+    require(0 < size <= LIMIT)
+    meta = decode(readn(sock, size))
+    require(type(meta['v']) is int and meta['v'] == 1)
+    op = meta['op']
+    fields = {'v', 'op'}
+    if op != 'health':
+        require(op in ('status', 'login', 'run'))
+        for key in ('owner', 'connection'):
+            require(re.fullmatch(ID, meta[key]))
+            fields.add(key)
+    if op == 'run':
+        fields.add('args')
+    require(set(meta) == fields)
+    return meta, fds
+
+
+def gateway(raw, owner):
+    obj = decode(raw)
+    require(set(obj) == {'mcpServers'} and set(obj['mcpServers']) == {'gateway'})
+    g = obj['mcpServers']['gateway']
+    require(set(g) in ({'url', 'type', 'headers'}, {'url', 'type', 'headers', 'timeout'}))
+    url = os.getenv('METIS_CLAUDE_MCP_URL', 'http://127.0.0.1:8787/mcp')
+    require(re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}/mcp', url) and g['url'] == url)
+    require(g['type'] == 'http' and set(g['headers']) == {'Authorization'})
+    if 'timeout' in g:
+        require(type(g['timeout']) is int and 0 < g['timeout'] <= 2**31-1)
+    m = re.fullmatch(r'Bearer metis-v1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})',
+                     g['headers']['Authorization'])
+    require(m)
+    claims = decode(base64.urlsafe_b64decode(m[1] + '==='))
+    # Only the gateway holds the HMAC key. Never send this envelope elsewhere.
+    require(claims['userId'] == owner and claims['trustedInternal'] is True
+            and claims['v'] == 1 and claims['exp'] > time.time() * 1000)
+    return json.dumps(obj).encode()
+
+
+def sdk(args, owner):
+    require(type(args) is list and 0 < len(args) < 100 and
+            all(type(a) is str and '\0' not in a for a in args))
+    fixed = {'--tools': '', '--setting-sources': '', '--input-format': 'stream-json',
+             '--output-format': 'stream-json', '--permission-prompt-tool': 'stdio'}
+    flags = {'--verbose', '--include-partial-messages', '--strict-mcp-config',
+             '--allow-dangerously-skip-permissions', '--print'}
+    seen, out, config = set(), [], None
+    it = iter(args)
+    for flag in it:
+        if flag == '--setting-sources=':
+            flag, val = '--setting-sources', ''
+        elif flag.startswith('--resume='):
+            flag, val = '--resume', flag.partition('=')[2]
+        else:
+            val = None
+        require(flag not in seen)
+        seen.add(flag)
+        if flag in flags:
+            out.append(flag)
+            continue
+        if val is None:
+            val = next(it)
+        if flag in fixed:
+            require(val == fixed[flag])
+        elif flag == '--mcp-config':
+            config = gateway(val, owner)
+            val = '/config/mcp.json'
+        elif flag == '--model':
+            require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,191}', val))
+        elif flag == '--resume':
+            require(re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', val))
+        elif flag == '--permission-mode':
+            require(val in ('default', 'bypassPermissions', 'dontAsk', 'acceptEdits', 'plan'))
+        elif flag in ('--system-prompt', '--append-system-prompt'):
+            require(not val.startswith('-'))
+        else:
+            raise ValueError()
+        out.extend([flag, val])
+    require(config and {'--tools','--setting-sources','--strict-mcp-config',
+                        '--output-format','--input-format'} <= seen)
+    if '--print' not in seen:
+        out.append('--print')
+    return out + ['--settings', '{"disableAllHooks":true}', '--disable-slash-commands'], config
+
+
+def private(path):
+    s = path.lstat()
+    require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid() and not s.st_mode & 0o077)
+
+
+def trusted(path):
+    for p in (path, *path.parents):
+        s = p.lstat()
+        require(s.st_uid == 0 and not s.st_mode & 0o022 and
+                (stat.S_ISREG(s.st_mode) if p == path else stat.S_ISDIR(s.st_mode)))
+
+
+def scan(path):
+    # Exclusive per-profile lock; no sandbox of this profile is alive during scan.
+    total = count = 0
+    for root, dirs, files in os.walk(path, onerror=lambda e: raise_error(e)):
+        for name in dirs + files:
+            s = (Path(root)/name).lstat()
+            require(s.st_uid == os.getuid() and not s.st_mode & 0o022 and (stat.S_ISDIR(s.st_mode) or
+                    (stat.S_ISREG(s.st_mode) and s.st_nlink == 1)))
+            count += 1
+            total += s.st_size
+            require(count <= 20000 and total <= 512 << 20)
+
+
+def raise_error(e):
+    raise e
+
+
+@contextlib.contextmanager
+def profile(meta):
+    root = Path(os.environ['STATE_DIRECTORY'])
+    require(root.is_absolute() and root.resolve() == root)
+    private(root)
+    if meta['op'] == 'health':
+        with tempfile.TemporaryDirectory(dir=root) as scratch:
+            yield Path(scratch)
+        return
+    key = hashlib.sha256(json.dumps([meta['owner'], meta['connection']]).encode()).hexdigest()
+    base = root/key
+    base.mkdir(mode=0o700, exist_ok=True)
+    private(base)
+    fd = os.open(base, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        # Keep the lock itself outside the CLI's mount.
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        current = base/'saved'
+        current.mkdir(mode=0o700, exist_ok=True)
+        private(current)
+        scan(current)
+        yield current
+    finally:
+        os.close(fd)
+
+
+# Kept local: this two-script installation has no dependency on another service.
+def client_network_filter():
+    """Allow outbound API/MCP clients, never expose an SDK control listener."""
+    machine = platform.machine().lower()
+    if machine in {"x86_64", "amd64"}:
+        arch, denied = 0xC000003E, [50, 43, 288, 425, 426, 427]
+    elif machine in {"aarch64", "arm64"}:
+        arch, denied = 0xC00000B7, [201, 202, 242, 425, 426, 427]
+    else:
+        raise ValueError()
+    denied.append(49 if arch == 0xC000003E else 200)  # bind (also UDP)
+    # Deny io_uring as well: async socket operations must not bypass the
+    # listen/accept filter. Standard API clients use ordinary socket syscalls.
+    instructions = [(0x20, 0, 0, 4), (0x15, 1, 0, arch),
+                    (0x06, 0, 0, 0x80000000), (0x20, 0, 0, 0)]
+    if arch == 0xC000003E:
+        # x32 uses the same audit arch with different syscall numbers.
+        instructions += [(0x45, 0, 1, 0x40000000), (0x06, 0, 0, 0x00050001)]
+    for syscall in denied:
+        instructions += [(0x15, 0, 1, syscall), (0x06, 0, 0, 0x00050001)]
+    instructions += [(0x06, 0, 0, 0x7FFF0000)]
+    fd = os.memfd_create("metis-native-client-filter", 0)
+    os.write(fd, b"".join(struct.pack("HBBI", *item) for item in instructions))
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
+
+
+def sandbox(work, config, stack, op):
+    cli = Path(__file__).absolute().with_name('claude')
+    trusted(cli)
+    argv = ['/usr/bin/bwrap','--unshare-all','--unshare-user','--share-net',
+            '--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
+            '--proc','/proc','--dev','/dev','--tmpfs','/tmp','--tmpfs','/home',
+            '--dir','/home/private','--tmpfs','/work','--bind',str(work),'/profile',
+            '--ro-bind',str(cli),'/bin/claude','--chdir','/work']
+    for path in ('/lib','/lib64','/etc/ssl/certs','/etc/resolv.conf','/etc/hosts','/etc/nsswitch.conf'):
+        if os.path.exists(path):
+            argv.extend(['--ro-bind',os.path.realpath(path),path])
+    for key, value in {'HOME':'/home/private','CLAUDE_CONFIG_DIR':'/profile','PATH':'/bin',
+                       'LANG':'C.UTF-8','TERM':'xterm','DISABLE_AUTOUPDATER':'1',
+                       'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1'}.items():
+        argv.extend(['--setenv',key,value])
+    fds = []
+    # Only the immutable auth subcommand (no caller arguments) may listen
+    # for its official loopback OAuth callback.
+    if op != 'login':
+        fd = client_network_filter()
+        stack.callback(os.close, fd)
+        argv.extend(['--seccomp', str(fd)])
+        fds.append(fd)
+    masks = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=work.parent)))
+    empty = masks/'empty'
+    empty.mkdir()
+    for name in ('plugins','hooks','agents','skills','commands','rules','output-styles',
+                 'workflows','themes','agent-memory','agent-memory-local'):
+        argv.extend(['--ro-bind',str(empty),'/profile/'+name])
+    for name, body in [('settings.json','{}'),('settings.local.json','{}'),('.mcp.json','{}'),
+                       ('CLAUDE.md',''),('CLAUDE.local.md','')]:
+        blank = masks/name
+        blank.write_text(body)
+        argv.extend(['--ro-bind',str(blank),'/profile/'+name])
+    if config:
+        fd = os.memfd_create('config')
+        stack.callback(os.close, fd)
+        os.write(fd, config)
+        os.lseek(fd, 0, 0)
+        argv.extend(['--ro-bind-data',str(fd),'/config/mcp.json'])
+        fds.append(fd)
+    return argv + ['--remount-ro','/','--','/bin/claude'], fds
+
+
+def limits():
+    require(ctypes.CDLL(None).prctl(38, 1, 0, 0, 0) == 0)  # NO_NEW_PRIVS
+    for k, v in [('CORE',0),('NOFILE',256),('FSIZE',64<<20),('CPU',1800),('NPROC',256)]:
+        kind = getattr(resource,'RLIMIT_'+k)
+        hard = resource.getrlimit(kind)[1]
+        size = min(v, hard) if hard >= 0 else v
+        resource.setrlimit(kind,(size,size))
+
+
+def emit(fd, data):
+    while data:
+        data = data[os.write(fd,data):]
+
+
+def relay(src, dst):
+    try:
+        while chunk := os.read(src,8192):
+            emit(dst,chunk)
+    except OSError:
+        pass
+
+
+def serve(sock):
+    def cancel(*_):
+        raise RuntimeError('lease ended')
+    signal.signal(signal.SIGALRM, cancel)
+    signal.signal(signal.SIGTERM, cancel)
+    signal.alarm(10)
+    meta, (inp,out,err) = request(sock)
+    op = meta['op']
+    signal.alarm({'health':30,'status':45,'login':600,'run':3600}[op])
+    # EOF, protocol data or a dead bridge invalidates this lease immediately.
+    # bwrap PR_SET_PDEATHSIG kills the PID namespace init on broker death.
+    def watch():
+        select.select([sock],[],[])
+        os.kill(os.getpid(), signal.SIGTERM)
+    threading.Thread(target=watch,daemon=True).start()
+    config = None
+    if op == 'run':
+        args, config = sdk(meta['args'],meta['owner'])
+    else:
+        args = {'health':['--version'],'status':['--safe-mode','--setting-sources','','auth','status'],
+                'login':['--safe-mode','--setting-sources','','auth','login','--claudeai']}[op]
+    with profile(meta) as work, contextlib.ExitStack() as stack:
+        argv, fds = sandbox(work,config,stack,op)
+        stdio = [inp,out,err]
+        if op in ('health','status'):
+            stdio = [subprocess.DEVNULL,subprocess.PIPE,subprocess.DEVNULL]
+        if op == 'login':
+            master, slave = pty.openpty()
+            stack.callback(os.close,master)
+            attrs = termios.tcgetattr(slave)
+            attrs[3] &= ~(termios.ECHO | termios.ECHONL)
+            termios.tcsetattr(slave,termios.TCSANOW,attrs)
+            fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))
+            stdio = [slave]*3
+        proc = subprocess.Popen(argv+args,stdin=stdio[0],stdout=stdio[1],stderr=stdio[2],
+                                env={},cwd='/',pass_fds=fds)
+        try:
+            if op == 'login':
+                os.close(slave)
+                threading.Thread(target=relay,args=(inp,master),daemon=True).start()
+                relay(master,out)
+            if op in ('health','status'):
+                raw = proc.stdout.read(65537)
+                require(len(raw) <= 65536)
+            rc = proc.wait()
+        finally:
+            proc.kill()
+            proc.wait()
+        if op == 'health':
+            require(rc == 0 and re.search(rb'\d+\.\d+\.\d+',raw))
+            emit(out,b'{"ready":true}\n')
+        if op == 'status':
+            obj = decode(raw)
+            require(type(obj['loggedIn']) is bool and (not rc or not obj['loggedIn']))
+            clean = {'loggedIn':obj['loggedIn']}
+            if 'configDirectory' in obj:
+                require(obj['configDirectory'] == '/profile')
+                clean['configDirectory'] = obj['configDirectory']
+            for key in ('authMethod','apiProvider','loginExpiresAt'):
+                value = obj.get(key)
+                if key == 'loginExpiresAt' and value is not None:
+                    if type(value) in (float, int):
+                        require(0 <= value < 2**53)
+                    else:
+                        require(isinstance(value, str) and len(value) < 64 and
+                                datetime.datetime.fromisoformat(value.replace('Z','+00:00')).tzinfo is not None)
+                    clean[key] = value
+                elif isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9.:_+TZ-]{1,80}',value):
+                    clean[key] = value
+            emit(out,json.dumps(clean).encode()+b'\n')
+            rc = 0
+        return rc if rc >= 0 else 128-rc
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    try:
+        sock = socket.socket(fileno=0)
+        limits()
+        result = serve(sock)
+    except Exception:
+        result = FAIL
+    try:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.alarm(0)
+        os.write(1,bytes([result]))
+    finally:
+        os._exit(0)

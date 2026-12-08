@@ -21,15 +21,37 @@ remains selectable, and existing connections keep their saved authentication met
    Metis chat or a provider settings field. Finish the CLI login, return to the
    connection, and select **Check sign-in**.
 
-There is no SSH or browser installation on the server for this mode. The broker
-streams the CLI's PTY without interpreting it or recording a transcript. Metis
-does not run an OAuth callback, exchange or store authorization codes, or read
-CLI credentials. The original CLI keeps its credentials in the selected profile.
-The default terminal mode uses a small CLI-only container, not Firefox, VNC or
-a graphical desktop. The isolated desktop remains an explicit operator option
-for flows that cannot return an out-of-band code.
+The prepared Linux path needs no SSH, Docker, extra public hostname or separate
+browser on the server. Metis relays the official login terminal, without saving
+terminal input or output. The original CLI performs the authorization and keeps
+its credentials in the selected connection's private profile.
 
-## Operator setup
+## Native Linux installation
+
+The native systemd installer prepares a **Claude-only** Unix socket and service
+identity. A connection to the socket starts the unprivileged process on demand;
+an idle socket, with no running Claude process, is normal. The verified official
+Linux CLI runs inside Bubblewrap for login, subscription checks and chat turns.
+The sandbox sees its own profile, not the host workspace or other accounts.
+Chat tools still run through the authenticated Metis MCP gateway under the
+mapped account. Other providers and the global native isolation setting do not
+change. Installing a service never connects an Anthropic account.
+
+The built-in terminal uses the existing Metis HTTPS origin (localhost HTTP is
+also supported). A single-use invitation expires in 45 seconds. The session
+is authorized for the exact owner and connection and ends on disconnect or
+after five minutes. The terminal display is sandboxed with an opaque origin:
+it cannot access application cookies or the network. The browser sends keystrokes
+only to the authorized CLI session. Operator-configured external sign-in portals
+continue to use their separate HTTPS origins.
+
+An older updater cannot run a provisioning hook it does not contain. On an
+existing installation that has not yet provisioned this service, an operator
+must run the verified repair/provisioning step rather than starting a root
+shell from the provider screen. Stable updates driven by the new runner check
+the service before stopping any application service.
+
+## Explicit external portal / Docker mode
 
 A saved connection, a reachable enrollment broker, and a verified Claude
 subscription are three different states. Only **Check sign-in** verifies the
@@ -88,7 +110,7 @@ The previous remote Firefox desktop can be used by opting in to
 `services/claude-cli-enrollment/Dockerfile`, and setting
 `METIS_CLAUDE_ENROLL_NOVNC_ROOT` to that image’s packaged noVNC assets on the host.
 
-Each `CLAUDE_CONFIG_DIR` is
+In this explicit external-portal deployment, each `CLAUDE_CONFIG_DIR` is
 `CHAT_DATA_DIR/native-runtime/<owner-id>/claude-cli/<connection-id>`.
 Only the selected profile is mounted for a turn. Native execution checks the
 same executable and profile immediately before every turn; there is no fallback

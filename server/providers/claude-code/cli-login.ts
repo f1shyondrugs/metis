@@ -1,4 +1,5 @@
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
+import { preparedClaudeSelected, spawnPreparedClaude } from "./prepared-runtime";
 import path from "node:path";
 import { nativeIsolationEnabled } from "@/server/devices/native-isolation-policy";
 import { ensureSafeDirectory } from "@/server/workspaces/safe-file-read";
@@ -67,13 +68,19 @@ export function claudeCliProfile(ownerId: string, connectionId: string) {
   return { executable, profile, env };
 }
 
-type CliProfile = ReturnType<typeof claudeCliProfile>;
+export function selectedClaudeCliProfile(owner: string, connection: string) {
+  return preparedClaudeSelected()
+    ? { prepared: true as const, owner, connection, profile: "/profile", executable: "/usr/bin/claude", env: {} }
+    : { ...claudeCliProfile(owner, connection), prepared: false as const };
+}
+
+type CliProfile = ReturnType<typeof selectedClaudeCliProfile> | (ReturnType<typeof claudeCliProfile> & { prepared?: false });
 
 export async function assertClaudeCliSubscription(runtime: CliProfile, signal?: AbortSignal): Promise<void> {
   const timeout = AbortSignal.timeout(8_000);
   const abort = signal ? AbortSignal.any([signal, timeout]) : timeout;
   abort.throwIfAborted();
-  const child = spawnNative(runtime.executable, ["--setting-sources", "", "auth", "status"], {
+  const child = runtime.prepared ? spawnPreparedClaude("status", runtime.owner, runtime.connection, undefined, abort) : spawnNative(runtime.executable, ["--setting-sources", "", "auth", "status"], {
     env: runtime.env,
     signal: abort,
   }, [runtime.profile]);
@@ -99,5 +106,6 @@ export async function assertClaudeCliSubscription(runtime: CliProfile, signal?: 
 }
 
 export function testClaudeCliSubscription(ownerId: string, connectionId: string) {
+  if (preparedClaudeSelected()) return assertClaudeCliSubscription(selectedClaudeCliProfile(ownerId, connectionId));
   return withNativeRuntime(ownerId, undefined, () => assertClaudeCliSubscription(claudeCliProfile(ownerId, connectionId)));
 }

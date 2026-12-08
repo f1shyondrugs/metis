@@ -109,7 +109,8 @@ test("browser sign-in hand-off is owner-bound and optional; it never exposes sec
   const isolation = process.env.METIS_NATIVE_ISOLATION;
   process.env.METIS_NATIVE_ISOLATION = "0";
   try {
-    delete process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
+    // Exercise explicit legacy enrollment, independent of any installed socket on this host.
+    process.env.METIS_CLAUDE_CLI_SIGN_IN_URL = "https://legacy.fixture.invalid";
     const unavailable = { available: false, reason: "Claude CLI enrollment requires Linux with native isolation enabled." };
     assert.deepEqual(await (await invoke(cli.id, account.token)).json(), unavailable);
     const providers = await import("../app/api/providers/route");

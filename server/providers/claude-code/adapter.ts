@@ -12,7 +12,8 @@ import {assertNativeMcpServers,nativeSdkEnvironment,spawnNative} from "../native
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
 import { resolveClaudeAgentModelId } from "@/server/providers/claude-code/context";
 import { loadManagedProviderSdk } from "../managed-cli";
-import { assertClaudeCliSubscription, claudeCliProfile, isClaudeCliConnection } from "./cli-login";
+import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
+import { assertClaudeCliSubscription, selectedClaudeCliProfile, isClaudeCliConnection } from "./cli-login";
 import {
   approvalPatternFor,
   claudePermissionPolicy,
@@ -205,7 +206,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const { query } = await loadManagedProviderSdk("claude", () => import("@anthropic-ai/claude-agent-sdk"));
   const abortController = new AbortController();
   const cli = isClaudeCliConnection(context.connection)
-    ? claudeCliProfile(context.job.userId!, context.connection.id)
+    ? selectedClaudeCliProfile(context.job.userId!, context.connection.id)
     : undefined;
   if (cli) await assertClaudeCliSubscription(cli, context.signal);
   const sessionBinding = getProviderSessionBinding(
@@ -217,14 +218,16 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     ? context.chat.agentId.slice("claude:".length)
     : undefined;
   const previousId = sessionBinding?.lastKnownGoodCursor || legacyPreviousId;
-  const agentCwd = getUserAgentCwd(context.job.userId);
+  const agentCwd = cli?.prepared ? "/work" : getUserAgentCwd(context.job.userId);
   const runtimeMode = runtimeModeForChat(context.chat);
   const claudePermissions = claudePermissionPolicy(
     runtimeMode,
     process.geteuid?.() ?? process.getuid?.(),
   );
   const modelParams = effectiveModelParams(context.chat, context.job);
-  const nativeMcp=getMcpServers(providerMcpContext(context));assertNativeMcpServers(nativeMcp);
+  const nativeMcp=getMcpServers(providerMcpContext(context));
+  if (cli?.prepared) assertPreparedGateway(nativeMcp, cli.owner);
+  else assertNativeMcpServers(nativeMcp);
   const mcpServers = claudeMcpServers(nativeMcp);
   const nativeEnv = cli?.env ?? inheritedEnv({
     ...claudeOAuthEnv(context.connection.secret),
@@ -232,10 +235,12 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   });
   const options: import("@anthropic-ai/claude-agent-sdk").Options = {
     ...(cli ? { pathToClaudeCodeExecutable: cli.executable, settingSources: [] } : {}),
-    spawnClaudeCodeProcess: (options) => spawnNative(cli?.executable ?? options.command, options.args, {
+    spawnClaudeCodeProcess: (options) => cli?.prepared
+      ? spawnPreparedClaude("run", cli.owner, cli.connection, options.args, options.signal)
+      : spawnNative(cli?.executable ?? options.command, options.args, {
       cwd: options.cwd,
       // Do not recover API keys or OAuth tokens from the SDK's merged host environment.
-      env: cli ? nativeEnv : nativeSdkEnvironment(options.env, nativeEnv),
+      env: cli ? cli.env : nativeSdkEnvironment(options.env, nativeEnv),
       signal: options.signal,
       stdio: ["pipe", "pipe", "pipe"],
     }, cli ? [cli.profile] : []),
