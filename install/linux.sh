@@ -3,6 +3,42 @@
 # Prefer: /bin/bash -c "$(curl -fsSL https://github.com/f1shyondrugs/metis-ai/releases/latest/download/metis-install.sh)"
 set -Eeuo pipefail
 
+# Keep the updater's exact invocation independent of installer setup and sudo.
+ensure_bubblewrap() {
+  [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] && return 0
+  local guidance="Install the bubblewrap package as root, verify /usr/bin/bwrap is executable, then retry."
+  local -a runner=() package_cmd
+  if [[ "$1" == internal ]]; then
+    (( EUID == 0 )) || { echo "$guidance" >&2; return 1; }
+  else
+    confirm_install bubblewrap || { echo "$guidance" >&2; return 1; }
+    runner=(run_privileged)
+  fi
+  if command -v apt-get >/dev/null; then
+    # Minimal Debian/Ubuntu images may have no package lists yet. Refresh
+    # metadata if necessary, never upgrade the machine or restart other services.
+    if ! apt-cache show bubblewrap >/dev/null 2>&1; then
+      "${runner[@]}" apt-get update < /dev/null || { echo "$guidance" >&2; return 1; }
+    fi
+    package_cmd=(env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends --no-remove bubblewrap)
+  elif command -v dnf >/dev/null; then
+    package_cmd=(dnf install -y bubblewrap)
+  elif command -v yum >/dev/null; then
+    package_cmd=(yum install -y bubblewrap)
+  elif command -v pacman >/dev/null; then
+    package_cmd=(pacman -S --needed --noconfirm bubblewrap)
+  else
+    echo "$guidance" >&2; return 1
+  fi
+  "${runner[@]}" "${package_cmd[@]}" < /dev/null && [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] ||
+    { echo "$guidance" >&2; return 1; }
+}
+
+if [[ $# == 1 && ${1:-} == --ensure-bubblewrap ]]; then
+  ensure_bubblewrap internal
+  exit
+fi
+
 # systemd-run and other non-login environments omit HOME. `set -u` then
 # dies on DEFAULT_DIR="$HOME/metis-ai" before --install-dir is parsed.
 if [[ -z "${HOME:-}" ]]; then
@@ -608,6 +644,8 @@ apply_merged_runtime_ports() {
 uninstall_detected_install() {
   local dir="$1" data=""
   [[ -n "$dir" && "$dir" != "/" && "$dir" != "$HOME" ]] || die "Refusing to uninstall an unsafe install directory: ${dir:-unknown}"
+  # Only the confirmed replace-and-reinstall branch uses this helper.
+  ensure_bubblewrap installer
   printf 'Uninstalling existing Metis AI at %s (data kept).\n' "$dir"
   data="$(read_existing_data_dir "$dir")"
   stop_linux_units "$service_name"
@@ -671,6 +709,7 @@ if [[ -n "$existing_service_state" ]]; then
 fi
 
 assert_available_ports "$port" "$mcp_port"
+ensure_bubblewrap installer
 
 version_at_least_22() {
   command -v "$1" >/dev/null 2>&1 || return 1

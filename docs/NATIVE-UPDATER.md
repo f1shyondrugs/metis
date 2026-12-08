@@ -8,6 +8,20 @@ The desktop keeps electron-updater 6. No Velopack/MSIX migration is performed.
 
 Windows server updates use an on-demand Task Scheduler action so stopping the old host's process tree cannot kill its updater. The task uses the current SID and already-effective elevation only; normal interactive accounts are never upgraded to Administrator. Built-in service identities retain their own identity. A custom non-interactive service account must use an operator-managed update task rather than borrowing credentials or silently changing logon rights. On Linux, managing existing system services still requires the OS authority configured by the installer; this change does not create a privileged helper or grant sudo rights.
 
+## Bubblewrap on native Linux servers
+
+The Linux server installer installs the distribution's `bubblewrap` package if
+`/usr/bin/bwrap` is missing. Settings package updates
+using the new runner check the same dependency before taking services offline.
+An unattended updater without package-install privileges stops and asks a host
+administrator to install it. An update launched by an older runner cannot
+retroactively run this preflight; provision the package once if needed.
+macOS, Windows, and Remote Client installers are unchanged.
+
+Installing the binary does not turn on native isolation, change OS account
+mappings or namespace policies, or provision Claude's private sign-in service.
+See [Claude Code CLI](./CLAUDE-CODE-CLI.md) for the separate enrollment prerequisites.
+
 ## Server transaction
 
 1. Resolve the exact published tag and platform asset through GitHub. Require HTTPS and a matching GitHub SHA256 digest or exact checksum sidecar. Retry transient interrupted downloads, never bad checksums.

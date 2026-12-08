@@ -32,6 +32,25 @@ const manager={
     const bytes=[database,database+"-wal"].reduce((sum,file)=>sum+(fs.existsSync(file)?fs.statSync(file).size:0),0);
     const backupSpace=fs.statfsSync(data);
     if(backupSpace.bavail*backupSpace.bsize<bytes+256*1024**2)throw Error("Insufficient space for the pre-update database backup");
+    if(process.platform==="linux"){
+      // Settings launches the installed runner in place. Its release can differ
+      // from both the bootstrap install directory and the incoming package.
+      const installed=fs.realpathSync(fileURLToPath(new URL("../",import.meta.url)));
+      const action="public/install/linux.sh";
+      record("ensure-bubblewrap");
+      try{
+        const script=path.join(installed,action);
+        if(fs.realpathSync(script)!==script || !fs.statSync(script).isFile())throw Error("Invalid installed action");
+        await run("/bin/bash",[action,"--ensure-bubblewrap"],{
+          cwd:installed,timeout:300000,maxBuffer:1024*1024,
+          env:{PATH:"/usr/sbin:/usr/bin:/sbin:/bin",HOME:os.homedir(),DEBIAN_FRONTEND:"noninteractive"},
+        });
+      }catch{
+        const error=new Error("Bubblewrap preflight failed. Have an administrator install bubblewrap (bwrap) from the distribution repository and verify the installed public/install/linux.sh action, then retry Settings → Updates.");
+        error.code="BUBBLEWRAP_PREFLIGHT_FAILED";
+        throw error;
+      }
+    }
   },
   async snapshot(){
     const database=process.env.CHAT_DB_PATH||path.join(data,"chat.sqlite");
@@ -112,7 +131,7 @@ try{
   }catch{record("cleanup-deferred");}
   console.log("Metis AI installed successfully.");
 }catch(error){
-  const code=error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT"].includes(error.code)?error.code:"UPDATE_FAILED";
+  const code=error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT","BUBBLEWRAP_PREFLIGHT_FAILED"].includes(error.code)?error.code:"UPDATE_FAILED";
   record("failed",code);
   console.error("Native package update failed: "+(error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":error.message));
   process.exitCode=1;

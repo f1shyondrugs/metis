@@ -3,8 +3,8 @@ import { readBoundedUpdateJson } from "./installer-update-log";
 export function sanitizePackageDiagnostics(value: unknown) {
   const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const tag = typeof input.tag === "string" && /^v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(input.tag) ? input.tag : null;
-  const phases = /^(?:lookup|download|preparing|prepared|stopped|activated|complete|recovered|rolled-back|rollback-failed|failed|database-backup|cleanup-deferred|cleanup-\d+)$/;
-  const codes = new Set(["INTEGRITY_CHECK_FAILED","HEALTH_CHECK_FAILED","DISK_FULL","ASSET_UNAVAILABLE","ROLLBACK_RECOVERY_REQUIRED","UPDATE_FAILED","EACCES","EPERM","ENOSPC","ENOENT"]);
+  const phases = /^(?:lookup|download|preparing|ensure-bubblewrap|prepared|stopped|activated|complete|recovered|rolled-back|rollback-failed|failed|database-backup|cleanup-deferred|cleanup-\d+)$/;
+  const codes = new Set(["INTEGRITY_CHECK_FAILED","HEALTH_CHECK_FAILED","DISK_FULL","ASSET_UNAVAILABLE","BUBBLEWRAP_PREFLIGHT_FAILED","ROLLBACK_RECOVERY_REQUIRED","UPDATE_FAILED","EACCES","EPERM","ENOSPC","ENOENT"]);
   const events = (Array.isArray(input.events) ? input.events : []).slice(-100).flatMap(event => {
     if (!event || typeof event !== "object") return [];
     const item = event as Record<string, unknown>;
