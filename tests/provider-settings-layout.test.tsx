@@ -61,6 +61,7 @@ test("adding, loading, empty and failed loads have accessible states", () => {
 test("connection state does not imply readiness from saved credentials alone", () => {
   const connection = connections[0];
   assert.equal(providerConnectionStatus(connection), "Credentials saved");
+  assert.equal(providerConnectionStatus({ ...connection, providerKey: "claude-code", authType: "local" }), "Sign-in not checked");
   assert.equal(providerConnectionStatus({ ...connection, hasSecret: false }), "Not checked");
   assert.equal(providerConnectionStatus({ ...connection, lastCheckedAt: "2026-11-06T12:00:00Z" }), "Ready");
   assert.equal(providerConnectionStatus({ ...connection, lastError: "Failed" }), "Connection error");

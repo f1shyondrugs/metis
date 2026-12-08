@@ -1,8 +1,8 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { requestOriginAllowed } from "@/server/auth/request-network";
-import { claudeCliSignInUrl } from "@/server/providers/claude-code/cli-sign-in";
+import { claudeEnrollment } from "@/server/providers/claude-code/enrollment-preflight";
 import { claudeCliProfile, isClaudeCliConnection } from "@/server/providers/claude-code/cli-login";
-import { managedClaudeCliSignIn, startManagedClaudeCliSignIn } from "@/server/providers/claude-code/cli-browser-enrollment";
+import { startManagedClaudeCliSignIn } from "@/server/providers/claude-code/cli-browser-enrollment";
 import { withNativeRuntime } from "@/server/providers/native-sandbox";
 import { getProviderConnection } from "@/server/providers/provider-connections";
 
@@ -27,9 +27,9 @@ async function target(req: Request, { params }: Context) {
 export async function GET(req: Request, context: Context) {
   const result = await target(req, context);
   if (result.error) return result.error;
-  const managed = managedClaudeCliSignIn();
-  if (managed) return Response.json({ managed: true }, { headers });
-  return Response.json({ url: claudeCliSignInUrl(result.id) }, { headers });
+  const enrollment = await claudeEnrollment(req, result.id);
+  if (!enrollment.available) return Response.json(enrollment, { headers });
+  return Response.json("managed" in enrollment ? { managed: true } : { url: enrollment.url }, { headers });
 }
 
 export async function POST(req: Request, context: Context) {
@@ -38,13 +38,14 @@ export async function POST(req: Request, context: Context) {
   }
   const result = await target(req, context);
   if (result.error) return result.error;
-  const config = managedClaudeCliSignIn();
-  if (!config || config.origin === req.headers.get("origin")) {
-    return Response.json({ error: "A separate browser sign-in service is not configured." }, { headers, status: 503 });
+  const enrollment = await claudeEnrollment(req, result.id);
+  if (!enrollment.available) return Response.json({ ...enrollment, error: enrollment.reason }, { headers, status: 503 });
+  if (!("managed" in enrollment)) {
+    return Response.json({ error: "Use the configured external sign-in link instead." }, { headers, status: 503 });
   }
   try {
     withNativeRuntime(result.ownerId, undefined, () => claudeCliProfile(result.ownerId, result.id));
-    const started = await startManagedClaudeCliSignIn(config, result.ownerId, result.id);
+    const started = await startManagedClaudeCliSignIn(enrollment.managed, result.ownerId, result.id);
     if (started.url) return Response.json({ url: started.url }, { headers, status: 201 });
     if (started.busy) return Response.json({ error: "A sign-in is already open or the server is busy. Close it or retry in a minute." }, { headers, status: 409 });
   } catch {

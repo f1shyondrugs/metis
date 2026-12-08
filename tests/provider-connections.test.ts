@@ -87,9 +87,17 @@ test("browser sign-in hand-off is owner-bound and optional; it never exposes sec
     headers: token ? { cookie: "ai_chat_auth=" + token } : {},
   }), { params: Promise.resolve({ id }) });
   const previous = process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
+  const isolation = process.env.METIS_NATIVE_ISOLATION;
+  process.env.METIS_NATIVE_ISOLATION = "0";
   try {
     delete process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
-    assert.deepEqual(await (await invoke(cli.id, account.token)).json(), { url: null });
+    const unavailable = { available: false, reason: "Claude CLI enrollment requires Linux with native isolation enabled." };
+    assert.deepEqual(await (await invoke(cli.id, account.token)).json(), unavailable);
+    const providers = await import("../app/api/providers/route");
+    assert.deepEqual((await (await providers.GET(request(account.token, undefined, "GET"))).json()).claudeCliEnrollment, unavailable);
+    const before = account.listProviderConnections(account.ownerId);
+    assert.equal((await providers.POST(request(account.token, { ...input, slug: "rejected" }))).status, 503);
+    assert.deepEqual(account.listProviderConnections(account.ownerId), before);
     assert.equal((await invoke(cli.id, other.token)).status, 404);
     assert.equal((await invoke(cli.id)).status, 401);
     assert.equal((await invoke(oauth.id, account.token)).status, 404);
@@ -107,9 +115,12 @@ test("browser sign-in hand-off is owner-bound and optional; it never exposes sec
       const response = await invoke(expected.id, account.token);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("cache-control"), "private, no-store");
-      assert.deepEqual(await response.json(), { url: "https://setup.fixture.invalid/enroll?connection=" + expected.id });
+      assert.deepEqual(await response.json(), unavailable);
+      assert.equal(claudeCliSignInUrl(expected.id), "https://setup.fixture.invalid/enroll?connection=" + expected.id);
     }
   } finally {
+    if (isolation === undefined) delete process.env.METIS_NATIVE_ISOLATION;
+    else process.env.METIS_NATIVE_ISOLATION = isolation;
     if (previous === undefined) delete process.env.METIS_CLAUDE_CLI_SIGN_IN_URL;
     else process.env.METIS_CLAUDE_CLI_SIGN_IN_URL = previous;
   }

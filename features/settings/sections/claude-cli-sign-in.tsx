@@ -1,82 +1,68 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/shared/ui/button";
+import type { ProviderConnection } from "./provider-connection-types";
+import { enrollmentReason, launchClaudeCli, type LaunchResult } from "./claude-cli-launch";
 
-type SignInState = { kind: "loading" } | { kind: "unavailable" } |
-  { kind: "error" } | { kind: "managed" } | { kind: "ready"; url: string };
+type Props = {
+  connectionId: string;
+  enrollment?: { available: boolean; reason?: string };
+  disabled?: boolean;
+  create: (signal: AbortSignal) => Promise<ProviderConnection>;
+  onCreated: (connection: ProviderConnection, result: LaunchResult) => void;
+  initial?: LaunchResult;
+  clearInitial: () => void;
+};
 
-export function ClaudeCliSignIn({ connectionId }: { connectionId: string }) {
-  const endpoint = `/api/providers/${encodeURIComponent(connectionId)}/claude-cli-sign-in`;
-  const [state, setState] = useState<SignInState>({ kind: "loading" });
+export function ClaudeCliSignIn({ connectionId, enrollment, disabled, create, onCreated, initial, clearInitial }: Props) {
+  const request = useRef<AbortController | null>(null);
   const [opening, setOpening] = useState(false);
-  const [launch, setLaunch] = useState<{ url: string; manual: boolean } | null>(null);
-  const [error, setError] = useState("");
-  const openingRequest = useRef<AbortController | null>(null);
-
+  const [result, setResult] = useState(initial);
+  useEffect(() => { if (initial) clearInitial(); }, [initial, clearInitial]);
+  useLayoutEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    const controller = new AbortController();
-    fetch(endpoint, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        const { url, managed } = await response.json() as { url?: string | null; managed?: boolean };
-        if (controller.signal.aborted) return;
-        setState(managed === true ? { kind: "managed" }
-          : typeof url === "string" && url.startsWith("https://") ? { kind: "ready", url }
-          : { kind: "unavailable" });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ kind: "error" });
-      });
-    return () => { controller.abort(); openingRequest.current?.abort(); };
-  }, [endpoint]);
+    if (result?.kind !== "manual") return;
+    const timeout = setTimeout(() => setResult({ kind: "error", message: "Sign-in link expired. Open a new private sign-in." }), 30_000);
+    return () => clearTimeout(timeout);
+  }, [result]);
 
-  async function openManaged() {
-    if (openingRequest.current) return;
+  const hostUnavailable = enrollment?.available === false;
+  const blocked = hostUnavailable || (!connectionId && enrollment?.available !== true);
+  useEffect(() => {
+    if (hostUnavailable) setResult(current => current?.kind === "manual" ? undefined : current);
+  }, [hostUnavailable]);
+  async function connect() {
+    if (disabled || blocked || request.current) return;
     const controller = new AbortController();
-    openingRequest.current = controller;
-    const tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
+    request.current = controller;
     setOpening(true);
-    setError("");
-    setLaunch(null);
-    try {
-      const response = await fetch(endpoint, { method: "POST", cache: "no-store", signal: controller.signal });
-      const data = await response.json() as { url?: string; error?: string };
-      if (!response.ok || !data.url?.startsWith("https://")) throw new Error(data.error || "Could not open private sign-in.");
-      if (tab && !tab.closed) tab.location.replace(data.url);
-      setLaunch({ url: data.url, manual: !tab || tab.closed });
-    } catch (reason) {
-      tab?.close();
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not open private sign-in.");
-    } finally {
-      if (!controller.signal.aborted) setOpening(false);
-      openingRequest.current = null;
-    }
+    setResult(undefined);
+    let saved: ProviderConnection | undefined;
+    const outcome = await launchClaudeCli(async () => {
+      if (connectionId) return connectionId;
+      saved = await create(controller.signal);
+      return saved.id;
+    }, controller.signal, () => window.open("about:blank", "_blank"), window.location.origin);
+    if (controller.signal.aborted) return;
+    request.current = null;
+    setOpening(false);
+    if (saved) onCreated(saved, outcome);
+    else setResult(!connectionId ? { kind: "error", message: "Could not save this connection. Refresh providers before retrying." } : outcome);
   }
 
-  return (
-    <div className="space-y-2 pt-4 text-xs text-muted-foreground" aria-live="polite">
-      {state.kind === "loading" ? <p>Checking browser sign-in availability…</p> : null}
-      {state.kind === "unavailable" ? <p>Browser sign-in is not configured on this server. Ask your server operator to enable the private enrollment service.</p> : null}
-      {state.kind === "error" ? <p>Could not load browser sign-in. Reopen this connection to retry.</p> : null}
-      {state.kind === "managed" ? (
-        <Button type="button" size="sm" variant="outline" disabled={opening} onClick={() => void openManaged()}>
-          <ExternalLink aria-hidden="true" className="size-4" /> {opening ? "Opening private sign-in…" : "Open Claude Code sign-in"}
-        </Button>
-      ) : null}
-      {state.kind === "ready" || launch?.manual ? (
-        <Button asChild size="sm" variant="outline">
-          <a href={state.kind === "ready" ? state.url : launch!.url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink aria-hidden="true" className="size-4" /> Open Claude Code sign-in
-          </a>
-        </Button>
-      ) : null}
-      {error ? <p className="text-destructive" role="alert">{error}</p> : null}
-      {state.kind === "ready" || state.kind === "managed" ? (
-        <p>Follow the official Claude Code prompt in the private tab, then return here and select Check sign-in. Never paste login codes into chat or a provider settings field.</p>
-      ) : null}
-    </div>
-  );
+  return <div className="space-y-2 pt-4 text-xs text-muted-foreground" aria-live="polite">
+    <p>{blocked ? enrollmentReason(enrollment?.reason) : "Sign in using the private tab, then return here and select Check sign-in. Each connection keeps its own login."}</p>
+    {hostUnavailable && <p>Refresh providers to recheck sign-in availability.</p>}
+    {!blocked && result?.kind === "manual" ? (
+      <Button asChild size="sm" variant="outline"><a href={result.url} target="_blank" rel="noopener noreferrer"
+        onClick={() => setResult({ kind: "opened" })}>Open private sign-in tab</a></Button>
+    ) : <Button type="button" size="sm" variant={connectionId ? "outline" : "default"} disabled={disabled || blocked || opening}
+      onClick={() => void connect()}><ExternalLink aria-hidden="true" className="size-4" />
+      {opening ? "Opening private sign-in…" : connectionId ? "Open Claude Code sign-in" : "Connect and sign in"}
+    </Button>}
+    {result?.kind === "opened" && <p role="status">Private sign-in tab opened. Finish signing in there, then select Check sign-in here to verify this connection.</p>}
+    {result?.kind === "error" ? <p role="alert" className="text-destructive">{result.message}</p> : null}
+  </div>;
 }

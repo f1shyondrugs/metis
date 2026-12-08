@@ -24,7 +24,7 @@ export function claudeCliSubscriptionStatus(output: string, profile: string, now
   }
 }
 
-function configuredClaudeCli(): string {
+export function configuredClaudeCli(): string {
   const configured = process.env.METIS_CLAUDE_CODE_CLI?.trim();
   if (!configured || !path.isAbsolute(configured)) {
     throw new Error("Claude Code CLI requires an operator-configured METIS_CLAUDE_CODE_CLI path.");

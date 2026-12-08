@@ -1,3 +1,5 @@
+import { claudeEnrollment } from "@/server/providers/claude-code/enrollment-preflight";
+import { isClaudeCliConnection } from "@/server/providers/claude-code/cli-login";
 import { getVerifiedProviderCapabilities } from "@/server/providers/registry";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
@@ -31,7 +33,9 @@ export async function GET(req: Request) {
   }
   const ownerId = await getAuthenticatedUserId(req);
   if (!ownerId) return Response.json({ error: "A user session is required." }, { status: 401 });
+  const enrollment = await claudeEnrollment(req);
   return Response.json({
+    claudeCliEnrollment: enrollment.available ? { available: true } : enrollment,
     providers: publicProviders(),
     connections: listChatProviderConnections(ownerId),
   });
@@ -59,6 +63,10 @@ export async function POST(req: Request) {
       ...(body.clearSecret === true ? { clearSecret: true } : {}),
       ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
     };
+    if (input.id === undefined && isClaudeCliConnection(input)) {
+      const enrollment = await claudeEnrollment(req);
+      if (!enrollment.available) return Response.json({ ...enrollment, error: enrollment.reason }, { status: 503 });
+    }
     const connection = upsertProviderConnection(ownerId, input);
     return Response.json({ connection }, { status: input.id ? 200 : 201 });
   } catch (error) {

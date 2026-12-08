@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from "react";
 import type { ProviderDefinition, ProviderConnection, OAuthFlow } from "@/features/settings/sections/provider-connection-types";
 import { newProviderConnectionIdentity } from "@/features/settings/sections/provider-connection-draft";
 import { preferredAuthType, providerConnectionDraft } from "@/features/settings/sections/provider-connection-types";
+import { createLocalClaude } from "./claude-cli-launch";
 import { toast } from "sonner";
 import type { Dispatch, SetStateAction } from "react";
 import type { SettingsPaneId } from "../navigation/settings-pane";
@@ -15,6 +16,7 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
 }) {
   const [providerDefinitions, setProviderDefinitions] = useState<ProviderDefinition[]>([]);
   const [providerConnections, setProviderConnections] = useState<ProviderConnection[]>([]);
+  const [claudeCliEnrollment, setClaudeCliEnrollment] = useState<{available: boolean; reason?: string}>();
   const [providersLoaded, setProvidersLoaded] = useState(false);
   const [providersError, setProvidersError] = useState("");
   const [providerAdding, setProviderAdding] = useState(false);
@@ -31,6 +33,8 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     project: "",
     location: "",
   });
+  const checkLock = useRef(false);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [providerBusy, setProviderBusy] = useState(false);
   const [oauthFlow, setOauthFlow] = useState<OAuthFlow | null>(null);
   const [oauthCode, setOauthCode] = useState("");
@@ -38,15 +42,18 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
   const loadProviders = useCallback(async () => {
     const loadVersion = ++providerLoadVersionRef.current;
     setProvidersLoaded(false);
+    setClaudeCliEnrollment(undefined);
     setProvidersError("");
     try {
       const res = await fetch("/api/providers", { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load providers");
       const data = (await res.json()) as {
+        claudeCliEnrollment?: { available: boolean; reason?: string };
         providers?: ProviderDefinition[];
         connections?: ProviderConnection[];
       };
       if (loadVersion !== providerLoadVersionRef.current) return;
+      setClaudeCliEnrollment(data.claudeCliEnrollment);
       setProviderDefinitions(data.providers || []);
       providerConnectionsRef.current = data.connections || [];
       setProviderConnections(providerConnectionsRef.current);
@@ -121,7 +128,20 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     setSettingsPane("providers");
   }
 
+  async function createClaudeCliConnection(signal: AbortSignal) {
+    return createLocalClaude(providerDraft, providersLoaded && claudeCliEnrollment?.available === true,
+      signal, reason => setClaudeCliEnrollment({ available: false, reason }));
+  }
+
+  function selectCreatedClaudeCli(connection: ProviderConnection) {
+    setProviderConnections(current => [...current.filter(item => item.id !== connection.id), connection]);
+    editProviderConnection(connection);
+    void loadProviders();
+    onModelsChanged?.();
+  }
+
   async function saveProviderConnection() {
+    if (!providerDraft.id && providerDraft.providerKey === "claude-code" && providerDraft.authType === "local") return;
     if (providerBusy) return;
     setProviderBusy(true);
     try {
@@ -274,17 +294,23 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
   }
 
   async function testProviderConnection(connection: ProviderConnection) {
-    const res = await fetch(`/api/providers/${encodeURIComponent(connection.id)}/test`, { method: "POST" });
-    const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
-    if (!res.ok) {
-      toast.error(data.error || "Provider connection failed");
+    if (checkLock.current) return;
+    checkLock.current = true;
+    setCheckingId(connection.id);
+    const cli = connection.providerKey === "claude-code" && connection.authType === "local";
+    try {
+      const res = await fetch(`/api/providers/${encodeURIComponent(connection.id)}/test`, { method: "POST" });
+      const data = await res.json() as { detail?: string; error?: string };
+      if (res.ok) toast.success(cli ? "Claude sign-in verified" : data.detail || "Provider connection is ready");
+      else toast.error(cli ? "Claude sign-in could not be verified." : data.error || "Provider connection failed");
       await loadProviders();
       onModelsChanged?.();
-      return;
+    } catch {
+      toast.error("Could not complete the connection check. Please try again.");
+    } finally {
+      checkLock.current = false;
+      setCheckingId(null);
     }
-    toast.success(data.detail || "Provider connection is ready");
-    await loadProviders();
-    onModelsChanged?.();
   }
 
   async function discoverProviderModels(connection: ProviderConnection) {
@@ -341,6 +367,7 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     return `${aName} ${a.label}`.localeCompare(`${bName} ${b.label}`);
   });
   return {
+    claudeCliEnrollment, createClaudeCliConnection, selectCreatedClaudeCli,
     loadProviders,
     providersLoaded,
     providerAdding,
@@ -356,7 +383,7 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     toggleProviderConnection,
     selectedProviderConnection,
     selectedProviderDefinition,
-    testProviderConnection,
+    testProviderConnection, checkingId,
     selectProvider,
     selectableProviders,
     saveProviderConnection,

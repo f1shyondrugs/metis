@@ -10,6 +10,7 @@ import { cn } from "@/shared/ui/utils";
 type Connection = {
   id: string;
   providerKey: string;
+  authType?: string;
   label: string;
   enabled: boolean;
   hasSecret: boolean;
@@ -21,6 +22,7 @@ export function providerConnectionStatus(connection: Connection) {
   if (!connection.enabled) return "Disabled";
   if (connection.lastError) return "Connection error";
   if (connection.lastCheckedAt) return "Ready";
+  if (connection.providerKey === "claude-code" && connection.authType === "local") return "Sign-in not checked";
   if (connection.hasSecret) return "Credentials saved";
   return "Not checked";
 }
