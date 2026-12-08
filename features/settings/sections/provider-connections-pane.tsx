@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import type { LaunchResult } from "./claude-cli-launch";
 import { SettingsFeaturePane } from "@/features/settings/navigation/settings-pane";
 import { ProviderSettingsLayout, providerConnectionStatus, ProviderSettingsRow } from "@/features/settings/sections/provider-settings-layout";
 import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -45,6 +47,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
     submitOAuthCode,
     discoverProviderModels,
   } = provider;
+  const [handoff, setHandoff] = useState<{id: string; result: LaunchResult} | null>(null);
   const claudeCli = providerDraft.providerKey === "claude-code" && providerDraft.authType === "local";
 
   const providerPanel = (
@@ -93,8 +96,8 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
              </div>
            </div>
            {selectedProviderConnection ? (
-             <Button type="button" size="sm" variant="outline" disabled={providerBusy || !providersLoaded} onClick={() => void testProviderConnection(selectedProviderConnection)}>
-               <PlugZap aria-hidden="true" className="size-3.5" /> {claudeCli ? "Check sign-in" : "Test"}
+             <Button type="button" size="sm" variant="outline" disabled={providerBusy || !providersLoaded || provider.checkingId != null} onClick={() => void testProviderConnection(selectedProviderConnection)}>
+               <PlugZap aria-hidden="true" className="size-3.5" /> {provider.checkingId === selectedProviderConnection.id ? "Checking…" : claudeCli ? "Check sign-in" : "Test"}
              </Button>
            ) : null}
          </div>
@@ -105,7 +108,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                {providerConnectionStatus(selectedProviderConnection)}
                {selectedProviderConnection.lastCheckedAt ? ` · Checked ${new Date(selectedProviderConnection.lastCheckedAt).toLocaleString("en-GB")}` : ""}
              </p>
-             {selectedProviderConnection.lastError ? <p className="mt-2 break-words text-xs text-destructive">{selectedProviderConnection.lastError}</p> : null}
+             {selectedProviderConnection.lastError ? <p className="mt-2 break-words text-xs text-destructive">{claudeCli ? "Claude sign-in could not be verified." : selectedProviderConnection.lastError}</p> : null}
            </div>
          ) : null}
          <fieldset disabled={providerBusy || !providersLoaded} className="min-w-0 disabled:opacity-60">
@@ -181,9 +184,14 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
              </>
            ) : null}
            {claudeCli ? (
-             selectedProviderConnection
-               ? <ClaudeCliSignIn key={selectedProviderConnection.id} connectionId={selectedProviderConnection.id} />
-               : <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Name this account and continue to sign in. Each Claude Code connection keeps its own login.</p>
+             <ClaudeCliSignIn key={providerDraft.id ? "saved:" + providerDraft.id : "new:" + providerDraft.slug} connectionId={providerDraft.id}
+               disabled={!providersLoaded || providerBusy || (!providerDraft.id && !providerDraft.label.trim())}
+               enrollment={provider.claudeCliEnrollment} create={provider.createClaudeCliConnection}
+               initial={handoff?.id === providerDraft.id ? handoff.result : undefined} clearInitial={() => setHandoff(null)}
+               onCreated={(connection, result) => {
+                 setHandoff({ id: connection.id, result });
+                 provider.selectCreatedClaudeCli(connection);
+               }} />
            ) : selectedProviderDefinition?.setupHint ? <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{selectedProviderDefinition.setupHint}</p> : null}
            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4">
              {providerDraft.authType === "oauth" ? (
@@ -193,11 +201,11 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                    {providerBusy ? "Connecting…" : providerDraft.id ? "Reconnect OAuth" : "Connect via OAuth"}
                  </Button>
                </>
-             ) : (
+             ) : !claudeCli || providerDraft.id ? (
                <Button type="button" onClick={() => void saveProviderConnection()} disabled={providerBusy || !providersLoaded || !providerDraft.label.trim()}>
-                 {providerBusy ? "Saving…" : providerDraft.id ? "Save changes" : claudeCli ? "Save and continue" : "Save connection"}
+                 {providerBusy ? "Saving…" : providerDraft.id ? "Save changes" : "Save connection"}
                </Button>
-             )}
+             ) : null}
              {providerAdding ? (
                <Button type="button" variant="ghost" onClick={() => { setProviderAdding(false); setProviderDraft(current => ({ ...current, id: "", secret: "" })); }} disabled={providerBusy}>Cancel</Button>
              ) : null}

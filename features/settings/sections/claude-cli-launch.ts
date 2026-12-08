@@ -1,0 +1,92 @@
+import type { ProviderConnection } from "./provider-connection-types";
+
+export async function createLocalClaude(
+  draft: Pick<ProviderConnection, "id" | "providerKey" | "authType" | "slug" | "label">,
+  available: boolean, signal: AbortSignal, onUnavailable: (reason?: string) => void, request: typeof fetch = fetch,
+) {
+  if (draft.id || draft.providerKey !== "claude-code" || draft.authType !== "local" ||
+      !available) throw new Error("Private sign-in unavailable");
+  const { providerKey, authType, slug, label } = draft;
+  signal.throwIfAborted();
+  const res = await request("/api/providers", {
+    method: "POST", signal, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ providerKey, authType, slug: slug.trim(), label: label.trim() }),
+  });
+  if (!res.ok) {
+    const failure = await res.json().catch(() => null);
+    if (!signal.aborted && failure?.available === false) onUnavailable(failure.reason);
+    throw new Error("Could not save this connection");
+  }
+  const { connection } = await res.json() as { connection?: ProviderConnection };
+  if (!connection?.id || connection.providerKey !== providerKey || connection.authType !== authType) throw new Error("Invalid saved connection");
+  return connection;
+}
+
+export type LaunchResult = { kind: "opened" } | { kind: "manual"; url: string } | { kind: "error"; message: string };
+
+export const unavailable = "Private sign-in is unavailable. Ask your server operator to enable it.";
+
+// The availability contract carries user-facing copy. Never surface transport errors or diagnostics.
+export function enrollmentReason(reason?: string) {
+  return typeof reason === "string" && reason.trim() && reason.length <= 240 &&
+    !/[\\/@=:<>\r\n]|[A-Za-z0-9_-]{32,}/.test(reason) ? reason : unavailable;
+}
+
+class PortalError extends Error {}
+
+function portalUrl(raw: unknown) {
+  if (typeof raw !== "string") throw new Error();
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || url.username || url.password) throw new Error();
+  return url.href;
+}
+
+export async function launchClaudeCli(
+  getId: () => Promise<string>, signal: AbortSignal,
+  openTab: () => Window | null, appOrigin: string, request: typeof fetch = fetch,
+): Promise<LaunchResult> {
+  let tab: Window | null = null;
+  const close = () => tab?.close();
+  try {
+    signal.throwIfAborted();
+    try { tab = openTab(); } catch { /* Popup policy: offer the same URL manually. */ }
+    if (tab) {
+      tab.opener = null;
+      const policy = tab.document.createElement("meta");
+      policy.name = "referrer";
+      policy.content = "no-referrer";
+      tab.document.head.append(policy);
+    }
+    signal.addEventListener("abort", close, { once: true });
+    const id = await getId();
+    signal.throwIfAborted();
+    const endpoint = `/api/providers/${encodeURIComponent(id)}/claude-cli-sign-in`;
+    const read = async (method: string) => {
+      const res = await request(endpoint, { method, cache: "no-store", signal });
+      if (res.status === 409) throw new PortalError("Private sign-in is busy. Close any open sign-in tab or wait a minute, then retry.");
+      if (res.status === 503) throw new PortalError("Private sign-in is unavailable. Refresh providers and retry. If it persists, contact your server operator.");
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      signal.throwIfAborted();
+      return data;
+    };
+    const mode = await read("GET");
+    if (mode.available === false) return { kind: "error", message: enrollmentReason(mode.reason) };
+    const url = portalUrl((mode.managed === true ? await read("POST") : mode).url);
+    signal.throwIfAborted();
+    if (new URL(url).origin === appOrigin) throw new Error();
+    if (tab && !tab.closed) {
+      try {
+        tab.location.replace(url);
+        tab = null; // The user owns the navigated terminal.
+        return { kind: "opened" };
+      } catch { /* Keep the same ticket for manual navigation. */ }
+    }
+    return { kind: "manual", url };
+  } catch (error) {
+    return { kind: "error", message: error instanceof PortalError ? error.message : "Could not open private sign-in. Please try again." };
+  } finally {
+    signal.removeEventListener("abort", close);
+    close();
+  }
+}

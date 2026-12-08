@@ -112,8 +112,7 @@ export function requestIsSecure(req: Request) {
  * Never treat unverified forwarded headers or the caller's Origin as authority.
  * Missing Origin retains the existing non-browser API behavior.
  */
-export function requestOriginAllowed(req: Request) {
-  const origin = req.headers.get("origin");
+export function requestOriginAllowed(req: Request, origin = req.headers.get("origin")) {
   if (origin === null) return true;
   try {
     const parsed = new URL(origin);

@@ -8,10 +8,13 @@ remains selectable, and existing connections keep their saved authentication met
 
 ## Sign in with your own browser and a one-time code
 
-1. Name the connection and select **Save and continue**.
-2. Select **Open Claude Code sign-in**. A private terminal running the official
-   Claude Code login opens in a new tab. Open the link it prints in **your own
-   browser** and sign in to Anthropic there.
+1. Name the connection and select **Connect and sign in**. Metis checks the
+   server's enrollment configuration before creating a connection. If setup is
+   missing, it shows the reason instead of adding an unusable entry. For an
+   existing connection, select **Open Claude Code sign-in**; do not delete it.
+2. A private sign-in tab opens. If pop-ups are blocked, use the link in the
+   settings panel. In terminal mode, open the link printed by the official CLI
+   in **your own browser** and sign in to Anthropic there.
 3. When Anthropic displays a one-time code, paste it only at the original
    Claude Code prompt in the private terminal. Never paste the code into
    Metis chat or a provider settings field. Finish the CLI login, return to the
@@ -26,6 +29,16 @@ a graphical desktop. The isolated desktop remains an explicit operator option
 for flows that cannot return an out-of-band code.
 
 ## Operator setup
+
+A saved connection, a reachable enrollment broker, and a verified Claude
+subscription are three different states. Only **Check sign-in** verifies the
+subscription. Portal unavailability need not invalidate an already signed-in
+profile.
+
+On a legacy root-run installation, do not switch on `METIS_NATIVE_ISOLATION`
+alone. This setting affects other native providers, requires non-root service
+identities, and cannot use the filesystem root as an isolated workspace. Stage
+the documented isolation prerequisites before changing a running installation.
 
 1. Use Linux [native runtime isolation](./NATIVE-RUNTIME-ISOLATION.md) with
    non-root web and worker identities that can use the same private data root

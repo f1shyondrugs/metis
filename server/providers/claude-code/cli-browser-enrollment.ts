@@ -3,7 +3,7 @@ import path from "node:path";
 
 export function managedClaudeCliSignIn(env = process.env) {
   const socket = env.METIS_CLAUDE_CLI_ENROLL_SOCKET?.trim();
-  if (!socket || !path.isAbsolute(socket) || !socket.startsWith("/run/") || !socket.endsWith(".sock")) return null;
+  if (!socket || !path.isAbsolute(socket) || path.normalize(socket) !== socket || !socket.startsWith("/run/") || !socket.endsWith(".sock")) return null;
   try {
     const portal = new URL(env.METIS_CLAUDE_CLI_SIGN_IN_URL?.trim() || "");
     if (portal.protocol !== "https:" || portal.username || portal.password ||
