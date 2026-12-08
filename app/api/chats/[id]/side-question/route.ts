@@ -15,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return Response.json({ error: "Expected a JSON body" }, { status: 415 });
   }
-  const input = await req.json().catch(() => null) as { question?: unknown; requestId?: unknown; context?: unknown; jobId?: unknown } | null;
+  const input = await req.json().catch(() => null) as { question?: unknown; requestId?: unknown; anchor?: unknown; context?: unknown; jobId?: unknown } | null;
   if (input && Object.hasOwn(input, "context")) {
     if (typeof input.context !== "string" || typeof input.jobId !== "string" || typeof input.requestId !== "string" ||
         Object.hasOwn(input, "question")) return Response.json({ error: "Run, text and request ID are required." }, { status: 400 });
@@ -31,7 +31,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return Response.json({ error: "Run, message and request ID are required. Refresh an older client before retrying." }, { status: 400 });
   }
   const chatId = (await params).id;
-  const result = insertInlineBtw(chatId,userId,input.jobId,input.requestId,input.question);
+  const result = insertInlineBtw(chatId,userId,input.jobId,input.requestId,input.question,input.anchor);
   switch (result.status) {
     case "accepted": return Response.json({status:result.status, chatId, jobId:input.jobId, message:result.message}, {status:202,headers:{"Cache-Control":"no-store"}});
     case "invalid": return Response.json({error:"Enter a message of up to 2,000 characters."},{status:400});

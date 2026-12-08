@@ -107,7 +107,7 @@ function publicChat(chat: Chat) {
     if (tool.kind === "plan" || tool.kind === "canvas" || tool.kind === "todo") return Boolean(content?.workspaces);
     return Boolean(content?.tools);
   });
-  const messages = chat.messages.filter(message => !hasPrivateContextTool(message)).map((message): ChatMessage => ({
+  const messages = chat.messages.filter(message => !(message.role === "user" && (message.btwReplyId || message.id.startsWith("btw:"))) && !hasPrivateContextTool(message)).map((message): ChatMessage => ({
     id: message.id,
     role: message.role,
     createdAt: message.createdAt,

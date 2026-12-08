@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { config } from "@/server/runtime/config";
 import { CHAT_PAGE_SCHEMA } from "@/server/chats/chat-page-store";
 import { CHAT_SEARCH_SCHEMA } from "@/server/chats/chat-search-store";
+import { BRAIN_LINK_SCHEMA } from "@/server/notebooks/brain-link-schema";
 import { NOTE_PROJECT_DELETE_TRIGGER_SQL } from "@/server/notebooks/note-hierarchy-schema";
 import { NOTIFICATION_SCHEMA } from "@/server/account/notification-schema";
 
@@ -149,6 +150,7 @@ export function getDatabase(): DatabaseSync {
   if (database) return database;
   mkdirSync(path.dirname(databasePath), { recursive: true });
   database = instrumentDatabase(new DatabaseSync(databasePath, { timeout: 10_000 }));
+  const legacyWithoutRoles = !database.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name='is_admin'").get();
   database.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
@@ -568,6 +570,7 @@ export function getDatabase(): DatabaseSync {
   );
   CREATE INDEX IF NOT EXISTS project_agent_rules_by_project ON project_agent_rules(project_id, archived, created_at, id);
   ${NOTE_PROJECT_DELETE_TRIGGER_SQL}
+  ${BRAIN_LINK_SCHEMA}
   CREATE TABLE IF NOT EXISTS project_members (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1000,14 +1003,51 @@ export function getDatabase(): DatabaseSync {
        (user_id, workspace_root, created_at, updated_at)
      SELECT id, ?, ?, ? FROM users`,
   ).run(config.agentCwd, accessTimestamp, accessTimestamp);
-  const adminCount = Number(
-    (database.prepare("SELECT COUNT(*) as count FROM users WHERE is_admin = 1").get() as { count: number }).count,
-  );
-  if (adminCount === 0) {
-    database.prepare(
-      `UPDATE users SET is_admin = 1
-       WHERE id = (SELECT id FROM users ORDER BY created_at ASC LIMIT 1)`,
-    ).run();
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    if (!database.prepare("SELECT 1 FROM meta WHERE key='app_roles_v1'").get()) {
+      // Preserve the preceding release's one bootstrap owner, not every sudo/root mapping.
+      if (legacyWithoutRoles) database.exec(`UPDATE users SET is_admin=1
+        WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_admin=1)
+          AND id=(SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)`);
+      database.exec(`
+        ALTER TABLE users ADD COLUMN privileged_mapping INTEGER NOT NULL DEFAULT 0 CHECK(privileged_mapping IN (0,1));
+        UPDATE users SET privileged_mapping=is_admin;
+        INSERT INTO meta VALUES ('app_roles_v1','1');
+      `);
+    }
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS retired_usernames(username TEXT PRIMARY KEY COLLATE NOCASE);
+      INSERT OR IGNORE INTO retired_usernames(username) VALUES ('anonymous'),('global');
+      -- A legacy users table may predate the NOCASE unique constraint.
+      CREATE TRIGGER IF NOT EXISTS protect_login_collision BEFORE INSERT ON users
+        WHEN EXISTS(SELECT 1 FROM users WHERE username=NEW.username COLLATE NOCASE AND id<>NEW.id)
+        BEGIN SELECT RAISE(ABORT,'Username is already taken.'); END;
+      CREATE TRIGGER IF NOT EXISTS protect_rename_collision BEFORE UPDATE OF username ON users
+        WHEN EXISTS(SELECT 1 FROM users WHERE username=NEW.username COLLATE NOCASE AND id<>NEW.id)
+        BEGIN SELECT RAISE(ABORT,'Username is already taken.'); END;
+      CREATE TRIGGER IF NOT EXISTS protect_retired_login BEFORE INSERT ON users
+        WHEN EXISTS(SELECT 1 FROM retired_usernames WHERE username=NEW.username)
+        BEGIN SELECT RAISE(ABORT,'Username is retired.'); END;
+      CREATE TRIGGER IF NOT EXISTS protect_retired_rename BEFORE UPDATE OF username ON users
+        WHEN EXISTS(SELECT 1 FROM retired_usernames WHERE username=NEW.username)
+        BEGIN SELECT RAISE(ABORT,'Username is retired.'); END;
+      CREATE TRIGGER IF NOT EXISTS retire_previous_login AFTER UPDATE OF username ON users
+        WHEN OLD.username <> NEW.username COLLATE NOCASE
+        BEGIN INSERT OR IGNORE INTO retired_usernames VALUES(OLD.username); END;
+      CREATE TRIGGER IF NOT EXISTS retire_deleted_login AFTER DELETE ON users
+        BEGIN INSERT OR IGNORE INTO retired_usernames VALUES(OLD.username); END;
+      CREATE TABLE IF NOT EXISTS account_admin_audit(
+        actor_id TEXT, subject_id TEXT NOT NULL, action TEXT NOT NULL,
+        changes TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      COMMIT;
+    `);
+  } catch (error) {
+    database.exec("ROLLBACK");
+    database.close();
+    database = undefined;
+    throw error;
   }
   database.exec(NOTIFICATION_SCHEMA);
   return database;

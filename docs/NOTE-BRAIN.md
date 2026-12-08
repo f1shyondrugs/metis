@@ -10,6 +10,13 @@ Chat working memory and Credential Vault entries are not part of this graph.
 
 ## Links and edits
 
+Use **Link page** on an editable page to search other readable Brain pages. A
+linked title opens the other page; use its unlink button on the source to remove
+an explicit connection. Links are stored separately from the page text, and
+only appear when the viewer still has access to both pages. Linking does not
+grant access, edit the target, or silently switch the active project. Pages
+are arranged in stable constellations around the Global and project branches.
+
 A page link has the form `/?c=notes#brain-<page-id>`. A Markdown link to this
 route creates a connection. `[[Exact title]]` is resolved only when it matches
 one visible page; ambiguous names create no edge. The graph draws an overview;

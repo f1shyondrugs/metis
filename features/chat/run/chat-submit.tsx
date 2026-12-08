@@ -5,6 +5,7 @@ import { getUploadStatus } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
 import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
 import { btwCommandArgument, goalCommandAction, matchSlashCommand, slashTrigger, type BtwSubmission } from "@/features/chat/composer/slash-commands";
+import { transcriptEndCursor } from "@/features/chat/transcript/question-transcript";
 import { orderInlineBtw } from "@/features/chat/transcript/inline-btw-order";
 import type { Msg } from "@/shared/contracts/chat-client";
 import { createClientId } from "@/shared/contracts/client-id";
@@ -15,6 +16,7 @@ import type { ReferenceItem, PendingFile, MsgAttachment } from "@/shared/contrac
 
 
 type createChatSubmitBindings = {
+  messages: Msg[];
   chainSelectionBusyRef: React.RefObject<boolean>;
   reverting: boolean;
   loadingChatId: string | null;
@@ -58,6 +60,7 @@ type createChatSubmitBindings = {
   offerVoiceDictionaryCorrection: (word: string, ownerId: string, chatId?: string | undefined) => void;
 };
 export function createChatSubmit({
+  messages,
   chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
   pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
   referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, setMessages,
@@ -123,10 +126,14 @@ export function createChatSubmit({
       if (previous?.pending) return;
       const argument = slashCommand.argument;
       const sameSubmission = previous?.chatId === activeChatId && previous.argument === argument;
+      const runningReply = runtimeRef.current.get(activeChatId)?.assistantMessageId;
+      const source = runningReply ? messages.find(m => m.role === "assistant" && m.id === runningReply)
+        : [...messages].reverse().find(m => m.role === "assistant" && m.streaming);
       const submission: BtwSubmission = {
         chatId: activeChatId, argument,
         requestId: sameSubmission ? previous.requestId : createClientId(),
         jobId: sameSubmission ? previous.jobId : undefined,
+        anchor: sameSubmission ? previous.anchor : source ? {assistantMessageId:source.id, cursor:transcriptEndCursor(source)} : undefined,
         pending: true,
       };
       sideQuestionRequest.current = submission;
@@ -141,7 +148,7 @@ export function createChatSubmit({
         }
         const response = await fetch(`/api/chats/${encodeURIComponent(activeChatId)}/side-question`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ requestId: submission.requestId, jobId: submission.jobId, question: input.text }),
+          body: JSON.stringify({ requestId: submission.requestId, jobId: submission.jobId, question: input.text, anchor: submission.anchor }),
         });
         const result = await response.json().catch(() => ({})) as { chatId?: string; jobId?: string; message?: Msg; status?: string; error?: string };
         if (!response.ok || result.status !== "accepted" || result.chatId !== activeChatId ||
@@ -152,8 +159,7 @@ export function createChatSubmit({
         sideQuestionRequest.current = null;
         setMessages(current => {
           if (activeChatIdRef.current !== activeChatId || current.some(m => m.id === message.id)) return current;
-          const replyId = message.btwReplyId || runtimeRef.current.get(activeChatId)?.assistantMessageId;
-          return orderInlineBtw([...current, replyId ? { ...message, btwReplyId:replyId } : message]);
+          return orderInlineBtw([...current, message]);
         });
         if (activeChatIdRef.current === activeChatId &&
             textareaRef.current && composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {

@@ -37,7 +37,7 @@ export async function GET(req:Request){
     const results = await searchWorkspaceReferenceFiles(identity.workspaceRoot,query,{directory,openFile},args=>
      callRemoteGatewayTool("file_search",args,{
       userId:ownerId,uid:identity.uid,gid:identity.gid,home:identity.home,osUsername:identity.username,
-      workspaceRoot:identity.workspaceRoot,allowRoot:config.allowRootAgents,isHostAdmin:isHostAdmin(ownerId),
+      workspaceRoot:identity.workspaceRoot,rootMappingAuthorized: identity.uid === 0, allowRoot: identity.uid === 0 && config.allowRootAgents,isHostAdmin:isHostAdmin(ownerId),
      }),req.signal);
     const current=requireUserExecutionIdentity(ownerId);
     return current.workspaceRoot===identity.workspaceRoot && current.username===identity.username

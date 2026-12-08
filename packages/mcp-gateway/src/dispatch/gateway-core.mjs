@@ -421,7 +421,7 @@ function resolveExecutionIdentity(context = {}) {
     : context.allowRoot === true || process.env.MCP_ALLOW_ROOT_AGENTS === "1";
   if (!Number.isInteger(uid) || uid < 0 || !Number.isInteger(gid)) return null;
   if (uid === 0 && (!allowRoot || !isRootWorkspace(workspace, home) ||
-    (context.userId && context.isHostAdmin !== true))) return null;
+    (context.userId && context.rootMappingAuthorized !== true && context.isHostAdmin !== true))) return null;
   return { uid, gid, username, workspace, home };
 }
 
@@ -1075,7 +1075,9 @@ function runSpawn(cmd, args, timeoutSec, input = "", cwd = undefined, env = unde
         return resolve({stdout:"",stderr:"Vault deployment requires an isolated tool gateway identity",exit_code:1,duration_ms:Date.now()-started,truncated:false});
       }
     }
-    const spawnEnv = toolExecutionEnv(env || process.env, identity, isHostAdminContext(currentExecution().context));
+    // A Metis promotion alone must not export service credentials to an isolated UID.
+    const spawnEnv = toolExecutionEnv(env || process.env, identity,
+      identity?.uid === 0 && isHostAdminContext(currentExecution().context));
     const spawnOpts = {
       stdio: ["pipe", "pipe", "pipe"],
       cwd,

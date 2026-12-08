@@ -1,6 +1,6 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
-import { readBrainDocument, readBrainIndex, updateBrainDocument } from "@/server/notebooks/note-brain";
+import { changeBrainLink, readBrainDocument, readBrainIndex, updateBrainDocument } from "@/server/notebooks/note-brain";
 import { isBrainPageId } from "@/shared/contracts/note-brain";
 
 export const runtime = "nodejs";
@@ -21,7 +21,15 @@ export async function PATCH(req: Request) {
   if (!ownerId || !browserLoginSameOrigin(req)) return reply({ error: "Unauthorized" }, 401);
   const body: unknown = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return reply({ error: "Invalid page update" }, 400);
-  const { id, context, revision, markdown } = body as Record<string, unknown>;
+  const { id, context, revision, markdown, link, target } = body as Record<string, unknown>;
+  if (link !== undefined) {
+    if ((link !== "add" && link !== "remove") || !isBrainPageId(id) || !isBrainPageId(target) || id === target
+      || !(context === null || isBrainPageId(context))) return reply({error:"Invalid page link."},400);
+    const status=changeBrainLink(ownerId,id,target,context,link==="add");
+    if (status==="missing") return reply({error:"Page not found."},404);
+    if (status==="context") return reply({error:"Switch to the source page’s project before linking."},403);
+    return reply({status});
+  }
   if (!isBrainPageId(id) || !(context === null || isBrainPageId(context)) || typeof revision !== "string"
     || !/^[a-f0-9]{64}$/.test(revision) || typeof markdown !== "string") {
     return reply({ error: "Invalid page update" }, 400);

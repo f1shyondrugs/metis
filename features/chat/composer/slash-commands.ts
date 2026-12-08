@@ -61,7 +61,7 @@ export function btwCommandArgument(argument: string) {
     : { kind: "question" as const, text: argument.trim() };
 }
 
-export type BtwSubmission = { chatId: string; argument: string; requestId: string; pending: boolean; jobId?: string };
+export type BtwSubmission = { anchor?: import("@/features/chat/transcript/question-transcript").QuestionAnswerAnchor; chatId: string; argument: string; requestId: string; pending: boolean; jobId?: string };
 
 export function matchSlashCommand(input: string): { id: SlashCommandId; argument: string } | null {
   const match = input.trim().match(/^\/([a-z-]+)(?:\s+([\s\S]*))?$/i);

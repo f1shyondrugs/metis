@@ -64,7 +64,7 @@ test("Windows account creation binds only the first user by default and rolls ba
     assert.throws(() => createManagedUser({ username: "another", password: "password1" }), /no valid OS user mapping/);
     assert.throws(() => createManagedUser({ username: "mapped", password: "password1", osUsername: "alternate" }), /Windows nonadmin isolation/);
     const separate = dir + "-second-admin";
-    const explicit = createManagedUser({ username: "mapped", password: "password1", osUsername: "alternate", isAdmin: true, workspaceRoot: separate });
+    const explicit = createManagedUser({ username: "mapped", password: "password1", osUsername: "alternate", privilegedMapping: true, isAdmin: true, workspaceRoot: separate });
     assert.equal(requireUserExecutionIdentity(explicit.id).username, "alternate");
 
     // Existing sentinel numeric metadata remains ignored on Windows; execution

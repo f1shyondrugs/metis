@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { listMemories, updateMemory } from "@/server/db/db-store";
-import { transaction } from "@/server/db/sqlite";
+import { getDatabase, transaction } from "@/server/db/sqlite";
 import { getProject, listProjects, updateProjectMemory } from "@/server/projects/projects";
 import type { Memory } from "@/server/db/store";
 import { BRAIN_MARKDOWN_MAX, brainConnections, type BrainDocument, type BrainIndex, type BrainPage } from "@/shared/contracts/note-brain";
@@ -32,10 +32,36 @@ export function readBrainIndex(ownerId: string): BrainIndex {
       ...brainPage(memory, bucket.id), markdown: memory.content,
     })),
   }));
+  const docs = entries.flatMap(bucket => bucket.documents);
+  const scopeFor = new Map(docs.map(page => [page.id, brainScope(ownerId,page.projectId)]));
+  const edges = new Map(brainConnections(docs).map(edge => [edge.from + ":" + edge.to,edge]));
+  const scopes = JSON.stringify(entries.map(branch => brainScope(ownerId,branch.projectId)));
+  const manual = getDatabase().prepare(`SELECT source_id AS src,target_id AS dst,source_scope AS s,target_scope AS t
+    FROM brain_page_links WHERE source_scope IN (SELECT value FROM json_each(?))
+    AND target_scope IN (SELECT value FROM json_each(?))`).all(scopes,scopes);
+  for (const {src,dst,s,t} of manual) {
+    if (typeof src === "string" && typeof dst === "string" && scopeFor.get(src) === s && scopeFor.get(dst) === t)
+      edges.set(src+":"+dst,{from:src,to:dst,manual:true});
+  }
   return {
     branches: entries.map(({ projectId, name, documents }) => ({ projectId, name, pages: documents.map(({markdown: _markdown, ...page}) => page) })),
-    edges: brainConnections(entries.flatMap(bucket => bucket.documents)),
+    edges: Array.from(edges.values()),
   };
+}
+
+const brainScope = (owner:string,project:string|null) => project === null ? "u:"+owner : "p:"+project;
+
+export function changeBrainLink(owner:string, from:string, to:string, context:string|null, add:boolean) {
+  return transaction(() => {
+    const source=findMemory(owner,from), target=findMemory(owner,to);
+    if (!source || !target) return "missing";
+    if (source.projectId !== context) return "context";
+    const keys=[brainScope(owner,context),from,brainScope(owner,target.projectId),to];
+    const db=getDatabase();
+    if (add) db.prepare("INSERT OR IGNORE INTO brain_page_links(source_scope,source_id,target_scope,target_id) VALUES(?,?,?,?)").run(...keys);
+    else db.prepare("DELETE FROM brain_page_links WHERE source_scope=? AND source_id=? AND target_scope=? AND target_id=?").run(...keys);
+    return "saved";
+  });
 }
 
 function findMemory(ownerId: string, id: string) {

@@ -100,6 +100,7 @@ export function mapApiMessages(
       programEvent: m.programEvent,
       questionAnswer: m.questionAnswer,
       btwReplyId: m.btwReplyId,
+      btwCursor: m.btwCursor,
       importedTextEncoding: m.importedTextEncoding,
       contextTokenEstimate: m.contextTokenEstimate,
       eventsUrl: m.eventsUrl, eventOffset: m.eventOffset, historyPosition: m.historyPosition, contentUrl: m.contentUrl,

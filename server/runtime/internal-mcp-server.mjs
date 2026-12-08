@@ -25,6 +25,7 @@ const context = {
   gid: Number(process.env.MCP_OS_GID) || undefined,
   osUsername: process.env.MCP_OS_USERNAME || undefined,
   workspaceRoot: process.env.MCP_AGENT_CWD || undefined,
+  rootMappingAuthorized: process.env.MCP_ROOT_MAPPING_AUTHORIZED === "1",
   allowRoot: process.env.MCP_ALLOW_ROOT_AGENTS === "1",
   isHostAdmin: process.env.MCP_IS_HOST_ADMIN === "1",
   capabilityManifest: process.env.MCP_CAPABILITY_MANIFEST || undefined,

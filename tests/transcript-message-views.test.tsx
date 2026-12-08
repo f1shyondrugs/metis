@@ -47,6 +47,33 @@ function renderAssistant(message: Msg) {
   />);
 }
 
+test("two /btw rows split one growing text part through reload, replay, and a later answer", async () => {
+  const { projectQuestionTranscript } = await import("../features/chat/transcript/question-transcript");
+  const { mapApiMessages, mergeMessages } = await import("../features/chat/transcript/message-projection");
+  const source = (content:string):Msg => ({ id:"working",role:"assistant",content,parts:[{type:"text",content}] });
+  const note = (id:string,textOffset:number):Msg => ({ id,role:"user",content:"/btw "+id,btwReplyId:"working",btwCursor:{partIndex:0,textOffset} });
+  const tool={type:"tool",id:"tool",name:"list_files",status:"completed"} as const;
+  const mixed:Msg={...source("BeforeAfter"),parts:[{type:"text",content:"Before"},tool,{type:"text",content:"After"}]};
+  const boundary={...note("tool-note",0),btwCursor:{partIndex:2}};
+  const segments=projectQuestionTranscript([mixed,boundary]);
+  assert.deepEqual(segments.map(m=>m.content),["Before",boundary.content,"After"]);
+  assert.deepEqual(segments.flatMap(m=>m.parts??[]).filter(p=>p.type==="tool").map(p=>p.id),["tool"]);
+  const a=note("first-note",6), b=note("second-note",12);
+  const later={...source("Later answer"),id:"later"};
+  const live=[source("Alpha Bravo"),a];
+  assert.deepEqual(projectQuestionTranscript(live).map(m=>m.content),["Alpha ","/btw first-note","Bravo"]);
+  const rows=[source("Alpha Bravo Charlie"),a,b,later];
+  const loaded=mapApiMessages(JSON.parse(JSON.stringify(rows)));
+  for (const state of [rows,loaded,mergeMessages(loaded,loaded)]) {
+    const view=projectQuestionTranscript(state);
+    assert.deepEqual(view.map(m=>m.id),["working",a.id,"working:after:"+a.id,b.id,"working:after:"+b.id,"later"]);
+    const html=view.map(m=>m.role==="assistant"?renderAssistant(m):renderToStaticMarkup(<UserMessageBody
+      message={m} activeChatId="chat" messageProjectMembers={[]} expanded={false} fullyExpanded={false}
+      jumpToChatQuote={noop} onExpand={noop}/>)).join("");
+    assert.match(html,/Alpha[\s\S]*first-note[\s\S]*Bravo[\s\S]*second-note[\s\S]*Charlie[\s\S]*Later answer/);
+  }
+});
+
 test("Context Compaction is a single visible row outside tool groups in both transcript views", () => {
   const compaction = {
     type: "compaction", id: "compact", name: "context_compaction", kind: "compaction",

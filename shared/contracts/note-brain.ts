@@ -1,6 +1,6 @@
 export type BrainPage = { id: string; projectId: string | null; title: string };
 export type BrainBranch = { projectId: string | null; name: string; pages: BrainPage[] };
-export type BrainIndex = { branches: BrainBranch[]; edges: Array<{ from: string; to: string }> };
+export type BrainIndex = { branches: BrainBranch[]; edges: Array<{ from: string; to: string; manual?: true }> };
 export type BrainDocument = BrainPage & { markdown: string; revision: string };
 
 export const BRAIN_MARKDOWN_MAX = 10_000;

@@ -5,7 +5,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { getDatabase } from "@/server/db/sqlite";
+import { getDatabase, transaction } from "@/server/db/sqlite";
 import { safeEqual } from "@/server/auth/security";
 import { provisionAccountAccess } from "@/server/auth/user-access";
 
@@ -50,17 +50,18 @@ function users() {
 
 export function createUser(username: string, password: string) {
   const normalized = username.trim();
-  if (!normalized || !password) throw new Error("Username and password are required.");
+  if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(normalized) || !password) throw new Error("Invalid username or missing password.");
   const user = {
     id: randomUUID(),
     username: normalized,
     passwordHash: hashPassword(password),
     createdAt: new Date().toISOString(),
   };
-  getDatabase().prepare(
-    "INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
-  ).run(user.id, user.username, user.passwordHash, user.createdAt);
-  provisionAccountAccess(user.id, user.username);
+  transaction(() => {
+    getDatabase().prepare(`INSERT INTO users (id, username, password_hash, created_at, is_admin)
+      SELECT ?,?,?,?, NOT EXISTS(SELECT 1 FROM users)`).run(user.id,user.username,user.passwordHash,user.createdAt);
+    provisionAccountAccess(user.id, user.username);
+  });
   return user;
 }
 
@@ -83,14 +84,14 @@ export function getRequestAuthenticatedUser(req: Request): User | null {
   const legacyPassword = req.headers.get("x-chat-password");
   const legacyUser = req.headers.get("x-chat-username")?.trim();
   if (process.env.CHAT_LEGACY_HEADER_AUTH === "true" && legacyPassword && passwordMatches(legacyPassword)) {
-    return legacyUser ? users().find(user => user.username === legacyUser) ?? null : null;
+    return legacyUser ? users().find(user => user.id?.trim() && user.username === legacyUser) ?? null : null;
   }
   const token = req.headers.get("cookie")?.split(";").map(part => part.trim()).find(part => part.startsWith(CHAT_COOKIE+"="))?.slice(CHAT_COOKIE.length+1);
   if(!token)return null;
   const session = getDatabase().prepare(
     "SELECT s.user_id as userId,s.expires_at as expiresAt,u.id,u.username,u.password_hash as passwordHash,u.created_at as createdAt FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?"
   ).get(tokenHash(token)) as (Session & User) | undefined;
-  return session && Date.parse(session.expiresAt)>Date.now() ? session : null;
+  return session?.id?.trim() && Date.parse(session.expiresAt)>Date.now() ? session : null;
 }
 export async function getAuthenticatedUser(req?: Request): Promise<User | null> {
   if(req)return getRequestAuthenticatedUser(req);

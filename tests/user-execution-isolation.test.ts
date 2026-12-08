@@ -11,8 +11,8 @@ test("legacy mappings are guarded without changing root admin access or DB rows"
     const { requireUserExecutionIdentity, getUserExecutionIdentity, getUserAccess, ensureUserAccess, isHostAdmin } = await import("../server/auth/user-access");
     const db = getDatabase();
     const user = (id: string, admin = false, username = id) => db.prepare(
-      "INSERT INTO users(id, username, password_hash, created_at, is_admin) VALUES(?, ?, 'test', ?, ?)"
-    ).run(id, username, new Date().toISOString(), Number(admin));
+      "INSERT INTO users(id, username, password_hash, created_at, is_admin, privileged_mapping) VALUES(?, ?, 'test', ?, ?, ?)"
+    ).run(id, username, new Date().toISOString(), Number(admin), Number(admin));
     const mapping = (id: string, workspace: string, name?: string, uid?: number, gid = uid) => db.prepare(
       "INSERT INTO user_workspace_access(user_id,workspace_root,os_username,uid,gid,created_at,updated_at) VALUES(?,?,?,?,?,'test','test')"
     ).run(id, workspace, name ?? null, uid ?? null, gid ?? null);

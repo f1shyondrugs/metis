@@ -66,7 +66,7 @@ function gatewayContext(ownerId?: string) {
     osUsername: identity.username,
     workspaceRoot: identity.workspaceRoot,
     home: identity.home,
-    allowRoot: config.allowRootAgents,
+    rootMappingAuthorized: identity.uid === 0, allowRoot: identity.uid === 0 && config.allowRootAgents,
     isHostAdmin: isHostAdmin(ownerId),
   };
 }

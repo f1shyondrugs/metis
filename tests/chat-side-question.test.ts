@@ -13,7 +13,7 @@ const proxyModelId = "side-question-fixture";
 function request(token: string | undefined, requestId: string, question: string, headers: Record<string,string> = {}, jobId="test-job") {
   return new Request("http://localhost/api/chats/fixture/side-question", {
     method:"POST",headers:{"Content-Type":"application/json",...(token?{cookie:"ai_chat_auth="+token}:{}),...headers},
-    body:JSON.stringify({requestId,question,jobId}),
+    body:JSON.stringify({requestId,question,jobId,anchor:{assistantMessageId:"working-reply",cursor:{partIndex:2,textOffset:5,ignored:"not stored"}}}),
   });
 }
 
@@ -36,6 +36,7 @@ test("inline /btw is one transcript message; no new chat, job, mode or queue cha
   assert.equal((await post(key,"Changed")).status,409);
   assert.equal((await post(randomUUID(),"Too late","different-run")).status,409);
   const main=store.getChat(source.id,owner.id)!;
+  assert.deepEqual(main.messages.find(m=>m.id===receipt.message.id)?.btwCursor,{partIndex:2,textOffset:5});
   assert.equal(main.messages.filter(m=>m.id===receipt.message.id).length,1); assert.equal(main.queuedMessages?.length??0,0);
   assert.equal(main.sessionState?.input,"Preserved draft"); assert.equal(main.sessionState?.goal,"Original goal");
   assert.equal(store.listChatsForUser(owner.id).length,1); assert.deepEqual(jobs.getJob(lease.id),before);
@@ -43,6 +44,11 @@ test("inline /btw is one transcript message; no new chat, job, mode or queue cha
   assert.deepEqual(await (await post(key,"Which version?")).json(),receipt);
   assert.equal(sqlite.getDatabase().prepare("SELECT COUNT(*) AS n FROM jobs WHERE chat_id=?").get(source.id)?.n,1);
   assert.equal((await post(randomUUID(),"Cancelled")).status,409);
+  const share=store.updateChatShare(source.id,{active:true},owner.id)!.share!;
+  const publicView=store.getChatByShareId(share.id);
+  assert.equal(publicView.status,"ok");
+  assert.ok(!JSON.stringify(publicView).includes("Which version?"));
+  assert.ok(!JSON.stringify(publicView).includes(receipt.message.id));
 });
 
 test("side question refuses cross-site, foreign, incognito and inactive chats without copying", async () => {

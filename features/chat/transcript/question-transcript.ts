@@ -13,6 +13,8 @@ type TranscriptMessage = {
   parts?: readonly Part[];
   tools?: readonly Tool[];
   questionAnswer?: QuestionAnswerReference;
+  btwReplyId?: string;
+  btwCursor?: QuestionTranscriptCursor;
   eventOffset?: number;
   eventsUrl?: string;
   contentUrl?: string;
@@ -107,6 +109,12 @@ function answerAnchors(messages: readonly TranscriptMessage[], options: { recove
   const key = (call: QuestionAnswerAnchor) => JSON.stringify([call.assistantMessageId, call.toolCallId]);
   // Explicit persisted links and tool results win over historical chronological matching.
   for (const message of messages) {
+    if (message.role === "user" && message.btwReplyId && validCursor(message.btwCursor)) {
+      const source = messages.find(m => m.role === "assistant" && m.id === message.btwReplyId);
+      const anchor = { assistantMessageId: message.btwReplyId, cursor: message.btwCursor };
+      if (source && anchorPosition(source, anchor) !== undefined) anchors.set(message.id, anchor);
+      continue;
+    }
     const id = questionId(message);
     if (!id) continue;
     const ref = message.questionAnswer;
@@ -153,7 +161,7 @@ function answerAnchors(messages: readonly TranscriptMessage[], options: { recove
   return anchors;
 }
 
-function validCursor(value: QuestionTranscriptCursor | undefined): value is QuestionTranscriptCursor {
+export function validCursor(value: QuestionTranscriptCursor | undefined): value is QuestionTranscriptCursor {
   return Boolean(value && Number.isSafeInteger(value.partIndex) && value.partIndex >= 0 &&
     (value.textOffset === undefined || (Number.isSafeInteger(value.textOffset) && value.textOffset >= 0)));
 }
@@ -171,14 +179,15 @@ export function questionAnswerAnchor(
   // tool part after the user answers. Save the actual submission position.
   const source = [...messages].reverse().find(message => message.role === "assistant");
   if (!source) return;
+  return { assistantMessageId: source.id, cursor: transcriptEndCursor(source) };
+}
+
+export function transcriptEndCursor(source: TranscriptMessage): QuestionTranscriptCursor {
   const parts = partsFor(source);
   const last = parts.at(-1);
-  return {
-    assistantMessageId: source.id,
-    cursor: last?.type === "text"
+  return last?.type === "text"
       ? { partIndex: absolutePartIndex(source, last, parts.length - 1), textOffset: (last.content ?? "").length }
-      : { partIndex: last ? absolutePartIndex(source, last, parts.length - 1) + 1 : Math.max(0, source.eventOffset || 0) },
-  };
+      : { partIndex: last ? absolutePartIndex(source, last, parts.length - 1) + 1 : Math.max(0, source.eventOffset || 0) };
 }
 
 function partLength(part: Part) {

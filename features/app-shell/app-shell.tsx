@@ -1731,6 +1731,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   offerVoiceDictionaryCorrectionRef.current = offerVoiceDictionaryCorrection;
 
   const getChatSubmit = () => createChatSubmit({
+    messages,
     chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
     pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
     referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, setMessages,

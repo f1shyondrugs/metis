@@ -6,6 +6,7 @@ import { Brain, ChevronDown, ChevronRight, FileText, Loader2 } from "lucide-reac
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/utils";
 import { BRAIN_MARKDOWN_MAX, type BrainDocument, type BrainIndex } from "@/shared/contracts/note-brain";
+import { BrainPageLinks } from "./brain-page-links";
 import { NoteBrainGraph } from "./note-brain-graph";
 
 const Editor = dynamic(() => import("@/shared/editor/block-editor").then(module => module.NotesBlockEditor), {
@@ -92,6 +93,12 @@ export function useNoteBrain(pageId: string | null | undefined, context: string 
   }
   return {
     index, indexError, pageError, currentPage, markdown, saveError, saved, saving, dirty, canEdit,
+    changeLink: async (target: string, add: boolean) => {
+      if (!currentPage || !canEdit) throw new Error("Open this page in its project before linking.");
+      await request("",{ method:"PATCH", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({id:currentPage.id,context,target,link:add ? "add" : "remove"}) });
+      setIndexVersion(n => n + 1);
+    },
     retryIndex: () => setIndexVersion(n => n + 1),
     retryPage: () => setPageVersion(n => n + 1),
     changeMarkdown: (value: string) => { setMarkdown(value); setSaved(false); },
@@ -166,6 +173,8 @@ export function NoteBrainContent({ pageId, state, onPage, onBranch }: {
       {state.pageError ? <ErrorView message={state.pageError} retry={state.retryPage} />
         : currentPage ? <>
           <h1 className="mb-4 break-words text-xl font-semibold">{currentPage.title}</h1>
+          {index && <BrainPageLinks key={currentPage.id} index={index} page={currentPage} canEdit={canEdit}
+            navigationLocked={state.dirty || saving} onOpen={onPage} change={state.changeLink} />}
           {saveError && <p role="alert" className="mb-4 text-sm text-destructive">{saveError}</p>}
           <Editor key={currentPage.id} editorId={`note-brain:${currentPage.id}`} aria-label="Note Brain Markdown" value={markdown}
             onChange={state.changeMarkdown} maxLength={Math.max(BRAIN_MARKDOWN_MAX, currentPage.markdown.length)}

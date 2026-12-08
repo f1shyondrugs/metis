@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createUser } from "../server/auth/auth";
-import { ensureUserAccess } from "../server/auth/user-access";
+import { ensureUserAccess, getUserAccess } from "../server/auth/user-access";
 import { getDatabase } from "../server/db/sqlite";
 
 const username = process.argv[2]?.trim();
@@ -14,5 +14,6 @@ const existing = getDatabase().prepare("SELECT id FROM users WHERE username = ?"
 const user = existing?.id
   ? { id: existing.id }
   : createUser(username, password);
-ensureUserAccess(user.id, workspaceRoot, username);
+const osUsername = getUserAccess(user.id).osUsername || username;
+ensureUserAccess(user.id, workspaceRoot, osUsername);
 console.log(`Provisioned ${username} with workspace access at ${workspaceRoot}.`);

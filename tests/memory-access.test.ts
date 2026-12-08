@@ -300,6 +300,32 @@ test("Note Brain HTTP graph and Markdown edits preserve existing ACL and storage
  assert.equal(projects.listProjectMemories(target.id,owner)[0].content,patch.markdown);
 });
 
+test("explicit Brain links are durable without exposing private target metadata in a shared page", async () => {
+ const route = await import("../app/api/note-brain/route"), sharing=await import("../server/projects/project-sharing");
+ const team=m[1].createProject({ownerId:owner,name:"Shared connections"}), shared=m[1].createProjectMemory(team.id,"# A shared page",[],owner)!;
+ const privatePage=m[0].createMemory("# Private destination",[],owner), visible=m[1].createProjectMemory(team.id,"# Visible destination",[],owner)!;
+ const peer=m[4].createUser("brain-link-peer","test-password"), outsider=m[4].createUser("brain-link-outsider","test-password");
+ sharing.respondProjectInvitation(sharing.inviteProjectMember(team.id,owner,peer.username).id,peer.id,"accept");
+ const make=(user:string,body?:object)=>new Request("https://brain.example.test/api/note-brain",{method:body?"PATCH":"GET",
+   headers:{cookie:"ai_chat_auth="+m[4].createUserSession(user).token,origin:"https://brain.example.test","content-type":"application/json"},
+   ...(body?{body:JSON.stringify(body)}:{})});
+ const command=(target:string,ctx:string|null=team.id,link="add")=>({id:shared.id,target,context:ctx,link});
+ assert.equal((await route.PATCH(make(outsider.id,command(visible.id)))).status,404);
+ assert.equal((await route.PATCH(make(owner,command(visible.id,null)))).status,403);
+ assert.equal((await route.PATCH(make(owner,command(shared.id)))).status,400);
+ for(const id of [privatePage.id,visible.id,visible.id])assert.equal((await route.PATCH(make(owner,command(id)))).status,200);
+ const index=async(user:string)=>await (await route.GET(make(user))).json();
+ const outgoing=(g:{edges:{from:string;to:string}[]})=>g.edges.filter(e=>e.from===shared.id).map(e=>e.to).sort();
+ assert.deepEqual(outgoing(await index(owner)),[privatePage.id,visible.id].sort());
+ const other=await index(peer.id);assert.deepEqual(outgoing(other),[visible.id]);assert(!JSON.stringify(other).includes(privatePage.id));assert(!JSON.stringify(other).includes("Private destination"));
+ assert.equal(m[1].listProjectMemories(team.id,peer.id).find(x=>x.id===shared.id)?.content,"# A shared page");
+ assert.equal((await route.PATCH(make(peer.id,command(privatePage.id,team.id,"remove")))).status,404);
+ assert.equal((await route.PATCH(make(owner,command(visible.id,team.id,"remove")))).status,200);
+ assert.deepEqual(outgoing(await index(owner)),[privatePage.id]);
+ sharing.removeProjectMember(team.id,owner,{userId:peer.id});
+ assert(!JSON.stringify(await index(peer.id)).includes(shared.id));
+});
+
 test("invalid, foreign, missing-project, incognito and forged run contexts fail closed", async () => {
  const {chat} = fixture();
  const other = m[4].createUser("other-memory-owner","password").id;

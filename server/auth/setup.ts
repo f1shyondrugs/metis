@@ -118,7 +118,7 @@ export function bootstrapSetupAccount(input: {
     const passwordHash = salt + ":" + pbkdf2Sync(input.password, salt, 120_000, 32, "sha256").toString("hex");
     const id = randomUUID();
     const createdAt = new Date().toISOString();
-    getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES (?, ?, ?, ?, 1)")
+    getDatabase().prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin, privileged_mapping) VALUES (?, ?, ?, ?, 1, 1)")
       .run(id, username, passwordHash, createdAt);
     ensureAllModelAccess(id);
     try {

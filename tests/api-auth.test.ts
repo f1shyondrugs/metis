@@ -36,6 +36,18 @@ test("shared admin guard preserves authenticated owner, 401 and 403 in both user
       assert.equal((await member.PATCH(req(token), { params: Promise.resolve({ id: "admin" }) })).status, status);
       assert.equal((await member.DELETE(req(token), { params: Promise.resolve({ id: "admin" }) })).status, status);
     }
+    const update = (token: string, id: string, data: unknown) => member.PATCH(new Request("http://localhost/api/admin/users/"+id,{
+      method:"PATCH", headers:{cookie:"ai_chat_auth="+token,"Content-Type":"application/json"}, body:JSON.stringify(data),
+    }), {params:Promise.resolve({id})});
+    assert.equal((await update("admin","reader",{username:"ADMIN"})).status,409);
+    assert.equal((await update("admin","reader",{username:"loginTwo",actorUserId:"reader"})).status,400);
+    assert.equal((await update("admin","reader",{username:"loginTwo",isAdmin:1})).status,400);
+    assert.equal((await update("admin","reader",{username:"loginTwo",isAdmin:true})).status,200);
+    assert.deepEqual(await requireHostAdmin(req("reader")),{userId:"reader"});
+    assert.equal((await update("reader","reader",{isAdmin:false})).status,409);
+    assert.equal((await update("admin","reader",{isAdmin:false})).status,200);
+    assert.equal((await requireHostAdmin(req("reader"))).error?.status,403);
+    assert.equal((await update("admin","admin",{isAdmin:false})).status,409);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users").get()?.count, 2);
   } finally {
     db.close();

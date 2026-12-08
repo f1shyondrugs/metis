@@ -59,7 +59,8 @@ export type ToolPart = {
 };
 
 export type ChatMessage = {
-  btwReplyId?: string; // In-flight reply that should appear after this interjection.
+  btwCursor?: import("@/features/chat/transcript/question-transcript").QuestionTranscriptCursor;
+  btwReplyId?: string; // Durable assistant row split at btwCursor for presentation only.
   importedTextEncoding?: "uri-component-v1";
   authorId?: string;
   authorName?: string;

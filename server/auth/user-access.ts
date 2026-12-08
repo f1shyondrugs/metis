@@ -159,9 +159,9 @@ export function getUserAccess(userId?: string): UserAccess {
   return { userId: userId.trim(), workspaceRoot: path.resolve(config.agentCwd) };
 }
 
-/** Root is a host-admin opt-in, never an account-order/username fallback. */
-function explicitlyAuthorizedHostAdmin(userId: string) {
-  const row = getDatabase().prepare("SELECT is_admin AS isAdmin FROM users WHERE id = ?")
+/** OS execution trust is provisioned separately from application authorization. */
+function hasPrivilegedMapping(userId: string) {
+  const row = getDatabase().prepare("SELECT privileged_mapping AS isAdmin FROM users WHERE id = ?")
     .get(userId) as { isAdmin: number } | undefined;
   return Number(row?.isAdmin) === 1;
 }
@@ -171,15 +171,15 @@ function canonicalWorkspace(workspace: string) {
   return realpathSync(path.resolve(workspace));
 }
 
-/** Also used by role updates, so demotion cannot leave a privileged mapping. */
+/** Validate OS mapping changes and actual execution, independently of app role edits. */
 export function assertSafeUserAccess(userId: string, workspaceRoot: string, identity?: HostOsUser,
   options: { isAdmin?: boolean; execution?: boolean } = {}) {
-  const admin = options.isAdmin ?? explicitlyAuthorizedHostAdmin(userId);
+  const admin = options.isAdmin ?? hasPrivilegedMapping(userId);
   if (!getDatabase().prepare("SELECT id FROM users WHERE id = ?").get(userId)) {
     throw new Error("Agent execution requires an existing authenticated account.");
   }
   if (!identity) {
-    if (admin && !options.execution) return; // Admin may configure a blocked account.
+    if ((admin || isHostAdmin(userId)) && !options.execution) return; // Admin may configure a blocked account.
     throw new Error("This account has no valid OS user mapping; an isolated unprivileged identity is required.");
   }
   if (identity.uid === 0) {
@@ -198,7 +198,7 @@ export function assertSafeUserAccess(userId: string, workspaceRoot: string, iden
     if (!Number.isInteger(identity.gid) || Number(identity.gid) < 0) throw new Error("Invalid OS group mapping.");
   }
   const others = (getDatabase().prepare(
-    `SELECT u.id AS userId, u.is_admin AS isAdmin, a.workspace_root AS workspaceRoot, a.os_username AS osUsername, a.uid, a.gid
+    `SELECT u.id AS userId, u.privileged_mapping AS isAdmin, a.workspace_root AS workspaceRoot, a.os_username AS osUsername, a.uid, a.gid
      FROM users u LEFT JOIN user_workspace_access a ON a.user_id = u.id WHERE u.id <> ?`,
   ).all(userId) as Array<AccessRow & { isAdmin: number }>).filter((other) => {
     const otherIdentity = other.osUsername ? lookupHostOsUser(other.osUsername) : undefined;
@@ -310,7 +310,7 @@ export function getUserExecutionIdentity(userId?: string): UserExecutionIdentity
   const access = getUserAccess(userId);
   let identity = access.osUsername ? lookupHostOsUser(access.osUsername) : undefined;
   if (!identity && !access.osUsername && hostPlatform() !== "win32"
-    && config.allowRootAgents && explicitlyAuthorizedHostAdmin(userId)) {
+    && config.allowRootAgents && hasPrivilegedMapping(userId)) {
     const root = lookupHostOsUser("root");
     if (root?.uid === 0 && isRootWorkspace(access.workspaceRoot, root.home)) identity = root;
   }
@@ -338,7 +338,7 @@ export function adminUserCount() {
 }
 
 export function isHostAdmin(userId?: string | null) {
-  return Boolean(userId?.trim() && explicitlyAuthorizedHostAdmin(userId.trim()));
+  return Boolean(userId?.trim() && getDatabase().prepare("SELECT 1 FROM users WHERE id=? AND is_admin=1").get(userId.trim()));
 }
 
 export function inferOsUsernameForWorkspace(workspaceRoot = config.agentCwd): string | undefined {
@@ -428,7 +428,7 @@ export function provisionMissingAccountAccess(userId: string, username: string) 
     assertSafeUserAccess(userId, access.workspaceRoot, current, { execution: true });
     return Boolean(current);
   }
-  if (explicitlyAuthorizedHostAdmin(userId)) {
+  if (hasPrivilegedMapping(userId)) {
     const inferred = inferOsUsernameForWorkspace(access.workspaceRoot);
     if (inferred) { ensureUserAccess(userId, access.workspaceRoot, inferred); return true; }
   }

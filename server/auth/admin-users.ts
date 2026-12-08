@@ -1,11 +1,10 @@
 import { pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { ensureAllModelAccess } from "@/server/providers/model-access";
-import { getDatabase } from "@/server/db/sqlite";
+import { getDatabase, transaction } from "@/server/db/sqlite";
 import { config } from "@/server/runtime/config";
 import {
   adminUserCount,
-  assertSafeUserAccess,
-  lookupHostOsUser,
+  isHostAdmin,
   ensureUserAccess,
   getUserAccess,
   inferOsUsernameForWorkspace,
@@ -65,44 +64,36 @@ export function createManagedUser(input: {
   password: string;
   workspaceRoot?: string;
   isAdmin?: boolean;
+  privilegedMapping?: boolean;
+  actorUserId?: string;
   osUsername?: string;
 }) {
   const clean = input.username.trim();
   if (!/^[a-zA-Z0-9_.-]{3,64}$/.test(clean) || input.password.length < 8) {
     throw new Error("Invalid username or password too short.");
   }
-  const existing = Number(
-    (getDatabase().prepare("SELECT COUNT(*) as count FROM users").get() as { count: number }).count,
-  );
-  const isAdmin = existing === 0 ? 1 : input.isAdmin ? 1 : 0;
-  const user = {
-    id: randomUUID(),
-    username: clean,
-    passwordHash: hashPassword(input.password),
-    createdAt: new Date().toISOString(),
-  };
-  const workspace = resolveManagedWorkspaceRoot(input.workspaceRoot || config.agentCwd);
-  const osUsername = input.osUsername?.trim() || (existing === 0 ? inferOsUsernameForWorkspace(workspace) : undefined);
   const db = getDatabase();
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  return transaction(() => {
+    if (input.actorUserId !== undefined && !isHostAdmin(input.actorUserId)) throw new Error("Forbidden");
+    const first = !db.prepare("SELECT 1 FROM users LIMIT 1").get();
+    const isAdmin = Number(first || input.isAdmin === true);
+    const user = { id: randomUUID(), username: clean, passwordHash: hashPassword(input.password),
+      createdAt: new Date().toISOString() };
+    const workspace = resolveManagedWorkspaceRoot(input.workspaceRoot || config.agentCwd);
+    const osUsername = input.osUsername?.trim() || (first ? inferOsUsernameForWorkspace(workspace) : undefined);
+    if (!first && input.privilegedMapping && !osUsername) throw new Error("Choose an OS user for a privileged mapping.");
     try {
       db.prepare(
-        "INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES (?, ?, ?, ?, ?)",
-      ).run(user.id, user.username, user.passwordHash, user.createdAt, isAdmin);
+        "INSERT INTO users (id, username, password_hash, created_at, is_admin, privileged_mapping) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run(user.id, user.username, user.passwordHash, user.createdAt, isAdmin, Number(first || input.privilegedMapping === true));
     } catch {
       throw new Error("Username is already taken.");
     }
+    db.prepare("INSERT INTO account_admin_audit(actor_id,subject_id,action,changes) VALUES(?,?,?,?)").run(input.actorUserId ?? null,user.id,"create",JSON.stringify({username:clean,isAdmin:Boolean(isAdmin)}));
     ensureAllModelAccess(user.id);
     ensureUserAccess(user.id, workspace, osUsername || undefined);
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-  const created = userRow(user.id);
-  if (!created) throw new Error("Could not create user.");
-  return toRecord(created);
+    return toRecord(userRow(user.id)!);
+  });
 }
 
 export function patchManagedUser(
@@ -113,17 +104,30 @@ export function patchManagedUser(
     isAdmin?: boolean;
     osUsername?: string | null;
     actorUserId?: string;
+    username?: string;
   },
 ) {
-  const current = userRow(id);
-  if (!current) throw new Error("User not found.");
   const db = getDatabase();
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  return transaction(() => {
+    if ((input.actorUserId !== undefined || input.isAdmin !== undefined || input.username !== undefined) && !isHostAdmin(input.actorUserId)) throw new Error("Forbidden");
+    const current = userRow(id);
+    if (!current) throw new Error("User not found.");
+    const changes: Record<string, unknown> = {};
+    if (input.username !== undefined) {
+      if (typeof input.username !== "string" || !/^[a-zA-Z0-9_.-]{3,64}$/.test(input.username.trim())) throw new Error("Invalid username.");
+      const name = input.username.trim();
+      if (current.username !== name) {
+        if (db.prepare("SELECT 1 FROM users WHERE username=? COLLATE NOCASE AND id<>? UNION ALL SELECT 1 FROM retired_usernames WHERE username=?").get(name,id,name)) throw new Error("Username is unavailable.");
+        db.prepare("UPDATE users SET username=? WHERE id=?").run(name,id);
+        changes.username = [current.username,name];
+      }
+    }
     if (typeof input.isAdmin === "boolean") {
       if (!input.isAdmin && Number(current.isAdmin) === 1 && adminUserCount() <= 1) {
         throw new Error("The last admin cannot be demoted.");
       }
+      if (!input.isAdmin && input.actorUserId === id) throw new Error("You cannot demote your own account.");
+      changes.isAdmin = [Boolean(current.isAdmin), input.isAdmin];
       db.prepare("UPDATE users SET is_admin = ? WHERE id = ?").run(input.isAdmin ? 1 : 0, id);
     }
     if (typeof input.password === "string") {
@@ -131,31 +135,26 @@ export function patchManagedUser(
       db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(input.password), id);
       db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
     }
-    const access = getUserAccess(id);
     if (typeof input.workspaceRoot === "string" || input.osUsername !== undefined) {
+      const access = getUserAccess(id);
       const workspace = resolveManagedWorkspaceRoot(input.workspaceRoot ?? access.workspaceRoot);
       const osUsername = input.osUsername === undefined ? access.osUsername : input.osUsername?.trim() || undefined;
       ensureUserAccess(id, workspace, osUsername);
-    } else if (typeof input.isAdmin === "boolean") {
-      assertSafeUserAccess(id, access.workspaceRoot,
-        access.osUsername ? lookupHostOsUser(access.osUsername) : undefined);
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-  const next = userRow(id);
-  if (!next) throw new Error("User not found.");
-  return toRecord(next);
+    if (Object.keys(changes).length) db.prepare("INSERT INTO account_admin_audit(actor_id,subject_id,action,changes) VALUES(?,?,?,?)").run(input.actorUserId ?? null,id,"update",JSON.stringify(changes));
+    return toRecord(userRow(id)!);
+  });
 }
 
 export function deleteManagedUser(id: string, actorUserId: string) {
   if (id === actorUserId) throw new Error("You cannot delete your own account.");
-  const current = userRow(id);
-  if (!current) throw new Error("User not found.");
-  if (Number(current.isAdmin) === 1 && adminUserCount() <= 1) {
-    throw new Error("The last admin cannot be deleted.");
-  }
-  getDatabase().prepare("DELETE FROM users WHERE id = ?").run(id);
+  const db = getDatabase();
+  transaction(() => {
+    if (!isHostAdmin(actorUserId)) throw new Error("Forbidden");
+    const current = userRow(id);
+    if (!current) throw new Error("User not found.");
+    if (Number(current.isAdmin) === 1 && adminUserCount() <= 1) throw new Error("The last admin cannot be deleted.");
+    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    db.prepare("INSERT INTO account_admin_audit(actor_id,subject_id,action,changes) VALUES(?,?,?,?)").run(actorUserId,id,"delete","{}");
+  });
 }

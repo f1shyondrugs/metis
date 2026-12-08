@@ -55,9 +55,9 @@ test("native root default supports first admin discovery, bootstrap and executio
       assert.throws(()=>ensureUserAccess(adminId,dataDir,os.userInfo().username),/Root agent execution is disabled/);
       assert.equal(getUserExecutionIdentity(adminId)?.workspaceRoot,path.resolve(rootHome));
     });
-    await t.test("root default does not grant root execution to a nonadmin", () => {
+    await t.test("changing only the Metis role preserves provisioned root execution", () => {
       db.prepare("UPDATE users SET is_admin=0 WHERE id=?").run(adminId);
-      assert.throws(()=>getUserExecutionIdentity(adminId),/Root agent execution is disabled/);
+      assert.equal(getUserExecutionIdentity(adminId)?.uid,0);
       db.prepare("UPDATE users SET is_admin=1 WHERE id=?").run(adminId);
       assert.equal(getUserExecutionIdentity(adminId)?.uid,0);
     });

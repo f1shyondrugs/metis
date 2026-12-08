@@ -27,6 +27,7 @@ export function trustedSessionContextFromBearer(rawToken, secret = process.env.M
     gid: claims.gid,
     workspaceRoot: claims.workspaceRoot,
     home: claims.home,
+    rootMappingAuthorized: claims.rootMappingAuthorized === true,
     allowRoot: claims.allowRoot === true,
     isHostAdmin: claims.isHostAdmin === true,
   };

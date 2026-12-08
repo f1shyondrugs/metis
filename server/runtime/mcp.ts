@@ -53,6 +53,7 @@ export type TrustedMcpSessionClaims = {
   gid: number;
   workspaceRoot: string;
   home: string;
+  rootMappingAuthorized?: boolean;
   allowRoot: boolean;
   isHostAdmin: boolean;
   trustedInternal: true;
@@ -177,7 +178,8 @@ export function getMcpBridgeEnv(context: McpContext = {}): Record<string, string
       MCP_OS_USERNAME: identity.username,
       MCP_OS_UID: String(identity.uid),
       MCP_OS_GID: String(identity.gid),
-      MCP_ALLOW_ROOT_AGENTS: config.allowRootAgents ? "1" : "0",
+      MCP_ROOT_MAPPING_AUTHORIZED: identity.uid === 0 ? "1" : "0",
+      MCP_ALLOW_ROOT_AGENTS: identity.uid === 0 && config.allowRootAgents ? "1" : "0",
       MCP_IS_HOST_ADMIN: isHostAdmin(context.userId) ? "1" : "0",
     }).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
   );
@@ -231,7 +233,7 @@ export function getMcpServers(context: McpContext = {}): McpServerMap {
       gid: identity.gid,
       workspaceRoot: agentCwd,
       home: identity.home || process.env.HOME || agentCwd,
-      allowRoot: config.allowRootAgents,
+      rootMappingAuthorized: identity.uid === 0, allowRoot: identity.uid === 0 && config.allowRootAgents,
       isHostAdmin: isHostAdmin(context.userId),
       trustedInternal: true,
     }, config.mcpBearerToken);

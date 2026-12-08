@@ -29,6 +29,16 @@ test("dense graphs keep all authorized nodes in distinct positions inside fit bo
   assert.deepEqual(layout.links.map(({a,b}) => [a.id,b.id]), [["global0","project-13-22"]]);
 });
 
+test("page constellations do not snap to six-column rows or reshuffle on reload", () => {
+  const b=branch(null,48);
+  const a=layoutBrainGraph({branches:[b],edges:[]}).branches[0];
+  const reordered=layoutBrainGraph({branches:[{...b,pages:[...b.pages].reverse()}],edges:[]}).branches[0];
+  assert.deepEqual(a.pages,reordered.pages);
+  assert(new Set(a.pages.map(p=>Math.round(p.y))).size>25);
+  for (let i=0;i<a.pages.length;i++)for(let j=0;j<i;j++)
+    assert(Math.hypot(a.pages[i].x-a.pages[j].x,a.pages[i].y-a.pages[j].y)>12);
+});
+
 test("empty graph has finite fit bounds", () => {
   const { branches, links, halfWidth, halfHeight } = layoutBrainGraph({ branches: [], edges: [] });
   assert.deepEqual([branches, links], [[], []]);

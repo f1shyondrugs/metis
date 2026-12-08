@@ -40,7 +40,9 @@ export function AdminUsersPanel() {
   const [password, setPassword] = useState("");
   const [workspaceRoot, setWorkspaceRoot] = useState("");
   const [osUsername, setOsUsername] = useState("");
+  const [trustedMapping,setTrustedMapping] = useState(false);
   const [makeAdmin, setMakeAdmin] = useState(false);
+  const [loginEdits, setLoginEdits] = useState<Record<string,string>>({});
   const [passwordEdits, setPasswordEdits] = useState<Record<string, string>>({});
   const [workspaceEdits, setWorkspaceEdits] = useState<Record<string, string>>({});
   const [osEdits, setOsEdits] = useState<Record<string, string>>({});
@@ -91,6 +93,7 @@ export function AdminUsersPanel() {
           workspaceRoot: workspaceRoot.trim() || selected?.home || undefined,
           osUsername: osUsername.trim() || undefined,
           isAdmin: makeAdmin,
+          privilegedMapping: trustedMapping,
         }),
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
@@ -100,6 +103,7 @@ export function AdminUsersPanel() {
       setWorkspaceRoot("");
       setOsUsername("");
       setMakeAdmin(false);
+      setTrustedMapping(false);
       toast.success("User created");
       await load();
     } catch (error) {
@@ -107,6 +111,20 @@ export function AdminUsersPanel() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function renameLogin(user: AdminUser) {
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: loginEdits[user.id]?.trim() }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error || "Could not rename login.");
+      toast.success("Metis login renamed");
+      await load();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not rename login."); }
+    finally { setBusy(false); }
   }
 
   async function saveWorkspace(user: AdminUser) {
@@ -215,7 +233,7 @@ export function AdminUsersPanel() {
             Users
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Admins can create accounts, assign an OS user, set workspace folders, and promote other admins.
+            Metis administrators manage accounts. Changing the app role does not grant or revoke Linux sudo or root access.
             {platform === "linux" && " Use a dedicated working folder instead of /. It does not grant filesystem access; the assigned Linux account and any sandbox still apply."}
           </p>
         </div>
@@ -248,6 +266,7 @@ export function AdminUsersPanel() {
           aria-label="New workspace path"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={trustedMapping} onChange={event => setTrustedMapping(event.target.checked)} />Trust privileged OS mapping (not isolated)</label>
           <Button type="button" size="sm" variant={makeAdmin ? "secondary" : "outline"} onClick={() => setMakeAdmin((current) => !current)}>
             <Shield className="size-3.5" />
             Admin: {makeAdmin ? "On" : "Off"}
@@ -282,6 +301,14 @@ export function AdminUsersPanel() {
                   </Button>
                 </div>
               </div>
+              <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
+                Metis login username
+                <div className="flex gap-1">
+                  <Input value={loginEdits[user.id] ?? user.username} maxLength={64} aria-label={`Login username for ${user.username}`} onChange={event => setLoginEdits(current => ({ ...current, [user.id]: event.target.value }))} />
+                  <Button type="button" size="xs" disabled={busy || !loginEdits[user.id]?.trim() || loginEdits[user.id].trim() === user.username} onClick={() => void renameLogin(user)}>Rename</Button>
+                </div>
+                <span>The previous login is retired. The OS account and profile are unchanged.</span>
+              </label>
               <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
                 {platformLabel(platform)}
                 <div className="flex gap-1">

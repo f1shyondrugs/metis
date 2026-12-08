@@ -54,6 +54,10 @@ test("native gateway and editor honor mapped OS permissions inside and outside t
     assert.ok(!lines[1].split(" ").includes("0"), "supplementary root group must be removed");
     assert.match(output.stdout, /NO_SERVER_SECRETS/);
     assert.doesNotMatch(output.stdout, /SECRET_LEAK/);
+    const promoted = await call("execute_command", { cwd:workspace,
+      command:'if [ -n "$MCP_BEARER_TOKEN$AI_CHAT_SECRETS_KEY" ]; then echo LEAK; else echo FILTERED; fi' },
+      {isHostAdmin:true});
+    assert.equal(JSON.parse(text(promoted)).stdout.trim(),"FILTERED");
     const rootWorkspace = await call("execute_command", { cwd: "/", command: "pwd; id -u", timeout: 5 }, { workspaceRoot: "/" });
     assert.ok(!rootWorkspace.isError, text(rootWorkspace));
     assert.equal(JSON.parse(text(rootWorkspace)).stdout.trim(), `/\n${fields[2]}`);
@@ -98,6 +102,9 @@ test("native gateway and editor honor mapped OS permissions inside and outside t
 
     assert.equal((await call("execute_command", { cwd: "/", command: "pwd", timeout: 5 }, { ...rootAdmin, allowRoot: false })).isError, true);
     assert.equal((await call("execute_command", { cwd: "/", command: "pwd", timeout: 5 }, { ...rootAdmin, isHostAdmin: false })).isError, true);
+    const mappedRoot = await call("execute_command", { cwd: "/", command: "id -u", timeout: 5 },
+      { ...rootAdmin, isHostAdmin: false, rootMappingAuthorized: true });
+    assert.equal(JSON.parse(text(mappedRoot)).stdout.trim(), "0");
     const edit = await call("edit_file", { path: path.join(workspace, "link"), oldText: "SYNTHETIC", newText: "CHANGED" });
     assert.equal(edit.isError, true, text(edit));
     assert.equal(readFileSync(privateFile, "utf8"), "SYNTHETIC_PRIVATE");
