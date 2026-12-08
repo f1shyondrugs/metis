@@ -1,5 +1,26 @@
 import type { ProviderConnection } from "./provider-connection-types";
 
+type PickerProvider = { key: string; name: string; authTypes: string[] };
+type PickerChoice = { value: string; label: string; providerLogo: string; method?: "local" | "oauth" };
+export function addProviderChoices(providers: PickerProvider[]) {
+  return providers.flatMap<PickerChoice>(p => {
+    const base = { value: p.key, label: p.name, providerLogo: p.key };
+    if (p.key !== "claude-code" || !p.authTypes.includes("local")) return [base];
+    const cli = { ...base, method: "local" as const };
+    return p.authTypes.includes("oauth")
+      ? [cli, { ...base, value: p.key + ":oauth", label: p.name + " (experimental OAuth)", method: "oauth" as const }]
+      : [cli];
+  });
+}
+
+export function chooseAddProvider(choices: ReturnType<typeof addProviderChoices>, value: string,
+  select: (key: string, method?: "local" | "oauth") => void, launch: () => void) {
+  const choice = choices.find(option => option.value === value);
+  if (!choice) return;
+  select(choice.providerLogo, choice.method);
+  if (choice.method === "local") launch();
+}
+
 export async function createLocalClaude(
   draft: Pick<ProviderConnection, "id" | "providerKey" | "authType" | "slug" | "label">,
   available: boolean, signal: AbortSignal, onUnavailable: (reason?: string) => void, request: typeof fetch = fetch,

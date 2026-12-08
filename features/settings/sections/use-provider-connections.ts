@@ -106,12 +106,14 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     });
   }
 
-  function selectProvider(providerKey: string) {
+  function selectProvider(providerKey: string, method?: "local" | "oauth") {
     const definition = providerDefinitions.find((provider) => provider.key === providerKey);
-    setProviderDraft((current) => ({
+    setProviderDraft((current) => method && !current.id && current.providerKey === providerKey
+      ? { ...current, authType: method, secret: "" }
+      : ({
       ...current,
       providerKey,
-      authType: definition ? preferredAuthType(definition) : "api_key",
+      authType: method ?? (definition ? preferredAuthType(definition) : "api_key"),
       baseUrl: definition?.defaultBaseUrl || "",
       ...(current.id ? {} : newProviderConnectionIdentity(providerKey, providerConnectionsRef.current)),
       label: current.id ? current.label : definition?.name || providerKey,

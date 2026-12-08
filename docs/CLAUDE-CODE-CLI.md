@@ -8,10 +8,11 @@ remains selectable, and existing connections keep their saved authentication met
 
 ## Sign in with your own browser and a one-time code
 
-1. Name the connection and select **Connect and sign in**. Metis checks the
-   server's enrollment configuration before creating a connection. If setup is
-   missing, it shows the reason instead of adding an unusable entry. For an
-   existing connection, select **Open Claude Code sign-in**; do not delete it.
+1. In **Add provider**, select **Claude Code**. This selection starts the
+   official CLI sign-in immediately. Opening Settings alone does not. You can
+   rename the connection later. If the server cannot start enrollment, Metis
+   shows the reason instead of saving a new connection. An existing connection
+   has an **Open Claude Code sign-in** action; do not delete it to retry.
 2. A private sign-in tab opens. If pop-ups are blocked, use the link in the
    settings panel. In terminal mode, open the link printed by the official CLI
    in **your own browser** and sign in to Anthropic there.
@@ -32,8 +33,9 @@ for flows that cannot return an out-of-band code.
 
 A saved connection, a reachable enrollment broker, and a verified Claude
 subscription are three different states. Only **Check sign-in** verifies the
-subscription. Portal unavailability need not invalidate an already signed-in
-profile.
+subscription. A new connection stays in Settings for retries but offers no chat
+models until its sign-in has been verified. Portal unavailability need not
+invalidate an already signed-in profile.
 
 On a legacy root-run installation, do not switch on `METIS_NATIVE_ISOLATION`
 alone. This setting affects other native providers, requires non-root service
