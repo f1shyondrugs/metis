@@ -69,6 +69,30 @@ test("published transcript does not project an assistant turn with private Note 
   assert(!JSON.stringify(result).includes("PRIVATE-SYNTHETIC-NOTE-BRAIN"));
 });
 
+test("public view and clone omit private child lookups and their summaries whether tools are shown or hidden", async () => {
+  const auth = await import("../server/auth/auth"), db = await import("../server/db/db-store");
+  const owner = auth.createUser("child-share-owner", "synthetic-password");
+  const reader = auth.createUser("child-share-reader", "synthetic-password");
+  const chat = db.createChat("Parent", undefined, owner.id);
+  db.appendMessage(chat.id, {id:"public",role:"assistant",content:"Ordinary parent reply"}, owner.id);
+  const marker = "PRIVATE-CHILD-EXCERPT";
+  const direct = {id:"s",name:"mcp__metis_ai__subchat_search",status:"completed",result:marker};
+  db.appendMessage(chat.id, {id:"direct",role:"assistant",content:marker,tools:[direct]}, owner.id);
+  db.appendMessage(chat.id, {id:"wrapped",role:"assistant",content:marker,
+    parts:[{...direct,type:"tool",name:"mcp__metis_ai__call_mcp_tool",input:JSON.stringify({tool:"subchat_search"})}]}, owner.id);
+  db.appendMessage(chat.id, {id:"inner",role:"assistant",content:marker,
+    tools:[{...direct,name:"call_mcp_tool",input:JSON.stringify({toolName:"subchat_search"})}]}, owner.id);
+  for (const tools of [true,false]) {
+    const share = db.updateChatShare(chat.id, {active:true,content:{tools, attachments:true, thinking:true, suggestions:true, sources:true, workspaces:true}}, owner.id)!.share!;
+    const viewed = db.getChatByShareId(share.id), cloned = db.cloneChatByShareId(share.id, undefined, reader.id);
+    if (viewed.status !== "ok" || cloned.status !== "ok") throw Error("fixture projection failed");
+    for (const target of [viewed.chat,db.getChat(cloned.chat.id, reader.id)!]) {
+      assert.deepEqual(target.messages.map(m => m.content), ["Ordinary parent reply"]);
+      assert(!JSON.stringify(target).includes(marker));
+    }
+  }
+});
+
 test("new shares include every content category while existing explicit and legacy choices stay intact", async () => {
   const auth=await import("../server/auth/auth"),db=await import("../server/db/db-store");
   const user=auth.createUser("share-defaults-owner","synthetic-account-password");
