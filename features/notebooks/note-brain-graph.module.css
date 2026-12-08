@@ -1,0 +1,37 @@
+.viewport {
+  --field: color-mix(in oklch, var(--background) 98%, var(--foreground));
+  --global: #237b73;
+  --slate: #536da9;
+  --amber: #926436;
+  --mauve: #95587b;
+  --sage: #497a57;
+  background-color: var(--field);
+  background-image: radial-gradient(circle, color-mix(in oklch, var(--foreground) 9%, transparent) 0.75px, transparent 1px);
+}
+:global(.dark) .viewport {
+  --global: #80c4b8;
+  --slate: #a4b7df;
+  --amber: #d3b08a;
+  --mauve: #c9a0bb;
+  --sage: #a1bb9c;
+}
+.node { color: var(--tone, var(--foreground)); outline: none; }
+.branchLink { fill: color-mix(in oklch, var(--tone) 60%, var(--foreground)); }
+.spoke { stroke: currentColor; stroke-opacity: 0.32; }
+.twig { stroke: currentColor; stroke-opacity: 0.46; }
+.reference { stroke: var(--muted-foreground); stroke-opacity: 0.37; stroke-dasharray: 2 5; }
+.ring { fill: var(--field); stroke: currentColor; stroke-opacity: 0.48; }
+.halo { fill: none; stroke: transparent; }
+.node:is(:hover, :focus-visible) .halo { stroke: currentColor; }
+.node:is(:hover, :focus-visible) .branchLink { fill: var(--foreground); }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop 260ms cubic-bezier(0.23, 1, 0.32, 1) var(--delay, 0ms) both; }
+.wires { animation: appear 270ms ease-out 60ms both; }
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.45); }
+  75% { opacity: 1; transform: scale(1.05); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .pop, .wires { animation: none; }
+}

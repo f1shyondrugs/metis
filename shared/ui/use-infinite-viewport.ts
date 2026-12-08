@@ -12,15 +12,18 @@ type Gesture =
   | { type: "pinch"; origin: NotesView; midpoint: Point; distance: number };
 
 /** Notes-style camera: unbounded panning and anchored zoom, independent of live data updates. */
-export function useInfiniteViewport(contentWidth: number, contentHeight: number, ready: boolean, options?: { minimumZoom?: number; fitPadding?: number; maxFitZoom?: number }) {
+export function useInfiniteViewport(contentWidth: number, contentHeight: number, ready: boolean, options?: { minimumZoom?: number; fitPadding?: number; maxFitZoom?: number; wheelZoom?: boolean; refitOnResize?: boolean }) {
   const minimumZoom = options?.minimumZoom ?? 0.2;
   const fitPadding = options?.fitPadding;
   const maxFitZoom = options?.maxFitZoom ?? 1.15;
+  const wheelZoom = options?.wheelZoom ?? false;
+  const refitOnResize = options?.refitOnResize ?? false;
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<NotesView>({ x: 0, y: 0, zoom: 1 });
   const current = useRef(view);
   const initialized = useRef(false);
+  const lastFit = useRef<NotesView | null>(null);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
   const [panning, setPanning] = useState(false);
@@ -30,11 +33,14 @@ export function useInfiniteViewport(contentWidth: number, contentHeight: number,
     current.current = next;
     setView(next);
   }, []);
-  const fit = useCallback(() => {
-    if (!size.width || !size.height) return;
-    const zoom = Math.max(minimumZoom, Math.min(maxFitZoom, Math.max(1, size.width - (fitPadding ?? 24)) / contentWidth, Math.max(1, size.height - (fitPadding ?? 100)) / contentHeight));
-    updateView({ zoom, x: (size.width - contentWidth * zoom) / 2, y: (size.height - contentHeight * zoom) / 2 });
-  }, [contentWidth, contentHeight, size.width, size.height, minimumZoom, fitPadding, maxFitZoom, updateView]);
+  const fitSize = useCallback((width: number, height: number) => {
+    if (!width || !height) return;
+    const zoom = Math.max(minimumZoom, Math.min(maxFitZoom, Math.max(1, width - (fitPadding ?? 24)) / contentWidth, Math.max(1, height - (fitPadding ?? 100)) / contentHeight));
+    lastFit.current = { zoom, x: (width - contentWidth * zoom) / 2, y: (height - contentHeight * zoom) / 2 };
+    updateView(lastFit.current);
+  }, [contentWidth, contentHeight, minimumZoom, fitPadding, maxFitZoom, updateView]);
+  const fit = useCallback(() => fitSize(size.width, size.height), [fitSize, size.width, size.height]);
+  const refitSize = refitOnResize ? fitSize : null;
 
   useEffect(() => {
     const element = viewport.current;
@@ -43,14 +49,15 @@ export function useInfiniteViewport(contentWidth: number, contentHeight: number,
     const observer = new ResizeObserver(([entry]) => {
       const next = { width: entry.contentRect.width, height: entry.contentRect.height };
       if (previous.width && previous.height) {
-        updateView(view => ({ ...view, x: view.x + (next.width - previous.width) / 2, y: view.y + (next.height - previous.height) / 2 }));
+        if (refitSize && current.current === lastFit.current) refitSize(next.width, next.height);
+        else updateView(view => ({ ...view, x: view.x + (next.width - previous.width) / 2, y: view.y + (next.height - previous.height) / 2 }));
       }
       previous = next;
       setSize(next);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ready, updateView, minimumZoom]);
+  }, [ready, updateView, refitSize]);
 
   useEffect(() => {
     if (!ready) initialized.current = false;
@@ -66,7 +73,7 @@ export function useInfiniteViewport(contentWidth: number, contentHeight: number,
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = element.getBoundingClientRect();
-      updateView(view => viewAfterWheel(view, event, { x: event.clientX - rect.left, y: event.clientY - rect.top }, element.clientHeight, minimumZoom));
+      updateView(view => viewAfterWheel(view, event, { x: event.clientX - rect.left, y: event.clientY - rect.top }, element.clientHeight, minimumZoom, wheelZoom));
     };
     const reset = () => { pointers.current.clear(); gesture.current = null; setPanning(false); };
     element.addEventListener("wheel", wheel, { passive: false });
@@ -78,7 +85,7 @@ export function useInfiniteViewport(contentWidth: number, contentHeight: number,
       document.removeEventListener("visibilitychange", reset);
       reset();
     };
-  }, [ready, updateView, minimumZoom]);
+  }, [ready, updateView, minimumZoom, wheelZoom]);
 
   const startGesture = () => {
     const points = [...pointers.current.values()];

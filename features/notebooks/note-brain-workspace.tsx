@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import { Brain, ChevronDown, ChevronRight, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/utils";
-import { BRAIN_MARKDOWN_MAX, brainPageHref, type BrainDocument, type BrainIndex } from "@/shared/contracts/note-brain";
+import { BRAIN_MARKDOWN_MAX, type BrainDocument, type BrainIndex } from "@/shared/contracts/note-brain";
+import { NoteBrainGraph } from "./note-brain-graph";
 
 const Editor = dynamic(() => import("@/shared/editor/block-editor").then(module => module.NotesBlockEditor), {
   ssr: false,
@@ -19,64 +20,6 @@ async function request<T>(query = "", init?: RequestInit): Promise<T> {
     throw new Error(body?.error || "Could not open Note Brain.");
   }
   return response.json();
-}
-
-function BrainGraph({ index, openPage, selectBranch }: { index: BrainIndex; openPage: (id: string) => void; selectBranch: (id: string | null) => void }) {
-  // Keep the overview readable with many pages. The branch list contains every
-  // authorized page, including ones not drawn in the overview.
-  const branches = index.branches.slice(0, 9);
-  const center = { x: 460, y: 272 };
-  const branchNodes = branches.map((branch, number) => {
-    const angle = number === 0 ? -Math.PI / 2 : -Math.PI / 2 + number * Math.PI * 2 / branches.length;
-    return {
-      ...branch,
-      x: center.x + Math.cos(angle) * 225,
-      y: center.y + Math.sin(angle) * 147,
-      pageNodes: branch.pages.slice(0, 6).map((page, offset, visible) => {
-        const spread = (offset - (visible.length - 1) / 2) * 30;
-        return { ...page, x: center.x + Math.cos(angle) * 318 - Math.sin(angle) * spread,
-          y: center.y + Math.sin(angle) * 208 + Math.cos(angle) * spread };
-      }),
-    };
-  });
-  const points = new Map(branchNodes.flatMap(branch => branch.pageNodes.map(page => [page.id, page] as const)));
-  return <div className="my-auto w-full min-w-0 overflow-hidden">
-    <svg viewBox="105 30 710 486" role="group" aria-label="Note Brain connection graph" className="mx-auto block h-auto w-full max-w-[780px] text-muted-foreground">
-      <g fill="none" stroke="currentColor" aria-hidden="true">
-        {branchNodes.map(branch => <path key={branch.projectId || "global"} opacity=".4" d={`M${center.x},${center.y} L${branch.x},${branch.y}`} />)}
-        {branchNodes.flatMap(branch => branch.pageNodes.map(page => <line key={page.id} x1={branch.x} y1={branch.y} x2={page.x} y2={page.y} opacity=".35" />))}
-        {index.edges.flatMap(({from,to}) => {
-          const a = points.get(from), b = points.get(to);
-          return a && b ? [<line key={from + ":" + to} x1={a.x} y1={a.y} x2={b.x} y2={b.y} opacity=".45" strokeDasharray="3 5" />] : [];
-        })}
-      </g>
-      <g aria-hidden="true" className="text-foreground">
-        <circle cx={center.x} cy={center.y} r="33" fill="var(--background)" stroke="currentColor" />
-        <Brain x={center.x - 14} y={center.y - 14} width={28} height={28} />
-        <text x={center.x} y={center.y + 52} fill="currentColor" textAnchor="middle" fontSize="24">Note Brain</text>
-      </g>
-      {branchNodes.map(branch => <g key={branch.projectId || "global"}>
-        <a href="#note-brain-tree" aria-label={branch.name + " pages"} className="group outline-none hover:text-foreground focus-visible:text-foreground" onClick={event => {
-          event.preventDefault(); selectBranch(branch.projectId);
-        }}>
-          <circle cx={branch.x} cy={branch.y} r="15" fill="var(--background)" stroke="currentColor" className="group-focus-visible:stroke-[3]" />
-          <circle cx={branch.x} cy={branch.y} r="4" fill="currentColor" />
-          <text x={branch.x} y={branch.y + (branch.y > center.y ? -26 : 34)} fill="currentColor" textAnchor="middle" fontSize="22">
-            {branch.name.length > 18 ? branch.name.slice(0, 17) + "…" : branch.name}
-          </text>
-        </a>
-        {branch.pageNodes.map(page => <a key={page.id} href={brainPageHref(page.id)} aria-label={page.title}
-          className="group outline-none hover:text-foreground focus-visible:text-foreground" onClick={event => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            event.preventDefault(); openPage(page.id);
-          }}>
-          <title>{page.title}</title>
-          <circle cx={page.x} cy={page.y} r="13" fill="transparent" className="group-focus-visible:stroke-current" />
-          <circle cx={page.x} cy={page.y} r="5" fill="currentColor" />
-        </a>)}
-      </g>)}
-    </svg>
-  </div>;
 }
 
 export function useNoteBrain(pageId: string | null | undefined, context: string | null, onDirty: (dirty: boolean) => void) {
@@ -230,10 +173,10 @@ export function NoteBrainContent({ pageId, state, onPage, onBranch }: {
         </> : <LoadingView />}
     </div>
   </section>;
-  return <section aria-label="Note Brain overview" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 sm:px-6">
-    {state.indexError ? <ErrorView message={state.indexError} retry={state.retryIndex} />
-      : !index ? <LoadingView />
-      : <BrainGraph index={index} openPage={onPage} selectBranch={onBranch} />}
+  return <section aria-label="Note Brain overview" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    {state.indexError || !index
+      ? <div className="px-3 sm:px-6">{state.indexError ? <ErrorView message={state.indexError} retry={state.retryIndex} /> : <LoadingView />}</div>
+      : <NoteBrainGraph index={index} openPage={onPage} selectBranch={onBranch} />}
   </section>;
 }
 function LoadingView() {
