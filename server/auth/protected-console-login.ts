@@ -80,7 +80,7 @@ export async function prepareProtectedConsole(owner: string, chat: string, input
   if (blockedByPolicy(input, reply)) return { status: "console_policy_blocked", vaultStatus, message: policyBlocked, sessionId };
   const secure = reply.secureInput;
   if (reply.status === "input_required" && matchesRequest && sessionId && secure?.kind === "console" &&
-    secure.sessionId === sessionId && secure.requestId && secure.origin && Date.parse(secure.expiresAt) > Date.now()) {
+    secure.sessionId === sessionId && secure.requestId && secure.origin && (secure.expiresAt === null || Date.parse(secure.expiresAt) > Date.now())) {
     return { status: "input_required", vaultStatus, sessionId, secureInput: secure };
   }
   return { status: "console_unavailable", vaultStatus, message: unavailable, sessionId };

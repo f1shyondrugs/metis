@@ -19,7 +19,7 @@ export type QuestionForm = { language?: string; title?: string; description?: st
 export type AskUserInput = QuestionForm & { questions: QuestionInput[] };
 export type PendingChatQuestion = QuestionForm & {
   ordinaryUploads?: true;
-  secureBrowserInput?: { requestId: string; origin: string; expiresAt: string; kind?:"console"|"mcp";envFields?:string[]; sessionId?:string;fields?:Array<"password"|"username"|"email"> };
+  secureBrowserInput?: { requestId: string; origin: string; expiresAt: string | null; kind?:"console"|"mcp";envFields?:string[]; sessionId?:string;fields?:Array<"password"|"username"|"email"> };
   questionId: string; runId?: string; jobId?: string; version?: number; expiresAt?: string;
   status?: "waiting_for_user" | "answered" | "cancelled" | "expired"; questions: AgentQuestion[];
 };

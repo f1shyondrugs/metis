@@ -15,6 +15,14 @@ visible controls. For school/tenant selection or other public preliminary steps,
 the private browser returns `protected_browser_ready`. Complete those steps in
 that context and request the visible credential fields again. Protected clicks and waits accept a selector or visible text; ambiguous or stale controls return a control-specific diagnostic instead of asking for credentials again. A missing HTTPS tab, a lost private session, and an unavailable credential service are distinct failures.
 
+Waiting for an active protected question has no user-facing time limit, including
+website credentials, SSH, local su/sudo and MCP connection fields. Browser input
+keeps its original page and field binding. For a manual console form Metis
+reopens the verified prompt at submission and compares the full target, including
+the SSH host key, before sending a password. Cancelling or replacing the question,
+a changed target, or a lost credential-service session is not permission to log in.
+This form lifetime does not change how long entered credentials are stored.
+
 The form's **Save permanently** choice starts unchecked. Without it, encrypted
 values exist only in memory for the same owner, chat and target, for at most
 24 hours, ending on broker restart or chat deletion. Selecting it saves an

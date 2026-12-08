@@ -32,6 +32,16 @@ function requiredText(value:unknown):string {
   return value;
 }
 
+function verifiedConsolePrompt(reply: ProtectedLoginReply) {
+  const prompt = requireProtectedInput(reply);
+  if (reply.status !== "input_required" || !reply.sessionId || prompt.kind !== "console" ||
+      prompt.sessionId !== reply.sessionId || !prompt.requestId || prompt.origin !== reply.label ||
+      !prompt.expiresAt || !(Date.parse(prompt.expiresAt) > Date.now())) {
+    throw new ProtectedLoginError("console_target_unavailable");
+  }
+  return prompt;
+}
+
 function controlLocator(page: Page, input: Pick<LoginInput,"selector"|"text"|"exact">) {
   if (typeof input.selector === "string" && input.selector.trim()) return page.locator(input.selector);
   if (typeof input.text === "string" && input.text.trim() && input.text.length <= 500) {
@@ -76,7 +86,7 @@ export class SavedBrowserLogins {
   private inputs = new SecureBrowserInputs();
   private requests = new Map<string, { owner: string; chat: string; origin: string; persist?:boolean }>();
   private proxy: Awaited<ReturnType<typeof publicBrowserProxy>> | undefined;
-  private consoleRequests=new Map<string,{owner:string;chat:string;target:string;label:string;persist?:boolean}>();
+  private consoleRequests=new Map<string,{owner:string;chat:string;target:string;label:string;ticket?:string;attempted?:boolean;persist?:boolean;touched:number}>();
   private readonly operatorReturnOrigins: OperatorReturnOrigins;
   constructor(private key: Buffer, database: string, private testProxy?: string, operatorReturnOrigins: OperatorReturnOrigins = {}) {
     if (key.length !== 32) throw Error("Invalid key");
@@ -90,6 +100,8 @@ export class SavedBrowserLogins {
   }
 
   private async cleanupIdleSessions() {
+    // Unattended console intents have no PTY and contain routing metadata only.
+    for(const [id,r] of this.consoleRequests) if(Date.now()-r.touched>=15*60_000)this.consoleRequests.delete(id);
     await Promise.allSettled([...this.sessions].map(async ([id, session]) => {
       const owner = id.split(":", 1)[0];
       if (this.locks.has(owner) || Date.now() - session.used < 15 * 60_000) return;
@@ -296,6 +308,19 @@ export class SavedBrowserLogins {
       return {status:"updated"};
     }
     if (!chat) throw Error("Chat required");
+    const revokeConsole = () => {
+      for(const [id,r] of this.consoleRequests)if(r.owner===owner&&r.chat===chat)this.consoleRequests.delete(id);
+    };
+    if(operation==="renew_input"&&management){
+      const id=requiredText(input.requestId);
+      const consoleRequest=this.consoleRequests.get(id);
+      if(consoleRequest?.owner===owner&&consoleRequest.chat===chat){consoleRequest.touched=Date.now();return {status:"waiting"};}
+      const request=this.requests.get(id),session=this.sessions.get(owner+":"+chat);
+      if(!session||!request||request.owner!==owner||request.chat!==chat)throw new ProtectedLoginError("session_unavailable");
+      this.inputs.renew(owner,chat,id,session.page);
+      session.used=Date.now();
+      return {status:"waiting"};
+    }
     if(operation==="console_prepare"||operation==="console_elevate"||operation==="console_prepare_named"){
       const named=operation==="console_prepare_named";
       const entryId=named?requiredText(input.credentialId):undefined;
@@ -311,27 +336,54 @@ export class SavedBrowserLogins {
       }
       const {credentialId:_privateReference,...consoleArgs}=input;
       void _privateReference;
+      revokeConsole();
       const prepared=await secureConsole(owner,chat,operation==="console_elevate"?"elevate":"prepare",consoleArgs);
       if(targetBefore&&["console_ready","input_required"].includes(String(prepared.status))&&prepared.target!==targetBefore)
         throw new ProtectedLoginError("credential_binding_mismatch");
       if(prepared.status!=="input_required")return prepared;
-      if(this.consoleRequests.size>=100)this.consoleRequests.delete(this.consoleRequests.keys().next().value!);
-      const secureInput=requireProtectedInput(prepared),target=requiredText(prepared.target),label=requiredText(prepared.label);
-      this.consoleRequests.set(secureInput.requestId,{owner,chat,target,label});
+      const secureInput=verifiedConsolePrompt(prepared),target=requiredText(prepared.target),label=requiredText(prepared.label);
       const saved=this.credentials.get(owner,entryId?"":chat,"console",target);
       if(typeof saved?.password==="string"&&!input.replace){await secureConsole(owner,chat,"fill",{requestId:secureInput.requestId,password:saved.password});return {status:"console_password_entered",sessionId:prepared.sessionId};}
       if(entryId)throw new ProtectedLoginError("credential_unavailable");
-      return prepared;
+      // Do not hold an SSH LoginGraceTime / PAM challenge open while a human types.
+      await secureConsole(owner,chat,"close");
+      if(this.consoleRequests.size>=100)throw new ProtectedLoginError("session_limit");
+      if(!consoleTargetInfo(target))throw new ProtectedLoginError("console_target_unavailable");
+      this.consoleRequests.set(secureInput.requestId,{owner,chat,target,label,touched:Date.now()});
+      return {...prepared,secureInput:{...secureInput,expiresAt:null}};
+    }
+    if(operation==="console_recheck"&&management){
+      const r=this.consoleRequests.get(requiredText(input.requestId));
+      if(!r||r.owner!==owner||r.chat!==chat||r.attempted)throw Error("Request unavailable");
+      const target=consoleTargetInfo(r.target);
+      if(!target)throw new ProtectedLoginError("console_target_unavailable");
+      r.ticket=undefined;
+      const fresh=await secureConsole(owner,chat,"prepare",{...target.connection,replaceSession:true});
+      try{
+        const prompt=verifiedConsolePrompt(fresh);
+        if(fresh.target!==r.target)throw new ProtectedLoginError("credential_binding_mismatch");
+        r.ticket=prompt.requestId;
+      }catch(error){
+        await secureConsole(owner,chat,"close").catch(()=>{});
+        throw error;
+      }
+      return {status:"verified"};
     }
     if(operation==="console_fill"&&management){
       const request=this.consoleRequests.get(input.requestId ?? "");
-      if(!request||request.owner!==owner||request.chat!==chat)throw Error("Request unavailable");
-      await secureConsole(owner,chat,"fill",{requestId:input.requestId,password:input.password});
+      if(!request||request.owner!==owner||request.chat!==chat||!request.ticket||request.attempted)throw Error("Request unavailable");
+      request.attempted=true; // Never retry an ambiguous password write.
+      await secureConsole(owner,chat,"fill",{requestId:request.ticket,password:input.password});
       this.credentials.save(owner,chat,"console",request.target,requiredText(input.password),input.persist===true,request.label);
       request.persist=input.persist===true;
       input.password="";return {status:input.persist===true?"filled_and_saved":"filled_for_chat"};
     }
-    if(operation==="console_status"&&management){const result=await secureConsole(owner,chat,"status",input);const saved=this.consoleRequests.get(input.requestId ?? "");return {filled:result.filled&&saved?.persist!==undefined,scope:saved?.persist?"permanent":"chat"};}
+    if(operation==="console_status"&&management){
+      const r=this.consoleRequests.get(requiredText(input.requestId));
+      if(!r||r.owner!==owner||r.chat!==chat)throw Error("Request unavailable");
+      return {filled:r.persist!==undefined,scope:r.persist?"permanent":"chat"};
+    }
+    if(operation==="console_close"||operation==="forget_chat")revokeConsole();
     if(["console_read","console_input","console_close"].includes(operation))return secureConsole(owner,chat,operation.slice(8),input);
     if(operation==="forget_chat"){
       this.credentials.forgetChat(owner,chat);
@@ -356,6 +408,7 @@ export class SavedBrowserLogins {
     }
     if (operation === "status" && management) {const saved=this.requests.get(input.requestId ?? "");return {filled:this.inputs.status(owner,chat,requiredText(input.requestId))&&saved?.persist!==undefined,scope:saved?.persist?"permanent":"chat"};}
     if (operation === "prepare" || operation === "prepare_named") {
+      for(const [id,r] of this.requests)if(r.owner===owner&&r.chat===chat)this.requests.delete(id);
       const entryId=operation==="prepare_named"?requiredText(input.credentialId):undefined;
       if(entryId){
         if(input.replace)throw new ProtectedLoginError("credential_unavailable");
@@ -388,9 +441,9 @@ export class SavedBrowserLogins {
         return {status:"filled_saved",origin};
       }
       if(entryId)throw new ProtectedLoginError("credential_unavailable");
-      if (this.requests.size>=100) this.requests.delete(this.requests.keys().next().value!);
+      for(const [id,r] of this.requests)if(!this.sessions.has(r.owner+":"+r.chat))this.requests.delete(id);
       this.requests.set(request.requestId,{owner,chat,origin});
-      return {status:"input_required",secureInput:request};
+      return {status:"input_required",secureInput:{...request,expiresAt:null}};
     }
     // Only the peer-verified app can request owner output. input.source is not authority.
     const passive = operation === "owner_preview" && management;

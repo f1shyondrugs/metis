@@ -45,7 +45,7 @@ export type SharedBrowserAction = {
 
 export type SharedBrowserResult = {
   sessionId: string;
-  secureInput?: { requestId: string; origin: string; expiresAt: string };
+  secureInput?: { requestId: string; origin: string; expiresAt: string | null };
   secureInputFilled?: boolean;
   tabId: string;
   activeTabId: string;

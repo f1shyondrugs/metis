@@ -50,7 +50,7 @@ export class SecureBrowserInputs {
   constructor(private ttl = 5 * 60_000) {}
 
   async prepare(owner: string, chat: string, page: Page, selector?: string, options:{fields?:CredentialField[];usernameSelector?:string;emailSelector?:string}={}): Promise<SecureBrowserInput> {
-    for (const [id, item] of this.requests) if (Date.parse(item.expiresAt) <= Date.now() || item.page.isClosed()) {
+    for (const [id, item] of this.requests) if (Date.parse(item.expiresAt) <= Date.now() || item.page.isClosed() || (item.owner===owner && item.chat===chat)) {
       for(const target of item.targets)void target.field.dispose().catch(() => {}); this.requests.delete(id);
     }
     if (this.requests.size >= 100) throw new ProtectedLoginError("session_limit");
@@ -141,6 +141,12 @@ export class SecureBrowserInputs {
       throw new Error("Login request expired or unavailable");
     }
     return input;
+  }
+
+  renew(owner: string, chat: string, requestId: string, page: Page) {
+    const input = this.get(owner, chat, requestId);
+    if (input.page !== page || page.isClosed() || input.url !== page.url()) throw new ProtectedLoginError("protected_form_changed");
+    input.expiresAt = new Date(Date.now() + this.ttl).toISOString();
   }
 
   status(owner: string, chat: string, requestId: string) { return this.get(owner, chat, requestId).filled; }

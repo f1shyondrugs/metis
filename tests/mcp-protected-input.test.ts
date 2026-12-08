@@ -3,7 +3,7 @@ import test from "node:test";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-test("protected MCP requests preserve account/job/target binding and never store plaintext",async()=>{
+test("protected MCP requests preserve account/job/target binding and never store plaintext",async t=>{
  const root=mkdtempSync(path.join(os.tmpdir(),"metis-mcp-input-"));
  Object.assign(process.env,{AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",AI_CHAT_ROOT:root,CHAT_DATA_DIR:path.join(root,"data"),AI_CHAT_MCP_STATE_DIR:path.join(root,"state"),AI_CHAT_SECRETS_KEY:"02".repeat(32)});
  mkdirSync(path.join(root,"state"),{recursive:true});
@@ -15,6 +15,8 @@ test("protected MCP requests preserve account/job/target binding and never store
  try{
   await assert.rejects(()=>prepareMcpInput("owner-b","chat","job",{server:entry.id,fields:["PASSWORD"]}));
   const secure=await prepareMcpInput("owner-a","chat","job",{server:entry.id,fields:["PASSWORD"]});
+  const clock=Date.now();t.mock.method(Date,"now",()=>clock+7*24*3600_000);
+  assert.equal(secure.expiresAt,null);
   assert.equal(secure.kind,"mcp");assert.deepEqual(secure.envFields,["PASSWORD"]);
   assert.equal(mcpInputStatus("owner-a","chat","job",secure.requestId).filled,false);
   await assert.rejects(()=>fillMcpInput("owner-a","other-chat","job",secure.requestId,{PASSWORD:"synthetic-password"}));

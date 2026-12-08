@@ -27,7 +27,8 @@ test("manual SSH/local entries persist, reuse exact console bindings and expose 
    const payload=JSON.parse(raw);calls.push(payload.operation);let result:unknown,status=200;
    try{
     if(payload.operation==="describe")result=describe(payload.input);
-    else if(payload.operation==="prepare"){const d=describe(payload.input);result={...d,status:"input_required",sessionId:"test-session",secureInput:{requestId:"test-"+(++serial),origin:d.label,kind:"console",expiresAt:new Date(Date.now()+60000).toISOString()}};}
+    else if(payload.operation==="prepare"){const d=describe(payload.input);result={...d,status:"input_required",sessionId:"test-session",secureInput:{requestId:"test-"+(++serial),origin:d.label,kind:"console",sessionId:"test-session",expiresAt:new Date(Date.now()+60000).toISOString()}};}
+    else if(payload.operation==="close")result={status:"closed"};
     else if(payload.operation==="fill"){filled.push(payload.input.password);result={status:"password_entered"};}
     else result=await core.dispatch(payload,payload.management===true);
    }catch(error){const {protectedLoginFailure}=await import("../server/auth/protected-login-errors");result=protectedLoginFailure(error);status=400;}
@@ -77,6 +78,26 @@ test("manual SSH/local entries persist, reuse exact console bindings and expose 
   await assert.rejects(call("console_prepare_named",byId),/different target or SSH host key/);
   fingerprint="SHA256:synthetic-original";
   assert.equal(filled.length,previouslyFilled,"unbound references never fill or fall back to another login");
+  for(const method of ["ssh","su","sudo"]){
+    const freshConnection=method==="ssh"?connection:{method,user:"root"};
+    const p=(await call("console_prepare",{...freshConnection,replace:true})).secureInput!;
+    assert.equal(p.expiresAt,null);
+    const manage=(op:string,owner=a.id)=>core.dispatch({owner,chat:"other-chat",operation:op,input:{requestId:p.requestId,...(op==="console_fill"?{password:"SYNTHETIC-DELAYED"}:{})}},true);
+    await assert.rejects(manage("console_recheck",b.id));
+    if(method==="ssh"){
+      const before=filled.length;
+      fingerprint="SHA256:changed-while-user-waited";
+      await assert.rejects(manage("console_recheck"),/different target or SSH host key/);
+      await assert.rejects(manage("console_fill"));assert.equal(before,filled.length);
+      fingerprint="SHA256:synthetic-original";
+    }
+    await manage("renew_input");
+    await manage("console_recheck");await manage("console_fill");
+    assert.equal(filled.at(-1),"SYNTHETIC-DELAYED");
+    assert.equal((await manage("console_status")).filled,true);
+    await assert.rejects(manage("console_fill"));
+    await call("console_close");await assert.rejects(manage("console_recheck"));
+  }
   const title="Synthetic custom entry", secret="TEST-CUSTOM-SECRET-IS-PRIVATE";
   const custom={action:"create",title,fields:[{name:"key",type:"secret",value:secret}]};
   assert.equal((await named.POST(namedRequest(custom,"https://other.test"))).status,403);

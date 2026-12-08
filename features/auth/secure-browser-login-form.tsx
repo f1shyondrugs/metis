@@ -25,7 +25,10 @@ function BrowserLoginForm({form,disabled,error,onSubmit,onCancel}:{form:PendingC
     try {
       if(!filled){
         const response=await fetch("/api/browser/secure-input",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({questionId:form.questionId,...(password?{password}:{}),...(username?{username}:{}),...(email?{email}:{}),persist})});
-        if(!response.ok)throw Error("Credentials could not be entered. Request a new login form.");
+        if(!response.ok){
+          const detail=await response.json().catch(()=>null);
+          throw Error(typeof detail?.error==="string"?detail.error:"Could not reach protected input. Check your connection and try again.");
+        }
         setFilled(true);
       }
       clear();onSubmit({answers:["Credentials entered securely."],values:{secure_login:"Credentials entered securely."}});

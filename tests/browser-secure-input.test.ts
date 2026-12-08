@@ -111,8 +111,15 @@ test("real HTTPS browser: secure input, encrypted save, automatic per-owner/per-
   await call("action",{action:"click",selector:"#next"});
   const stepped=await call("prepare",{selector:"#password"});assert.equal(stepped.status,"input_required");
   await assert.rejects(call("action",{action:"navigate",url:"https://other.test/login"}));
-  const realNow=Date.now;t.mock.method(Date,"now",()=>realNow()+6*60_000);
-  await assert.rejects(call("fill",{requestId:requireProtectedInput(stepped).requestId,password},true));
+  // Advancing both clocks exercises the browser's idle deadline and its short field lease.
+  const realNow=Date.now;let elapsed=0;t.mock.method(Date,"now",()=>realNow()+elapsed);
+  const requestId=requireProtectedInput(stepped).requestId;
+  assert.equal(stepped.secureInput?.expiresAt,null);
+  await assert.rejects(call("renew_input",{requestId},true,"someone-else"));
+  for(let minute=0;minute<61;minute++){elapsed+=60_000;await call("renew_input",{requestId},true);}
+  await call("owner_preview",{action:"resize",width:800,height:600},true);
+  assert.equal((await call("fill",{requestId,password},true)).status,"filled_for_chat");
+  await assert.rejects(call("fill",{requestId,password},true));
   t.mock.restoreAll();
   await assert.rejects(call("prepare",{url:"https://portal.test/unsafe",selector:"#password"},false,"carol","unsafe-chat"));
   const identity={password:"TEST-IDENTITY-PASSWORD",username:"TEST-IDENTITY-NAME",email:"TEST-IDENTITY@example.test"};

@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   let input: AskUserInput;
   let ordinaryUploads = false;
   let runtimeModeChange: { previous: RuntimeMode; target: RuntimeMode } | undefined;
-  let secureBrowserInput: {requestId:string;origin:string;expiresAt:string;kind?:"console"|"mcp";envFields?:string[];sessionId?:string;fields?:Array<"password"|"username"|"email">}|undefined;
+  let secureBrowserInput: ProtectedLoginReply["secureInput"];
   try {
     const raw=await req.json();
     if (raw.runtimeModeChange) {

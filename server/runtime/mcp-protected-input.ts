@@ -18,13 +18,16 @@ export async function prepareMcpInput(owner:string,chat:string,job:string,raw:un
  if(new Set(fields).size!==fields.length)throw Error("Duplicate environment fields.");
  const {getMcpEnvironment}=await gateway();
  const target=await getMcpEnvironment(server,{userId:owner});
- const id=randomUUID(),expires=Date.now()+15*60*1000;
- db().prepare("DELETE FROM mcp_protected_requests WHERE expires < ?").run(Date.now());
+ const id=randomUUID(),expires=0; // zero denotes a question-scoped request in the existing NOT NULL column
+ db().prepare(`DELETE FROM mcp_protected_requests WHERE (expires > 0 AND expires <= ?)
+   OR (expires = 0 AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.id=mcp_protected_requests.job
+      AND jobs.user_id=mcp_protected_requests.owner AND jobs.chat_id=mcp_protected_requests.chat
+      AND jobs.status IN ('running','waiting_input','waiting_for_user','switching','queued')))`).run(Date.now());
  db().prepare("INSERT INTO mcp_protected_requests(id,owner,chat,job,server,fields,revision,expires) VALUES(?,?,?,?,?,?,?,?)").run(id,owner,chat,job,server,JSON.stringify(fields),target.revision,expires);
- return {requestId:id,origin:server,expiresAt:new Date(expires).toISOString(),kind:"mcp" as const,envFields:fields};
+ return {requestId:id,origin:server,expiresAt:null,kind:"mcp" as const,envFields:fields};
 }
 function request(owner:string,chat:string,job:string,id:string):Row{
- const row=db().prepare("SELECT * FROM mcp_protected_requests WHERE id=? AND owner=? AND chat=? AND job=? AND expires>?").get(id,owner,chat,job,Date.now()) as Row|undefined;
+ const row=db().prepare("SELECT * FROM mcp_protected_requests WHERE id=? AND owner=? AND chat=? AND job=? AND (expires=0 OR expires>?)").get(id,owner,chat,job,Date.now()) as Row|undefined;
  if(!row)throw Error("Protected MCP form is unavailable.");
  return row;
 }

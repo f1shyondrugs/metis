@@ -3,7 +3,7 @@ import {z} from "zod";
 export const protectedInputSchema = z.object({
   requestId: z.string(),
   origin: z.string(),
-  expiresAt: z.string(),
+  expiresAt: z.string().nullable(), // null: lifetime of the authenticated pending question
   kind: z.enum(["console","mcp"]).optional(),
   envFields: z.array(z.string()).max(32).optional(),
   sessionId: z.string().optional(),
