@@ -206,12 +206,14 @@ export async function GET(req: Request) {
   if (userId) {
     const emptyRefreshes: Array<Promise<unknown>> = [];
     for (const connection of connections) {
-      if (connection.providerKey === "cursor" || !connection.enabled || isClaudeCliConnection(connection)) continue;
+      if (connection.providerKey === "cursor" || !connection.enabled) continue;
+      const cli = isClaudeCliConnection(connection);
+      if (cli && (!connection.lastCheckedAt || connection.lastError)) continue;
       const state = providerModelCacheState(connection.id);
       if (state === "fresh") continue;
-      const secretConnection = getProviderConnectionSecret(connection.id, userId);
+      const secretConnection = cli ? connection : getProviderConnectionSecret(connection.id, userId);
       if (!secretConnection) continue;
-      if (state === "empty") emptyRefreshes.push(scheduleProviderModelRefresh(secretConnection));
+      if (cli || state === "empty") emptyRefreshes.push(scheduleProviderModelRefresh(secretConnection));
       else void scheduleProviderModelRefresh(secretConnection);
     }
     if (emptyRefreshes.length) await Promise.all(emptyRefreshes);
@@ -284,6 +286,7 @@ export async function GET(req: Request) {
       providerKey: connection.providerKey,
       label: connection.label,
       enabled: connection.enabled,
+      ...(isClaudeCliConnection(connection) ? { localClaudeCli: true } : {}),
     })),
     ...(error ? { error } : {}),
   });

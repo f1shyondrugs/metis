@@ -303,8 +303,8 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     try {
       const res = await fetch(`/api/providers/${encodeURIComponent(connection.id)}/test`, { method: "POST" });
       const data = await res.json() as { detail?: string; error?: string };
-      if (res.ok) toast.success(cli ? "Claude sign-in verified" : data.detail || "Provider connection is ready");
-      else toast.error(cli ? "Claude sign-in could not be verified." : data.error || "Provider connection failed");
+      if (res.ok) toast.success(data.detail || (cli ? "Claude sign-in verified" : "Provider connection is ready"));
+      else toast.error(cli ? "Could not verify Claude sign-in and load its model list." : data.error || "Provider connection failed");
       await loadProviders();
       onModelsChanged?.();
     } catch {

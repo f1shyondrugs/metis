@@ -80,7 +80,7 @@ export async function assertClaudeCliSubscription(runtime: CliProfile, signal?: 
   const timeout = AbortSignal.timeout(8_000);
   const abort = signal ? AbortSignal.any([signal, timeout]) : timeout;
   abort.throwIfAborted();
-  const child = runtime.prepared ? spawnPreparedClaude("status", runtime.owner, runtime.connection, undefined, abort) : spawnNative(runtime.executable, ["--setting-sources", "", "auth", "status"], {
+  const child = runtime.prepared ? spawnPreparedClaude("status", runtime.owner, runtime.connection, undefined, abort) : spawnNative(runtime.executable, ["--safe-mode", "--setting-sources", "", "auth", "status"], {
     env: runtime.env,
     signal: abort,
   }, [runtime.profile]);

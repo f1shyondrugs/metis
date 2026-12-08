@@ -394,6 +394,7 @@ export function saveProviderModels(
     contextWindowSource?: ProviderModelDefinition["contextWindowSource"];
     maxOutputTokens?: number;
   }>,
+  listSource?: "claude-cli",
 ) {
   const db = getDatabase();
   transaction(() => {
@@ -407,6 +408,7 @@ export function saveProviderModels(
     for (const model of models.slice(0, 500)) {
       const capabilities = {
         ...(model.capabilities ?? {}),
+        __modelListSource: listSource,
         ...(model.parameterSource ? { __parameterSource: model.parameterSource } : {}),
         ...(model.parameters ? { __parameters: model.parameters } : {}),
         ...(model.defaultParams ? { __defaultParams: model.defaultParams } : {}),
@@ -440,10 +442,12 @@ function providerContextWindowSource(value: unknown): ProviderModelDefinition["c
 export function listProviderModels(connectionId: string) {
   return getDatabase().prepare(
     `SELECT canonical_id as id, display_name as displayName,
-            description, capabilities, context_window as contextWindow,
+            description, m.capabilities, context_window as contextWindow,
             discovered_at as discoveredAt
-     FROM provider_models
-     WHERE connection_id = ?
+     FROM provider_models m JOIN provider_connections c ON c.id = m.connection_id
+     WHERE m.connection_id = ?
+       AND (c.provider_key != 'claude-code' OR c.auth_type != 'local'
+            OR CASE WHEN json_valid(m.capabilities) THEN json_extract(m.capabilities, '$.__modelListSource') END = 'claude-cli')
      ORDER BY display_name COLLATE NOCASE ASC`,
   ).all(connectionId).map((row) => {
     const value = row as {

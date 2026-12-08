@@ -113,7 +113,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                {providerConnectionStatus(selectedProviderConnection)}
                {selectedProviderConnection.lastCheckedAt ? ` · Checked ${new Date(selectedProviderConnection.lastCheckedAt).toLocaleString("en-GB")}` : ""}
              </p>
-             {selectedProviderConnection.lastError ? <p className="mt-2 break-words text-xs text-destructive">{claudeCli ? "Claude sign-in could not be verified." : selectedProviderConnection.lastError}</p> : null}
+             {selectedProviderConnection.lastError ? <p className="mt-2 break-words text-xs text-destructive">{claudeCli ? "Could not verify Claude sign-in and load its model list. Check sign-in or refresh models to retry." : selectedProviderConnection.lastError}</p> : null}
            </div>
          ) : null}
          <fieldset disabled={providerBusy || !providersLoaded} className="min-w-0 disabled:opacity-60">

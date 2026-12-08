@@ -78,7 +78,7 @@ test("a draft CLI account can be retried in settings but exposes no chat models 
   const f = await fixture();
   const c = f.upsertProviderConnection(f.ownerId, { providerKey: "claude-code", authType: "local", label: "Pending", slug: "pending-cli" })!;
   const { providerModelsForConnection } = await import("../server/providers/discovery");
-  f.saveProviderModels(c.id, [{ id: "fixture-model", displayName: "Fixture model" }]);
+  f.saveProviderModels(c.id, [{ id: "fixture-model", displayName: "Fixture model" }], "claude-cli");
   const models = () => providerModelsForConnection(f.getProviderConnection(c.id, f.ownerId)!).map(m => m.id);
   assert.ok(f.listChatProviderConnections(f.ownerId).some(item => item.id === c.id));
   assert.deepEqual(models(), []);

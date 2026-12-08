@@ -26,7 +26,7 @@ function serviceName() {
   return name;
 }
 
-type Op = "login" | "status" | "run";
+type Op = "login" | "status" | "models" | "run";
 function bridge(op: Op | "health", owner: string, connection: string, args?: string[], signal?: AbortSignal) {
   if (!preparedClaudeSelected()) throw Error("Prepared Claude runtime not selected");
   if (op !== "health" && (typeof owner !== "string" || typeof connection !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(owner) ||

@@ -8,6 +8,7 @@ export type ConfiguredModelProvider = {
   providerKey: string;
   label: string;
   enabled: boolean;
+  localClaudeCli?: true;
 };
 
 export const MODE_STORAGE_KEY = `${clientConfig.storagePrefix}_mode`;

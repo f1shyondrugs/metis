@@ -63,7 +63,7 @@ import { ProviderLogo } from "@/shared/model-picker/provider-logo";
 import { ProviderSetupPrompt } from "@/features/settings/sections/provider-setup-prompt";
 import { projectDefaultModel, projectModelLockMessage } from "@/features/projects/project-model";
 import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model-settings";
-import { modelForSelection } from "@/shared/model-picker/model-selection";
+import { modelForSelection, unavailableClaudeSelectionLabel } from "@/shared/model-picker/model-selection";
 import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
 import { contextPressure, contextWindowForModel, contextWindowForSelection, estimateContextTokens, resolveContextTotal } from "@/shared/model-picker/context-window";
@@ -1783,8 +1783,13 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const selectedConnection = selectedKey.connectionId
     ? configuredModelProviders.find((provider) => provider.id === selectedKey.connectionId)
     : undefined;
+  const listedSelection = modelForSelection(models, modelId);
+  const unavailableLabel = unavailableClaudeSelectionLabel({
+    loaded: modelsLoaded, running: busy, locked: Boolean(projectModel || chatModelChain.chain),
+    listed: Boolean(listedSelection), connection: selectedConnection,
+  });
   const selectedModel =
-    modelForSelection(models, modelId) ||
+    listedSelection ||
     (() => {
       const displayName = selectedKey.modelId || modelId || "Select a model";
       return {
@@ -1798,7 +1803,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       } satisfies ModelInfo;
     })();
   const selectedAccountLabel = modelAccountLabel(selectedModel, availableProviders);
-  const selectedModelLabel = (!projectModel && chatModelChain.chain ? chatModelChain.chain.name + " · " : "") + modelDisplayName(selectedModel) + (selectedAccountLabel ? " · " + selectedAccountLabel : "");
+  const selectedModelLabel = unavailableLabel ?? ((!projectModel && chatModelChain.chain ? chatModelChain.chain.name + " · " : "") + modelDisplayName(selectedModel) + (selectedAccountLabel ? " · " + selectedAccountLabel : ""));
   const selectedContextWindow = contextWindowForSelection(selectedModel, modelParams);
   const contextUsage = durableContext?.chatId === activeChatId ? durableContext.usage : undefined;
   const latestUsage = selectContextSample(contextUsage, {
@@ -1840,7 +1845,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     selectedModel.providerName ||
     selectedProvider?.label ||
     selectedKey.providerKey;
-  const selectedAttrs = modelAttrSummary(selectedModel, modelParams);
+  const selectedAttrs = unavailableLabel ? "" : modelAttrSummary(selectedModel, modelParams);
   const selectedMode = modes.find((mode) => mode.id === modeId) || modes.find(mode => mode.id === "agent") || modes[0];
   const projectModelLock = projectModel ? projectModelLockMessage(modeProject?.name || "this project") : undefined;
  const activeProjectId = projectHomeId || chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId || null;

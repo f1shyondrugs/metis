@@ -10,7 +10,8 @@ import { codexCachedContextWindow } from "@/server/providers/codex/context";
 import { codexCliExecutable, codexCliVersion } from "@/server/providers/codex/cli";
 import { providerProcessEnv } from "@/server/providers/process-env";
 import {spawnNative,withNativeRuntime} from "./native-sandbox";
-import { isClaudeCliConnection, testClaudeCliSubscription } from "./claude-code/cli-login";
+import { isClaudeCliConnection } from "./claude-code/cli-login";
+import { discoverClaudeCliModels } from "./claude-code/model-discovery";
 import { ollamaBaseUrls, ollamaModelDetails } from "@/server/providers/ollama/discovery";
 import {
   listProviderModels,
@@ -495,8 +496,7 @@ export async function discoverProviderModels(connection: ProviderConnectionWithS
   const provider = getProviderDefinition(connection.providerKey);
   if (!provider) throw new Error(`Unknown provider: ${connection.providerKey}`);
   if (isClaudeCliConnection(connection)) {
-    await testClaudeCliSubscription(connection.ownerId, connection.id);
-    return provider.models;
+    return discoverClaudeCliModels(connection.ownerId, connection.id);
   }
   if (connection.providerKey === "ollama") return discoverOllamaModels(connection);
   if (connection.providerKey === "codex" && (connection.authType === "oauth" || connection.authType === "account")) {
@@ -626,7 +626,28 @@ function providerModelCapabilityBaseline(provider: ProviderDefinition): Partial<
   return capabilities;
 }
 
+// Both explicit refresh and the first picker load may race. Only one CLI read per connection.
+const cliRefreshes = new Map<string, Promise<Awaited<ReturnType<typeof readAndSaveModels>>>>();
 export async function refreshProviderModels(connection: ProviderConnectionWithSecret) {
+  if (!isClaudeCliConnection(connection)) return readAndSaveModels(connection);
+  const existing = cliRefreshes.get(connection.id);
+  if (existing) return existing;
+  const refresh = readAndSaveModels(connection).then(models => {
+    // A valid empty list isn't a reason to run the CLI on every picker poll.
+    if (!models.length) refreshFailureAt.set(connection.id, Date.now());
+    else refreshFailureAt.delete(connection.id);
+    return models;
+  }).catch(error => {
+    // Never serve older choices after this profile can no longer confirm them.
+    saveProviderModels(connection.id, [], "claude-cli");
+    refreshFailureAt.set(connection.id, Date.now());
+    throw error;
+  }).finally(() => cliRefreshes.delete(connection.id));
+  cliRefreshes.set(connection.id, refresh);
+  return refresh;
+}
+
+async function readAndSaveModels(connection: ProviderConnectionWithSecret) {
   const models = await discoverProviderModels(connection);
   const provider = getProviderDefinition(connection.providerKey);
   return persistDiscoveredModels(
@@ -638,6 +659,7 @@ export async function refreshProviderModels(connection: ProviderConnectionWithSe
         ...(model.capabilities || {}),
       },
     })),
+    isClaudeCliConnection(connection) ? "claude-cli" : undefined,
   );
 }
 
@@ -650,7 +672,7 @@ export function scheduleProviderModelRefresh(connection: ProviderConnectionWithS
   }
   const promise = refreshProviderModels(connection)
     .then((models) => {
-      refreshFailureAt.delete(connection.id);
+      if (models.length || !isClaudeCliConnection(connection)) refreshFailureAt.delete(connection.id);
       return models;
     })
     .catch(() => {
@@ -680,6 +702,7 @@ export function persistDiscoveredModels(
     defaultParams?: ProviderModelDefinition["defaultParams"];
     tags?: string[];
   }>,
+  listSource?: "claude-cli",
 ) {
   const previous = listProviderModels(connectionId);
   const previousById = new Map(previous.map((model) => [model.id, model]));
@@ -713,7 +736,7 @@ export function persistDiscoveredModels(
       ...(model.tags ? { tags: model.tags } : {}),
     };
   });
-  saveProviderModels(connectionId, persisted);
+  saveProviderModels(connectionId, persisted, listSource);
   return persisted;
 }
 
@@ -736,6 +759,7 @@ export function providerModelsForConnection(connection: ProviderConnectionWithSe
   const provider = getProviderDefinition(connection.providerKey);
   if (!provider) return [] as ProviderModel[];
   const discovered = listProviderModels(connection.id);
+  if (isClaudeCliConnection(connection) && !discovered.length) return [] as ProviderModel[];
   const sourceModels: ProviderModelDefinition[] = discovered.length
     ? discovered.map((model) => {
     const catalog = provider.models.find((candidate) => candidate.id === model.id);
@@ -844,8 +868,10 @@ export async function testProviderConnection(connection: ProviderConnectionWithS
     return { ok: true, detail: "Official Codex credentials are configured." };
   }
   if (isClaudeCliConnection(connection)) {
-    await testClaudeCliSubscription(connection.ownerId, connection.id);
-    return { ok: true, detail: "Official Claude Code subscription login verified." };
+    // Discovery first verifies this profile's subscription. On reauthentication,
+    // refresh immediately instead of offering the previous subscription's list.
+    const models = await refreshProviderModels(connection);
+    return { ok: true, detail: `Claude sign-in verified. The CLI reported ${models.length} model choices.` };
   }
   if (provider.kind === "antigravity-agent") {
     if (!connection.secret && connection.authType !== "vertex_adc") {

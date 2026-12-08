@@ -42,6 +42,12 @@ int main(int n,char **v){
  else if(listen(s,1)==0 || errno!=EPERM || bind(s,(void*)&addr,sizeof addr)==0 || errno!=EPERM)return 90;
  close(s);
  if(n==2 && !strcmp(v[1],"--version")){puts("1.2.3");return 0;}
+ if(n>8 && !strcmp(v[n-1],"stream-json")){
+   char line[256];
+   if(!fgets(line,sizeof line,stdin) || strcmp(line,"{\"type\":\"control_request\",\"request_id\":\"metadata\",\"request\":{\"subtype\":\"initialize\"}}\n") || getchar()!=EOF)return 86;
+   puts("{\"type\":\"control_response\",\"response\":{\"request_id\":\"metadata\",\"subtype\":\"success\",\"response\":{\"account\":\"private\",\"models\":[{\"value\":\"fixture\",\"displayName\":\"Fixture\",\"resolvedModel\":\"fixture-wire\",\"private\":\"secret\"}]}}}");
+   return 0;
+ }
  if(n==6 && !strcmp(v[5],"status")){
    int yes=!access("/profile/projects/sdk/session.jsonl",F_OK);
    if(!access("/profile/mismatch",F_OK)){puts("{\"loggedIn\":true,\"configDirectory\":\"/other\"}");return 0;}
@@ -162,6 +168,13 @@ class Process(unittest.TestCase):
         self.assertEqual(self.invoke('health'),(0,b'{"ready":true}\n',b''))
         self.assertEqual(self.invoke('health',uid='invalid')[0],125)
 
+    def test_models(self):
+        self.assertEqual(self.invoke('status')[0],0)
+        rc,out,err = self.invoke('models', data=b'ignored user input')
+        self.assertEqual((rc,err),(0,b''))
+        self.assertEqual(json.loads(out),[{'value':'fixture','displayName':'Fixture','resolvedModel':'fixture-wire'}])
+        self.assertEqual(self.invoke('models',args=['--print'])[0],125)
+
     def test_profile_and_pty(self):
         for who,conn in [('bob','one'),('alice','two')]:
             rc,out,_ = self.invoke('status',owner=who,connection=conn)
@@ -186,6 +199,12 @@ class Process(unittest.TestCase):
             self.assertEqual(self.invoke('run',invalid),(125,b'',b''))
         self.assertEqual(self.invoke('run',a,owner='bob')[0],125)
         self.assertEqual(self.invoke('status',connection='../bad')[0],125)
+
+    def test_model_argv_suffix(self):
+        for model in ('alias','alias[1m]'):
+            self.assertEqual(self.invoke('run',self.args()+['--model',model])[0],17)
+        for model in ('alias[2m]','alias[1m][1m]','alias[1m]extra','--option','alias [1m]'):
+            self.assertEqual(self.invoke('run',self.args()+['--model',model])[0],125)
 
     def test_reject_linked_state(self):
         owner = 'link-test'
@@ -350,6 +369,26 @@ try {
                 node.kill()
                 node.wait()
                 node.stdout.close()
+
+    def test_official_model_metadata(self):
+        binary = os.getenv('CLAUDE_NATIVE_SMOKE_BINARY')
+        if not binary:
+            self.skipTest('no official binary specified')
+        cli = self.root/'claude'
+        backup = self.root/'fixture'
+        cli.rename(backup)
+        try:
+            shutil.copyfile(binary, cli)
+            cli.chmod(0o755)
+            # The normal status preflight also initializes sandbox mask targets.
+            self.invoke('status', owner='metadata-smoke')
+            rc,out,err = self.invoke('models', owner='metadata-smoke')
+            self.assertEqual((rc,err),(0,b''))
+            rows = json.loads(out)
+            self.assertTrue(rows and all(isinstance(row.get('value'), str) and
+                row.get('displayName') and set(row) <= {'value','displayName','description','resolvedModel'} for row in rows))
+        finally:
+            backup.replace(cli)
 
     def test_z_official(self):
         binary = os.getenv('CLAUDE_NATIVE_SMOKE_BINARY')

@@ -12,6 +12,7 @@ import {assertNativeMcpServers,nativeSdkEnvironment,spawnNative} from "../native
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
 import { resolveClaudeAgentModelId } from "@/server/providers/claude-code/context";
 import { loadManagedProviderSdk } from "../managed-cli";
+import { providerModelsForConnection } from "../discovery";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
 import { assertClaudeCliSubscription, selectedClaudeCliProfile, isClaudeCliConnection } from "./cli-login";
 import {
@@ -208,7 +209,12 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const cli = isClaudeCliConnection(context.connection)
     ? selectedClaudeCliProfile(context.job.userId!, context.connection.id)
     : undefined;
-  if (cli) await assertClaudeCliSubscription(cli, context.signal);
+  if (cli) {
+    if (!providerModelsForConnection(context.connection).some(model => model.id === context.modelId)) {
+      throw new Error("This model is no longer listed by the connected Claude Code CLI. Refresh models in Settings.");
+    }
+    await assertClaudeCliSubscription(cli, context.signal);
+  }
   const sessionBinding = getProviderSessionBinding(
     context.chat,
     "claude-agent",
@@ -245,7 +251,8 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       stdio: ["pipe", "pipe", "pipe"],
     }, cli ? [cli.profile] : []),
     cwd: agentCwd,
-    model: resolveClaudeAgentModelId(context.modelId, modelParams),
+    // Runtime selections are CLI values (including aliases), not catalog model names.
+    model: cli ? context.modelId : resolveClaudeAgentModelId(context.modelId, modelParams),
     // Disable Claude Code builtins so Metis MCP is the sole tool surface.
     tools: [] as string[],
     permissionMode: claudePermissions.permissionMode,

@@ -4,6 +4,7 @@ import {
   listChatProviderConnections,
   listProviderModels,
 } from "@/server/providers/provider-connections";
+import { isClaudeCliConnection } from "@/server/providers/claude-code/cli-login";
 import { providerModelsForConnection } from "@/server/providers/discovery";
 import { getProviderDefinition } from "@/server/providers/registry";
 import { filterAllowedModels } from "@/server/providers/model-access";
@@ -33,7 +34,7 @@ export function resolveSubchatModelContract(ownerId: string, value: string | und
   // Cursor's picker is discovery-only; other providers use the same discovered/registry merge as the picker.
   const models = providerKey === "cursor" ? listProviderModels(id) : providerModelsForConnection(connection);
   const model = models.find((candidate) => candidate.id === modelId)
-    ?? models.find((candidate) => providerModelIdsMatch(providerKey, candidate.id, modelId));
+    ?? (!isClaudeCliConnection(connection) ? models.find((candidate) => providerModelIdsMatch(providerKey, candidate.id, modelId)) : undefined);
   if (!model) return undefined;
   const key = modelKey(providerKey, model.id, id);
   return filterAllowedModels(ownerId, [{ id: key }]).length ? { id: key, providerId: providerKey, displayName: model.displayName, contextWindow: model.contextWindow, parameters: model.parameters, defaultParams: model.defaultParams } : undefined;

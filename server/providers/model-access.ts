@@ -7,8 +7,9 @@ import {
 } from "@/server/providers/provider-connections";
 import { scheduleProviderModelRefresh } from "@/server/providers/discovery";
 import { providerModelIdsMatch } from "@/server/providers/model-aliases";
+import { isClaudeCliConnection } from "./claude-code/cli-login";
 import { isProviderPaused } from "./provider-availability";
-import { parseModelKey } from "@/shared/model-picker/types";
+import { modelKey, parseModelKey } from "@/shared/model-picker/types";
 
 const ALL_MODELS = "*";
 
@@ -42,7 +43,11 @@ export function isModelAllowed(userId: string | undefined, modelId: string) {
       : findActiveConnection(userId, parsed.providerKey);
     if (!connection?.enabled || connection.providerKey !== parsed.providerKey) return false;
     const discovered = listProviderModels(connection.id);
-    if (
+    if (isClaudeCliConnection(connection)) {
+      if (!connection.lastCheckedAt || connection.lastError || !discovered.some(model => model.id === parsed.modelId)) return false;
+      const scopedId = modelKey(parsed.providerKey, parsed.modelId, connection.id);
+      return filterAllowedModels(userId, [{id: scopedId}]).length > 0;
+    } else if (
       discovered.length > 0
       && !discovered.some((model) => providerModelIdsMatch(parsed.providerKey, parsed.modelId, model.id))
     ) {

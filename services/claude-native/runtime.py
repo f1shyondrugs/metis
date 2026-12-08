@@ -73,7 +73,7 @@ def request(sock):
     op = meta['op']
     fields = {'v', 'op'}
     if op != 'health':
-        require(op in ('status', 'login', 'run'))
+        require(op in ('status', 'login', 'run', 'models'))
         for key in ('owner', 'connection'):
             require(re.fullmatch(ID, meta[key]))
             fields.add(key)
@@ -133,7 +133,7 @@ def sdk(args, owner):
             config, chat = gateway(val, owner)
             val = '/config/mcp.json'
         elif flag == '--model':
-            require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,191}', val))
+            require(len(val) <= 192 and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]*(?:\[1m\])?', val))
         elif flag == '--resume':
             require(re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', val))
         elif flag == '--permission-mode':
@@ -260,7 +260,7 @@ def sandbox(work, projects, config, stack, op):
     argv = ['/usr/bin/bwrap','--unshare-all','--unshare-user','--share-net',
             '--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
             '--proc','/proc','--dev','/dev','--tmpfs','/tmp','--tmpfs','/home',
-            '--dir','/home/private','--tmpfs','/work','--bind',str(work),'/profile',
+            '--dir','/home/private','--tmpfs','/work','--ro-bind' if op == 'models' else '--bind',str(work),'/profile',
             '--ro-bind',str(cli),'/bin/claude','--chdir','/work']
     for path in ('/lib','/lib64','/etc/ssl/certs','/etc/resolv.conf','/etc/hosts','/etc/nsswitch.conf'):
         if os.path.exists(path):
@@ -330,7 +330,7 @@ def serve(sock):
     signal.alarm(10)
     meta, (inp,out,err) = request(sock)
     op = meta['op']
-    signal.alarm({'health':30,'status':45,'login':600,'run':3600}[op])
+    signal.alarm({'health':30,'status':45,'models':20,'login':600,'run':3600}[op])
     # EOF, protocol data or a dead bridge invalidates this lease immediately.
     # bwrap PR_SET_PDEATHSIG kills the PID namespace init on broker death.
     def watch():
@@ -342,12 +342,21 @@ def serve(sock):
         args, config, chat = sdk(meta['args'],meta['owner'])
     else:
         args = {'health':['--version'],'status':['--safe-mode','--setting-sources','','auth','status'],
+                'models':['--safe-mode','--setting-sources','','--tools','','--strict-mcp-config',
+                          '--no-session-persistence','--print','--verbose','--input-format','stream-json',
+                          '--output-format','stream-json'],
                 'login':['--safe-mode','--setting-sources','','auth','login','--claudeai']}[op]
     with profile(meta, chat) as (work, projects), contextlib.ExitStack() as stack:
         argv, fds = sandbox(work,projects,config,stack,op)
         stdio = [inp,out,err]
         if op in ('health','status'):
             stdio = [subprocess.DEVNULL,subprocess.PIPE,subprocess.DEVNULL]
+        if op == 'models':
+            # No caller stdin, arguments, prompts, MCP configuration or chat lane.
+            source = stack.enter_context(tempfile.TemporaryFile())
+            source.write(b'{"type":"control_request","request_id":"metadata","request":{"subtype":"initialize"}}\n')
+            source.seek(0)
+            stdio = [source, subprocess.PIPE, subprocess.DEVNULL]
         if op == 'login':
             master, slave = pty.openpty()
             stack.callback(os.close,master)
@@ -363,6 +372,20 @@ def serve(sock):
                 os.close(slave)
                 threading.Thread(target=relay,args=(inp,master),daemon=True).start()
                 relay(master,out)
+            if op == 'models':
+                payload = proc.stdout.read(LIMIT + 1)
+                require(len(payload) <= LIMIT)
+                replies = [msg['response'] for msg in map(decode, payload.splitlines())
+                           if msg.get('type') == 'control_response' and
+                           msg.get('response', {}).get('request_id') == 'metadata']
+                require(len(replies) == 1 and replies[0]['subtype'] == 'success')
+                rows = replies[0]['response']['models']
+                require(isinstance(rows, list) and len(rows) <= 500)
+                # The initialize frame also contains private account and environment data.
+                fields = ('value','displayName','resolvedModel','description')
+                require(all(isinstance(row, dict) and 'value' in row and 'displayName' in row
+                            and all(isinstance(row[k], str) for k in fields if k in row) for row in rows))
+                models = [{k: row[k] for k in fields if k in row} for row in rows]
             if op in ('health','status'):
                 raw = proc.stdout.read(65537)
                 require(len(raw) <= 65536)
@@ -370,6 +393,9 @@ def serve(sock):
         finally:
             proc.kill()
             proc.wait()
+        if op == 'models':
+            require(rc == 0)
+            emit(out, json.dumps(models).encode()+b'\n')
         if op == 'health':
             require(rc == 0 and re.search(rb'\d+\.\d+\.\d+',raw))
             emit(out,b'{"ready":true}\n')

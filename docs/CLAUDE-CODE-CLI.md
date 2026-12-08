@@ -21,6 +21,20 @@ browser on the server. Metis relays the official login terminal, without saving
 terminal input or output. The original CLI performs the authorization and keeps
 its credentials in the selected connection's private profile.
 
+## Models shown for an official CLI connection
+
+After verification, the picker requests the model choices from the CLI in that
+connection's own profile. **Refresh models** reads them again immediately. A
+model that disappears is not replaced by a built-in catalog entry. CLI choices
+can be aliases: Metis sends the CLI's actual choice rather than guessing a
+version from its display name. Different connections can show different lists.
+
+This reads initialization metadata, not a chat completion. A listed model is
+not proof that an inference will succeed or that its cost is included in the
+subscription. Updating the web application alone does not upgrade an older
+native helper: install the matching native Claude helper as described in
+[Native Linux Claude provisioning](./CLAUDE-NATIVE-INSTALL.md).
+
 ## Native Linux installation
 
 The native systemd installer prepares a **Claude-only** Unix socket and service

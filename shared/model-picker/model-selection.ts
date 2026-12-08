@@ -15,3 +15,12 @@ export function modelForSelection<T extends SelectableModel>(
   // An ambiguous alias must never borrow another account's model contract.
   return aliases.length === 1 ? aliases[0] : undefined;
 }
+
+/** Presentation only: keep the chat's persisted model until the user chooses another. */
+export function unavailableClaudeSelectionLabel(state: {
+  loaded: boolean; running: boolean; locked: boolean; listed: boolean;
+  connection?: { localClaudeCli?: true };
+}): string | undefined {
+  return state.loaded && !state.running && !state.locked && !state.listed && state.connection?.localClaudeCli
+    ? "Choose an available model" : undefined;
+}
