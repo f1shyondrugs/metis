@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { clearStoreCaches, deleteChat, getChat, saveChat } from "@/server/db/db-store";
+import { clearStoreCaches, deleteChat, getChat, getChatMetadata, saveChat } from "@/server/db/db-store";
+import { METIS_SUBCHAT_JOB_SQL } from "@/server/db/subchat-provenance";
+import { ownedSubchatParentSql } from "@/server/db/db-subchat-inbox";
 import { projectRole } from "@/server/projects/project-access";
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import type { Chat } from "@/server/db/store";
@@ -17,32 +19,66 @@ function rowForUser(id: string, userId: string) {
     .get(id, userId, userId, userId, userId) as TrashRow | undefined;
 }
 export function listDeletedChats(userId: string): DeletedChat[] {
-  return (getDatabase().prepare(`SELECT d.id,d.title,d.deleted_at FROM deleted_chats d WHERE ${accessSql} ORDER BY d.deleted_at DESC,d.id`)
+  return (getDatabase().prepare(`SELECT d.id,d.title,d.deleted_at FROM deleted_chats d WHERE json_extract(d.related_data,'$.trashRoot') IS NULL AND ${accessSql} ORDER BY d.deleted_at DESC,d.id`)
     .all(userId,userId,userId,userId) as Pick<TrashRow,"id"|"title"|"deleted_at">[])
     .map(row=>({id:row.id,title:row.title,deletedAt:row.deleted_at}));
 }
-export function moveChatToTrash(id: string, userId: string): boolean {
-  return transaction(()=>{
-    const visible = getChat(id,userId);
-    if(!visible || (visible.ownerId!==userId && projectRole(visible.projectId,userId)!=="owner")) return false;
-    const chat = getChat(id)!; // Save canonical data, never another member's personal projection.
-    if(chat.incognito) return deleteChat(id,userId);
-    const db=getDatabase(), related:Record<string,unknown>={};
-    for(const table of relatedTables) related[table]=db.prepare(`SELECT * FROM ${table} WHERE chat_id=?`).all(id);
-    db.prepare("INSERT INTO deleted_chats(id,owner_id,project_id,title,data,related_data,deleted_at) VALUES(?,?,?,?,?,?,?)")
-      .run(id,chat.ownerId || userId,chat.projectId || null,chat.title,JSON.stringify(chat),JSON.stringify(related),new Date().toISOString());
-    if(!deleteChat(id,userId)) throw new Error("Could not move chat to Recently deleted.");
-    return true;
+// Snapshot membership before removing a single job: jobs are the source of parentage
+// and are cascade-deleted with their chats. UNION also terminates malformed cycles.
+export function trashChatTree(id: string, userId: string): string[] | null {
+  return transaction(() => {
+    const root = getChat(id, userId);
+    if (!root || (root.ownerId !== userId && projectRole(root.projectId, userId) !== "owner")) return null;
+    if (root.incognito) return deleteChat(id, userId) ? [id] : null;
+    const db = getDatabase(), owner = root.ownerId || userId;
+    const ids = db.prepare(`WITH RECURSIVE tree(id) AS (
+      SELECT ? UNION SELECT chat_list.id FROM tree
+      JOIN jobs j ON json_extract(j.data,'$.parentChatId')=tree.id AND j.user_id=?
+      JOIN chat_list ON chat_list.id=j.chat_id AND chat_list.owner_id=j.user_id AND chat_list.incognito=0
+      WHERE ${METIS_SUBCHAT_JOB_SQL} AND ${ownedSubchatParentSql}=tree.id
+    ) SELECT id FROM tree`).all(id, owner).map(row => String(row.id));
+    const chats = ids.map(key => getChatMetadata(key, userId));
+    if (chats.some(chat => !chat || (chat.ownerId !== userId && projectRole(chat.projectId, userId) !== "owner"))) return null;
+    const timestamp = new Date().toISOString();
+    const links = new Map(ids.map(key => {
+      // Preserve only terminal linkage metadata, never a lease, pending task or executable payload.
+      const link = db.prepare(`SELECT j.id, j.status, j.updated_at, json_extract(j.data,'$.parentChatId') AS parentChatId,
+        json_extract(j.data,'$.parentJobId') AS parentJobId, json_extract(j.data,'$.subagentDedupeId') AS subagentDedupeId
+        FROM jobs j JOIN chat_list ON chat_list.id=j.chat_id WHERE j.chat_id=? AND j.user_id=?
+        AND ${METIS_SUBCHAT_JOB_SQL} AND json_extract(j.data,'$.parentChatId')=${ownedSubchatParentSql}
+        ORDER BY j.rowid LIMIT 1`).get(key, owner);
+      return [key, link] as const;
+    }));
+    for (const key of ids) {
+      const chat = getChat(key)!;
+      const related: Record<string, unknown> = {};
+      for (const table of relatedTables) related[table] = db.prepare(`SELECT * FROM ${table} WHERE chat_id=?`).all(key);
+      if (key !== id) related.trashRoot = id;
+      if (links.get(key)) related.delegation = links.get(key);
+      db.prepare("INSERT INTO deleted_chats(id,owner_id,project_id,title,data,related_data,deleted_at) VALUES(?,?,?,?,?,?,?)")
+        .run(key, owner, chat.projectId || null, chat.title, JSON.stringify(chat), JSON.stringify(related), timestamp);
+    }
+    for (const key of ids) if (!deleteChat(key, userId)) throw new Error("Could not move chat tree to Recently deleted.");
+    return ids;
   });
 }
-export function restoreDeletedChat(id: string,userId: string): boolean {
-  return transaction(()=>{
-    const row=rowForUser(id,userId);
-    if(!row) return false;
-    const db=getDatabase();
+export function moveChatToTrash(id: string, userId: string) {
+  return trashChatTree(id, userId) !== null;
+}
+
+function trashGroup(id: string, userId: string) {
+  const root = rowForUser(id, userId);
+  if (!root || JSON.parse(root.related_data).trashRoot) return null;
+  const children = getDatabase().prepare("SELECT id FROM deleted_chats WHERE owner_id=? AND json_extract(related_data,'$.trashRoot')=?")
+    .all(root.owner_id, id).map(row => rowForUser(String(row.id), userId));
+  return children.every((row): row is TrashRow => !!row) ? [root, ...children] : null;
+}
+
+function restoreRow(row: TrashRow) {
+    const db = getDatabase(), id = row.id;
     if(db.prepare("SELECT 1 FROM chats WHERE id=?").get(id)) throw new Error("A chat with this ID already exists.");
     const chat=JSON.parse(row.data) as Chat;
-    chat.archived=false;
+    if (!JSON.parse(row.related_data).trashRoot) chat.archived=false;
     chat.runStatus="idle";
     delete chat.pendingQuestion; delete chat.pendingApproval; delete chat.queuedMessages;
     delete chat.queueMessage; delete chat.approvedPatterns;
@@ -64,13 +100,38 @@ export function restoreDeletedChat(id: string,userId: string): boolean {
           .run(...columns.map(c=>record[c] ?? null));
       }
     }
+}
+
+export function restoreDeletedChat(id: string, userId: string): boolean {
+  return transaction(() => {
+    const group = trashGroup(id, userId);
+    if (!group) return false;
+    const ids = new Set(group.map(row => row.id)), db = getDatabase();
+    const links = group.flatMap(row => {
+      const link = JSON.parse(row.related_data).delegation;
+      return link ? [{row, link}] : [];
+    });
+    if (links.some(({row, link}) => !ids.has(link.parentChatId) &&
+      !db.prepare("SELECT 1 FROM chat_list WHERE id=? AND owner_id=?").get(link.parentChatId, row.owner_id))) return false;
+    for (const row of group) restoreRow(row);
+    for (const {row, link} of links) {
+      const status = ["completed","error","interrupted","cancelled"].includes(link.status) ? link.status : "cancelled";
+      const data = {id:link.id, chatId:row.id, userId:row.owner_id, parentChatId:link.parentChatId,
+        parentJobId:link.parentJobId, subagentDedupeId:link.subagentDedupeId, subagentTitle:row.title,
+        message:"", status, attempts:0, createdAt:link.updated_at, updatedAt:link.updated_at};
+      db.prepare("INSERT INTO jobs(id,chat_id,user_id,data,status,updated_at) VALUES(?,?,?,?,?,?)")
+        .run(link.id, row.id, row.owner_id, JSON.stringify(data), status, link.updated_at);
+    }
     clearStoreCaches();
     return true;
   });
 }
-export function permanentlyDeleteChat(id: string,userId: string): boolean {
-  return transaction(()=>{
-    if(!rowForUser(id,userId)) return false;
-    return getDatabase().prepare("DELETE FROM deleted_chats WHERE id=?").run(id).changes>0;
+
+export function permanentlyDeleteChat(id: string, userId: string): boolean {
+  return transaction(() => {
+    const group = trashGroup(id, userId);
+    if (!group) return false;
+    for (const row of group) getDatabase().prepare("DELETE FROM deleted_chats WHERE id=?").run(row.id);
+    return true;
   });
 }

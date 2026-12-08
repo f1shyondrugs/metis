@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
 import { appendMessage, createChat, getChatPage, getChatMetadata, getGlobalModelSettings, updateChat } from "@/server/db/db-store";
 import { transaction } from "@/server/db/sqlite";
-import { enqueueSubchatFollowUp, searchReusableSubchats, SubchatRequestError } from "@/server/chats/reusable-subchats";
+import { configureSubchat, enqueueSubchatFollowUp, searchReusableSubchats, SubchatRequestError } from "@/server/chats/reusable-subchats";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { cancelAgentJob, enqueueJob, getJob, listChildJobs } from "@/server/db/db-jobs";
 import { agentRuntimeDeadline, resolveAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 import { bearerTokenMatches } from "@/server/auth/security";
 import { parseWorkerConcurrency } from "@/server/runtime/worker-scheduler";
+import { selectSubchatOptions } from "@/server/chats/subchat-model-options";
+import { chatModelChain } from "@/server/providers/model-chains";
 import { resolveSubchatModel } from "@/server/providers/subchat-models";
 
 export const runtime = "nodejs";
@@ -95,6 +97,10 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
       headers: { "Cache-Control": "private, no-store" },
     });
   }
+  if (body.action === "configure") {
+    if (typeof body.chatId !== "string" || !body.chatId.trim() || body.chatId.length > 160) throw new SubchatRequestError(400, "Invalid chatId.");
+    return Response.json(configureSubchat(parent, body.chatId, body));
+  }
   if (body.action !== undefined && body.action !== "send")
     return Response.json({ error: "Unknown sub-chat action." }, { status: 400 });
   const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 100_000) : "";
@@ -117,7 +123,7 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
     if (!chatId || chatId.length > 160 || !requestId || requestId.length > 120)
       return Response.json({ error: "chatId and a valid requestId are required." }, { status: 400 });
     const { job, deduplicated } = enqueueSubchatFollowUp(parent, chatId, prompt, requestId, {
-      maxChildren: MAX_CHILDREN, depth, timeoutMs, wait,
+      maxChildren: MAX_CHILDREN, depth, timeoutMs, wait, selection: body,
     });
     return { job, wait, deduplicated };
   }
@@ -171,7 +177,10 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
   // a narrower child mode.
   const modeId = parentModeId === "agent" && requestedMode ? requestedMode : parentModeId;
 
-  const child = createChat(title, undefined, userId, modelId ? { id: modelId } : undefined);
+  const settings = selectSubchatOptions(userId, parentChatId, body, { modelId,
+    modelParams: parentJob.extendedModelId === modelId ? parentJob.extendedModelParams : undefined,
+    projectId:parentChat.projectId, parentChain:!!parentJob.modelChain || !!chatModelChain(userId, parentChatId) });
+  const child = createChat(title, undefined, userId, { id: settings.modelId, params: settings.modelParams });
   const parentGoal = parentChat.sessionState?.goal?.trim();
   updateChat(child.id, {
     runtimeMode: runtimeModeForChat(parentChat),
@@ -195,7 +204,7 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
     message: prompt,
     messageId,
     modeId,
-    ...(modelId ? { modelId } : {}),
+    modelId: settings.modelId, modelParams: settings.modelParams,
     parentJobId,
     parentChatId,
     subagentTitle: title,

@@ -329,6 +329,7 @@ export const CORE_MCP_TOOL_ALLOWLIST = [
   "delegate_subagent",
   "subchat_search",
   "subchat_send",
+  "subchat_configure",
   "project_handoff",
   "wait_for",
   "subagent_status",

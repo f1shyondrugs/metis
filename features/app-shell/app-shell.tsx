@@ -1733,7 +1733,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const getChatSubmit = () => createChatSubmit({
     chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
     pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
-    referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, loadChats, loadChat,
+    referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, setMessages,
     slashMenu, selectSlashCommand, slashRows, selectedSlashIndex, openSlashMenu, saveComposerGoal,
     chatGoalReferences, setReferenceMenu, setComposerFullscreen, setReferences, lastSendFingerprintRef,
     runtimeRef, busy, busyRef, pendingQuestion, pendingQuestionIdRef, authenticatedOwner,
@@ -1868,7 +1868,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     onChatSearch: () => setCommandPaletteOpen(true), onFiles: () => fileInputRef.current?.click(),
     goalDisabled: Boolean(loadingChatId || reverting),
     btwAvailable: Boolean(activeChatId && activeChatIsRunning && !incognito &&
-      !chats.find(chat => chat.id === activeChatId)?.projectId),
+      !chats.some(chat => chat.id === activeChatId && (chat.share?.active || chat.archived || chat.isSubchat))),
     onGoal: ({ cursor } = {}) => setGoalCommandEditor({ chatId: activeChatIdRef.current, initialGoal: chatGoal, cursor }),
   }) : [];
   const slashScope = slashMenu ? commandScope(slashCommands, slashMenu.path) : undefined;
@@ -2202,7 +2202,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             type={voiceRecording || (busy && !canSend) || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "button" : "submit"}
             size="icon"
             disabled={voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? true : !voiceRecording && (attachmentSendBlocked || (!canSend && !busy))}
-            aria-label={voiceRecording ? "Stop recording" : attachmentSendBlocked ? "Waiting for attachments" : voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "Transcribing voice input" : busy && !canSend ? "Stop agent" : busy ? "Queue message" : "Send"}
+            aria-label={voiceRecording ? "Stop recording" : attachmentSendBlocked ? "Waiting for attachments" : voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "Transcribing voice input" : busy && !canSend ? "Stop agent" : busy ? (/^\/btw(?:\s|$)/i.test(input.trimStart()) ? "Send into current run" : "Queue message") : "Send"}
             title={attachmentSendBlocked ? "Finish uploading or remove the unfinished attachment before sending" : undefined}
             className={cn("size-11 shrink-0 self-end rounded-full sm:size-9", composerFullscreen && "col-start-4 row-start-2")}
             onClick={

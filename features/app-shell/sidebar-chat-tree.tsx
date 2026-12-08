@@ -99,7 +99,7 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
     activeChatIdRef, draftProjectIdRef,
   } = refs;
   return (
-      <div data-onboarding-target="projects" className="metis-sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2">
+      <div data-sidebar-chat-list data-onboarding-target="projects" className="metis-sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2">
         <div className="space-y-0.5 pb-3 pt-1">
           {!chatsLoaded ? (
             <div className="space-y-1 px-1.5 py-1" aria-label="Loading chats" role="status">
@@ -142,6 +142,7 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
                 )}
                 onPointerEnter={() => void prefetchChat(c.id)}
                 onFocus={() => void prefetchChat(c.id)}
+                data-sidebar-chat-target={c.id}
                 onClick={() => void loadChat(c.id)}
                 title={c.title || "Untitled"}
                 aria-current={activeChatId === c.id && !notesOpen && !calendarOpen && !automationsOpen && !projectHomeId ? "page" : undefined}

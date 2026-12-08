@@ -59,6 +59,7 @@ export type ToolPart = {
 };
 
 export type ChatMessage = {
+  btwReplyId?: string; // In-flight reply that should appear after this interjection.
   importedTextEncoding?: "uri-component-v1";
   authorId?: string;
   authorName?: string;

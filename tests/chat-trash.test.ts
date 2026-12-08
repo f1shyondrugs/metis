@@ -113,3 +113,32 @@ test("brand defaults and old default configuration resolve to Metis; custom name
  for(const value of [undefined,"","Metis AI"," Metis AI ","Metis"]) assert.equal(productName(value),"Metis");
  assert.equal(productName("My workspace"),"My workspace");
 });
+
+test("trash and restore a complete delegation tree without reviving runs or crossing accounts", async () => {
+  const [, store, trash, sqlite]=await modules, owner=await user(), outsider=await user();
+  const jobs=await import("../server/db/db-jobs");
+  const create=(name:string, who=owner.id)=>store.createChat(name,undefined,who);
+  const root=create("Tree"), child=create("Child"), grand=create("Grandchild"), peer=create("Archived sibling"), foreign=create("Foreign",outsider.id), ordinary=create("Ordinary");
+  const link=(id:string,parent:string,who=owner.id)=>jobs.enqueueJob({chatId:id,userId:who,message:"Private fixture",parentChatId:parent,parentJobId:"parent-run",subagentDedupeId:id});
+  link(child.id,root.id); link(grand.id,child.id); link(peer.id,root.id); link(foreign.id,root.id,outsider.id);
+  jobs.enqueueJob({chatId:ordinary.id,userId:owner.id,message:"Not a delegation",parentChatId:root.id});
+  store.updateChat(peer.id,{archived:true},owner.id);
+  assert.equal(trash.trashChatTree(root.id,outsider.id),null);
+  const ids = trash.trashChatTree(root.id,owner.id)!;
+  assert.deepEqual(new Set(ids),new Set([root.id,child.id,grand.id,peer.id]));
+  for (const id of ids) assert.equal(store.getChat(id),null);
+  assert.ok(store.getChat(foreign.id,outsider.id));assert.ok(store.getChat(ordinary.id));
+  assert.deepEqual(trash.listDeletedChats(owner.id).map(x=>x.id),[root.id]);
+  assert.equal(trash.restoreDeletedChat(grand.id,owner.id),false);
+  assert.equal(trash.permanentlyDeleteChat(child.id,owner.id),false);
+  assert.equal(trash.restoreDeletedChat(root.id,owner.id),true);
+  assert.equal(store.getChat(peer.id)?.archived,true);
+  const rows=store.listChatsForUser(owner.id,{sidebar:true});
+  assert.equal(rows.find(c=>c.id===child.id)?.parentChatId,root.id);
+  assert.equal(rows.find(c=>c.id===grand.id)?.parentChatId,child.id);
+  assert.equal(jobs.getActiveJob(child.id),null);
+  assert.ok(trash.moveChatToTrash(child.id,owner.id));
+  assert.ok(store.getChat(root.id));assert.equal(store.getChat(grand.id),null);
+  assert.ok(trash.permanentlyDeleteChat(child.id,owner.id));
+  assert.equal(sqlite.getDatabase().prepare("SELECT 1 FROM deleted_chats WHERE id=?").get(grand.id),undefined);
+});

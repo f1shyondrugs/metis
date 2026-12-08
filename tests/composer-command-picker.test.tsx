@@ -60,14 +60,14 @@ test("typing finds Deep Research, commands inside groups, models, chains and wor
   assert.equal(commandResults(commands, [], "reasoning")[0].parentId, "model-options");
 });
 
-test("/btw offers two draft-only choices during an eligible run", () => {
+test("/btw offers one inline draft-only action during an eligible run", () => {
   assert.deepEqual(commandResults(fixture().commands, [], "btw"), []);
   const rows = commandResults(fixture({ btwAvailable: true }).commands, [], "btw");
-  assert.deepEqual(rows.flatMap(row => "run" in row ? [row.composerPrefix] : []).sort(), ["/btw ", "/btw --context "]);
+  assert.deepEqual(rows.flatMap(row => "run" in row ? [row.composerPrefix] : []).sort(), ["/btw "]);
   const markup = renderToStaticMarkup(<ComposerCommandPicker query="btw" rows={rows} index={0}
     onIndex={()=>{}} onQuery={()=>{}} onSelect={()=>{}} onKeyDown={()=>{}} />);
-  assert.match(markup, /Ask a side question/);
-  assert.match(markup, /Add context to this run/);
+  assert.match(markup, /Message the running agent/);
+  assert.doesNotMatch(markup, /side chat/i);
 });
 
 test("/goal is an ordinary action in the slash catalog and receives the invocation position", () => {

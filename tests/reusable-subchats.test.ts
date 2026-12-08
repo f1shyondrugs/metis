@@ -10,7 +10,7 @@ import { subagentMetadataFromTool } from "../shared/contracts/subagent-tool";
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-reusable-subchats-"));
 const token = "synthetic-subchat-token";
 Object.assign(process.env, {
-  NODE_ENV: "test", CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "db.sqlite"),
+  NODE_ENV: "test", AI_CHAT_SERVER_SOURCE_DIR:path.resolve(import.meta.dirname,".."), CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "db.sqlite"),
   AI_CHAT_ROOT: root, AGENT_CWD: root, AI_CHAT_MCP_STATE_DIR: path.join(root, "mcp-state"),
   AI_CHAT_INTERNAL_ORIGIN: "http://127.0.0.1:1",
   AI_CHAT_SUBAGENT_URL: "http://127.0.0.1:1/api/internal/mcp-subagent",
@@ -37,7 +37,7 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
   });
   assert.ok(connection && foreignConnection);
   for (const id of [connection.id, foreignConnection.id]) {
-    providers.saveProviderModels(id, [{ id: "fixture-chat-model", displayName: "Fixture model" }]);
+    providers.saveProviderModels(id, [{ id: "fixture-chat-model", displayName: "Fixture model",parameters:[{id:"effort",displayName:"Effort",values:[{value:"low"},{value:"high"}]}] },{id:"fixture-other",displayName:"Other fixture"}]);
   }
   const modelId = `ollama:${connection.id}:fixture-chat-model`;
   chats.saveGlobalModelSettings({ ...chats.getGlobalModelSettings(owner), subagentModelEnabled: true, subagentModelId: "gpt-6.1-sol" }, owner);
@@ -78,9 +78,17 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
     assert.match((await rejected.json()).error, /model is unavailable/);
     assert.equal(jobs.listChildJobs(prior.jobId, owner).length, 0);
   }
-  const created = data(await call("delegate_subagent", { title: "Catalog", prompt: "Initial assignment", wait: false }, prior));
+  for (const options of [{effort:"bogus"}, {runtimeMode:"full-access"}, ["not an object"]]) {
+    assert.equal((await request(prior,{prompt:"Initial assignment",title:"Invalid",modelOptions:options,wait:false})).status,400);
+  }
+  assert.equal(jobs.listChildJobs(prior.jobId,owner).length,0);
+  const created = data(await call("delegate_subagent", { title: "Catalog", prompt: "Initial assignment", modelOptions:{effort:"high",temperature:0.25}, wait: false }, prior));
   assert.equal(created.model, modelId, "A stale preferred Cursor model must not override the connected parent model");
   const child = created.chatId;
+  assert.deepEqual(jobs.getJob(created.jobId)?.modelParams,chats.getChatMetadata(child,owner)?.modelParams);
+  assert.ok(jobs.getJob(created.jobId)?.modelParams?.some(p=>p.id==="effort" && p.value==="high"));
+  assert.ok(jobs.getJob(created.jobId)?.modelParams?.some(p=>p.value==='{"temperature":0.25}'));
+  assert.equal((await request(prior,{action:"configure",chatId:child,modelOptions:{}})).status,409);
   assert.equal(chats.getChatMetadata(child, owner)?.runtimeMode, "approval-required");
   assert.equal(chats.listChatsForUser(owner, { sidebar: true }).find(chat => chat.id === child)?.parentChatId, parent.id);
   jobs.updateJob(created.jobId, { status: "completed" }, { control: true });
@@ -108,18 +116,39 @@ test("the gateway finds an earlier Sub-chat and sends exactly one follow-up to t
     assert.equal(nope.status, 404);
   }
 
-  const payload = { chatId: child, prompt: "New question for the same catalog", requestId: "follow-up-one", wait: false };
+  for (const chatId of [foreign.id,unrelated.id]) assert.equal((await request(later,{action:"configure",chatId,modelOptions:{}})).status,404);
+  const otherModel=`ollama:${connection.id}:fixture-other`;
+  assert.equal((await request(later,{action:"configure",chatId:child,modelId:`ollama:${foreignConnection.id}:fixture-other`})).status,400);
+  const chains=await import("../server/providers/model-chains");
+  const chain=chains.saveModelChain(owner,{name:"Locked child",steps:[{modelId},{modelId:otherModel}]});
+  chains.setChatModelChain(owner,child,chain.id);
+  assert.equal((await request(later,{action:"configure",chatId:child,modelOptions:{}})).status,409);
+  assert.equal((await request(later,{action:"send",chatId:child,prompt:"Locked",requestId:"lock",modelOptions:{},wait:false})).status,409);
+  chains.setChatModelChain(owner,child,null);
+  const projects=await import("../server/projects/projects");
+  const lockedProject=projects.createProject({ownerId:owner,name:"Locked",mode:"agents",defaultModelEnabled:true,defaultModelId:modelId,defaultModelParams:[{id:"effort",value:"low"}]});
+  chats.updateChat(parent.id,{projectId:lockedProject.id},owner);
+  assert.equal((await request(later,{action:"configure",chatId:child,modelOptions:{effort:"high"}})).status,409);
+  chats.updateChat(parent.id,{projectId:null},owner);
+  const configured=data(await call("subchat_configure",{chatId:child,modelId:otherModel,modelOptions:{}},later));
+  assert.equal(configured.model,otherModel);
+  assert.deepEqual(chats.getChatMetadata(child,owner)?.modelParams,[]);
+  assert.equal(jobs.listChildJobs(later.jobId,owner).length,0);
+  const payload = { chatId: child, prompt: "New question for the same catalog", requestId: "follow-up-one", modelId, modelOptions:{effort:"low"}, wait: false };
   chats.updateChat(child, { runtimeMode: "full-access" }, owner);
   assert.equal((await request(later, { action: "send", ...payload })).status, 403);
   chats.updateChat(child, { runtimeMode: "approval-required" }, owner);
   providers.updateProviderConnection(connection.id, owner, { enabled: false });
-  const disconnected = await request(later, { action: "send", ...payload });
+  const disconnected = await request(later, { action: "send", ...payload,modelId:undefined });
   assert.equal(disconnected.status, 409);
   assert.match((await disconnected.json()).error, /model is no longer available/);
   assert.equal(jobs.listChildJobs(later.jobId, owner).length, 0);
   providers.updateProviderConnection(connection.id, owner, { enabled: true });
   const followup = data(await call("subchat_send", payload, later));
   assert.equal(followup.chatId, child);
+  assert.deepEqual(jobs.getJob(followup.jobId)?.modelParams,[{id:"effort",value:"low"}]);
+  assert.deepEqual(chats.getChatMetadata(child,owner)?.modelParams,jobs.getJob(followup.jobId)?.modelParams);
+  assert.equal((await request(later,{...payload,action:"send",modelOptions:{effort:"high"}})).status,409);
   assert.notEqual(followup.jobId, created.jobId);
   assert.equal(jobs.getJob(followup.jobId)?.parentJobId, later.jobId);
   assert.equal(jobs.getJob(created.jobId)?.status, "completed");

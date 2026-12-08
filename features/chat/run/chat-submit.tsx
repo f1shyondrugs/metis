@@ -5,6 +5,8 @@ import { getUploadStatus } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
 import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
 import { btwCommandArgument, goalCommandAction, matchSlashCommand, slashTrigger, type BtwSubmission } from "@/features/chat/composer/slash-commands";
+import { orderInlineBtw } from "@/features/chat/transcript/inline-btw-order";
+import type { Msg } from "@/shared/contracts/chat-client";
 import { createClientId } from "@/shared/contracts/client-id";
 import { composerLiveText, decideComposerSend, hasUnfinishedComposerUploads, isDuplicateComposerSend, shouldIgnoreComposerEnter } from "@/features/chat/composer/composer-send";
 import { voiceDictionaryCorrection } from "@/features/chat/composer/voice-dictionary-correction";
@@ -30,8 +32,7 @@ type createChatSubmitBindings = {
   sideQuestionRequest: React.RefObject<BtwSubmission | null>;
   setInputGuarded: (value: string, reason?: "submitted" | "queued" | undefined) => void;
   setComposerSyncNonce: React.Dispatch<React.SetStateAction<number>>;
-  loadChats: () => Promise<void>;
-  loadChat: (id: string, opts?: { skipNav?: boolean | undefined; forceReload?: boolean | undefined; } | undefined) => Promise<boolean>;
+  setMessages: React.Dispatch<React.SetStateAction<Msg[]>>;
   slashMenu: { trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null;
   selectSlashCommand: (item: import("@/features/chat/composer/composer-command-picker").ComposerCommand | undefined) => void;
   slashRows: import("@/features/chat/composer/composer-command-picker").ComposerCommand[];
@@ -59,7 +60,7 @@ type createChatSubmitBindings = {
 export function createChatSubmit({
   chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
   pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
-  referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, loadChats, loadChat,
+  referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, setMessages,
   slashMenu, selectSlashCommand, slashRows, selectedSlashIndex, openSlashMenu, saveComposerGoal,
   chatGoalReferences, setReferenceMenu, setComposerFullscreen, setReferences, lastSendFingerprintRef,
   runtimeRef, busy, busyRef, pendingQuestion, pendingQuestionIdRef, authenticatedOwner,
@@ -110,7 +111,7 @@ export function createChatSubmit({
       setSlashMenu(null);
       const input = btwCommandArgument(slashCommand.argument);
       if (!input.text) {
-        toast.info("Use /btw <question> or /btw --context <note>.");
+        toast.info("Use /btw followed by a question or update.");
         return;
       }
       if (!activeChatId || incognito || pendingFilesRef.current.length || restoredAttachments.length ||
@@ -130,41 +131,35 @@ export function createChatSubmit({
       };
       sideQuestionRequest.current = submission;
       try {
-        if (input.kind === "context" && !submission.jobId) {
+        if (!submission.jobId) {
           const active = await fetch(`/api/runs?chatId=${encodeURIComponent(activeChatId)}&status=1`, { cache: "no-store" });
           const { job } = await active.json().catch(() => ({})) as { job?: { id?: string } };
           if (!active.ok || !job?.id || activeChatIdRef.current !== activeChatId) {
-            throw new Error("No active run was found for this context note.");
+            throw new Error("No active run was found for this message.");
           }
           submission.jobId = job.id;
         }
         const response = await fetch(`/api/chats/${encodeURIComponent(activeChatId)}/side-question`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ requestId: submission.requestId, ...(input.kind === "context"
-            ? { context: input.text, jobId: submission.jobId } : { question: input.text }) }),
+          body: JSON.stringify({ requestId: submission.requestId, jobId: submission.jobId, question: input.text }),
         });
-        const result = await response.json().catch(() => ({})) as { chatId?: string; status?: string; error?: string };
-        if (!response.ok || (input.kind === "context" ? result.status !== "queued" : !result.chatId)) {
+        const result = await response.json().catch(() => ({})) as { chatId?: string; jobId?: string; message?: Msg; status?: string; error?: string };
+        if (!response.ok || result.status !== "accepted" || result.chatId !== activeChatId ||
+            result.jobId !== submission.jobId || result.message?.role !== "user" || !result.message.id) {
           throw new Error(result.error || "Could not send /btw to this run.");
         }
+        const message = result.message;
         sideQuestionRequest.current = null;
+        setMessages(current => {
+          if (activeChatIdRef.current !== activeChatId || current.some(m => m.id === message.id)) return current;
+          const replyId = message.btwReplyId || runtimeRef.current.get(activeChatId)?.assistantMessageId;
+          return orderInlineBtw([...current, replyId ? { ...message, btwReplyId:replyId } : message]);
+        });
         if (activeChatIdRef.current === activeChatId &&
             textareaRef.current && composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {
           setInputGuarded("", "submitted");
           setComposerSyncNonce(value => value + 1);
         }
-        if (input.kind === "context") {
-          toast.success("Context queued for this run", {
-            description: "Metis will offer it at the next supported step if the run continues.",
-          });
-          return;
-        }
-        const sideChatId = result.chatId!;
-        void loadChats();
-        toast.success("Side question queued", {
-          description: "The original run continues.",
-          action: { label: "Open side chat", onClick: () => { void loadChat(sideChatId); } },
-        });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not send /btw to this run.");
       } finally {

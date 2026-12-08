@@ -75,6 +75,7 @@ export type AgentJob = {
   parentChatId?: string;
   subagentTitle?: string;
   subagentDedupeId?: string;
+  subchatSelectionHash?: string;
   subagentRequired?: boolean;
   subagentDepth?: number;
  /** Async child work requests a single parent review after all sibling children settle. */

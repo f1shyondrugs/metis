@@ -1,4 +1,4 @@
-import { moveChatToTrash } from "@/server/chats/chat-trash";
+import { trashChatTree } from "@/server/chats/chat-trash";
 import { chatModelChain, setChatModelChain } from "@/server/providers/model-chains";
 import { CUSTOM_GENERATION_OPTIONS_ID, customGenerationOptionsFromParams } from "@/shared/model-picker/custom-generation-options";
 import { modelParamsEqual } from "@/shared/model-picker/model-params";
@@ -251,9 +251,10 @@ export async function DELETE(req: Request, { params }: Params) {
   const ownerId = user.id;
   const teamAgent = getProjectAgentForChat(id, ownerId);
   if (teamAgent) { archiveProjectAgent(teamAgent.projectId, teamAgent.id, ownerId); return Response.json({ ok: true, archived: true }); }
-  if (!moveChatToTrash(id, ownerId)) {
+  const deletedIds = trashChatTree(id, ownerId);
+  if (!deletedIds) {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
-  await browserLoginRequest(ownerId,id,"forget_chat",{},true).catch(()=>{});
-  return Response.json({ ok: true });
+  for (const key of deletedIds) await browserLoginRequest(ownerId,key,"forget_chat",{},true).catch(()=>{});
+  return Response.json({ ok: true, deletedIds });
 }

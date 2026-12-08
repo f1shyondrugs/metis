@@ -79,7 +79,7 @@ export function ChatManagementDialogs({ renameOpen, setRenameOpen, renameValue, 
           <p className="text-sm text-muted-foreground">
             Are you sure you want to delete{" "}
             <span className="font-medium text-foreground">{deleteTarget?.title || "this chat"}</span>?
-            You can restore deleted chats in Settings → Chats → Recently deleted. Incognito chats are permanently deleted.
+            Its sub-chats will be deleted with it. You can restore deleted chats in Settings → Chats → Recently deleted. Incognito chats are permanently deleted.
           </p>
           <DialogFooter>
             <Button

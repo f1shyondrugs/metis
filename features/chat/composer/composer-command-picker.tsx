@@ -89,10 +89,8 @@ export function composerCommands(input: CatalogInput): ComposerCommand[] {
   return [
     ...(research ? [{ ...research, shortcut: shortcut(DEEP_RESEARCH_MODE_ID), keywords: "research recherche recherchemodus", icon: glyph(Telescope) }] : []),
     ...(input.btwAvailable ? [
-      { id: "btw-question", label: "Ask a side question", shortcut: "/btw", keywords: "btw question",
-        detail: "The current run continues", icon: glyph(Link2), composerPrefix: "/btw ", run: () => {} },
-      { id: "btw-context", label: "Add context to this run", shortcut: "/btw --context", keywords: "btw context note",
-        detail: "Keep the original task", icon: glyph(NotebookPen), composerPrefix: "/btw --context ", run: () => {} },
+      { id: "btw-question", label: "Message the running agent", shortcut: "/btw", keywords: "btw question context note",
+        detail: "Stay in this chat without stopping the run", icon: glyph(NotebookPen), composerPrefix: "/btw ", run: () => {} },
     ] : []),
     { id: "model", label: "Model", shortcut: "/model", icon: glyph(Cpu), keywords: "models modelle provider chain", detail: input.modelLock || input.modelLabel,
       disabled: Boolean(input.modelLock), children: modelRows, empty: "No available models. Connect a provider in Settings." },

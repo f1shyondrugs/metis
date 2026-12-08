@@ -499,7 +499,7 @@ export function useShellShortcuts(read: () => UseShellShortcutsBindings, depende
     const {
       authed, modes, modeId, selectModeRef, notesOpen, workspaceOpen, accountView, automationsOpen,
       setFindOpen, findInputRef, findOpen, setFindMatchIndex, findMatchCount, openDraft,
-      setCommandPaletteOpen, activeChatIdRef, chats, loadChat,
+      setCommandPaletteOpen, activeChatIdRef,
     } = read();
     if (!authed) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -583,15 +583,14 @@ export function useShellShortcuts(read: () => UseShellShortcutsBindings, depende
       }
       if (modifier && event.shiftKey && (key === "arrowup" || key === "arrowdown")) {
         event.preventDefault();
-        const currentIndex = activeChatIdRef.current
-          ? chats.findIndex((chat) => chat.id === activeChatIdRef.current)
-          : -1;
-        const nextIndex =
-          key === "arrowup"
-            ? Math.max(0, currentIndex < 0 ? 0 : currentIndex - 1)
-            : Math.min(chats.length - 1, currentIndex < 0 ? 0 : currentIndex + 1);
-        const nextChat = chats[nextIndex];
-        if (nextChat) void loadChat(nextChat.id);
+        // Use the rendered hierarchy, not the activity-sorted backing index. When the
+        // desktop sidebar is collapsed the mobile copy still holds the same tree.
+        const lists = Array.from(document.querySelectorAll<HTMLElement>("[data-sidebar-chat-list]"));
+        const list = lists.find(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible") ?? lists[0];
+        const rows = Array.from(list?.querySelectorAll<HTMLButtonElement>("button[data-sidebar-chat-target]") ?? []);
+        const index = rows.findIndex(row => row.dataset.sidebarChatTarget === activeChatIdRef.current);
+        const next = index < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, index + (key === "arrowup" ? -1 : 1)));
+        rows[next]?.click();
         return;
       }
     };
