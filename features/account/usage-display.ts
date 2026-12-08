@@ -12,6 +12,7 @@ export type UsageProvider = {
   source?: "provider" | "dashboard" | "local";
   status: "live" | "stale" | "error" | "no_auth" | "unsupported";
   planLabel?: string;
+  quotaNote?: string;
   windows: UsageWindow[];
   extra?: Record<string, string | number | null>;
   error?: string;

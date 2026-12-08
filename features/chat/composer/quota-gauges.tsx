@@ -162,6 +162,8 @@ function displayUsageExtra(provider: UsageProvider) {
 function UsageDetails({ provider }: { provider: UsageProvider }) {
   const status = String(provider.status);
   const usable = status === "live" || status === "stale" ? windowsWithData(provider.windows) : [];
+  const resetOnly = status === "live" || status === "stale" ? provider.windows.filter(window =>
+    window.usedPercent === null && formatResetAt(window.resetsAt)) : [];
   const primary = selectPrimaryUsageWindow(usable);
   const left = primary ? percentLeft(primary.usedPercent) : null;
   const statusLabel = status === "stale"
@@ -188,7 +190,10 @@ function UsageDetails({ provider }: { provider: UsageProvider }) {
           {reset ? <p className="text-[10px] text-muted-foreground">Resets in {reset}</p> : null}
         </div>;
       })}
-      {!usable.length ? <p className="text-[10px] leading-snug text-muted-foreground">{status === "no_auth" ? "No authenticated quota source is connected." : status === "unsupported" ? "This connection does not expose a quota window." : provider.error ? `Live quota could not be loaded: ${provider.error}` : "No percentage quota is available. Metis will not invent one."}</p> : null}
+      {resetOnly.map(window => <div key={`${provider.key}:${window.label}`} className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <span className="capitalize">{window.label}</span><span className="tabular-nums">Resets in {formatResetAt(window.resetsAt)}</span>
+      </div>)}
+      {provider.quotaNote || !usable.length ? <p className="text-[10px] leading-snug text-muted-foreground" role="status">{provider.quotaNote || (status === "no_auth" ? "No authenticated quota source is connected." : status === "unsupported" ? "This connection does not expose a quota window." : provider.error ? `Live quota could not be loaded: ${provider.error}` : "No percentage quota is available.")}</p> : null}
       {displayUsageExtra(provider).length ? <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">{displayUsageExtra(provider).map(({ key, label, value }) => <span key={key}>{label}: <span className="tabular-nums text-foreground">{typeof value === "number" ? value.toLocaleString("en") : value}</span></span>)}</div> : null}
     </div>
   );

@@ -111,7 +111,7 @@ def sdk(args, owner):
              '--output-format': 'stream-json', '--permission-prompt-tool': 'stdio'}
     flags = {'--verbose', '--include-partial-messages', '--strict-mcp-config',
              '--allow-dangerously-skip-permissions', '--print'}
-    seen, out, config = set(), [], None
+    seen, out, config, fast = set(), [], None, False
     it = iter(args)
     for flag in it:
         name, sep, attached = flag.partition('=')
@@ -135,6 +135,12 @@ def sdk(args, owner):
             require(len(val) <= 192 and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]*(?:\[1m\])?', val))
         elif flag == '--effort':
             require(val in ('low', 'medium', 'high', 'xhigh', 'max'))
+        elif flag == '--settings':
+            require(len(val) <= 64)
+            requested = decode(val)
+            require(isinstance(requested, dict) and set(requested) == {'fastMode'} and requested['fastMode'] is True)
+            fast = True
+            continue
         elif flag == '--resume':
             require(re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', val))
         elif flag == '--permission-mode':
@@ -146,9 +152,13 @@ def sdk(args, owner):
         out.extend([flag, val])
     require(config and {'--tools','--setting-sources','--strict-mcp-config',
                         '--output-format','--input-format'} <= seen)
+    require(not fast or '--model' in seen)
     if '--print' not in seen:
         out.append('--print')
-    return out + ['--settings', '{"disableAllHooks":true}', '--disable-slash-commands'], config, chat
+    settings = {'disableAllHooks': True}
+    if fast:
+        settings['fastMode'] = True
+    return out + ['--settings', json.dumps(settings, separators=(',', ':')), '--disable-slash-commands'], config, chat, fast
 
 
 def private(path):
@@ -255,7 +265,7 @@ def client_network_filter():
     return fd
 
 
-def sandbox(work, projects, config, stack, op):
+def sandbox(work, projects, config, stack, op, fast=False):
     cli = Path(__file__).absolute().with_name('claude')
     trusted(cli)
     argv = ['/usr/bin/bwrap','--unshare-all','--unshare-user','--share-net',
@@ -266,9 +276,15 @@ def sandbox(work, projects, config, stack, op):
     for path in ('/lib','/lib64','/etc/ssl/certs','/etc/resolv.conf','/etc/hosts','/etc/nsswitch.conf'):
         if os.path.exists(path):
             argv.extend(['--ro-bind',os.path.realpath(path),path])
-    for key, value in {'HOME':'/home/private','CLAUDE_CONFIG_DIR':'/profile','PATH':'/bin',
-                       'LANG':'C.UTF-8','TERM':'xterm','DISABLE_AUTOUPDATER':'1',
-                       'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC':'1'}.items():
+    settings = {'HOME':'/home/private','CLAUDE_CONFIG_DIR':'/profile','PATH':'/bin',
+                'LANG':'C.UTF-8','TERM':'xterm','DISABLE_AUTOUPDATER':'1',
+                'DISABLE_TELEMETRY':'1','DISABLE_ERROR_REPORTING':'1','DISABLE_FEEDBACK_SURVEY':'1'}
+    # The umbrella flag also skips the CLI's actual entitlement check.
+    # Allow the official checks for metadata and explicitly opted-in Fast
+    # Mode, never the SKIP_FAST_MODE_* overrides.
+    if op not in ('models', 'usage') and not fast:
+        settings['CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'] = '1'
+    for key, value in settings.items():
         argv.extend(['--setenv',key,value])
     if projects is not None:
         argv.extend(['--bind',str(projects),'/profile/projects'])
@@ -327,22 +343,22 @@ def usage_limits(response):
     # The control reply also contains session/account usage, local behavior
     # metadata and estimates. None is needed for the plan quota display.
     if response.get('rate_limits_available') is not True:
-        return None
+        return {'usageStatus': 'not_reported'}
     raw = response.get('rate_limits')
     if not isinstance(raw, dict):
-        return None
+        return {'usageStatus': 'empty'}
 
     def window(value):
         if not isinstance(value, dict):
             return None
         used = value.get('utilization')
         if type(used) not in (int, float) or not 0 <= used <= 100:
-            return None
+            used = None
         reset = value.get('resets_at')
         if (not isinstance(reset, str) or len(reset) > 48 or
                 not re.fullmatch(r'[0-9:T.Z+\-]+', reset)):
             reset = None
-        return {'utilization': used, 'resets_at': reset}
+        return {'utilization': used, 'resets_at': reset} if used is not None or reset is not None else None
 
     clean = {}
     for key in ('five_hour','seven_day','seven_day_oauth_apps','seven_day_opus','seven_day_sonnet'):
@@ -359,7 +375,7 @@ def usage_limits(response):
                 models.append(dict(projected, display_name=label))
         if models:
             clean['model_scoped'] = models
-    return clean
+    return clean or {'usageStatus': 'empty'}
 
 
 def control_reply(payload, request_id):
@@ -385,18 +401,21 @@ def serve(sock):
         select.select([sock],[],[])
         os.kill(os.getpid(), signal.SIGTERM)
     threading.Thread(target=watch,daemon=True).start()
-    config, chat = None, None
+    config, chat, fast = None, None, False
     if op == 'run':
-        args, config, chat = sdk(meta['args'],meta['owner'])
+        args, config, chat, fast = sdk(meta['args'],meta['owner'])
     else:
         metadata_args = ['--safe-mode','--setting-sources','','--tools','','--strict-mcp-config',
                          '--no-session-persistence','--print','--verbose','--input-format','stream-json',
                          '--output-format','stream-json']
         args = {'health':['--version'],'status':['--safe-mode','--setting-sources','','auth','status'],
-                'models':metadata_args, 'usage':metadata_args,
+                # Non-persistent, prompt-free availability probe. The user’s
+                # chat speed is independent of this disposable process.
+                'models':metadata_args + ['--settings', '{"disableAllHooks":true,"fastMode":true}'],
+                'usage':metadata_args,
                 'login':['--safe-mode','--setting-sources','','auth','login','--claudeai']}[op]
     with profile(meta, chat) as (work, projects), contextlib.ExitStack() as stack:
-        argv, fds = sandbox(work,projects,config,stack,op)
+        argv, fds = sandbox(work,projects,config,stack,op,fast)
         stdio = [inp,out,err]
         if op in ('health','status'):
             stdio = [subprocess.DEVNULL,subprocess.PIPE,subprocess.DEVNULL]
@@ -430,9 +449,15 @@ def serve(sock):
                 require(reply['subtype'] == 'success')
             if op == 'usage':
                 reply = control_reply(payload, 'usage')
-                limits = usage_limits(reply['response']) if reply['subtype'] == 'success' else None
+                limits = (usage_limits(reply['response']) if reply['subtype'] == 'success'
+                          else {'usageStatus': 'cli_no_response'})
             if op == 'models':
-                rows = reply['response']['models']
+                metadata = reply['response']
+                rows = metadata['models']
+                # A supported model is not account authorization. Require
+                # an affirmative response from this authenticated CLI.
+                eligible = (metadata.get('fast_mode_state') == 'on'
+                            and 'fast_mode_disabled_reason' not in metadata)
                 require(isinstance(rows, list) and len(rows) <= 500)
                 # The initialize frame also contains private account and environment data.
                 fields = ('value','displayName','resolvedModel','description')
@@ -441,6 +466,8 @@ def serve(sock):
                 models = []
                 for row in rows:
                     model = {k: row[k] for k in fields if k in row}
+                    if row.get('supportsFastMode') is True and eligible:
+                        model['metisFastModeEligible'] = True
                     if type(row.get('supportsEffort')) is bool:
                         model['supportsEffort'] = row['supportsEffort']
                     levels = row.get('supportedEffortLevels')

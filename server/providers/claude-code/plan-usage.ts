@@ -3,6 +3,7 @@ import type { ProviderConnection } from "@/shared/model-picker/types";
 import { assertClaudeCliSubscription, isClaudeCliConnection, selectedClaudeCliProfile } from "./cli-login";
 import { readClaudeMetadataOutput } from "./model-discovery";
 import { preparedClaudeSelected, spawnPreparedClaude } from "./prepared-runtime";
+import { recentClaudeQuotaWindows } from "./quota-window-events";
 
 const windows = [
   ["five_hour", "5h"], ["seven_day", "weekly"], ["seven_day_oauth_apps", "weekly · OAuth apps"],
@@ -19,10 +20,11 @@ export function claudePlanWindows(value: unknown): UsageWindow[] {
   const append = (value: unknown, label: string) => {
     const row = record(value);
     const used = row?.utilization;
-    if (typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100 || result.has(label)) return;
+    const usedPercent = typeof used === "number" && Number.isFinite(used) && used >= 0 && used <= 100 ? used : null;
     const stamp = row?.resets_at;
     const resetMs = typeof stamp === "string" && stamp.length <= 48 ? Date.parse(stamp) : NaN;
-    result.set(label, { label, usedPercent: used, resetsAt: Number.isFinite(resetMs) ? new Date(resetMs).toISOString() : null });
+    if ((usedPercent === null && !Number.isFinite(resetMs)) || result.has(label)) return;
+    result.set(label, { label, usedPercent, resetsAt: Number.isFinite(resetMs) ? new Date(resetMs).toISOString() : null });
   };
   for (const [id, label] of windows) append(source[id], label);
   if (Array.isArray(source.model_scoped)) for (const row of source.model_scoped.slice(0, 64)) {
@@ -32,22 +34,47 @@ export function claudePlanWindows(value: unknown): UsageWindow[] {
   return [...result.values()];
 }
 
+export function claudeQuotaExplanation(payload: unknown) {
+  switch (record(payload)?.usageStatus) {
+    case "not_reported": return "Claude Code did not report subscription limits for this signed-in profile. This is not a zero balance.";
+    case "cli_no_response": return "This Claude Code version did not return quota data for the structured usage request.";
+    default: return "Claude Code returned no usable quota windows. Check Usage in your Claude account for the full balance.";
+  }
+}
+
 export async function readClaudePlanUsage(connection: ProviderConnection, ownerId: string): Promise<UsageProvider> {
   if (connection.ownerId !== ownerId || !isClaudeCliConnection(connection) || !connection.enabled) {
     throw new Error("No authorized Claude CLI connection.");
   }
   const base = { key: "claude-code", name: connection.label, connectionId: connection.id, source: "provider" as const };
-  if (!connection.lastCheckedAt || connection.lastError) return { ...base, status: "no_auth", windows: [] };
-  if (!preparedClaudeSelected()) return { ...base, status: "unsupported", windows: [] };
+  const noAuth = { ...base, status: "no_auth" as const, windows: [],
+    quotaNote: "Claude Code CLI sign-in could not be verified. Check this connection’s sign-in status in Providers." };
+  const withFallback = (availability: Pick<UsageProvider, "status" | "quotaNote">): UsageProvider => {
+    const resets = recentClaudeQuotaWindows(ownerId, connection.id);
+    return resets.length ? { ...base, status: "stale", windows: resets,
+      quotaNote: availability.quotaNote + " Showing reset times reported during recent Claude requests; no percentage was reported." }
+      : { ...base, ...availability, windows: [] };
+  };
+  if (!connection.lastCheckedAt || connection.lastError) return noAuth;
+  const legacy = () => withFallback({ status: "unsupported",
+    quotaNote: "This CLI connection does not use the prepared runtime for account-wide quota queries." });
+  if (!preparedClaudeSelected()) return legacy();
   const profile = selectedClaudeCliProfile(ownerId, connection.id);
-  if (!profile.prepared) return { ...base, status: "unsupported", windows: [] };
+  if (!profile.prepared) return legacy();
   try { await assertClaudeCliSubscription(profile); }
-  catch { return { ...base, status: "no_auth", windows: [] }; }
+  catch { return noAuth; }
   try {
     const child = spawnPreparedClaude("usage", ownerId, connection.id);
-    const result = claudePlanWindows(JSON.parse(await readClaudeMetadataOutput(child)));
-    return { ...base, status: result.length ? "live" : "unsupported", windows: result };
+    const payload: unknown = JSON.parse(await readClaudeMetadataOutput(child));
+    const result = claudePlanWindows(payload);
+    if (!result.length) return withFallback({ status: "unsupported", quotaNote: claudeQuotaExplanation(payload) });
+    const output = [...result];
+    for (const window of recentClaudeQuotaWindows(ownerId, connection.id)) {
+      if (!output.some(item => item.label === window.label)) output.push(window);
+    }
+    return { ...base, status: "live", windows: output,
+      ...(output.some(item => item.usedPercent === null) ? { quotaNote: "A reset time is shown when Claude did not return a percentage." } : {}) };
   } catch {
-    return { ...base, status: "error", windows: [], error: "Could not read quota from the connected Claude Code CLI." };
+    return withFallback({ status: "error", quotaNote: "Could not read quota from the connected Claude Code CLI. Refresh Usage to try again." });
   }
 }

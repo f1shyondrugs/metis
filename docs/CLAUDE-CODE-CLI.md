@@ -41,9 +41,20 @@ native helper: install the matching native Claude helper as described in
 [Native Linux Claude provisioning](./CLAUDE-NATIVE-INSTALL.md).
 
 The **Usage** control shows plan windows only if the prepared native CLI
-returns structured quota for that profile. It does not show estimated
-percentages, substitute another connection, or make a model request to get
-the numbers. A version that does not return structured quota remains unavailable.
+returns structured quota for that profile. When only a reset time was
+reported, Metis displays it without guessing a percentage. If the account
+quota query is unavailable, an unexpired reset time reported during an
+existing Claude Code request can still be shown for the same connection only.
+Metis does not make a model request to get the numbers, and shows why numbers
+are unavailable rather than a zero balance.
+
+**Speed → Fast** appears only after the prepared Claude Code runtime confirms
+both the signed-in connection and the model. Standard is the default.
+Fast consumes Anthropic usage credits and is never enabled in your Claude
+account by Metis. On an explicit Fast run, Metis checks availability again and
+waits until the official CLI confirms activation before sending the prompt;
+it does not silently send the prompt at standard speed. A CLI probe does not
+send a model prompt or use usage credits.
 
 ## Native Linux installation
 

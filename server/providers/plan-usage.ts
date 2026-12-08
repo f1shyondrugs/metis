@@ -763,6 +763,7 @@ export function preserveUsageOnTransientFailure(
     ...previous,
     status: "stale",
     error: next.error || "Live quota refresh failed; showing the last known value.",
+    ...(next.quotaNote ? { quotaNote: next.quotaNote + " Showing the last known balance." } : {}),
   };
 }
 

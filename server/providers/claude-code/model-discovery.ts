@@ -24,7 +24,12 @@ export function claudeModelEffort(model: ProviderModelDefinition | undefined, re
     ? requested : undefined;
 }
 
-function modelRows(rows: unknown): ProviderModelDefinition[] {
+export function claudeModelSupportsFast(model: ProviderModelDefinition | undefined) {
+  return model?.parameterSource === "provider" && model.capabilities?.fast === true &&
+    model.parameters?.some(option => option.id === "speed" && option.values.some(value => value.value === "fast")) === true;
+}
+
+function modelRows(rows: unknown, prepared: boolean): ProviderModelDefinition[] {
   if (!Array.isArray(rows) || rows.length > 500) throw failure();
   const ids = new Set<string>();
   return rows.map(row => {
@@ -37,13 +42,22 @@ function modelRows(rows: unknown): ProviderModelDefinition[] {
     const label = row.resolvedModel && row.resolvedModel !== displayName ? displayName + " · " + row.resolvedModel : displayName;
     const levels = row.supportsEffort !== false && Array.isArray(row.supportedEffortLevels) && row.supportedEffortLevels.length <= 16
       ? [...new Set<ClaudeEffort>(row.supportedEffortLevels.filter(isClaudeEffort))] : [];
+    const fast = prepared && row.metisFastModeEligible === true;
+    const parameters = [
+      ...(levels.length ? [{ id: "effort", displayName: "Thinking", values: levels.map(value => ({ value })) }] : []),
+      ...(fast ? [{ id: "speed", displayName: "Speed", values: [
+        { value: "standard", displayName: "Standard" },
+        { value: "fast", displayName: "Fast · uses usage credits" },
+      ] }] : []),
+    ];
     return {
       id, displayName: label,
       ...(row.description !== undefined ? { description: row.description } : {}),
-      ...(levels.length ? {
-        capabilities: { reasoning: true },
+      ...(parameters.length ? {
+        capabilities: { ...(levels.length ? { reasoning: true } : {}), ...(fast ? { fast: true } : {}) },
         parameterSource: "provider",
-        parameters: [{ id: "effort", displayName: "Thinking", values: levels.map(value => ({ value })) }],
+        parameters,
+        ...(fast ? { defaultParams: [{ id: "speed", value: "standard" }] } : {}),
       } : {}),
     };
   });
@@ -80,11 +94,11 @@ export function readClaudeMetadataOutput(child: ClaudeMetadataChild, input?: str
 export async function readClaudeModelMetadata(child: ClaudeMetadataChild, prepared: boolean): Promise<ProviderModelDefinition[]> {
   try {
     const data = await readClaudeMetadataOutput(child, prepared ? undefined : initialize);
-    if (prepared) return modelRows(JSON.parse(data));
+    if (prepared) return modelRows(JSON.parse(data), true);
     const replies = data.split("\n").map(line => JSON.parse(line)).filter(frame =>
       frame?.type === "control_response" && frame.response?.request_id === "metadata");
     if (replies.length !== 1 || replies[0].response.subtype !== "success") throw failure();
-    return modelRows(replies[0].response.response.models);
+    return modelRows(replies[0].response.response.models, false);
   } catch { throw failure(); }
 }
 

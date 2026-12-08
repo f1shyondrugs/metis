@@ -13,7 +13,9 @@ import { getProviderSessionBinding, updateProviderSessionBinding } from "@/serve
 import { resolveClaudeAgentModelId } from "@/server/providers/claude-code/context";
 import { loadManagedProviderSdk } from "../managed-cli";
 import { providerModelsForConnection } from "../discovery";
-import { claudeModelEffort } from "./model-discovery";
+import { claudeModelEffort, claudeModelSupportsFast, discoverClaudeCliModels } from "./model-discovery";
+import { claudeFastPromptGate, waitForClaudeFastReady } from "./fast-mode";
+import { recordClaudeQuotaWindow } from "./quota-window-events";
 import { selectedReasoning } from "@/shared/model-picker/model-params";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
 import { assertClaudeCliSubscription, selectedClaudeCliProfile, isClaudeCliConnection } from "./cli-login";
@@ -211,12 +213,24 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const cli = isClaudeCliConnection(context.connection)
     ? selectedClaudeCliProfile(context.job.userId!, context.connection.id)
     : undefined;
+  const modelParams = effectiveModelParams(context.chat, context.job);
+  const wantsFast = Boolean(cli && modelParams?.some(param => param.id === "speed" && param.value === "fast"));
   const cliModel = cli ? providerModelsForConnection(context.connection).find(model => model.id === context.modelId) : undefined;
   if (cli) {
     if (!cliModel) {
       throw new Error("This model is no longer listed by the connected Claude Code CLI. Refresh models in Settings.");
     }
-    await assertClaudeCliSubscription(cli, context.signal);
+    if (wantsFast) {
+      // The UI's cached capabilities are not permission to spend credits.
+      if (!cli.prepared || !claudeModelSupportsFast(cliModel)) {
+        throw new Error("Claude Fast Mode isn't available for this connection and model. Choose Standard speed.");
+      }
+      const fresh = await discoverClaudeCliModels(cli.owner, cli.connection);
+      if (!claudeModelSupportsFast(fresh.find(model => model.id === context.modelId))) {
+        throw new Error("Claude Code no longer reports Fast Mode as available. No prompt was sent. Choose Standard speed.");
+      }
+      context.signal.throwIfAborted();
+    } else await assertClaudeCliSubscription(cli, context.signal);
   }
   const sessionBinding = getProviderSessionBinding(
     context.chat,
@@ -233,7 +247,6 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     runtimeMode,
     process.geteuid?.() ?? process.getuid?.(),
   );
-  const modelParams = effectiveModelParams(context.chat, context.job);
   const effort = claudeModelEffort(cliModel, selectedReasoning(modelParams));
   const nativeMcp=getMcpServers(providerMcpContext(context));
   if (cli?.prepared) assertPreparedGateway(nativeMcp, cli.owner);
@@ -250,6 +263,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     // Older supported SDKs already use argv and simply ignore this option.
     ...(cli?.prepared ? { mcpServersDelivery: "argv" as const } : {}),
     ...(effort ? { effort } : {}),
+    ...(wantsFast ? { settings: { fastMode: true } } : {}),
     spawnClaudeCodeProcess: (options) => cli?.prepared
       ? spawnPreparedClaude("run", cli.owner, cli.connection, options.args, options.signal)
       : spawnNative(cli?.executable ?? options.command, options.args, {
@@ -348,16 +362,18 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   let receivedText = false;
   const onClaudeToolMessage = createClaudeToolEvents(context.onTool);
   let usage: ProviderResult["usage"] | undefined;
-  const conversation = query({
-    prompt: previousId
-      ? providerCurrentTurnPrompt(context)
-      : nativeRecoveryPrompt(context),
-    options,
-  });
+  const prompt = previousId ? providerCurrentTurnPrompt(context) : nativeRecoveryPrompt(context);
+  const fastGate = wantsFast ? claudeFastPromptGate(prompt) : null;
+  const conversation = query({ prompt: fastGate ? fastGate.messages : prompt, options });
   const cancellationWatcher = setInterval(() => {
     if (context.signal.aborted) abortController.abort();
   }, 100);
   try {
+    if (fastGate) {
+      await waitForClaudeFastReady(conversation.initializationResult(), abortController.signal);
+      context.signal.throwIfAborted();
+      fastGate.release();
+    }
     for await (const message of conversation) {
       const record = asRecord(message);
       onClaudeToolMessage(record);
@@ -368,6 +384,9 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       // SDK limit events carry authoritative Unix reset timestamps; warning/allowed events are not failures.
       if (record.type === "rate_limit_event") {
         const info = asRecord(record.rate_limit_info);
+        if (cli && context.job.userId) {
+          recordClaudeQuotaWindow(context.job.userId, context.connection.id, info);
+        }
         if (info.status === "rejected") {
           const evidence = { ...info, code: "rate_limit_exceeded" };
           if (providerRateLimit(evidence)) throw providerErrorWithCause("Provider rate limit reached.", evidence);
@@ -432,6 +451,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     }
   } finally {
     clearInterval(cancellationWatcher);
+    fastGate?.close();
     conversation.close();
   }
   if (sessionId) {

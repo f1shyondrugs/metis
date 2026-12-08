@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { claudePlanWindows, readClaudePlanUsage } from "../server/providers/claude-code/plan-usage";
+import { claudePlanWindows, claudeQuotaExplanation, readClaudePlanUsage } from "../server/providers/claude-code/plan-usage";
 import { matchUsageProvider } from "../features/account/usage-display";
 import type { ProviderConnection } from "../shared/model-picker/types";
 
@@ -8,7 +8,7 @@ test("only real finite Claude quota windows and bounded model labels are display
   assert.deepEqual(claudePlanWindows({
     five_hour: { utilization: 0, resets_at: "2027-01-02T03:04:05Z" },
     seven_day: { utilization: 100, resets_at: "not a date" },
-    seven_day_opus: { utilization: null },
+    seven_day_opus: { utilization: null, resets_at: "2027-01-03T03:04:05Z" },
     seven_day_sonnet: { utilization: "11" },
     extra_usage: { utilization: 13 },
     model_scoped: [
@@ -20,10 +20,13 @@ test("only real finite Claude quota windows and bounded model labels are display
   }), [
     { label: "5h", usedPercent: 0, resetsAt: "2027-01-02T03:04:05.000Z" },
     { label: "weekly", usedPercent: 100, resetsAt: null },
+    { label: "weekly · Opus", usedPercent: null, resetsAt: "2027-01-03T03:04:05.000Z" },
     { label: "weekly · Synthetic", usedPercent: 8.5, resetsAt: null },
   ]);
   assert.deepEqual(claudePlanWindows(null), []);
   assert.deepEqual(claudePlanWindows({}), []);
+  assert.match(claudeQuotaExplanation({ usageStatus: "not_reported" }), /not a zero balance/);
+  assert.match(claudeQuotaExplanation({ usageStatus: "cli_no_response" }), /did not return quota data/);
 });
 
 test("the selected CLI profile never borrows another profile's quota", () => {

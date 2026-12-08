@@ -218,6 +218,12 @@ export function getDatabase(): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS provider_models_connection
       ON provider_models(connection_id, discovered_at DESC);
+    CREATE TABLE IF NOT EXISTS claude_quota_resets (
+      connection_id TEXT NOT NULL REFERENCES provider_connections(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      resets_at TEXT NOT NULL,
+      PRIMARY KEY (connection_id, label)
+    );
     CREATE TABLE IF NOT EXISTS provider_oauth_flows (
       id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import test from "node:test";
-import { claudeModelEffort, readClaudeModelMetadata, discoverClaudeCliModels } from "../server/providers/claude-code/model-discovery";
+import { claudeModelEffort, claudeModelSupportsFast, readClaudeModelMetadata, discoverClaudeCliModels } from "../server/providers/claude-code/model-discovery";
 
 const row = { value: "official-alias", displayName: "Official alias", description: "Runtime metadata" };
 const frame = { type: "control_response", response: { request_id: "metadata", subtype: "success",
@@ -62,6 +62,18 @@ test("effort depends on the selected CLI row, never on a model name or an assume
   assert.equal(claudeModelEffort(disabled, "high"), undefined);
   assert.equal(claudeModelEffort({ ...capable, parameterSource: "registry" }, "high"), undefined);
   assert.equal(capable.defaultParams, undefined);
+});
+
+test("Speed is offered only for positively confirmed prepared CLI models; default is Standard", async () => {
+  const available = { ...row, value: "allowed", metisFastModeEligible: true };
+  const supportedOnly = { ...row, value: "not-entitled", supportsFastMode: true };
+  const [yes, no] = await fixture(JSON.stringify([available, supportedOnly]), true);
+  assert.equal(claudeModelSupportsFast(yes), true);
+  assert.equal(claudeModelSupportsFast(no), false);
+  assert.deepEqual(yes.defaultParams, [{ id: "speed", value: "standard" }]);
+  assert.match(yes.parameters?.[0]?.values[1]?.displayName || "", /usage credits/);
+  const legacy = { ...frame, response: { ...frame.response, response: { models: [available] } } };
+  assert.equal(claudeModelSupportsFast((await fixture(JSON.stringify(legacy)))[0]), false);
 });
 
 test("successful empty and 500-row lists are valid; 501 rows are rejected", async () => {
