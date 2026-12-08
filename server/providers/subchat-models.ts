@@ -11,7 +11,7 @@ import { providerModelIdsMatch } from "@/server/providers/model-aliases";
 import { modelKey, parseModelKey } from "@/shared/model-picker/types";
 
 /** Resolve without network calls: a delegated run must select an available account model before it is queued. */
-export function resolveSubchatModel(ownerId: string, value: string | undefined) {
+export function resolveSubchatModelContract(ownerId: string, value: string | undefined) {
   if (!value?.trim()) return undefined;
   const { providerKey, connectionId, modelId } = parseModelKey(value);
   const id = connectionId ?? findActiveConnection(ownerId, providerKey)?.id;
@@ -36,5 +36,9 @@ export function resolveSubchatModel(ownerId: string, value: string | undefined) 
     ?? models.find((candidate) => providerModelIdsMatch(providerKey, candidate.id, modelId));
   if (!model) return undefined;
   const key = modelKey(providerKey, model.id, id);
-  return filterAllowedModels(ownerId, [{ id: key }]).length ? key : undefined;
+  return filterAllowedModels(ownerId, [{ id: key }]).length ? { id: key, providerId: providerKey, displayName: model.displayName, contextWindow: model.contextWindow, parameters: model.parameters, defaultParams: model.defaultParams } : undefined;
+}
+
+export function resolveSubchatModel(ownerId: string, value: string | undefined) {
+  return resolveSubchatModelContract(ownerId, value)?.id;
 }

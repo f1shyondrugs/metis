@@ -105,10 +105,14 @@ export function createChatManagementActions({
         toast.error("Delete failed");
         return;
       }
-      chatCacheRef.current.delete(id);
-      void deleteClientChatSnapshot(chatCacheScope, id);
-      clearUnread(id);
-      if (activeChatId === id) openDraft();
+      const body = await res.json().catch(() => null);
+      const removed: string[] = Array.isArray(body?.deletedIds) ? body.deletedIds : [id];
+      for (const key of removed) {
+        chatCacheRef.current.delete(key);
+        void deleteClientChatSnapshot(chatCacheScope, key);
+        clearUnread(key);
+      }
+      if (activeChatIdRef.current && removed.includes(activeChatIdRef.current)) openDraft();
       setDeleteTarget(null);
       await loadChats();
     } finally {

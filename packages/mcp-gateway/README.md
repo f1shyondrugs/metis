@@ -82,7 +82,12 @@ argument can substitute for consent to disclose another transcript.
 `delegate_subagent` starts a delegated run with a persistent `chatId`.
 `subchat_search` finds previously delegated chats in the current parent chat;
 with a specific `chatId`, use `nextBefore` to page through older text. The search
-does not return private tool payloads or include Incognito chats.
+does not return private tool payloads or include Incognito chats. A targeted search also
+returns the current model contract. On creation or follow-up, pass `modelId` and/or
+`modelOptions` (the same JSON object as the model composer, replacing the full
+selection; omit to keep options on the same model, or use `{}` to reset).
+`subchat_configure` applies these settings to a directly delegated idle chat without
+sending a message. Provider availability, model-chain and project locks still apply.
 `subchat_send` starts another run inside the same history. Retry with the same
 `requestId` and prompt; an unrelated or active chat cannot be redirected or
 interrupted. Use the returned **new** `agentId`/ `jobId` for the usual status, wait

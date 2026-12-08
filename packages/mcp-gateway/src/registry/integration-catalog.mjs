@@ -3,6 +3,10 @@ import { ASK_USER_DESCRIPTION, ASK_USER_INPUT_SCHEMA } from "../tools/conversati
 import { RUNTIME_PERMISSION_TOOL } from "../policy/runtime-permissions.mjs";
 import { AGENT_RUNTIME_SCHEMA } from "../../../../shared/contracts/agent-runtime-policy.mjs";
 
+const subchatModelSelection = {
+  modelId: { type: "string", minLength: 1, maxLength: 300, description: "Exact available model from this account's connected providers. Never guess an ID." },
+  modelOptions: { type: "object", additionalProperties: true, description: "Complete model-option selection as JSON, as in the composer. Use only declared keys and allowed values for that model (including supported custom generation options). Omit to keep existing choices on the same model; {} resets them. This cannot change permissions or override project/chain locks." },
+};
 export function integrationCatalog() {
   return [
   {
@@ -143,7 +147,7 @@ export function integrationCatalog() {
       properties: {
         title: { type: "string", description: "Short human-readable subagent name." },
         prompt: { type: "string", description: "Tight, self-contained delegated task. Avoid overlapping file ownership with sibling agents." },
-        modelId: { type: "string", description: "Optional exact model ID from a connected provider on this account. Do not guess IDs. Omit to use an available configured subagent model or inherit the parent model." },
+        ...subchatModelSelection,
         modeId: { type: "string", description: "Optional narrower child mode when the parent is in Agent mode." },
         wait: { type: "boolean", default: true, description: "Wait for the child result. Set false when launching several independent subagents in parallel." },
         timeoutMs: AGENT_RUNTIME_SCHEMA,
@@ -169,12 +173,13 @@ export function integrationCatalog() {
   },
   {
     name: "subchat_send",
-    description: "Send a follow-up to an existing Sub-chat from this parent chat. Keeps its chat ID, transcript, model and allowed saved permissions. The same requestId makes retries safe within this run. An active Sub-chat is not interrupted. Set wait=false to collect later with subagent_status using the new agentId.",
+    description: "Send a follow-up to an existing Sub-chat from this parent chat. Keeps its chat ID, transcript and saved permissions. Optionally select a connected model and its options for the new run. The same requestId makes retries safe within this run. An active Sub-chat is not interrupted. Set wait=false to collect later with subagent_status using the new agentId.",
     inputSchema: {
       type: "object",
       properties: {
         chatId: { type: "string", minLength: 1, maxLength: 160 },
         prompt: { type: "string", minLength: 1, maxLength: 100000 },
+        ...subchatModelSelection,
         requestId: { type: "string", minLength: 1, maxLength: 120 },
         wait: { type: "boolean", default: true },
         timeoutMs: AGENT_RUNTIME_SCHEMA,
@@ -182,6 +187,11 @@ export function integrationCatalog() {
       required: ["chatId", "prompt", "requestId"],
       additionalProperties: false,
     },
+  },
+  {
+    name: "subchat_configure",
+    description: "Change a directly delegated idle Sub-chat's model or model options without starting a run. Use subchat_search with its chatId to inspect saved settings and current model contract. Active runs and project/model-chain locks are not overridden.",
+    inputSchema: {type:"object", properties:{chatId:{type:"string", minLength:1,maxLength:160}, ...subchatModelSelection}, required:["chatId"], additionalProperties:false},
   },
   {
     name: "subagent_cancel",

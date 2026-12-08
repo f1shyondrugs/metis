@@ -193,7 +193,7 @@ export function getMcpServers(context: McpContext = {}): McpServerMap {
   const teamChat = config.databasePath && context.chatId ? (() => { try { return getDatabase().prepare("SELECT 1 FROM project_agents WHERE chat_id = ? AND owner_id = ?").get(context.chatId, context.userId); } catch { return null; } })() : null;
   if (teamChat) {
     const policy = JSON.parse(context.modePolicy || "{}");
-    context.modePolicy = JSON.stringify({ ...policy, toolOverrides: { ...policy.toolOverrides, delegate_subagent: false, subchat_send: false } });
+    context.modePolicy = JSON.stringify({ ...policy, toolOverrides: { ...policy.toolOverrides, delegate_subagent: false, subchat_send: false, subchat_configure: false } });
   }
   const env = getMcpBridgeEnv(context);
 
