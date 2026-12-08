@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { config } from "@/server/runtime/config";
 
 export const privateHeaders = {
@@ -84,9 +83,10 @@ const displayJs=String.raw`
 let assets: Promise<[string,string]> | undefined;
 async function terminalAssets() {
   if (!assets) {
-    const req=createRequire(path.join(config.root, "package.json"));
-    const js=req.resolve("@xterm/xterm");
-    assets=Promise.all([readFile(js,"utf8"),readFile(path.join(path.dirname(js),"../css/xterm.css"),"utf8")])
+    // These are static assets of the installed, lockfile-pinned package. A
+    // computed createRequire is rewritten by Webpack in the production route.
+    const pkg=path.join(config.root,"node_modules","@xterm","xterm");
+    assets=Promise.all([readFile(path.join(pkg,"lib","xterm.js"),"utf8"),readFile(path.join(pkg,"css","xterm.css"),"utf8")])
       .catch(error=>{assets=undefined;throw error;});
   }
   return assets;

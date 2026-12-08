@@ -90,6 +90,8 @@ jobs:
 
       - name: Build application
         run: pnpm build
+      - name: Verify the compiled private Claude terminal display
+        run: node tests/claude-terminal-built-route.cjs
 
   integrated-regressions:
     name: Integrated workspaces and protected browser
