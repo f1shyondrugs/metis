@@ -1,0 +1,555 @@
+"""Operator-only provisioner. Invoke with /usr/bin/python3 -I from trusted media."""
+import argparse
+import base64
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import pwd
+import re
+import shutil
+import shlex
+import stat
+import subprocess
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+VERSION = "2.1.337"
+PINS = {
+    "x64": "Wce/AADPVSsX4txVsbtajQ8dHgqUZo5JP6DskT91BUHEMsnzlO4oodZMXpc8skllMfIdj6s3sd6ClGQ6ebnOAg==",
+    "arm64": "qsDicYqT3y0KDVh2mIJ0fqRDC/We1cHG9dPAEcL4lf0VqnETKIQT1BBePi0VzP75EbcROI0sZckPNVsDKIn2Mg==",
+}
+RUN = Path("/run")
+BASE = Path("/usr/local/lib/metis-claude-native")
+UNITS = Path("/etc/systemd/system")
+HERE = Path(__file__).absolute()
+FILES = ("bridge.py", "runtime.py", "claude")
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LC_ALL": "C"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def trusted(path):
+    require(path.is_absolute() and ".." not in path.parts, "Expected absolute trusted path")
+    for item in [*reversed(path.parents), path]:
+        s = item.lstat()
+        require(s.st_uid == 0 and not s.st_mode & 0o022 and not stat.S_ISLNK(s.st_mode),
+                f"Untrusted owner, permissions or symlink: {item}")
+    return path
+
+
+def command(*args):
+    return subprocess.check_output(args, cwd="/", env=ENV, text=True).strip()
+
+
+def digest(path, algorithm="sha256"):
+    h = hashlib.new(algorithm)
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h
+
+
+def binary(archive, dest, arch):
+    require(digest(archive, "sha512").digest() == base64.b64decode(PINS[arch]), "Claude CLI SHA512 mismatch")
+    with tarfile.open(archive, "r:gz") as t:
+        members = {m.name: m for m in t}
+        pkg = members["package/package.json"]
+        require(pkg.isfile() and pkg.size <= 1024 * 1024, "Invalid package manifest")
+        meta = json.load(t.extractfile(pkg))
+        require(meta["name"] == "@anthropic-ai/claude-code-linux-" + arch and meta["version"] == VERSION,
+                "Unexpected Claude package identity")
+        exe = members["package/claude"]
+        require(exe.isfile() and 0 < exe.size <= 768 * 1024**2, "Invalid Claude executable")
+        with t.extractfile(exe) as src, dest.open("xb") as out:
+            shutil.copyfileobj(src, out)
+
+
+def fetch(stage, args, arch):
+    target = stage / "package.tgz"
+    if args.artifact:
+        # Copy first: never verify one pathname and subsequently extract different bytes.
+        with os.fdopen(os.open(args.artifact, os.O_RDONLY | os.O_NONBLOCK), "rb") as src, target.open("xb") as out:
+            require(stat.S_ISREG(os.fstat(src.fileno()).st_mode) and os.fstat(src.fileno()).st_size <= 256 * 1024**2,
+                    "Expected a regular platform tarball")
+            remaining = os.fstat(src.fileno()).st_size
+            while remaining:
+                chunk = src.read(min(1024 * 1024, remaining))
+                require(chunk, "Truncated platform tarball")
+                out.write(chunk)
+                remaining -= len(chunk)
+            require(not src.read(1), "Platform tarball changed during staging")
+    else:
+        registry = args.registry
+        if not registry:
+            bundled = HERE.with_name("claude-native-registry.txt")
+            if bundled.exists():
+                registry = trusted(bundled).read_text().strip()
+            elif Path("/usr/bin/npm").exists():
+                registry = command("/usr/bin/npm", "config", "get", "registry", "--userconfig=/dev/null")
+        url = urlsplit(registry or "")
+        require(url.scheme == "https" and url.hostname and not (url.username or url.password or url.query or url.fragment),
+                "Provide --artifact or a trusted HTTPS npm --registry")
+        name = "claude-code-linux-" + arch
+        asset = registry.rstrip("/") + "/@anthropic-ai/" + name + "/-/" + name + "-" + VERSION + ".tgz"
+        command("/usr/bin/curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+                "--proto", "=https", "--proto-redir", "=https", "--max-time", "600",
+                "--max-filesize", str(256 * 1024**2), "--output", str(target), asset)
+    binary(target, stage / "claude", arch)
+    target.unlink()
+
+
+def write_atomic(path, data, mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        try:
+            f.write(data)
+            os.fchmod(f.fileno(), mode)
+            f.flush()
+            os.replace(f.name, path)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+
+def gateway_source(path):
+    if not path:
+        return None
+    path = Path(path)
+    require(path.name == "active-endpoint.json" and re.fullmatch(r"/[A-Za-z0-9_./ -]+", str(path)),
+            "Invalid gateway credential path")
+    s = trusted(path).stat()
+    require(stat.S_ISREG(s.st_mode) and s.st_size <= 2048, "Invalid gateway pointer")
+    obj = json.loads(path.read_bytes())
+    match = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/?", obj.get("url", ""))
+    require(set(obj) == {"version", "url"} and type(obj.get("version")) is int and obj["version"] == 1 and match and int(match[1]) <= 65535,
+            "Expected versioned loopback gateway endpoint")
+    return str(path)
+
+
+def units(service, peer, account, home, mcp_port, gateway_file=None):
+    stem = "metis-claude-" + service
+    cred = f'LoadCredential="gateway:{gateway_file}"\n' if gateway_file else ""
+    # PID 1 snapshots this one operator-owned document per accepted connection.
+    # No state directory/credential store is mounted into the runtime.
+    gateway_setup = ("import json,re; f=open(os.environ['CREDENTIALS_DIRECTORY']+'/gateway','rb'); "
+                     "raw=f.read(2049); f.close(); assert len(raw)<=2048; g=json.loads(raw); "
+                     "u=g['url'].rstrip('/'); m=re.fullmatch(r'http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})',u); "
+                     "assert set(g)=={'version','url'} and type(g['version']) is int and g['version']==1 and m and int(m[1])<=65535; "
+                     "os.environ['METIS_CLAUDE_MCP_URL']=u+'/mcp'; ") if gateway_file else ""
+    return {
+        stem + ".socket": f"""[Unit]
+Description=Metis native Claude socket ({service})
+[Socket]
+ListenStream=/run/{stem}/control.sock
+SocketUser={peer}
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=16
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target
+""",
+        stem + "@.service": f"""[Unit]
+Description=Metis native Claude connection ({service})
+[Service]
+User={account}
+StateDirectory={stem}
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/{stem}
+Environment=METIS_CLAUDE_PEER_UID={peer}
+Environment=METIS_CLAUDE_MCP_URL=http://127.0.0.1:{mcp_port}/mcp
+{cred}# Resolve current once, before the runtime computes its sibling CLI path.
+ExecStart=/usr/bin/python3 -I -B -c "import os; {gateway_setup}p=os.path.realpath('{home}/current/runtime.py'); os.execv('/usr/bin/python3', ['python3','-I','-B',p])"
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+TasksMax=128
+MemoryMax=2G
+CPUQuota=200%
+LimitNOFILE=4096
+RuntimeMaxSec=4h
+TimeoutStopSec=15
+""",
+    }
+
+
+def health(home, service, peer, *, attempts=3, timeout=8):
+    # All three stdio descriptors must be pipes; fd 3 is a distinct, closed-after-write
+    # metadata channel. Drop root/groups so the probe exercises the actual socket ACL.
+    bridge = home / "bridge.py"
+    target = trusted(bridge.resolve(strict=True))
+    require(target == (home / "current").resolve() / "bridge.py" and target.parent.parent == home,
+            "Unexpected installed bridge")
+    uid = os.geteuid()
+    require(uid in (0, peer), "Health check requires the registered peer")
+    creds = dict(user=peer, group=pwd.getpwuid(peer).pw_gid, extra_groups=[]) if uid == 0 else {}
+    for attempt in range(attempts):
+        r, w = os.pipe()
+        try:
+            with os.fdopen(w, "wb") as fd:
+                fd.write(b'{"v":1,"op":"health"}')
+            cmd = ["/usr/bin/python3", "-I", "-B", "-c",
+                   "import os,sys; os.dup2(int(sys.argv[1]),3,inheritable=True); os.set_inheritable(3,True); "
+                   "os.execv('/usr/bin/python3',['python3','-I','-B',*sys.argv[2:]])",
+                   str(r), str(bridge), str(RUN / ("metis-claude-" + service) / "control.sock")]
+            result = subprocess.run(cmd, input=b"", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    pass_fds=(r,), timeout=timeout, env={}, cwd="/", **creds)
+            if result.returncode == 0 and len(result.stdout) < 1024:
+                reply = json.loads(result.stdout)
+                if type(reply) is dict and list(reply) == ["ready"] and reply["ready"] is True:
+                    return
+        except (ValueError, subprocess.TimeoutExpired):
+            pass
+        finally:
+            os.close(r)
+        if attempt + 1 < attempts:
+            time.sleep(0.25)
+    raise RuntimeError("Installed Claude sandbox failed HEALTH as registered peer")
+
+
+def switch(home, key):
+    link = home / "current"
+    if key is None:
+        link.unlink(missing_ok=True)
+        return
+    with tempfile.TemporaryDirectory(dir=home) as tmp:
+        nxt = Path(tmp) / "current"
+        nxt.symlink_to(key)
+        nxt.replace(link)
+
+
+def prune(home, prefix, keep):
+    # The pointer has already switched under the installer lock. New launches
+    # cannot select retired generations. Include queued/in-transition instances.
+    for attempt in range(3):
+        if not command("/usr/bin/systemctl", "list-units", "--all", "--no-legend",
+                       "--state=activating,active,reloading,deactivating", prefix + "@*.service"):
+            break
+        if attempt == 2:
+            return
+        time.sleep(0.1)  # let the completed HEALTH instance leave its cgroup
+    for old in home.glob("gen-*"):
+        if (old.name in keep or not re.fullmatch("gen-[a-f0-9]{64}", old.name)
+                or not trusted(old).is_dir() or {p.name for p in old.iterdir()} != set(FILES)):
+            continue
+        for n in FILES:
+            trusted(old / n).unlink()
+        old.rmdir()
+
+
+def generation(home, source, args, arch):
+    with tempfile.TemporaryDirectory(dir=home) as tmp:
+        stage = Path(tmp)
+        for name in FILES[:2]:
+            data = trusted(source / name).read_bytes()
+            compile(data, name, "exec")
+            (stage / name).write_bytes(data)
+        fetch(stage, args, arch)
+        hashes = [digest(stage / name).hexdigest() for name in FILES]
+        key = "gen-" + hashlib.sha256("".join(hashes).encode()).hexdigest()
+        dest = home / key
+        if not dest.exists():
+            # A busy installation may defer pruning until the next maintenance
+            # window. Identical verified CLIs still occupy only one binary inode.
+            previous = home / "current" / "claude"
+            if previous.exists():
+                old = trusted(previous.resolve())
+                if old.parent.parent == home and digest(old).hexdigest() == hashes[-1]:
+                    (stage / "claude").unlink()
+                    os.link(old, stage / "claude")
+            for name in FILES:
+                (stage / name).chmod(0o555 if name == "claude" else 0o444)
+            stage.chmod(0o755)
+            stage.rename(dest)
+        else:
+            require(all(digest(trusted(dest / n)).hexdigest() == h for n, h in zip(FILES, hashes)),
+                    "Existing generation differs")
+        return key
+
+
+def check_registration(args):
+    """Read-only fast path; usable by the installer peer without root."""
+    service = args.service
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", service), "Invalid service name")
+    home = BASE / service
+    record = json.loads(trusted(home / "owner.json").read_text())
+    root = args.install_dir.resolve(strict=True)
+    require(not record.get("removed") and record["install"] == str(root) and record["service"] == service
+            and record.get("gatewayFile") == (str(args.gateway_file) if args.gateway_file else None)
+            and record.get("mcpPort") == args.mcp_port and record["peer"] == args.peer_uid
+            and os.readlink(home / "current") == record["generation"], "Registered target differs")
+    for suffix in (".service", "-worker.service"):
+        unit = service + suffix
+        wd = command("/usr/bin/systemctl", "show", "-p", "WorkingDirectory", "--value", unit)
+        who = command("/usr/bin/systemctl", "show", "-p", "User", "--value", unit) or "root"
+        uid = int(who) if who.isdigit() else pwd.getpwnam(who).pw_uid
+        require(wd and Path(wd).resolve() == root and uid == args.peer_uid, "Effective application target differs")
+    prefix = "metis-claude-" + service
+    account = "mc-" + hashlib.sha256(service.encode()).hexdigest()[:20]
+    require(pwd.getpwnam(account).pw_uid == record["uid"], "Runtime identity differs")
+    for name, body in units(service, args.peer_uid, account, home, args.mcp_port, record.get("gatewayFile")).items():
+        require(trusted(UNITS / name).read_bytes() == body.encode(), "Native unit differs")
+    instance = prefix + "@probe.service"
+    effective = dict(s.split("=", 1) for s in shlex.split(command("/usr/bin/systemctl","show","-p",
+                          "Environment","--value",instance)) if "=" in s)
+    require(effective.get("METIS_CLAUDE_PEER_UID") == str(args.peer_uid)
+            and effective.get("METIS_CLAUDE_MCP_URL") == f"http://127.0.0.1:{args.mcp_port}/mcp"
+            and command("/usr/bin/systemctl","show","-p","User","--value",instance) == account,
+            "Effective runtime peer, gateway or service identity differs")
+    for unit, name in [(prefix + ".socket", prefix + ".socket"), (instance, prefix + "@.service")]:
+        require(command("/usr/bin/systemctl","show","-p","FragmentPath","--value",unit) == str(UNITS / name)
+                and command("/usr/bin/systemctl","show","-p","NeedDaemonReload","--value",unit) == "no"
+                and not command("/usr/bin/systemctl","show","-p","DropInPaths","--value",unit),
+                "Native systemd configuration is stale or overridden")
+    require(command("/usr/bin/systemctl","is-active",prefix + ".socket") == "active" and
+            command("/usr/bin/systemctl","show","-p","UnitFileState","--value",prefix + ".socket") == "enabled",
+            "Native socket is not active and persistently enabled")
+    s = (RUN / prefix / "control.sock").lstat()
+    require(stat.S_ISSOCK(s.st_mode) and stat.S_IMODE(s.st_mode) == 0o600 and s.st_uid == args.peer_uid,
+            "Effective socket ownership differs")
+    health(home, service, args.peer_uid)
+
+
+def provision(args):
+    trusted(HERE)
+    service = args.service
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", service), "Invalid service name")
+    require(os.geteuid() == 0, "Operator root access required")
+    arch = {"x86_64": "x64", "aarch64": "arm64"}[platform.machine()]
+    require(args.install_dir.is_absolute(), "Expected absolute installation root")
+    root = str(args.install_dir.resolve())
+    require(root != "/", "Invalid installation directory")
+    peer = args.peer_uid
+    account = "mc-" + hashlib.sha256(service.encode()).hexdigest()[:20]
+    prefix = "metis-claude-" + service
+    home = BASE / service
+    marker = home / "owner.json"
+    trusted(BASE.parent)
+    if args.action == "remove" and not home.exists():
+        return
+    BASE.mkdir(mode=0o755, exist_ok=True)
+    trusted(BASE)
+    with (BASE / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        record = None
+        if home.exists():
+            trusted(home)
+            record = json.loads(trusted(marker).read_text())
+            require(record["install"] == root and record["service"] == service, "Different installation owns this service")
+        elif args.action == "remove":
+            return
+        if args.action == "provision":
+            for suffix in (".service", "-worker.service"):
+                unit = service + suffix
+                state = subprocess.run(["/usr/bin/systemctl", "show", "--all", "-p", "LoadState",
+                                        "--value", unit], capture_output=True, text=True, env=ENV)
+                if state.stdout.strip() == "not-found":
+                    continue  # installer registers host units after preflight
+                require(state.returncode == 0 and state.stdout.strip() == "loaded", "Cannot resolve " + unit)
+                explicit = {"METIS_CLAUDE_CLI_SIGN_IN_URL", "METIS_CLAUDE_CLI_ENROLL_SOCKET", "METIS_CLAUDE_CODE_CLI"}
+                settings = shlex.split(command("/usr/bin/systemctl", "show", "-p", "Environment", "--value", unit))
+                if any(k in explicit and v.strip() for k, _, v in (s.partition("=") for s in settings)):
+                    print("Leaving explicitly configured Claude setup unchanged.")
+                    return
+                wd = command("/usr/bin/systemctl", "show", "-p", "WorkingDirectory", "--value", unit)
+                who = command("/usr/bin/systemctl", "show", "-p", "User", "--value", unit) or "root"
+                uid = int(who) if who.isdigit() else pwd.getpwnam(who).pw_uid
+                require(wd and str(Path(wd).resolve()) == root and uid == peer, "Existing unit/peer mismatch: " + unit)
+        if args.action == "remove":
+            peer = record["peer"]
+            if record.get("removed"):
+                return
+        else:
+            require(peer is not None, "Specify web/worker --peer-uid")
+            pwd.getpwuid(peer)
+            if record:
+                require(record["peer"] == peer, "Registered peer UID differs")
+        require(0 < args.mcp_port <= 65535, "Invalid MCP port")
+        names = [prefix + ".socket", prefix + "@.service"]
+        trusted(UNITS)
+        paths = command("/usr/bin/systemd-analyze", "unit-paths").splitlines()
+        for name in names:
+            file = UNITS / name
+            for directory in map(Path, paths):
+                if directory == UNITS:
+                    continue
+                require(not os.path.lexists(directory / name), "External unit: " + name)
+            for directory in map(Path, paths):
+                require(not (directory / (name + ".d")).exists(), "Custom unit drop-in: " + name)
+            if os.path.lexists(file):
+                require(record and record.get("units", {}).get(name) == digest(trusted(file)).hexdigest(),
+                        "External or modified unit: " + name)
+        if args.action == "remove":
+            if command("/usr/bin/systemctl", "list-units", "--no-legend", "--state=active,activating",
+                       prefix + "@*.service"):
+                raise ValueError("Active Claude connections; retry uninstall when idle")
+            command("/usr/bin/systemctl", "disable", "--now", prefix + ".socket")
+            if command("/usr/bin/systemctl", "list-units", "--no-legend", "--state=active,activating,deactivating",
+                       prefix + "@*.service"):
+                command("/usr/bin/systemctl", "enable", "--now", prefix + ".socket")
+                raise ValueError("A connection arrived during uninstall; retry when idle")
+            for name in names:
+                (UNITS / name).unlink(missing_ok=True)
+            command("/usr/bin/systemctl", "daemon-reload")
+            # Only remove files we created, never unknown operator files or credentials.
+            for link in (*FILES, "current"):
+                if (home / link).is_symlink():
+                    (home / link).unlink()
+            for old in home.glob("gen-*"):
+                if not re.fullmatch("gen-[a-f0-9]{64}", old.name) or not trusted(old).is_dir():
+                    continue
+                for item in FILES:
+                    (old / item).unlink(missing_ok=True)
+                if not any(old.iterdir()):
+                    old.rmdir()
+            (home / "operator.py").unlink(missing_ok=True)
+            # Credentials outlive uninstall. Reserve their binding so another install
+            # cannot claim the retained uid/state merely by recycling the service name.
+            record.update(units={}, removed=True)
+            write_atomic(marker, json.dumps(record).encode(), 0o644)
+            return
+        require(os.access("/usr/bin/bwrap", os.X_OK), "Install distribution bubblewrap before provisioning")
+        gateway = gateway_source(args.gateway_file)
+        source = args.helpers or HERE.parent.parent / "services/claude-native"
+        owned = record is not None
+        if not owned:
+            home.mkdir(mode=0o755)
+        try:
+            key = generation(home, source, args, arch)
+            try:
+                entry = pwd.getpwnam(account)
+                require(record and record.get("uid") == entry.pw_uid, "Refusing an unregistered or replaced service identity")
+            except KeyError:
+                require(not record, "Registered service identity is missing; operator recovery required")
+                require(not os.path.lexists(Path("/var/lib") / prefix), "Refusing unregistered service state")
+                command("/usr/sbin/useradd", "--system", "--user-group", "--no-create-home",
+                        "--home-dir", "/var/lib/" + prefix, "--comment", "Metis Claude " + service,
+                        "--shell", "/usr/sbin/nologin", account)
+                entry = pwd.getpwnam(account)
+            require(entry.pw_uid not in (0, peer) and entry.pw_gecos == "Metis Claude " + service
+                    and entry.pw_dir == "/var/lib/" + prefix and entry.pw_shell == "/usr/sbin/nologin",
+                    "Service identity collision")
+            state = Path("/var/lib") / prefix
+            if os.path.lexists(state):
+                s = state.lstat()
+                require(stat.S_ISDIR(s.st_mode) and s.st_uid == entry.pw_uid and not s.st_mode & 0o077,
+                        "Refusing foreign or insecure state directory")
+            socketdir = RUN / prefix
+            if os.path.lexists(socketdir):
+                require(trusted(socketdir).is_dir(), "Unsafe socket directory")
+                sock = socketdir / "control.sock"
+                if os.path.lexists(sock):
+                    ss = sock.lstat()
+                    require(record and stat.S_ISSOCK(ss.st_mode) and ss.st_uid == peer and
+                            stat.S_IMODE(ss.st_mode) == 0o600, "Refusing foreign control socket")
+            rendered = units(service, peer, account, home, args.mcp_port, gateway)
+            for name in FILES:
+                link = home / name
+                require(not os.path.lexists(link) or (link.is_symlink() and os.readlink(link) == "current/" + name),
+                        "Refusing foreign payload entry: " + name)
+            sockunit = prefix + ".socket"
+            previous = os.readlink(home / "current") if (home / "current").is_symlink() else None
+            require(previous is None or re.fullmatch("gen-[a-f0-9]{64}", previous), "Invalid current generation")
+            rollback = previous if previous != key else (record or {}).get("rollback")
+            newrecord = dict(service=service, install=root, peer=peer, uid=entry.pw_uid, mcpPort=args.mcp_port,
+                             generation=key, rollback=rollback, gatewayFile=gateway,
+                             units={n: hashlib.sha256(v.encode()).hexdigest() for n, v in rendered.items()})
+            snapshot = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) if p.exists() else None
+                        for p in (marker, home / "operator.py", *(UNITS / n for n in names))}
+            had_units = snapshot[UNITS / sockunit] is not None
+            active = had_units and command("/usr/bin/systemctl","show","-p","ActiveState","--value",sockunit) == "active"
+            enabled = had_units and command("/usr/bin/systemctl","show","-p","UnitFileState","--value",sockunit) == "enabled"
+            added_links = []
+            touched_socket = False
+            owned = True
+            try:
+                for name in FILES:
+                    link = home / name
+                    if not link.is_symlink():
+                        link.symlink_to("current/" + name)
+                        added_links.append(link)
+                switch(home, key)
+                for name, value in rendered.items():
+                    write_atomic(UNITS / name, value.encode(), 0o644)
+                command("/usr/bin/systemctl", "daemon-reload")
+                touched_socket = True
+                command("/usr/bin/systemctl", "enable", "--now", sockunit)
+                health(home, service, peer)
+                write_atomic(home / "operator.py", HERE.read_bytes(), 0o444)
+                write_atomic(marker, json.dumps(newrecord).encode(), 0o644)
+            except Exception as failure:
+                errors = []
+                def restore(fn, *argv, **kwargs):
+                    try:
+                        fn(*argv, **kwargs)
+                    except Exception as err:
+                        errors.append(str(err))
+                restore(switch, home, previous)
+                if touched_socket:
+                    if not enabled:
+                        restore(command, "/usr/bin/systemctl", "disable", sockunit)
+                    if not active:
+                        restore(command, "/usr/bin/systemctl", "stop", sockunit)
+                for path, saved in snapshot.items():
+                    if saved is None:
+                        restore(path.unlink, missing_ok=True)
+                    else:
+                        restore(write_atomic, path, *saved)
+                for link in added_links:
+                    restore(link.unlink, missing_ok=True)
+                if not record:
+                    # State may already exist; do not delete it or recycle its uid.
+                    restore(write_atomic, marker, json.dumps(dict(service=service, install=root, peer=peer,
+                            uid=entry.pw_uid, removed=True, units={})).encode(), 0o644)
+                restore(command, "/usr/bin/systemctl", "daemon-reload")
+                if active:
+                    restore(command, "/usr/bin/systemctl", "start", sockunit)
+                if enabled:
+                    restore(command, "/usr/bin/systemctl", "enable", sockunit)
+                if active and previous:
+                    restore(health, home, service, peer)
+                if errors:
+                    raise RuntimeError("Claude rollback needs operator recovery: " + "; ".join(errors)) from failure
+                prune(home, prefix, {previous, (record or {}).get("rollback")})
+                raise
+            prune(home, prefix, {key, rollback})
+        finally:
+            if not owned:
+                shutil.rmtree(home)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action", choices=["provision", "remove", "check"])
+    p.add_argument("--service", required=True)
+    p.add_argument("--install-dir", type=Path, required=True)
+    p.add_argument("--peer-uid", type=int)
+    p.add_argument("--helpers", type=Path)
+    p.add_argument("--artifact", type=Path)
+    p.add_argument("--registry")
+    p.add_argument("--gateway-file", type=Path, help="Trusted active-endpoint.json; snapshotted per connection")
+    p.add_argument("--mcp-port", type=int, default=8787)
+    p.add_argument("--dry-run", action="store_true")
+    args = p.parse_args()
+    if not args.dry_run:
+        os.umask(0o022)
+        if args.action == "check":
+            check_registration(args)
+        else:
+            provision(args)

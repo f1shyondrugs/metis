@@ -25,6 +25,15 @@ try{
     fs.cpSync(path.join(root,file),path.join(payload,file),{recursive:true,dereference:false});
   }
   fs.cpSync(path.join(root,dist),path.join(payload,".next"),{recursive:true,dereference:false,filter:source=>!source.startsWith(path.join(root,dist,"cache"))});
+  if (process.platform === "linux") {
+    // Ship discovery configuration, NOT a redistribution of the proprietary CLI.
+    for (const file of ["scripts/claude-native-install.py","services/claude-native/bridge.py","services/claude-native/runtime.py"])
+      if (!fs.statSync(path.join(payload,file)).isFile()) throw Error("Missing native Claude payload: "+file);
+    const registry = new URL(execFileSync("npm",["config","get","registry"],{encoding:"utf8"}).trim());
+    if (registry.protocol !== "https:" || registry.username || registry.password || registry.search || registry.hash)
+      throw Error("Expected credential-free HTTPS npm registry configuration");
+    fs.writeFileSync(path.join(payload,"scripts/claude-native-registry.txt"),registry.href+"\n");
+  }
   const runtimeConfig=path.join(root,dist,"runtime-next.config.mjs");
   if(!fs.existsSync(runtimeConfig))throw Error("Emit the native runtime config before pruning build tools");
   fs.copyFileSync(runtimeConfig,path.join(payload,"next.config.mjs"));
