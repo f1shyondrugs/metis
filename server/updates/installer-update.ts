@@ -369,8 +369,15 @@ export async function runInstallerUpdate(
   input: InstallerUpdateInput,
   log: (message: string) => void,
 ): Promise<InstallerUpdateResult> {
-  if(input.channel === "commits" && existsSync(path.join(input.installDir || input.root, ".metis-release.json"))) throw new Error("Commit-channel updates require a separate source checkout; this native installation uses prebuilt releases.");
-  const packageUpdates = input.packageUpdates ?? existsSync(path.join(input.installDir || input.root, ".metis-package-updates-v1"));
+  const installRoot = input.installDir || input.root;
+  const hasPackagePointer = existsSync(path.join(installRoot, ".metis-release.json"));
+  if (input.channel === "commits" && hasPackagePointer) {
+    throw new Error("Commit-channel updates require a separate source checkout; this native installation uses prebuilt releases.");
+  }
+  // An installed slot is authoritative even if setup was interrupted before
+  // writing the legacy capability marker. Never run a source installer over it.
+  const packageUpdates = hasPackagePointer ||
+    (input.packageUpdates ?? existsSync(path.join(installRoot, ".metis-package-updates-v1")));
   const plan = buildInstallerUpdatePlan({ ...input, packageUpdates });
   await mkdir(input.dataDir, { recursive: true });
   const script = plan.kind === "package" ? plan.scriptSource : await copyScriptForUpdate(plan.scriptSource, input.dataDir);

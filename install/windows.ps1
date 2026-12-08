@@ -428,6 +428,47 @@ function Restore-StashedData([string]$Dest) {
   Write-Host "Restored kept data to $Dest"
 }
 
+
+$prebuilt = -not $Commit -and $RepoUrl.StartsWith("https://github.com/")
+if ($prebuilt -and $repoSlug -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw "Invalid GitHub release repository." }
+if ((Test-Path -LiteralPath (Join-Path $InstallDir ".metis-release.json")) -or
+    ($prebuilt -and ($existingServiceDir -or (Test-Path -LiteralPath (Join-Path $InstallDir ".metis-package-updates-v1"))))) {
+  throw "Metis is already installed. Use Settings > Updates to switch releases without reinstalling."
+}
+
+function Install-PrebuiltPackage([string]$Destination, [string]$Tag, [string]$Repository) {
+  $architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  if ($architecture -ne "AMD64") { throw "No prebuilt Metis package for Windows $architecture. No local build was started." }
+  Require-Command curl.exe
+  Require-Command tar.exe
+  $name = "metis-server-$Tag-win32-x64.tar.gz"
+  $base = "https://github.com/$Repository/releases/download/$Tag"
+  $parent = Split-Path -Parent $Destination
+  New-Item -ItemType Directory -Force -Path $parent | Out-Null
+  $scratch = Join-Path $parent (".metis-download-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Path $scratch | Out-Null
+  try {
+    $checksum = & curl.exe -fsSL --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 1024 "$base/$name.sha256"
+    if ($LASTEXITCODE -ne 0) { throw "No checksum for $name. No local build was started." }
+    $match = [regex]::Match(($checksum -join "`n"), '\A([a-f0-9]{64})[ \t]+\*?' + [regex]::Escape($name) + '\z')
+    if (-not $match.Success) { throw "Invalid package checksum." }
+    Write-Host "Downloading verified Metis release package: $name"
+    $archive = Join-Path $scratch $name
+    & curl.exe -fSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 1200 --max-filesize 2147483648 "$base/$name" -o $archive
+    if ($LASTEXITCODE -ne 0) { throw "Could not download $name. No local build was started." }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $match.Groups[1].Value) { throw "Native package SHA256 mismatch." }
+    # Only extract the byte-for-byte verified release, inside a new directory.
+    & tar.exe -xzf $archive -C $scratch --no-same-owner
+    if ($LASTEXITCODE -ne 0) { throw "Native package extraction failed." }
+    $payload = Join-Path $scratch "payload"
+    $bootstrap = Join-Path $scratch "node.exe"
+    Copy-Item -LiteralPath (Join-Path $payload ".runtime/node.exe") -Destination $bootstrap
+    $releaseRoot = & $bootstrap (Join-Path $payload "scripts/native-install-bootstrap.mjs") $Destination $Tag
+    if ($LASTEXITCODE -ne 0 -or -not $releaseRoot) { throw "Native package preflight failed." }
+    return [string]$releaseRoot
+  } finally { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 if ($existingServiceDir) {
   $existingFull = [IO.Path]::GetFullPath($existingServiceDir)
   $installFull = [IO.Path]::GetFullPath($InstallDir)
@@ -508,6 +549,19 @@ if ($useDocker) {
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose is required with -Docker." }
 }
 
+$packageDir = $null
+if ($prebuilt) {
+  $InstallDir = [IO.Path]::GetFullPath($InstallDir)
+  if ((Test-Path -LiteralPath $InstallDir) -and (
+      ((Get-Item -LiteralPath $InstallDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+      -not (Test-Path -LiteralPath $InstallDir -PathType Container) -or
+      (Get-ChildItem -LiteralPath $InstallDir -Force | Select-Object -First 1))) {
+    throw "The release installer requires an empty install directory. Use Settings > Updates for an existing installation."
+  }
+  $packageDir = Install-PrebuiltPackage $InstallDir $Version $repoSlug
+  $nodeBin = Join-Path $InstallDir ".runtime/node.exe"
+  Restore-StashedData $dataDir
+} else {
 if (-not $SkipRuntimeInstall) {
   if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     throw "winget is required to install Git and Node.js automatically."
@@ -581,6 +635,8 @@ if (-not $useDocker) {
   $nodeBin = (Get-Command node).Source
 }
 
+}
+
 $randomHex = { -join (1..32 | ForEach-Object { "{0:x2}" -f (Get-Random -Maximum 256) }) }
 $chatPassword = & $randomHex
 $secretsKey = & $randomHex
@@ -607,7 +663,7 @@ METIS_AI_BOOTSTRAP_OPTIONAL=1
   $mcpSdkRoot = Join-Path $InstallDir "node_modules\@modelcontextprotocol\sdk"
   $dockerEnv = "METIS_NODE_BIN=$nodeBin" + [Environment]::NewLine +
     "METIS_HOST_OS_USERNAME=$hostOsUsername" + [Environment]::NewLine +
-    "MCP_SDK_ROOT=$mcpSdkRoot"
+    $(if (-not $prebuilt) { "MCP_SDK_ROOT=$mcpSdkRoot" } else { "" })
 }
 $envLines = @"
 APP_NAME=Metis AI
@@ -674,6 +730,19 @@ docker compose --env-file .env up -d --remove-orphans --force-recreate
     Pop-Location
   }
 } else {
+if ($prebuilt) {
+  & $nodeBin (Join-Path $packageDir "node_modules/playwright/cli.js") install chromium
+  if ($LASTEXITCODE -ne 0) { throw "Browser installation failed." }
+  if ($passwordPlain) {
+    $env:METIS_AI_BOOTSTRAP_USERNAME = $username
+    $env:METIS_AI_BOOTSTRAP_PASSWORD = $passwordPlain
+    $env:METIS_AI_BOOTSTRAP_OPTIONAL = "1"
+    try {
+      & $nodeBin "--env-file=$mergedEnv" (Join-Path $packageDir "node_modules/tsx/dist/cli.mjs") (Join-Path $packageDir "scripts/bootstrap-user.ts")
+      if ($LASTEXITCODE -ne 0) { throw "User bootstrap failed." }
+    } finally { Remove-Item Env:METIS_AI_BOOTSTRAP_USERNAME,Env:METIS_AI_BOOTSTRAP_PASSWORD,Env:METIS_AI_BOOTSTRAP_OPTIONAL -ErrorAction SilentlyContinue }
+  }
+} else {
 Push-Location $InstallDir
 try {
   $previousNodeEnv = $env:NODE_ENV
@@ -720,6 +789,8 @@ try {
   Remove-Item Env:METIS_AI_BOOTSTRAP_OPTIONAL -ErrorAction SilentlyContinue
 }
 
+}
+
 $runner = Join-Path $InstallDir "run-service.ps1"
 @"
 `$ErrorActionPreference = "Stop"
@@ -738,6 +809,11 @@ if (-not `$node -or -not (Test-Path -LiteralPath `$node)) { `$node = (Get-Comman
 # GUI host and hidden child processes never allocate a console.
 $hostExe = Join-Path $InstallDir "MetisHost.exe"
 $hostNew = Join-Path $InstallDir "MetisHost.new.exe"
+$nativeHostReady = $false
+if ($prebuilt) {
+  Copy-Item -LiteralPath (Join-Path $packageDir ".runtime/MetisHost.exe") -Destination $hostNew -ErrorAction Stop
+  $nativeHostReady = $true
+} else {
 $csc = Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path -LiteralPath $csc)) {
   $csc = Join-Path $env:SystemRoot "Microsoft.NET\Framework\v4.0.30319\csc.exe"
@@ -878,13 +954,14 @@ internal static class MetisHost {
     }
 }
 '@ | Set-Content -LiteralPath $hostSource -Encoding UTF8
-$nativeHostReady = $false
 if (Test-Path -LiteralPath $csc) {
   try {
     & $csc /nologo /target:winexe /reference:System.Windows.Forms.dll "/out:$hostNew" $hostSource
     $nativeHostReady = ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $hostNew))
   } catch { Write-Host "Native host compilation unavailable: $($_.Exception.Message)" }
 }
+}
+if (-not $prebuilt) {
 Stop-ScriptHost $InstallDir
 $running = @(Get-CimInstance Win32_Process -Filter "Name='MetisHost.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -eq [IO.Path]::GetFullPath($hostExe) })
@@ -906,6 +983,7 @@ foreach ($proc in $legacy) {
     Where-Object { $_.Name -eq "node.exe" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+}
 }
 if ($nativeHostReady) { Move-Item -LiteralPath $hostNew -Destination $hostExe -Force }
 @'
@@ -1225,6 +1303,10 @@ $manifest = @{
 Set-Content -LiteralPath (Join-Path $InstallDir ".metis-ai-install.json") -Value $manifest -Encoding utf8
 Copy-Item -LiteralPath (Join-Path $InstallDir "install/uninstall.ps1") -Destination (Join-Path $InstallDir "uninstall.ps1") -Force
 
+if ($prebuilt) {
+  & $nodeBin (Join-Path $packageDir "scripts/native-install-bootstrap.mjs") --health $port
+  if ($LASTEXITCODE -ne 0) { throw "The prebuilt Metis services did not become healthy. Check $dataDir." }
+} else {
 for ($attempt = 0; $attempt -lt 45; $attempt++) {
   try {
     $status = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/status" -TimeoutSec 2
@@ -1261,6 +1343,7 @@ for ($attempt = 0; $attempt -lt 20; $attempt++) {
 }
 
 
+}
 if ($aiChatHost -eq "0.0.0.0") {
   Write-Host "Warning: the web application is reachable on the local network. Use strong credentials and a firewall or trusted TLS reverse proxy."
 }

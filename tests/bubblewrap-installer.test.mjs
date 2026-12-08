@@ -66,10 +66,10 @@ test('internal failures never elevate or continue installation', t => {
 });
 const stable = ['--non-interactive','--version','v1.0.32'];
 const source = ['--non-interactive','--commit','aaaaaaa'];
-for (const mode of ['stable','source','replace','upgrade']) test(mode + ': missing dependency blocks work before service changes', t => {
+for (const mode of ['stable','source','replace','migration']) test(mode + ': missing dependency blocks work before service changes', t => {
   const { app, mock, run, calls } = fixture(t);
-  const registered = mode === 'replace' || mode === 'upgrade';
-  if (mode === 'upgrade') writeFileSync(join(app,'.metis-ai-install.json'), '{}');
+  const registered = mode === 'replace' || mode === 'migration';
+  if (mode === 'migration') writeFileSync(join(app,'.metis-ai-install.json'), '{}');
   mock('apt-get', 'echo package >> "$HOME/log"; exit 1');
   const args = mode === 'replace' ? [...source,'--replace-existing'] : mode === 'source' ? source : stable;
   const r = run(args, { TEST_UID:'1000', REGISTERED: registered ? app : '' });
@@ -85,6 +85,8 @@ test('help, uninstall, dry run and rejected targets leave packages untouched', t
   assert.equal(run([...stable,'--dry-run']).status, 0);
   assert.match(run([...internal,'extra']).stderr, /Unknown option/);
   writeFileSync(join(app,'.metis-ai-install.json'), '{}');
-  assert.match(run([...stable,'--install-dir',dir], { REGISTERED:app }).stderr, /already installed/);
+  assert.match(run([...stable,'--install-dir',dir], { REGISTERED:app }).stderr, /not the selected/);
+  writeFileSync(join(app,'.metis-release.json'), '{}');
+  assert.match(run(stable).stderr, /already installed/);
   assert.equal(calls(), '');
 });

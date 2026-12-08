@@ -8,6 +8,10 @@ The native Linux package carries the two stdlib helpers, operator code and the c
 
 Settings starts the **currently installed** runner; an old runner cannot call a hook from a release it has not activated. For that first hop, run the following procedure once from an operator terminal. New runners do this before application service stops when the official release, runner and installed action are on trusted root-controlled paths and the runner already has root authority. Otherwise an unchanged prepared generation can be reused; changed or missing helpers require the operator. There is no package postinstall, boot-time privilege trampoline or sudoers rule.
 
+**Standard V2 install:** Run the new official stable installer with `--prepare-claude` from the operator terminal (for example `bash metis-install.sh --prepare-claude`). It discovers the registered installation and peer, verifies the release package, and prepares only Claude. It does not replace the app or stop its services. The flag is in releases containing this feature, not v1.0.32. For custom service names, pass `--service-name NAME`.
+
+For custom deployments or offline repair:
+
 1. Prepare a **reviewed, root-owned release payload** in a private directory under a root-controlled ancestor (for example `/opt`). Include `scripts/claude-native-install.py` and `services/claude-native/{bridge.py,runtime.py}` from that same approved release. Do **not** sudo an app checkout, user-writable profile, temporary download script, or a copy made from such an unverified source. The offline artifact, unlike these scripts, is treated only as data.
 2. Check that the selected web and worker units use the same OS identity and that the configured MCP port is correct. The service name below is the installation's base name, without `.service`. An empty systemd `User` means root. The helper independently checks existing web/worker working directories and peer UIDs. Keep an existing explicit Claude sign-in URL, enrollment socket, or CLI override; no provisioning is needed for those.
 3. From the trusted payload, with distribution Bubblewrap installed, run:

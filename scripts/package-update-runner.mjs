@@ -5,7 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { activatePackage, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase } from "./package-update-core.mjs";
+import { activatePackage, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
 import { windowsHostOperation } from "./package-windows-service.mjs";
 import { pruneManagedReleases } from "../public/install/release-retention.mjs";
 const run=promisify(execFile);
@@ -71,27 +71,8 @@ const manager={
     else if(process.platform==="darwin")for(const plist of plists)await command("launchctl",["bootstrap","gui/"+uid,plist]);
     else await windowsHost("start");
   },
-  async health(_target,manifest){
-    const port=Number(process.env.PORT||3100);
-    if(!Number.isInteger(port)||port<1||port>65535)throw Error("Invalid web port");
-    const origin="http://127.0.0.1:"+port;
-    for(let attempt=0;attempt<60;attempt++){
-      try{
-        const [status,version,home]=await Promise.all([
-          fetch(origin+"/api/status",{signal:AbortSignal.timeout(3000)}),
-          fetch(origin+"/api/system/version",{signal:AbortSignal.timeout(3000)}),
-          fetch(origin+"/",{signal:AbortSignal.timeout(3000)}),
-        ]);
-        const state=await status.json(),identity=await version.json(),html=await home.text();
-        const asset=html.match(/\/_next\/static\/[^"'<>\s]+\.js/)?.[0];
-        if(status.ok&&state.worker?.ok&&state.mcp?.ok&&home.ok&&asset&&(!manifest||identity.release?.tag===manifest.tag&&identity.release?.commit===manifest.commit)){
-          const script=await fetch(origin+asset,{signal:AbortSignal.timeout(3000)});
-          if(script.ok)return true;
-        }
-      }catch{}
-      await new Promise(resolve=>setTimeout(resolve,1000));
-    }
-    return false;
+  health(_target, manifest) {
+    return waitForPackageHealth(process.env.PORT || 3100, manifest);
   },
 };
 const releaseRunnerLock=acquireUpdateLock(path.join(data,".metis-package-runner.lock"));

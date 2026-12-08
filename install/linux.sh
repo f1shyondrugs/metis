@@ -4,41 +4,6 @@
 set -Eeuo pipefail
 
 # Keep the updater's exact invocation independent of installer setup and sudo.
-ensure_bubblewrap() {
-  [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] && return 0
-  local guidance="Install the bubblewrap package as root, verify /usr/bin/bwrap is executable, then retry."
-  local -a runner=() package_cmd
-  if [[ "$1" == internal ]]; then
-    (( EUID == 0 )) || { echo "$guidance" >&2; return 1; }
-  else
-    confirm_install bubblewrap || { echo "$guidance" >&2; return 1; }
-    runner=(run_privileged)
-  fi
-  if command -v apt-get >/dev/null; then
-    # Minimal Debian/Ubuntu images may have no package lists yet. Refresh
-    # metadata if necessary, never upgrade the machine or restart other services.
-    if ! apt-cache show bubblewrap >/dev/null 2>&1; then
-      "${runner[@]}" apt-get update < /dev/null || { echo "$guidance" >&2; return 1; }
-    fi
-    package_cmd=(env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends --no-remove bubblewrap)
-  elif command -v dnf >/dev/null; then
-    package_cmd=(dnf install -y bubblewrap)
-  elif command -v yum >/dev/null; then
-    package_cmd=(yum install -y bubblewrap)
-  elif command -v pacman >/dev/null; then
-    package_cmd=(pacman -S --needed --noconfirm bubblewrap)
-  else
-    echo "$guidance" >&2; return 1
-  fi
-  "${runner[@]}" "${package_cmd[@]}" < /dev/null && [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] ||
-    { echo "$guidance" >&2; return 1; }
-}
-
-if [[ $# == 1 && ${1:-} == --ensure-bubblewrap ]]; then
-  ensure_bubblewrap internal
-  exit
-fi
-
 # Used by the operator installer and the already privileged, trusted package runner.
 # Stdin is archive DATA, never shell input. The root-owned snapshot is rehashed.
 stage_claude_release() (
@@ -74,6 +39,41 @@ if wanted: sys.exit("Incomplete verified Claude release payload")
 if [[ $# == 6 || $# == 7 ]] && [[ ${1:-} == --stage-claude-release ]]; then
   [[ $EUID == 0 && -z ${SUDO_UID+x} ]] || { echo "Operator-only release staging; not a delegated sudo action." >&2; exit 1; }
   shift; stage_claude_release "$@"; exit
+fi
+
+ensure_bubblewrap() {
+  [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] && return 0
+  local guidance="Install the bubblewrap package as root, verify /usr/bin/bwrap is executable, then retry."
+  local -a runner=() package_cmd
+  if [[ "$1" == internal ]]; then
+    (( EUID == 0 )) || { echo "$guidance" >&2; return 1; }
+  else
+    confirm_install bubblewrap || { echo "$guidance" >&2; return 1; }
+    runner=(run_privileged)
+  fi
+  if command -v apt-get >/dev/null; then
+    # Minimal Debian/Ubuntu images may have no package lists yet. Refresh
+    # metadata if necessary, never upgrade the machine or restart other services.
+    if ! apt-cache show bubblewrap >/dev/null 2>&1; then
+      "${runner[@]}" apt-get update < /dev/null || { echo "$guidance" >&2; return 1; }
+    fi
+    package_cmd=(env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends --no-remove bubblewrap)
+  elif command -v dnf >/dev/null; then
+    package_cmd=(dnf install -y bubblewrap)
+  elif command -v yum >/dev/null; then
+    package_cmd=(yum install -y bubblewrap)
+  elif command -v pacman >/dev/null; then
+    package_cmd=(pacman -S --needed --noconfirm bubblewrap)
+  else
+    echo "$guidance" >&2; return 1
+  fi
+  "${runner[@]}" "${package_cmd[@]}" < /dev/null && [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] ||
+    { echo "$guidance" >&2; return 1; }
+}
+
+if [[ $# == 1 && ${1:-} == --ensure-bubblewrap ]]; then
+  ensure_bubblewrap internal
+  exit
 fi
 
 # systemd-run and other non-login environments omit HOME. `set -u` then
@@ -256,9 +256,11 @@ Options:
   --mcp-port PORT         MCP gateway port (default: 8787)
      --service-name NAME     systemd service prefix (default: metis-ai)
   --public-url URL        URL shown to users
-  --version TAG          Checkout a release tag such as v1.0.0 after fetch
+  --version TAG          Install the verified prebuilt release for this tag
+  --prepare-claude       Prepare only Claude for an existing registered V2 install; no app update
   --commit SHA           Checkout a master commit SHA after fetch
   --native                Install with Node.js + systemd (default)
+  A recognized native Linux V1 installation migrates automatically when using a stable release.
   --replace-existing     Uninstall a detected existing install (keeps data), then continue
   --non-interactive       Never read prompts; all values come from arguments/defaults
   --allow-root-agents     Permit root agents (default: true)
@@ -274,6 +276,11 @@ EOF
 
 non_interactive=0
 dry_run=0
+migrate_v1=0
+prepare_only=0
+install_dir_set=0
+[[ -z "${METIS_AI_INSTALL_DIR:-}" ]] || install_dir_set=1
+install_customizations=0
 allow_root_agents=true
 root_agents_set=0
 install_dir="$DEFAULT_DIR"
@@ -344,19 +351,20 @@ fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --install-dir) [[ $# -ge 2 ]] || die "--install-dir requires a value"; install_dir="$2"; shift 2 ;;
+    --install-dir) [[ $# -ge 2 ]] || die "--install-dir requires a value"; install_dir="$2"; install_dir_set=1; shift 2 ;;
     --data-dir) [[ $# -ge 2 ]] || die "--data-dir requires a value"; data_dir="$2"; data_dir_set=1; shift 2 ;;
-    --agent-cwd) [[ $# -ge 2 ]] || die "--agent-cwd requires a value"; agent_cwd="$2"; shift 2 ;;
-    --port) [[ $# -ge 2 ]] || die "--port requires a value"; port="$2"; shift 2 ;;
-    --host) [[ $# -ge 2 ]] || die "--host requires a value"; ai_chat_host="$2"; shift 2 ;;
-    --mcp-port) [[ $# -ge 2 ]] || die "--mcp-port requires a value"; mcp_port="$2"; shift 2 ;;
+    --agent-cwd) [[ $# -ge 2 ]] || die "--agent-cwd requires a value"; agent_cwd="$2"; install_customizations=1; shift 2 ;;
+    --port) [[ $# -ge 2 ]] || die "--port requires a value"; port="$2"; install_customizations=1; shift 2 ;;
+    --host) [[ $# -ge 2 ]] || die "--host requires a value"; ai_chat_host="$2"; install_customizations=1; shift 2 ;;
+    --mcp-port) [[ $# -ge 2 ]] || die "--mcp-port requires a value"; mcp_port="$2"; install_customizations=1; shift 2 ;;
              --service-name) [[ $# -ge 2 ]] || die "--service-name requires a value"; service_name="$2"; shift 2 ;;
-    --public-url) [[ $# -ge 2 ]] || die "--public-url requires a value"; public_url="$2"; shift 2 ;;
+    --public-url) [[ $# -ge 2 ]] || die "--public-url requires a value"; public_url="$2"; install_customizations=1; shift 2 ;;
     --version) [[ $# -ge 2 ]] || die "--version requires a value"; release_version="$2"; shift 2 ;;
     --commit) [[ $# -ge 2 ]] || die "--commit requires a value"; commit_sha="$2"; shift 2 ;;
     --native) force_native=1; shift ;;
     --docker) die "Docker installation is no longer available. Use the native installer." ;;
     --replace-existing) replace_existing=1; shift ;;
+    --prepare-claude) prepare_only=1; non_interactive=1; shift ;;
     --non-interactive) non_interactive=1; shift ;;
     --allow-root-agents) allow_root_agents=true; root_agents_set=1; shift ;;
     --deny-root-agents) allow_root_agents=false; root_agents_set=1; shift ;;
@@ -377,6 +385,50 @@ read_tty_line() {
     REPLY=""
   fi
 }
+
+[[ "$service_name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "Service name may contain letters, numbers, underscores and hyphens."
+detect_existing_service() {
+  existing_service_state=""
+  existing_service_dir=""
+  if command -v systemctl >/dev/null 2>&1 && systemctl cat "${service_name}.service" >/dev/null 2>&1; then
+    existing_service_state="$(systemctl is-active "${service_name}.service" 2>/dev/null || true)"
+    existing_service_dir="$(systemctl show -p WorkingDirectory --value "${service_name}.service" 2>/dev/null || true)"
+  fi
+}
+detect_existing_service
+
+# Only the stable installer can migrate native installations. The package's
+# migration runner rechecks the full V1 identity and runtime before stopping it.
+prebuilt=0
+if [[ -z "$commit_sha" && "$REPO_URL" == https://github.com/* ]]; then
+  prebuilt=1
+fi
+if (( prepare_only )); then
+  [[ "$prebuilt" == 1 && -n "$existing_service_dir" && "$existing_service_dir" == /* && -f "$existing_service_dir/.metis-ai-install.json" &&
+     ( -f "$existing_service_dir/.metis-release.json" || -f "$existing_service_dir/.metis-package-updates-v1" ) ]] ||
+     die "Claude preparation needs a registered native V2 installation and an official stable release."
+  if (( replace_existing || data_dir_set || root_agents_set || install_customizations )); then die "Preparation preserves the existing configuration."; fi
+  if (( install_dir_set )); then
+    [[ "$(realpath -m -- "$install_dir")" == "$(realpath -e -- "$existing_service_dir")" ]] || die "Installation does not match the selected service."
+  fi
+  install_dir="$existing_service_dir"
+fi
+if (( prebuilt && ! prepare_only )) && [[ -n "$existing_service_dir" && -f "$existing_service_dir/.metis-ai-install.json" &&
+                         ! -e "$existing_service_dir/.metis-package-updates-v1" &&
+                         ( ! -e "$existing_service_dir/.metis-release.json" || -d "$existing_service_dir/.metis-v1-bridge" ) ]]; then
+  [[ "$existing_service_dir" == /* ]] || die "The registered service has no absolute installation directory."
+  if (( install_dir_set )); then
+    requested_install_dir="${install_dir/#\~/$HOME}"
+    [[ "$(realpath -m -- "$requested_install_dir")" == "$(realpath -e -- "$existing_service_dir")" ]] ||
+      die "The specified directory is not the selected Metis service's installation."
+  fi
+  if (( replace_existing || data_dir_set || root_agents_set || install_customizations )); then
+    die "Automatic V1 migration preserves the existing configuration. Do not combine it with replacement or configuration overrides."
+  fi
+  install_dir="$existing_service_dir"
+  migrate_v1=1
+  non_interactive=1
+fi
 
 if (( non_interactive == 0 )); then
   read_tty_line "Installation directory [$install_dir]: "
@@ -476,14 +528,16 @@ else
 fi
 export METIS_AI_INSTALL_BASE="${METIS_AI_INSTALL_BASE:-https://raw.githubusercontent.com/f1shyondrugs/metis-ai/${commit_sha:-$release_version}}"
 
-existing_service_state=""
-existing_service_dir=""
-if command -v systemctl >/dev/null 2>&1 && systemctl cat "${service_name}.service" >/dev/null 2>&1; then
-  existing_service_state="$(systemctl is-active "${service_name}.service" 2>/dev/null || true)"
-  existing_service_dir="$(systemctl show -p WorkingDirectory --value "${service_name}.service" 2>/dev/null || true)"
-fi
+# Refresh after interactive setup/release lookup, before calling the package runner.
+detect_existing_service
 
 if (( dry_run )); then
+  if (( prepare_only )); then printf 'Dry run: prepare only the native Claude runtime at %s.\n' "$install_dir"; exit 0; fi
+  if (( migrate_v1 )); then
+    printf 'Dry run: V1 migration for %s.service at %s to %s. Existing data and settings are preserved.\n' \
+      "$service_name" "$install_dir" "$release_version"
+    exit 0
+  fi
   cat <<EOF
 Dry run; no files or services will be changed.
   os:            linux
@@ -669,8 +723,6 @@ upsert_env_key() {
   chmod 600 "$dest"
 }
 
-# The release staging action above is for an already-root updater with an
-# authenticated upstream digest. Never grant it via sudoers.
 claude_upstream_refs() (
   cd /
   /usr/bin/env -i PATH=/usr/bin:/bin HOME=/ GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
@@ -769,6 +821,113 @@ uninstall_detected_install() {
   stash_nested_data "$dir" "$data"
   rm -rf -- "$dir"
 }
+
+# Stable releases are binary-only. Explicit commit/custom Git installs keep the
+# development path below; a missing package never triggers a local build.
+if (( prebuilt )); then
+  [[ "$repo_slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid GitHub release repository."
+fi
+
+install_prebuilt_package() (
+  set -euo pipefail
+  local platform="$1" arch name base checksum expected actual parent
+  case "$(uname -m)" in
+    x86_64|amd64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "No prebuilt Metis package for $(uname -m). No local build was started." ;;
+  esac
+  name="metis-server-$release_version-$platform-$arch.tar.gz"
+  base="https://github.com/$repo_slug/releases/download/$release_version"
+  parent="$(dirname "$install_dir")"
+  mkdir -p "$parent"
+  # This is a subshell variable, not function-local: Bash 3.2 can run EXIT
+  # after unwinding the function's local scope.
+  scratch="$(mktemp -d "$parent/.metis-download.XXXXXX")"
+  trap 'rm -rf -- "$scratch"' EXIT
+  checksum="$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 1024 "$base/$name.sha256")" ||
+    die "No checksum for $name. No local build was started."
+  expected="$(printf '%s\n' "$checksum" | awk -v file="$name" 'NF == 2 && ($2 == file || $2 == "*" file) {print $1}')"
+  [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || die "Invalid or ambiguous package checksum."
+  printf 'Downloading verified Metis release package: %s\n' "$name" >&2
+  curl -fSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 1200 --max-filesize 2147483648 "$base/$name" -o "$scratch/$name" ||
+    die "Could not download $name. No local build was started."
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$scratch/$name")";
+  else actual="$(shasum -a 256 "$scratch/$name")"; fi
+  [[ "${actual%% *}" == "$expected" ]] || die "Native package SHA256 mismatch."
+  # Only extract the byte-for-byte verified release, inside a private directory.
+  tar -xzf "$scratch/$name" -C "$scratch" --no-same-owner
+  local payload="$scratch/payload"
+  if (( prepare_only )); then
+    [[ ( "$repo_slug" == f1shyondrugs/metis-ai || "$repo_slug" == f1shyondrugs/metis ) && -f "$payload/scripts/claude-native-install.py" ]] ||
+      die "The verified official release does not provide Claude preparation."
+  fi
+  # Older packages and custom repositories cannot introduce a privileged action.
+  if [[ ( "$repo_slug" == f1shyondrugs/metis-ai || "$repo_slug" == f1shyondrugs/metis ) && -f "$payload/scripts/claude-native-install.py" ]]; then
+    local peer mcp_native="$mcp_port" key explicit=""
+    for key in METIS_CLAUDE_CLI_SIGN_IN_URL METIS_CLAUDE_CLI_ENROLL_SOCKET METIS_CLAUDE_CODE_CLI; do
+      [[ -z "${!key:-}" ]] || explicit=1
+      if [[ -f "$install_dir/.env" && -n "$(read_env_key "$install_dir/.env" "$key")" ]]; then explicit=1; fi
+    done
+    if [[ -z "$explicit" ]]; then
+      if (( migrate_v1 || prepare_only )); then
+        local wu worker registered_port
+        wu="$(systemctl show -p User --value "$service_name.service")"
+        worker="$(systemctl show -p User --value "$service_name-worker.service")"
+        peer="$(id -u "${wu:-root}")"
+        [[ "$peer" == "$(id -u "${worker:-root}")" ]] || die "Web and worker service users differ"
+        registered_port="$(read_env_key "$install_dir/.env" MCP_PORT)"
+        mcp_native="${registered_port:-$mcp_port}"
+      else
+        peer="$(id -u "$USER")"
+      fi
+      local gateway_dir="$data_dir/mcp-state" gateway_arg=""
+      if [[ -f "$install_dir/.env" ]]; then
+        local state_override
+        state_override="$(read_env_key "$install_dir/.env" AI_CHAT_MCP_STATE_DIR)"
+        gateway_dir="${state_override:-$gateway_dir}"
+      fi
+      [[ ! -f "$gateway_dir/active-endpoint.json" ]] || gateway_arg="$gateway_dir/active-endpoint.json"
+      # Never sudo an extracted script in the invoking user's checkout/profile.
+      # Copy the archive as data, verify the private copy and extract *only*
+      # named regular release contents, not arbitrary archive paths, as root.
+      run_privileged /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root /bin/bash -ceu \
+        "$(declare -f stage_claude_release); stage_claude_release \"\$@\"" -- \
+        "$expected" "$service_name" "$install_dir" "$peer" "$mcp_native" "$gateway_arg" < "$scratch/$name" >&2
+    fi
+  fi
+  if (( prepare_only )); then return 0; fi
+  if (( migrate_v1 )); then
+    [[ -f "$payload/scripts/migrate-native-v1-linux.mjs" ]] ||
+      die "This release does not provide the native V1 migration."
+    "$payload/.runtime/node" "$payload/scripts/migrate-native-v1-linux.mjs" \
+      --install-dir "$install_dir" --service-name "$service_name" --tag "$release_version" --archive "$scratch/$name"
+  else
+    "$payload/.runtime/node" "$payload/scripts/native-install-bootstrap.mjs" "$install_dir" "$release_version"
+  fi
+)
+
+if (( prepare_only )); then
+  [[ -n "$existing_service_dir" && "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
+    die "Registered install changed before preparation."
+  ensure_bubblewrap installer
+  install_prebuilt_package linux
+  echo "Claude preparation finished. Existing explicit configurations were preserved; use Settings > Updates for the application."
+  exit 0
+fi
+if (( migrate_v1 )); then
+  [[ -f "$install_dir/.metis-ai-install.json" && -n "$existing_service_dir" ]] ||
+    die "No registered native Metis install found for the specified directory and service name."
+  [[ "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
+    die "The specified directory is not the selected Metis service's installation."
+  ensure_bubblewrap installer
+  install_prebuilt_package linux
+  exit
+fi
+
+if [[ -e "$install_dir/.metis-release.json" ]] ||
+   { (( prebuilt )) && [[ -n "$existing_service_dir" || -n "$existing_service_state" || -e "$install_dir/.metis-package-updates-v1" ]]; }; then
+  die "Metis is already installed. Use Settings > Updates to switch releases without reinstalling."
+fi
 
 if [[ -n "$existing_service_state" ]]; then
   existing_path="$(realpath -m "${existing_service_dir:-/nonexistent}")"
@@ -873,6 +1032,18 @@ install_node() {
   printf '%s' "$dir/node/bin/node"
 }
 
+package_dir=""
+if (( prebuilt )); then
+  [[ "$install_dir" == /* ]] || install_dir="$PWD/$install_dir"
+  if [[ -L "$install_dir" || ( -e "$install_dir" && ( ! -d "$install_dir" || -n "$(ls -A "$install_dir")" ) ) ]]; then
+    die "The release installer requires an empty install directory. Use Settings > Updates for an existing installation."
+  fi
+  package_dir="$(install_prebuilt_package linux)"
+  node_home="$install_dir/.runtime"
+  node_bin="$node_home/bin/node"
+  pnpm_home=""
+  restore_stashed_data "$data_dir"
+else
 if ! command -v git >/dev/null 2>&1; then
   confirm_install "git" && install_system_package git ||
     die "git is required."
@@ -915,6 +1086,7 @@ pnpm_home=""
   export PATH="$pnpm_home:$PATH"
   [[ -x "$pnpm_home/pnpm" ]] || die "pnpm installation did not create an executable at $pnpm_home/pnpm."
 }
+fi
 
 rand_hex() {
   openssl rand -hex 32 2>/dev/null || {
@@ -962,7 +1134,7 @@ chmod 600 "$install_dir/.env"
 merge_preserved_env "$install_dir/.env"
 upsert_env_key "$install_dir/.env" NODE_ENV "production"
 apply_merged_runtime_ports "$install_dir/.env"
-prepare_source_claude
+if (( ! prebuilt )); then prepare_source_claude; fi
 
 cat > "$install_dir/run-service.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -978,6 +1150,10 @@ exec "${METIS_NODE_BIN:?METIS_NODE_BIN is missing from .env}" "$@"
 EOF
 chmod 700 "$install_dir/run-service.sh"
 
+if (( prebuilt )); then
+  # The browser runtime (not the Metis application) is provisioned on first setup.
+  "$node_bin" "$package_dir/node_modules/playwright/cli.js" install --with-deps chromium
+else
 ensure_native_build_tools
 (
   unset NODE_ENV
@@ -1000,6 +1176,7 @@ ensure_native_build_tools
   bash scripts/build-production-slot.sh "$next_build_slot"
   upsert_env_key "$install_dir/.env" NEXT_DIST_DIR "$next_build_slot"
 )
+fi
 
 if command -v systemctl >/dev/null 2>&1; then
   service_dir="/etc/systemd/system"
@@ -1066,7 +1243,9 @@ EOF
   run_privileged systemctl enable "${service_name}.service" "${service_name}-worker.service" "${service_name}-mcp.service"
   run_privileged systemctl restart "${service_name}.service" "${service_name}-worker.service" "${service_name}-mcp.service"
 fi
-if command -v curl >/dev/null 2>&1; then
+if (( prebuilt )); then
+  "$node_bin" "$package_dir/scripts/native-install-bootstrap.mjs" --health "$port"
+elif command -v curl >/dev/null 2>&1; then
   health_tries=30
   wait_for_health "http://127.0.0.1:$port/api/status" "$health_tries" ||
     die "The application did not become healthy. Check systemctl status ${service_name}.service."

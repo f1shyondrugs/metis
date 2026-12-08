@@ -43,5 +43,7 @@ test("old release and explicit managed config skip provisioning; writable releas
     fs.writeFileSync(path.join(tmp,f),"must not run");
   fs.writeFileSync(path.join(tmp,".env"),'METIS_CLAUDE_CODE_CLI="/external/claude"');
   await provisionClaude(params);fs.unlinkSync(path.join(tmp,".env"));
+  // Root-run CI may use a private, trusted TMPDIR. Simulate a writable tree explicitly.
+  fs.chmodSync(path.join(tmp,"scripts"),0o777);
   await assert.rejects(provisionClaude(params),/operator provisioning/);
 });

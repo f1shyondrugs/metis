@@ -2,16 +2,35 @@
 
 ## Supported strategy
 
-Stable server updates use prebuilt OS/architecture packages. The initial native installer still installs dependencies and builds once; it registers the stable `scripts/run-installed-service.cjs` launcher and writes `.metis-package-updates-v1` only after startup succeeds. Existing installations need this bootstrap update before using V2. Source/development checkouts retain the old explicit commit update path; an activated package installation must use stable packages or a separate source checkout, not mix Git resets with a package pointer.
+New stable server installs and stable server updates use the same prebuilt OS/architecture packages. The installer resolves the release, verifies its platform archive's SHA-256 before extraction, and creates the first slot and a stable launcher. Node and production dependencies come from the package; the installer does not need Git, pnpm or a compiler. The separate browser runtime is provisioned during initial setup. A missing package or invalid checksum fails instead of falling back to a build.
+
+Run later updates through **Settings → Updates**. Existing V2 installs (including a V2 bootstrap still running from its original checkout) already support stable packages; do not rerun the first-time installer over them. Explicit commit installs remain a separate source/development path.
 
 The desktop keeps electron-updater 6. No Velopack/MSIX migration is performed.
 
 Windows server updates use an on-demand Task Scheduler action so stopping the old host's process tree cannot kill its updater. The task uses the current SID and already-effective elevation only; normal interactive accounts are never upgraded to Administrator. Built-in service identities retain their own identity. A custom non-interactive service account must use an operator-managed update task rather than borrowing credentials or silently changing logon rights. On Linux, managing existing system services still requires the OS authority configured by the installer; this change does not create a privileged helper or grant sudo rights.
 
+## Migrate a native Linux V1 installation
+
+From a separate host terminal, run the normal stable installer from v1.0.31 or later. No migration flag is required. The v1.0.30 installer does not include this migration. Use the same OS user as the registered service; if that user is not root, authorize its existing `systemctl stop/start` permissions with `sudo -v` in the same terminal first. The migration does not grant service permissions.
+
+```bash
+bash metis-install.sh
+```
+
+The installer uses the registered service's working directory. For a custom service name used with the standard installer, pass `--service-name NAME`. If you provide `--install-dir`, it must match that service's installation. An existing V2 install still uses **Settings → Updates**; a fresh machine still gets a fresh installation.
+
+This path recognizes the standard Linux systemd install layouts from v1.0.25–v1.0.28. It refuses Docker, custom service launchers/drop-ins, and unsupported layouts instead of guessing. It does not update the Windows desktop app or apply to macOS/Windows server installs. For those older installations, use the matching v1.0.29 V2 bootstrap or a separate native installation and planned data migration. The old V1 **Update** button runs its own local installer; use the current stable installer once to take this path.
+
+The migration verifies the package and all three existing services before stopping them. Allow a short maintenance window for the stop/start and finish active work first. Do not run this inside Metis itself, or start another installer or manual update concurrently. It keeps the existing systemd units, environment, service names, ports, data paths and V1 checkout intact. It takes a private SQLite backup at `DATA_DIR/metis-before-v1-migration.sqlite` and stores a copy of the original service launcher. It atomically selects a new package slot, checks the served version and assets, and restores the original launcher and verifies V1 again if the new start fails. If interrupted, rerun the same migration with the same release; it verifies recovery before another switch. An error that requires recovery is not success; keep the backup and consult the affected service logs. The database is never overwritten automatically.
+
+After success, use **Settings → Updates** for subsequent stable releases; no local build or reinstallation is needed.
+
 ## Bubblewrap on native Linux servers
 
 The Linux server installer installs the distribution's `bubblewrap` package if
-`/usr/bin/bwrap` is missing. Settings package updates
+`/usr/bin/bwrap` is missing. This applies to stable installations, supported
+V1 migrations, and explicit source installations. Settings package updates
 using the new runner check the same dependency before taking services offline.
 An unattended updater without package-install privileges stops and asks a host
 administrator to install it. An update launched by an older runner cannot
@@ -20,7 +39,7 @@ macOS, Windows, and Remote Client installers are unchanged.
 
 Installing the binary does not turn on native isolation, change OS account
 mappings or namespace policies, or provision Claude's private sign-in service.
-See [Claude Code CLI](./CLAUDE-CODE-CLI.md) for the separate enrollment prerequisites.
+For the prepared native runtime, see [Linux Claude provisioning and first-hop repair](./CLAUDE-NATIVE-INSTALL.md). Explicit managed enrollment remains documented in [Claude Code CLI](./CLAUDE-CODE-CLI.md).
 
 ## Server transaction
 
@@ -28,13 +47,13 @@ See [Claude Code CLI](./CLAUDE-CODE-CLI.md) for the separate enrollment prerequi
 2. Stage under `INSTALL_DIR/.metis-releases`. Bound archive bytes/entry count and reject traversal, escaping symlinks, duplicate entries and special files. Verify manifest, build ID, Node major and native node-pty loading before stopping any service.
 3. Stop only this installation's named app/worker/MCP services. Save a consistent SQLite backup at `DATA_DIR/metis-pre-update.sqlite` (one replaced snapshot, not an unbounded archive).
 4. Atomically replace `.metis-release.json`, start the named services and verify app/worker/gateway health, actual served release identity and browser assets.
-5. On failure restore the old code pointer, restart and verify rollback. A durable transaction journal recovers interrupted activation on the next attempt. An unprovably stale lock is never stolen. Keep the active and previous release; referenced/recent versions are deferred by the shared retention helper.
+5. On failure restore the old code pointer, restart and verify the previous package's release identity (or service health for a legacy source rollback). A durable transaction journal recovers interrupted activation on the next attempt. An unprovably stale lock is never stolen. Keep the active and previous release; referenced/recent versions are deferred by the shared retention helper.
 
 The package's Next configuration is emitted as JavaScript in CI before pruning development tools. It does not ship a TypeScript Next configuration that could trigger a compiler installation on the host; the packaged startup smoke test also checks that package/lock files remain unchanged.
 
 The old source installation remains untouched as the first rollback target. Application data and `.env` stay outside package releases. Code rollback does not blindly restore user data: the SQLite snapshot is preserved for explicit recovery if a migration makes old code incompatible. Rollback failure is reported as recovery-required, never success.
 
-Native package CI builds linux-x64, linux-arm64, darwin-arm64, darwin-x64 and win32-x64 with their own native dependencies and Node 22. Releases remain drafts until every platform package verifies. Linux x64 uses Ubuntu 22.04; ARM uses Ubuntu 24.04. Older libc/OS versions can fail native preflight without touching services. Windows CI uses a hoisted dependency layout to avoid requiring Developer Mode for package symlinks.
+Native package CI builds linux-x64, linux-arm64, darwin-arm64, darwin-x64 and win32-x64 with their own native dependencies and Node 22. Releases remain drafts until every platform package and its initial-slot launch verifies. The same publish job uploads installer scripts, archives and checksums before publishing. Linux x64 uses Ubuntu 22.04; ARM uses Ubuntu 24.04. Older libc/OS versions can fail native preflight without touching services. Windows CI uses a hoisted dependency layout to avoid requiring Developer Mode for package symlinks.
 
 ## Diagnostics
 

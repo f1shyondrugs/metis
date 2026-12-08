@@ -81,19 +81,15 @@ platform installer to a temporary file and executes it, preserving interactive i
 /bin/bash -c "$(curl -fsSL https://github.com/f1shyondrugs/metis-ai/releases/latest/download/metis-install.sh)"
 ```
 
-If an older native Linux install reports update status `127`, rerun the current
-installer once with that machine's existing installation directory (and its
-service name if customized). The old, already-running updater cannot acquire
-this PATH repair before its first successful update:
+The installer downloads one SHA-256-verified package for your OS and
+architecture, including the built application, production dependencies and Node.
+It does not clone Git, install JavaScript dependencies or build Metis on the host.
+First setup may provision the separate browser runtime.
 
-```bash
-/bin/bash -c "$(curl -fsSL https://github.com/f1shyondrugs/metis-ai/releases/latest/download/metis-install.sh)" -- \
-  --non-interactive --native --install-dir "/absolute/path/to/metis-ai"
-```
-
-This keeps `.env` and the data directory but replaces tracked local checkout
-changes with the selected upstream version. Native installs now save the Node
-and pnpm directories in `.env` for service starts and future updates.
+For an existing installation, use **Settings → Updates**. A new release is
+staged separately; Metis verifies startup before accepting it and restores
+the previous release if it fails. For installations predating package updates,
+see [the migration notes](docs/NATIVE-UPDATER.md).
 
 Uninstall with the same bootstrap:
 
@@ -152,8 +148,7 @@ default browser. macOS installs a Finder/Spotlight app under `~/Applications`;
 launchd runs the native services in the background. Create your account in the
 browser; installer password arguments remain optional for automation.
 
-Both desktop installers check the effective web/MCP ports before installing
-dependencies or building, and again after restoring an existing configuration.
+The installers check the effective web/MCP ports before staging the package.
 A conflict reports the port and owning process; use `-Port` / `-McpPort` on
 Windows or `--port` / `--mcp-port` on macOS to choose free ports. Existing
 configuration is preserved on upgrade, so change its `.env` ports when needed.
@@ -167,7 +162,7 @@ macOS use Bash options; Windows uses PowerShell named parameters.
 
 | Purpose | Linux | macOS | Windows | Default |
 | --- | --- | --- | --- | --- |
-| Application checkout | `--install-dir DIR` | `--install-dir DIR` | `-InstallDir DIR` | `~/metis-ai` |
+| Installation directory | `--install-dir DIR` | `--install-dir DIR` | `-InstallDir DIR` | `~/metis-ai` |
 | Runtime data directory | `--data-dir DIR` | `--data-dir DIR` | `-DataDir DIR` | `INSTALL_DIR/data` |
 | Agent workspace | `--agent-cwd DIR` | `--agent-cwd DIR` | `-AgentCwd DIR` | user home |
 | Web port | `--port PORT` | `--port PORT` | `-Port PORT` | `3100` |
@@ -180,19 +175,18 @@ macOS use Bash options; Windows uses PowerShell named parameters.
 | Allow root agents (Host-Admins only) | `--allow-root-agents` | `--allow-root-agents` | — | on |
 | Disable root agents (also on upgrade) | `--deny-root-agents` | `--deny-root-agents` | — | preserve current setting |
 | Dry run | `--dry-run` | `--dry-run` | `-DryRun` | off |
-| Skip runtime installation | — | — | `-SkipRuntimeInstall` | off |
+| Skip tool installation (source mode only) | — | — | `-SkipRuntimeInstall` | off |
 | Show help | `--help` or `-h` | `--help` or `-h` | `-Help` | — |
 
 For Linux and macOS, pass installer arguments after `--` to
 `/bin/bash -c "$(curl ...)"`. For PowerShell, download `install/windows.ps1`
-and invoke it with `-File`. `-SkipRuntimeInstall` only skips Windows' automatic Git/Node.js installation;
-it still verifies that the required tools are available.
+and invoke it with `-File`. `-SkipRuntimeInstall` affects only the explicit Windows source installer.
 
 The installer uses safe defaults for machine-specific values and does not create
 the first user; read the operator token from `DATA_DIR/setup-token` locally and
 enter it in the first-run UI. The app creates this private file before listening. Review downloaded scripts before
-executing them in security-sensitive environments. The repository source can be
-overridden with `METIS_AI_REPO_URL`.
+executing them in security-sensitive environments. Use `--commit` (Windows:
+`-Commit`) for a separate, developer-only source installation.
 
 The installers also ask whether the web application should be reachable on the
 local network. The secure default binds to `127.0.0.1`; choosing the network
