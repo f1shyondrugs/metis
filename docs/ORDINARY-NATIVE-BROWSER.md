@@ -1,0 +1,36 @@
+# Native private ordinary browser (Linux)
+
+This is a launch mode for the normal browser, not a second login browser. Select it **before starting the web process**. There is no conversion or promotion of an already open tab. Missing prerequisites or an unverifiable Chromium sandbox fail the launch, without a legacy retry.
+
+## Provisioning gate
+
+The native web process runs as root. The host must support non-root bubblewrap with user, PID, mount and network namespaces and nested Chromium user namespaces; Python 3, util-linux setpriv and the distribution browser libraries/fonts must be available. Do not change global namespace or AppArmor policies as a workaround. A failure is an operator blocker.
+
+On an isolated staging deployment, provision a **new, exclusive** system UID and primary group, both named `metis-ordinary-browser`, with no other group members, no login shell (use `/usr/sbin/nologin`) and no home or service secrets. Do not reuse the app account, a chat user's UID, nobody, or either credential service account. No sudoers entry, setuid wrapper, service socket permissions or supplemental groups are needed.
+
+Stage the following into a **fresh** root-owned, non-group/world-writable `/opt/metis-ordinary-browser`:
+
+- `launch.py`: install this revision of `services/ordinary-browser/launch.py` as root:root, mode 0755, **not setuid**.
+- `chromium/`: a root-owned unpacked **full Chromium** Linux distribution matching the pinned Playwright version. The executable must be `chromium/chrome`. Verify its provenance/revision before staging. Copy the complete bundle including resources and locales, not just the executable. Directories must be traversable and runtime files readable by the browser UID. No symlinks, writable-by-group/other entries or special files in this tree. Do not change access to a browser in root's home, a live installation or an existing owner profile.
+
+Set `METIS_ORDINARY_BROWSER_MODE=native-private` on the **staging web process only**. The default/unset or `legacy` retains existing owner-persistent browsing and cannot receive credentials through the normal tab. Invalid mode names fail. No dependency download, host provisioning or process restart is performed by the launcher.
+
+## What changes
+
+- Each owner/chat gets its own running Chromium and tmpfs profile. Ordinary tabs in that chat share that profile; closing the session or idle retirement discards it. Old owner profiles are **not migrated, mounted, erased or overwritten**. The owner browser-storage interface still manages the old shared profile; it does not inspect or clear a private chat. Use session close for the latter.
+- The driver controls Chromium through inherited pipes. Per launch there is an isolated PID/network/filesystem view and cleared groups, capabilities and environment. The internal sandbox report must affirm namespace and Seccomp-BPF sandboxing before the ordinary page is admitted. No debugger TCP listener or attach API.
+- Public HTTPS/WSS over port 443, with a pinned public IPv4 upstream. No plain HTTP, IPv6-only sites, custom ports, local-network sites, UDP/WebRTC direct connections or service workers. The browser has private loopback only; its relay can reach just that launch's filtering Unix socket. Links/redirects and normal multi-origin public HTTPS sites use the same path.
+- Selected uploads/drop actions mirror only the owner-checked files in a read-only exchange. Explicit workspace path uploads/downloads need a mapped **non-root** workspace user and run file access with that UID, no supplemental groups and no symlink traversal. Explicit downloads require a new destination file. Default native downloads are retained as regular owner-scoped file uploads and return an authenticated download URL and an ID. The most recent 64 downloads can be selected again with browser_upload_file(download_id) only in the same live owner/chat browser session. They are not automatically published to a chat or a public share. Legacy downloads keep the original workspace default. No browser mount of workspace, account data, vault, broker sockets or full host temp directory.
+- Global admission and the owner tab limit still apply. Normal retirement removes transfer scratch; namespace teardown discards the profile even on process death. A web-process hard kill can leave root-controlled `/tmp/metis-ordinary-*` transfer scratch (possibly sensitive). Inspect only on a drained deployment and remove confirmed stale entries, never by wildcard on a running host.
+
+## Acceptance gate (not performed by unit tests)
+
+1. Use a disposable staging web process, test owners A/B and a synthetic **public HTTPS** fixture. In A/chat1 open a login form normally. Record the ordinary tab ID and a page-local nonce. Request protected input with fake credentials only. Verify the same tab, same nonce, non-secret pre-login state, successful submit and subsequent ordinary navigation. Never use a real account.
+2. Open A/chat2 and B/chat1 concurrently. A/chat1 cookies/storage must not appear in either. Set an unrelated marker in the old owner profile; storage listing/clear for it must not read or change private chats. Close A/chat1 during normal operation, reopen and verify its marker is absent, sibling chats remain usable, and the old profile has not been replaced.
+3. Inspect real process UID/groups, namespace IDs, renderer sandbox report, listeners and mounts. Check the DNS policy with public/private/mixed answers; verify redirects, WebSockets and direct subresources cannot reach host loopback, LAN or metadata. Confirm ordinary public HTTPS and a cross-origin redirect still work.
+4. Upload/drop a small selected file and download a synthetic artifact; compare hashes. Check explicit mapped workspace transfer and rejection of symlinks/existing output. Check global tab/context pressure, active downloads, idle close, startup failure and abrupt Chromium exit. Confirm capacity is recovered, transfer scratch removed on ordinary close and no child remains.
+5. On staging only, make the newly provisioned runtime unavailable before a new launch: ordinary private-mode open must fail, never start the owner-shared root Chromium as fallback. Rollback at the next operator-managed launch by selecting legacy; this does not restore discarded private sessions.
+
+The ordinary field adapter now uses one authenticated broker contract. The private key stays in the server-side page adapter, the service confirms a fill before storing newly supplied values, and an active durable question may renew only its original page/field handles. The separate browser action protocol is not available on the service socket. The real-page staging acceptance is `tests/ordinary-native-login.acceptance.ts` (synthetic website, isolated in-memory credential store, authenticated download digest and selected upload). Run it only on a properly provisioned staging host. A passing fixture is not a real Zoho account test.
+
+Repository checks: `python3 -B tests/ordinary-native-launch.test.py -v` (native root/bwrap fixture, no real Chromium or account changes) and `node_modules/.bin/tsx --test tests/ordinary-native-{egress,lifecycle}.test.ts`. These checks do **not** substitute for operator Chromium, broker and capacity acceptance.

@@ -20,7 +20,7 @@ export function browserAccessCatalog() {
   },
   {
     name:"browser_request_login",
-    description:"Secure website login for password, username and email. Opens the normal protected chat form, or fills only this owner's encrypted credentials for the exact HTTPS origin. fields defaults to ['password']; use ['email'] or ['username'] for an earlier login step without a password field. Never request credentials through ordinary chat/ask_user or put their values in tool arguments. Optional selectors identify the fields, never the secret values. The user controls permanent versus chat storage. Returns status only. protected_browser_ready means the isolated private page needs a preceding step: inspect browser_form_state there, complete school/tenant selection or other public login steps, then retry browser_request_login for the visible fields. Hidden credential inputs are not ready for input. A protected-browser readiness result is not a login or a credential fill. After credential fill, submit the website form, verify the actual authentication outcome and continue the original task; stop on rejection instead of guessing credentials.",
+    description:"Secure website login for password, username and email. Opens the normal protected chat form, or fills only this owner's encrypted credentials for the exact HTTPS origin. fields defaults to ['password']; use ['email'] or ['username'] for an earlier login step without a password field. Never request credentials through ordinary chat/ask_user or put their values in tool arguments. Optional selectors identify the fields, never the secret values. The user controls permanent versus chat storage. Returns status only. If the service returns protected_browser_ready, use individual DOM actions in that protected session and retry the visible fields; legacy protected sessions do not support batch or download. Otherwise complete public school/tenant selection on the same tab before requesting visible fields. An isolation or stale-binding error is not a credential fill; never switch to a different browser. After credential fill, submit the website form, verify the actual authentication outcome and continue the original task; stop on rejection instead of guessing credentials.",
     inputSchema:{type:"object",properties:{tab_id:{type:"string"},selector:{type:"string",description:"Visible password input selector"},username_selector:{type:"string"},email_selector:{type:"string"},fields:{type:"array",items:{type:"string",enum:["password","username","email"]},minItems:1,maxItems:3},credential_id:{type:"string",format:"uuid",description:"Optional stable website entry ID from credential_vault_list; exact origin only"},replace:{type:"boolean",description:"Request fresh credentials rather than automatic reuse"}},additionalProperties:false},
   },
   {
@@ -149,8 +149,9 @@ export function browserAccessCatalog() {
     description: "Upload a local file into a file input on the current browser page.",
     inputSchema: {
       type: "object",
-      properties: { selector: { type: "string" }, file_path: { type: "string" }, tab_id: { type: "string" }, frame: { type: "string", description: "Optional frame index or frame URL returned by browser_form_state." } },
-      required: ["selector", "file_path"],
+      properties: { selector: { type: "string" }, file_path: { type: "string" }, download_id: { type: "string", description: "A file returned by browser_download in this same ordinary browser session, instead of file_path." }, tab_id: { type: "string" }, frame: { type: "string", description: "Optional frame index or frame URL returned by browser_form_state." } },
+      required: ["selector"],
+      oneOf: [{required:["file_path"]},{required:["download_id"]}],
       additionalProperties: false,
     },
   }

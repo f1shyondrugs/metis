@@ -2563,7 +2563,8 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           deltaY: args.delta_y,
           width: args.width,
           height: args.height,
-          downloadPath: currentWorkspace() || ROOT,
+          ...(action === "download" ? {downloadWorkspaceHint: currentWorkspace() || ROOT} : {}),
+          ...(action === "upload_file" && args.download_id ? {downloadId:args.download_id} : {}),
         };
         const response = await fetch(INTERNAL_BROWSER_URL, {
           method: "POST",

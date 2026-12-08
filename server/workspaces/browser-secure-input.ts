@@ -49,7 +49,7 @@ export class SecureBrowserInputs {
   private requests = new Map<string, Pending>();
   constructor(private ttl = 5 * 60_000) {}
 
-  async prepare(owner: string, chat: string, page: Page, selector?: string, options:{fields?:CredentialField[];usernameSelector?:string;emailSelector?:string}={}): Promise<SecureBrowserInput> {
+  async prepare(owner: string, chat: string, page: Page, selector?: string, options:{fields?:CredentialField[];usernameSelector?:string;emailSelector?:string;exactFields?:boolean}={}): Promise<SecureBrowserInput> {
     for (const [id, item] of this.requests) if (Date.parse(item.expiresAt) <= Date.now() || item.page.isClosed() || (item.owner===owner && item.chat===chat)) {
       for(const target of item.targets)void target.field.dispose().catch(() => {}); this.requests.delete(id);
     }
@@ -62,7 +62,7 @@ export class SecureBrowserInputs {
     }
     const username = 'input:not([type="email"])[autocomplete="username"],input:not([type="email"])[name^="username" i],input:not([type="email"])[id^="username" i],input:not([type="email"])[name="login" i],input:not([type="email"])[name="user" i],input:not([type="email"])[id="loginname" i]';
     const selectors = {password:selector || 'input[type="password"]', username:options.usernameSelector || username, email:options.emailSelector || 'input[type="email"],input[name="email" i]'};
-    const kinds = [...new Set([...requested, ...(requested.includes("password") ? ["username","email"] as const : [])])];
+    const kinds = [...new Set([...requested, ...(!options.exactFields && requested.includes("password") ? ["username","email"] as const : [])])];
     // One bounded wait for the whole form. A chooser can contain matching hidden
     // inputs indefinitely; it must become an actionable pre-login state.
     const deadline = Date.now() + 8000;
@@ -143,6 +143,12 @@ export class SecureBrowserInputs {
     return input;
   }
 
+  async validFields(owner:string,chat:string,id:string,page:Page) {
+    const input=this.get(owner,chat,id);
+    return input.page===page && !page.isClosed() && page.url()===input.url &&
+      (await Promise.all(input.targets.map(t=>this.safeTarget(t.field,input.origin,t.kind)))).every(Boolean);
+  }
+
   renew(owner: string, chat: string, requestId: string, page: Page) {
     const held = this.requests.get(requestId);
     if (!held || (held.owner === owner && held.chat === chat && Date.parse(held.expiresAt) <= Date.now())) return false;
@@ -153,6 +159,13 @@ export class SecureBrowserInputs {
   }
 
   status(owner: string, chat: string, requestId: string) { return this.get(owner, chat, requestId).filled; }
+
+  cancel(owner:string,chat:string,requestId:string) {
+    const input=this.requests.get(requestId);
+    if(!input||input.owner!==owner||input.chat!==chat)return;
+    this.requests.delete(requestId);
+    for(const target of input.targets)void target.field.dispose().catch(()=>{});
+  }
 
   async fill(owner: string, chat: string, requestId: string, password: string) {
     return this.fillValues(owner,chat,requestId,{password});

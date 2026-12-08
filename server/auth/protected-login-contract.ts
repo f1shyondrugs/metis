@@ -1,6 +1,7 @@
 import {z} from "zod";
 
 export const protectedInputSchema = z.object({
+  browserMode: z.literal("native-private").optional(),
   requestId: z.string(),
   origin: z.string(),
   expiresAt: z.string().nullable(), // null: lifetime of the authenticated pending question

@@ -1,3 +1,5 @@
+import {canonicalTarget,newOrdinaryPeer,ordinaryKey,type OrdinaryTarget} from "./ordinary-channel";
+import {seal,unseal} from "./credential-envelope.mjs";
 import { DatabaseSync } from "node:sqlite";
 import {parseProtectedLoginReply,requireProtectedInput,type ProtectedLoginReply} from "../../server/auth/protected-login-contract";
 import { randomUUID } from "node:crypto";
@@ -76,6 +78,49 @@ export async function clickProtectedControl(
 }
 
 export class SavedBrowserLogins {
+  private ordinary=new Map<string,{owner:string;chat:string;binding:string;key:Buffer;expires:number;receipt?:string;pending?:string;persist?:boolean}>();
+  private dropOrdinary(id:string){this.ordinary.get(id)?.key.fill(0);this.ordinary.delete(id)}
+  ordinaryAction(body:Record<string,unknown>){
+    const deny=():never=>{throw Error("Ordinary login unavailable")};
+    const t=body.target as {owner:string;chat:string;origin:string;targetId:string;fields:string[];credentialId?:string};
+    if(!t||![t.owner,t.chat,t.targetId].every(v=>typeof v==="string"&&/^[\w-]{1,200}$/.test(v))||
+      this.site(t.origin).origin!==t.origin||!Array.isArray(t.fields)||!t.fields.length||
+      !t.fields.every(f=>["username","email","password"].includes(f))||new Set(t.fields).size!==t.fields.length||
+      (t.credentialId!==undefined&&(typeof t.credentialId!=="string"||!t.credentialId)))return deny();
+    const {owner,chat,origin,fields,credentialId}=t;
+    if(credentialId)this.namedVault.requireBound(owner,credentialId,"browser",origin);
+    const binding=canonicalTarget(t as OrdinaryTarget);
+    for(const [id,r] of this.ordinary)if(r.expires<=Date.now())this.dropOrdinary(id);
+    if(body.op==="prepare"){
+      if(body.key!==undefined||this.ordinary.size>=256)return deny();
+      for(const [id,r] of this.ordinary)if(r.owner===owner&&r.chat===chat)this.dropOrdinary(id);
+      const id=randomUUID(),peer=newOrdinaryPeer(),key=ordinaryKey(peer.privateKey,body.recipient,binding,id);
+      const saved=credentialId?this.credentials.namedBrowserValues(owner,origin):this.credentials.get(owner,chat,"browser",origin);
+      this.ordinary.set(id,{owner,chat,binding,key,expires:Date.now()+60000});
+      return {id,status:"prepared",sender:peer.publicKey,available:!!saved && fields.every(f=>typeof saved[f]==="string" && !!saved[f])};
+    }
+    const id=body.id;if(typeof id!=="string")return deny();
+    const r=this.ordinary.get(id);if(!r||r.binding!==binding||body.key!==undefined||body.recipient!==undefined)return deny();
+    if(body.op==="renew"&&!r.receipt){r.expires=Date.now()+60000;return {status:"waiting"}}
+    if(body.op==="cancel"){this.dropOrdinary(id);return {status:"cancelled"}}
+    if(body.op==="issue"&&!r.receipt){
+      const supplied=body.values!==undefined;
+      if(credentialId&&supplied||body.persist!==undefined&&typeof body.persist!=="boolean")return deny();
+      const raw=supplied?body.values:credentialId?this.credentials.namedBrowserValues(owner,origin):this.credentials.get(owner,chat,"browser",origin);
+      if(!raw||typeof raw!=="object"||Array.isArray(raw)||supplied&&Object.keys(raw).length!==fields.length)return deny();
+      const values:Record<string,string>={};
+      for(const f of fields){const v=(raw as Record<string,unknown>)[f];if(typeof v!=="string"||!v||v.length>4096)return deny();values[f]=v}
+      r.expires=Math.min(r.expires,Date.now()+15000);r.receipt=randomUUID();
+      if(supplied){r.pending=seal(this.key,owner,id,values);r.persist=body.persist===true}
+      return {envelope:seal(r.key,owner,id,{values,expires:r.expires,receipt:r.receipt})};
+    }
+    if(body.op==="ack"&&r.receipt&&body.receipt===r.receipt){
+      this.dropOrdinary(id);
+      if(r.pending)this.credentials.saveValues(owner,chat,"browser",origin,unseal(this.key,owner,id,r.pending) as Record<string,unknown>,r.persist===true);
+      return {status:"filled"};
+    }
+    return deny();
+  }
   private db: DatabaseSync;
   private credentials:ScopedCredentials;
   private namedVault:NamedVaultEntries;
@@ -100,6 +145,7 @@ export class SavedBrowserLogins {
   }
 
   private async cleanupIdleSessions() {
+    for(const [id,r] of this.ordinary)if(r.expires<=Date.now())this.dropOrdinary(id);
     // Unattended console intents have no PTY and contain routing metadata only.
     for(const [id,r] of this.consoleRequests) if(Date.now()-r.touched>=15*60_000)this.consoleRequests.delete(id);
     await Promise.allSettled([...this.sessions].map(async ([id, session]) => {
@@ -245,6 +291,7 @@ export class SavedBrowserLogins {
     return {target,label};
   }
   private async perform({owner,chat,operation,input={}}: Payload, management: boolean): Promise<ProtectedLoginReply> {
+    if(["forget_chat","delete","create","update","named_vault_mutate","close"].includes(operation))for(const [id,r] of this.ordinary)if(r.owner===owner)this.dropOrdinary(id);
     if(operation==="named_vault_list"&&management){
       this.namedVault.syncBound(owner,this.credentials.list(owner) as SavedLogin[]);
       return {entries:this.namedVault.list(owner)};
@@ -513,5 +560,5 @@ export class SavedBrowserLogins {
     }
     return result;
   }
-  async close() { clearInterval(this.expiry); for(const s of this.sessions.values())await s.browser.close();this.sessions.clear();this.credentials.clear();this.proxy?.close();this.db.close(); }
+  async close() { for(const id of this.ordinary.keys())this.dropOrdinary(id); clearInterval(this.expiry); for(const s of this.sessions.values())await s.browser.close();this.sessions.clear();this.credentials.clear();this.proxy?.close();this.db.close(); }
 }

@@ -24,6 +24,11 @@ export class ScopedCredentials {
     }
     return result;
   }
+  namedBrowserValues(owner:string,origin:string){
+    const value=this.permanent(owner,"browser",origin);
+    if(value&&typeof value.passwordIdentityBinding==="string"&&value.passwordIdentityBinding!==this.identityBinding(value))delete value.password;
+    return value;
+  }
   private permanent(owner:string,kind:CredentialKind,target:string):Record<string,unknown>|null{
     const row=kind==="browser"
       ?this.db.prepare("SELECT envelope FROM website_logins WHERE owner=? AND origin=?").get(owner,target)

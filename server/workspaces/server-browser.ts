@@ -5,12 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium, type BrowserContext, type Frame, type Locator, type Page } from "playwright";
 import { config } from "@/server/runtime/config";
-import { getUserAgentCwd } from "@/server/runtime/mcp";
+import { getUserExecutionIdentity, getUserAgentCwd } from "@/server/runtime/mcp";
 import { isPrivateAddress } from "@/server/auth/url-security";
 import { isPlaywrightBrowserMissing } from "@/server/workspaces/playwright-install";
-import { trackBrowserFileChooser, uploadBrowserFiles } from "@/server/workspaces/browser-file-upload";
+import { browserUploadFiles, trackBrowserFileChooser, uploadBrowserFiles } from "@/server/workspaces/browser-file-upload";
 import { closeBrowserResources, tryCloseBrowserResource } from "@/server/workspaces/browser-resource-cleanup";
 import { BrowserCapacityError, browserBudget, browserLimit, isBrowserCapacityError, type BrowserReservation } from "@/server/workspaces/browser-capacity";
+import { confirmOrdinarySandbox, nativeOrdinaryLaunch, ordinaryNativeEnabled } from "./ordinary-native-launch";
+import { retainBrowserDownload } from "./browser-download-artifact";
 import { BrowserProcessOwner } from "@/server/workspaces/browser-process-owner";
 
 const MAX_SNAPSHOT_LENGTH = 120_000;
@@ -36,6 +38,7 @@ type BrowserContextState = {
   activeTabId: string;
   lastUsed: number;
   downloads: Set<Promise<unknown>>;
+  retainedDownloadIds?: Set<string>;
 };
 
 type BrowserAction = {
@@ -49,6 +52,8 @@ type BrowserAction = {
   value?: string;
   targetSelector?: string;
   filePath?: string;
+  downloadId?: string;
+  downloadWorkspaceHint?: string;
   uploadIds?: string[];
   x?: number;
   y?: number;
@@ -223,6 +228,8 @@ const pageMeta = new WeakMap<Page, { ownerId: string; chatId: string; tabId: str
 
 function createBrowserRegistry() {
   return {
+    contextsByOwner: new Map<string, Set<BrowserContext>>(),
+    credentialCapableContexts: new WeakSet<BrowserContext>(),
     persistentContexts: new Map<string, Promise<BrowserContext>>(),
     sessions: new Map<string, BrowserContextState>(),
     // Only the last explicitly opened HTTPS entry site can join a private SSO flow.
@@ -235,7 +242,8 @@ function createBrowserRegistry() {
     ownerLastUsed: new WeakMap<BrowserContext, number>(),
     actionLocks: new Map<string, Promise<void>>(),
     managedContexts: new WeakMap<BrowserContext, {
-      process: BrowserProcessOwner; reservation: BrowserReservation;
+      transfers?: Awaited<ReturnType<typeof nativeOrdinaryLaunch>>["transfers"];
+      ownerId: string; key: string; dispose?: () => Promise<void>; process: BrowserProcessOwner; reservation: BrowserReservation;
       pendingTabs: number; pagesUnderConstruction: Set<Page>; managedPages: WeakSet<Page>;
       tabReservations: Set<BrowserReservation>;
     }>(),
@@ -393,29 +401,45 @@ async function reserveResource(kind: "context" | "tab") {
   }
 }
 
-async function getPersistentContext(ownerId: string): Promise<BrowserContext> {
+function ordinaryContextKey(ownerId: string, chatId: string) {
+  return ordinaryNativeEnabled() ? "\0ordinary:" + JSON.stringify([ownerId, chatId]) : ownerId;
+}
+
+async function getPersistentContext(ownerId: string, chatId?: string): Promise<BrowserContext> {
+  const key = chatId === undefined ? ownerId : ordinaryContextKey(ownerId, chatId);
+  const isolated = key !== ownerId;
   if (clearingProfiles.has(ownerId)) throw new BrowserCapacityError();
-  const closing = closingContexts.get(ownerId);
+  const closing = closingContexts.get(key);
   if (closing) await closing;
   if (clearingProfiles.has(ownerId)) throw new BrowserCapacityError();
-  const existing = persistentContexts.get(ownerId);
+  const existing = persistentContexts.get(key);
   if (existing) return existing;
   const profile = profilePath(ownerId);
-  const processOwner = new BrowserProcessOwner(profile);
+  const processOwner = new BrowserProcessOwner(isolated ? undefined : profile);
   const pending: Promise<BrowserContext> = (async () => {
     const reservation = await reserveResource("context");
     let context: BrowserContext | undefined;
+    let transfers: Awaited<ReturnType<typeof nativeOrdinaryLaunch>>["transfers"] | undefined;
+    let dispose: (() => Promise<void>) | undefined;
     try {
-      fs.mkdirSync(browserProfilesDir, { recursive: true, mode: 0o700 });
       processOwner.observeStartup();
-      context = await chromium.launchPersistentContext(profile, {
-        headless: true, viewport: DEFAULT_VIEWPORT, timeout: 30_000, args: [processOwner.arg],
-      });
+      if (isolated) {
+        const launch = await nativeOrdinaryLaunch(processOwner.arg, DEFAULT_VIEWPORT, path.join(config.dataDir, "file-uploads"));
+        transfers = launch.transfers;
+        context = launch.context;
+        dispose = launch.dispose;
+      } else {
+        fs.mkdirSync(browserProfilesDir, { recursive: true, mode: 0o700 });
+        context = await chromium.launchPersistentContext(profile, {
+          headless: true, viewport: DEFAULT_VIEWPORT, timeout: 30_000, args: [processOwner.arg],
+        });
+      }
       await processOwner.finishStartup();
+      if (isolated) await confirmOrdinarySandbox(context);
       if (!await closeBrowserResources(context.pages())) throw new Error("Restored browser tabs could not be closed.");
-      fs.chmodSync(profile, 0o700);
+      if (!isolated) fs.chmodSync(profile, 0o700);
       const managed = {
-        process: processOwner, reservation, pendingTabs: 0,
+        ownerId, key, dispose, transfers, process: processOwner, reservation, pendingTabs: 0,
         pagesUnderConstruction: new Set<Page>(), managedPages: new WeakSet<Page>(), tabReservations: new Set<BrowserReservation>(),
       };
       managedContexts.set(context, managed);
@@ -426,14 +450,19 @@ async function getPersistentContext(ownerId: string): Promise<BrowserContext> {
       // Do not let them survive untracked or bypass global admission.
       context.on("page", page => {
         managed.pagesUnderConstruction.add(page);
-        void disposeUnmanagedPages(ownerId, startedContext);
+        void disposeUnmanagedPages(key, startedContext);
       });
-      context.on("close", () => { void retireBrowserContext(ownerId, startedContext, pending).catch(logBrowserCleanupError); });
+      context.on("close", () => { void retireBrowserContext(key, startedContext, pending).catch(logBrowserCleanupError); });
+      const owners = registry.contextsByOwner.get(ownerId) ?? new Set<BrowserContext>();
+      owners.add(context);
+      registry.contextsByOwner.set(ownerId, owners);
+      if (isolated) credentialCapableContexts.add(context);
       reservation.started();
       return context;
     } catch (error) {
       const confirmed = !context || await tryCloseBrowserResource(context);
       try {
+        await dispose?.();
         await processOwner.reap(!confirmed);
         reservation.release();
       } catch (cleanupError) {
@@ -441,7 +470,7 @@ async function getPersistentContext(ownerId: string): Promise<BrowserContext> {
         reservation.started();
         const blocked = Promise.reject<void>(cleanupError);
         void blocked.catch(logBrowserCleanupError);
-        closingContexts.set(ownerId, blocked);
+        closingContexts.set(key, blocked);
       }
       if (isPlaywrightBrowserMissing(error)) {
         throw new Error("Playwright Chromium is not installed. Click Install browser or run: pnpm exec playwright install chromium");
@@ -449,10 +478,10 @@ async function getPersistentContext(ownerId: string): Promise<BrowserContext> {
       throw error;
     }
   })();
-  persistentContexts.set(ownerId, pending);
+  persistentContexts.set(key, pending);
   try { return await pending; }
   catch (error) {
-    if (persistentContexts.get(ownerId) === pending) persistentContexts.delete(ownerId);
+    if (persistentContexts.get(key) === pending) persistentContexts.delete(key);
     throw error;
   }
 }
@@ -475,7 +504,11 @@ async function disposeUnmanagedPages(ownerId: string, context: BrowserContext) {
 async function createManagedPage(ownerId: string, context: BrowserContext, booked?: BrowserReservation) {
   const managed = managedContexts.get(context)!;
   const reservation = booked ?? await reserveResource("tab");
-  if (closingContexts.has(ownerId) || context.pages().length + managed.pendingTabs >= MAX_OWNER_PAGES) {
+  let ownerPages = 0;
+  for (const active of registry.contextsByOwner.get(ownerId) ?? []) {
+    ownerPages += active.pages().length + (managedContexts.get(active)?.pendingTabs ?? 0);
+  }
+  if (closingContexts.has(managed.key) || ownerPages >= MAX_OWNER_PAGES) {
     reservation.release();
     throw new BrowserCapacityError();
   }
@@ -494,7 +527,7 @@ async function createManagedPage(ownerId: string, context: BrowserContext, booke
     throw error;
   } finally {
     managed.pendingTabs--;
-    void disposeUnmanagedPages(ownerId, context);
+    void disposeUnmanagedPages(managed.key, context);
   }
 }
 
@@ -535,7 +568,7 @@ async function createSession(ownerId: string, chatId: string) {
   // a refused navigation must not leave a running, empty context behind.
   const booked = await reserveResource("tab");
   try {
-    const context = await getPersistentContext(ownerId);
+    const context = await getPersistentContext(ownerId, chatId);
     const page = await createManagedPage(ownerId, context, booked);
     const state: BrowserContextState = {
       ownerId, chatId, context, tabs: new Map([["browser-1", page]]),
@@ -577,11 +610,12 @@ async function ensureSession(ownerId: string, chatId: string) {
     }, async error => {
       if (sessionCreations.get(key) === pending) sessionCreations.delete(key);
       // Creation can fail after Chromium started (for example during newPage).
-      const record = persistentContexts.get(ownerId);
-      if (record && !closingContexts.has(ownerId) && !ownerHasBrowserSessions(ownerId)) {
+      const resourceKey = ordinaryContextKey(ownerId, chatId);
+      const record = persistentContexts.get(resourceKey);
+      if (record && !closingContexts.has(resourceKey) && !ownerHasBrowserSessions(resourceKey)) {
         const context = await record.catch(() => undefined);
-        if (context && !ownerHasBrowserSessions(ownerId)) {
-          await retireBrowserContext(ownerId, context, record).catch(logBrowserCleanupError);
+        if (context && !ownerHasBrowserSessions(resourceKey)) {
+          await retireBrowserContext(resourceKey, context, record).catch(logBrowserCleanupError);
         }
       }
       throw error;
@@ -863,6 +897,23 @@ export async function getBrowserAgentContext(ownerId: string, chatId: string) {
 }
 
 // Trusted server-to-broker routing only. Agent-visible pageInfo stays redacted.
+// Only the trusted browser launcher may admit contexts here after establishing
+// per-chat ephemeral storage, sandbox and private-network denial. The existing
+// owner-persistent launcher does not satisfy those invariants.
+const credentialCapableContexts = registry.credentialCapableContexts;
+import {ordinaryLogin} from "./ordinary-login-adapter";
+import type {CredentialField} from "./browser-secure-input";
+export function prepareOrdinaryBrowserLogin(owner:string,chat:string,action:{tabId?:string;fields?:CredentialField[];selector?:string;usernameSelector?:string;emailSelector?:string;credentialId?:string;replace?:boolean}){
+ return runChatAction(sessionKey(owner,chat),async()=>{
+  const state=lookupSession(owner,chat),tabId=action.tabId??state?.activeTabId,page=tabId&&state?.tabs.get(tabId);
+  if(!state||!tabId||!page||page.isClosed())throw new ProtectedLoginError("login_target_unavailable");
+  if(!credentialCapableContexts.has(page.context()))throw new ProtectedLoginError("isolation_required");
+  return ordinaryLogin.prepare(owner,chat,tabId,page,()=>{
+    if(lookupSession(owner,chat)!==state || state.tabs.get(tabId)!==page || page.isClosed())return false;
+    state.lastUsed=Date.now();ownerLastUsed.set(state.context,state.lastUsed);return true;
+  },action,fn=>runChatAction(sessionKey(owner,chat),fn));
+ });
+}
 export function getBrowserLoginContext(ownerId:string,chatId:string,requestedTabId?:string) {
   const url=getBrowserLoginTarget(ownerId,chatId,requestedTabId);
   const state=sessions.get(sessionKey(ownerId,chatId))!;
@@ -946,7 +997,7 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
     state.tabs.set(tabId, page);
     state.activeTabId = tabId;
   } else {
-    if (["upload_files", "drop_files"].includes(action.action) && action.tabId && !state.tabs.has(action.tabId)) {
+    if (["upload_files", "drop_files", "upload_file", "download"].includes(action.action) && action.tabId && !state.tabs.has(action.tabId)) {
       throw new Error("The browser tab for this upload was closed.");
     }
     tabId = tabIdFor(state, action.tabId);
@@ -1010,7 +1061,7 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
     const entry=new URL(target);
     if(entry.protocol==="https:"&&!entry.username&&!entry.password&&!entry.port)loginEntryOrigins.set(page,entry.origin);
     else loginEntryOrigins.delete(page);
-    recordOrigin(ownerId, page.url());
+    if (!credentialCapableContexts.has(page.context())) recordOrigin(ownerId, page.url());
   } else if (action.action === "back") {
     await page.goBack({ waitUntil: "domcontentloaded", timeout: 15_000 }).catch(() => null);
   } else if (action.action === "forward") {
@@ -1090,19 +1141,32 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
     }
   } else if (action.action === "upload_files" || action.action === "drop_files") {
     if (action.url && action.url !== page.url()) throw new Error("The browser page changed while uploading. Choose the files again on the intended page.");
+    const transfer = managedContexts.get(state.context)?.transfers;
+    if (transfer) for (const file of browserUploadFiles(ownerId, action.uploadIds)) await transfer.stage(file.path, true);
     await uploadBrowserFiles(page, ownerId, action.uploadIds,
       action.action === "drop_files" ? { x: action.x!, y: action.y! } : undefined);
   } else if (action.action === "upload_file") {
-    if (!action.selector || !action.filePath) throw new Error("A selector and file path are required for upload_file");
-    const local = path.resolve(String(action.filePath));
-    const workspace = path.resolve(getUserAgentCwd(ownerId));
-    const relative = path.relative(workspace, local);
-    if (relative.startsWith("..") || path.isAbsolute(relative)) {
-      throw new Error("Browser uploads must use a file inside the agent workspace.");
+    if (!action.selector || Boolean(action.downloadId) === Boolean(action.filePath)) throw Error("Choose one file path or retained download ID.");
+    const transfer = managedContexts.get(state.context)?.transfers;
+    let selected: string;
+    if (action.downloadId) {
+      if (!transfer || !state.retainedDownloadIds?.has(action.downloadId)) throw Error("Download unavailable in this browser session.");
+      // Being a valid owner upload is not enough: the live owner/chat browser must
+      // itself have received the download. Never translate a caller-supplied path.
+      const [file] = browserUploadFiles(ownerId,[action.downloadId]);
+      selected = await transfer.stage(file.path,true);
+    } else {
+      const local = path.resolve(String(action.filePath));
+      const identity = transfer ? getUserExecutionIdentity(ownerId) : undefined;
+      if (transfer && !identity?.uid) throw Error("Select an uploaded file or use a mapped non-root workspace.");
+      const workspace = path.resolve(identity?.workspaceRoot ?? getUserAgentCwd(ownerId));
+      const relative = path.relative(workspace,local);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) throw Error("Browser uploads must use a file inside the agent workspace.");
+      if (!transfer && !fs.existsSync(local)) throw Error("Upload not found.");
+      selected = transfer ? await transfer.stage(local,false,identity) : local;
     }
-    if (!fs.existsSync(local)) throw new Error(`File not found: ${local}`);
-    const { locator } = await findSelectorLocator(page, action.selector, action.frame);
-    await locator.setInputFiles(local, { timeout: 15_000 });
+    const { locator } = await findSelectorLocator(page,action.selector,action.frame);
+    await locator.setInputFiles(selected,{timeout:15_000});
   } else if (action.action === "download") {
     if (!action.selector) throw new Error("A selector is required for download");
     const { locator } = await findSelectorLocator(page, action.selector, action.frame);
@@ -1110,11 +1174,29 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
       page.waitForEvent("download", { timeout: 15_000 }),
       locator.click({ timeout: 15_000 }),
     ]);
-    const directory = action.downloadPath || process.cwd();
-    const filename = await download.suggestedFilename();
-    const destination = path.join(directory, filename);
-    await download.saveAs(destination);
-    const downloadResult = { ...(await resultFor(state, tabId, audience)), downloadPath: destination, downloadFilename: filename };
+    const filename = download.suggestedFilename();
+    if (!filename || filename !== path.basename(filename) || filename === "." || filename === "..") throw Error("Invalid browser download.");
+    const transfer = managedContexts.get(state.context)?.transfers;
+    let saved: {downloadPath:string;downloadFilename:string;downloadId?:string;downloadUrl?:string;downloadBytes?:number};
+    if (transfer && !action.downloadPath) {
+      const file = await download.path();
+      if (!file) throw Error("Browser download did not complete.");
+      const fd = transfer.openDownload(file);
+      try { saved = await retainBrowserDownload(ownerId,fd,filename); } finally { fs.closeSync(fd); }
+      const ids = state.retainedDownloadIds ??= new Set();
+      ids.add(saved.downloadId!);
+      if (ids.size > 64) ids.delete(ids.values().next().value!);
+    } else {
+      const directory = action.downloadPath || action.downloadWorkspaceHint || getUserAgentCwd(ownerId);
+      const destination = path.join(directory,filename);
+      if (transfer) {
+        const file = await download.path();
+        if (!file) throw Error("Browser download did not complete.");
+        await transfer.save(file,destination,getUserExecutionIdentity(ownerId));
+      } else await download.saveAs(destination);
+      saved = {downloadPath:destination, downloadFilename:filename};
+    }
+    const downloadResult = { ...(await resultFor(state, tabId, audience)), ...saved };
     emitBrowserEvent({ type: "action", source: actionSource(action), ownerId, chatId, tabId, url: downloadResult.url, title: downloadResult.title, action: action.action, ts: Date.now() });
     return downloadResult;
   }
@@ -1136,7 +1218,7 @@ async function performBrowserActionUnlocked(ownerId: string, chatId: string, act
     return fastResult;
   }
 
-  recordOrigin(ownerId, page.url());
+  if (!credentialCapableContexts.has(page.context())) recordOrigin(ownerId, page.url());
   const result = await resultFor(state, tabId, audience);
   if (action.action === "form_state") {
     result.form = await collectFormState(page, audience);
@@ -1213,6 +1295,11 @@ function isContextAlive(state: BrowserContextState) {
 }
 
 function ownerHasBrowserSessions(ownerId: string) {
+  if (ownerId.startsWith("\0ordinary:")) {
+    const [owner, chat] = JSON.parse(ownerId.slice("\0ordinary:".length)) as [string,string];
+    const key = sessionKey(owner,chat);
+    return sessions.has(key) || sessionCreations.has(key) || closingSessions.has(key);
+  }
   return Boolean(storageOperations.get(ownerId))
     || [...sessions.values()].some(state => state.ownerId === ownerId)
     || [...closingSessions.values()].some(state => state.ownerId === ownerId)
@@ -1233,7 +1320,12 @@ function retireBrowserContext(ownerId: string, context: BrowserContext, record: 
   const managed = managedContexts.get(context)!;
   const closing = Promise.resolve().then(async () => {
     const closed = await tryCloseBrowserResource(context);
+    credentialCapableContexts.delete(context);
+    await managed.dispose?.();
     await managed.process.reap(!closed);
+    const owners = registry.contextsByOwner.get(managed.ownerId);
+    owners?.delete(context);
+    if (!owners?.size) registry.contextsByOwner.delete(managed.ownerId);
     for (const reservation of managed.tabReservations) reservation.release();
     managed.tabReservations.clear();
     managed.reservation.release();
@@ -1254,7 +1346,9 @@ function closeSessionUnlocked(state: BrowserContextState): Promise<void> {
   if (existing) return existing.done;
   if (state.downloads.size) return Promise.reject(new Error("A browser download is still in progress. Try again when it finishes."));
   const done = Promise.resolve().then(async () => {
-    const record = persistentContexts.get(state.ownerId);
+    const resourceKey = managedContexts.get(state.context)!.key;
+    const record = persistentContexts.get(resourceKey);
+    if (resourceKey !== state.ownerId && record) return retireBrowserContext(resourceKey, state.context, record);
     const sameOwnerStillUsingBrowser = () => [...sessions.values()].some(session => session.ownerId === state.ownerId)
       || [...sessionCreations.keys()].some(id => id.startsWith(`${state.ownerId}:`))
       || Boolean(storageOperations.get(state.ownerId))

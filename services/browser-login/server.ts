@@ -1,3 +1,5 @@
+import {serviceProtocol} from "./service-protocol";
+import {loginDeploymentMode} from "./deployment-mode";
 import fs from "node:fs";
 import {requireProtectedLoginIsolation} from "../../server/devices/native-isolation-policy";
 import http from "node:http";
@@ -7,6 +9,7 @@ import { protectedLoginFailure } from "../../server/auth/protected-login-errors"
 import { loadOperatorReturnOrigins } from "./operator-return-origins";
 
 requireProtectedLoginIsolation();
+const mode=loginDeploymentMode();
 if (!process.getuid || process.getuid() === 0) throw Error("Dedicated non-root identity required");
 const state=process.env.STATE_DIRECTORY || "/var/lib/metis-browser-login";
 const keyPath=path.join(process.env.CREDENTIALS_DIRECTORY || "/run/credentials/metis-browser-login.service","login.key");
@@ -20,11 +23,11 @@ if (fs.existsSync(socket)) fs.unlinkSync(socket); // private runtime from this s
 const server=http.createServer(async(req,res)=>{
   res.setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");res.setHeader("Connection","close");
   try {
-    if(req.method!=="POST" || req.url!=="/")throw Error("Denied");
+    if(req.method!=="POST" || (req.url!=="/"&&req.url!=="/ordinary"))throw Error("Denied");
     const chunks:Buffer[]=[];let size=0;
     for await(const chunk of req){size+=chunk.length;if(size>32768)throw Error("Too large");chunks.push(chunk);}
     const body=JSON.parse(Buffer.concat(chunks).toString());
-    const result=await core.dispatch(body,body.management===true);
+    const result=serviceProtocol(mode,req.url,body.operation)==="ordinary"?core.ordinaryAction(body):await core.dispatch(body,body.management===true);
     res.end(JSON.stringify(result));
   }catch(error){res.statusCode=403;res.end(JSON.stringify(protectedLoginFailure(error)));}
 });

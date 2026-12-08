@@ -39,45 +39,68 @@ test("delayed forms survive an inactive UI; cancellation during console recheck 
   const cookie="ai_chat_auth="+auth.authenticateUser(owner.username,"fixture-only")!.token;
   let renewal:((id:string)=>{status:string;requestId?:string})|undefined;
   let beforeFill=()=>{};const seen:string[]=[];
+  const {ordinaryLogin}=await import("../server/workspaces/ordinary-login-adapter");
+  // Exercise durable question ownership separately from the independently tested
+  // page adapter. Website renewals are no longer routed to a second browser.
+  t.mock.method(ordinaryLogin,"renew",async(user:string,_chat:string,id:string)=>{
+    assert.equal(user,owner.id);seen.push("ordinary_renew");
+    const result=renewal?.(id)??{status:"waiting",requestId:id};
+    if(result.status==="disconnect")throw Error("temporary fixture outage");
+    return result;
+  });
+  t.mock.method(ordinaryLogin,"fill",async(user:string,_chat:string,_id:string,_values:unknown,_persist:boolean,authorized:()=>boolean)=>{
+    assert.equal(user,owner.id);assert(authorized());seen.push("ordinary_fill");
+  });
+  const answers=await import("../app/api/chat/answer/route");
+  t.mock.method(ordinaryLogin,"status",()=>{seen.push("ordinary_status");return {filled:true,scope:"chat"};});
+  t.mock.method(ordinaryLogin,"cancel",()=>{seen.push("ordinary_disposed");});
   const broker=http.createServer(async(req,res)=>{
     let raw="";for await(const chunk of req)raw+=chunk;
     const message=JSON.parse(raw);seen.push(message.operation);
     assert.equal(message.owner,owner.id);assert.equal(message.management,true);
     if(message.operation!=="fill"&&message.operation!=="console_fill")assert(!Object.hasOwn(message.input,"password"));
+    if(message.operation==="fill")assert.equal(message.input.username,"optional-fixture");
     if(message.operation==="console_recheck")beforeFill();
     if(message.operation==="renew_input" && renewal){
       const reply=renewal(message.input.requestId);
       if(reply.status==="disconnect"){req.socket.destroy();return;}
       res.end(JSON.stringify(reply));return;
     }
-    res.end(JSON.stringify({status:"verified"}));
+    res.end(JSON.stringify(message.operation==="status"?{filled:true,scope:"chat"}:{status:"verified"}));
   });
   await new Promise<void>(resolve=>broker.listen(process.env.METIS_BROWSER_LOGIN_SOCKET,resolve));
   t.after(async()=>{await new Promise<void>(resolve=>broker.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});});
   let now=Date.now();t.mock.method(Date,"now",()=>now);
-  for(const kind of ["website","console"] as const){
+  for(const kind of ["legacy","native-private","native-cancel","console"] as const){
+    process.env.METIS_ORDINARY_BROWSER_MODE=kind==="legacy"?"legacy":"native-private";
     const chat=store.createChat("Fixture",undefined,owner.id),job=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:"fixture"});
     jobs.updateJob(job.id,{status:"running"});jobs.updateJob(job.id,{status:"waiting_input"});
-    const secure={requestId:randomUUID(),origin:"fixture",expiresAt:null,...(kind==="console"?{kind}:{})};
+    const secure={requestId:randomUUID(),origin:"fixture",expiresAt:null,...(kind==="console"?{kind}:kind==="native-private"||kind==="native-cancel"?{browserMode:"native-private" as const}:{})};
     const q=questions.createPendingQuestion({questions:[{key:"secure_login",type:"text",question:"Protected input"}]},chat.id,owner.id,{jobId:job.id,secureBrowserInput:secure});
     try{
       store.updateChat(chat.id,{pendingQuestion:{...q,secureBrowserInput:secure}},owner.id);
       now+=24*3600_000;
       await active.renewWaitingProtectedQuestions(); // newly started app: no original tool connection
       assert(!await active.renewActiveProtectedQuestion("other",q.questionId));
-      const submit=()=>route.POST(new Request("https://metis.test/api/browser/secure-input",{method:"POST",headers:{cookie,origin:"https://metis.test","content-type":"application/json"},body:JSON.stringify({questionId:q.questionId,password:"synthetic-only"})}));
+      const submit=()=>route.POST(new Request("https://metis.test/api/browser/secure-input",{method:"POST",headers:{cookie,origin:"https://metis.test","content-type":"application/json"},body:JSON.stringify({questionId:q.questionId,password:"synthetic-only",...(kind==="legacy"?{username:"optional-fixture"}:{})})}));
       if(kind==="console")beforeFill=()=>{jobs.updateJob(job.id,{status:"cancelled"});};
       const response=await submit();
       assert.equal(response.status,kind==="console"?409:200);
-      questions.cancelQuestion(q.questionId,owner.id);
+      if(kind==="console")questions.cancelQuestion(q.questionId,owner.id);
+      else {
+        const answered=await answers.POST(new Request("https://metis.test/api/chat/answer",{method:"POST",
+          headers:{cookie,origin:"https://metis.test","content-type":"application/json"},
+          body:JSON.stringify({questionId:q.questionId,version:q.version,cancelled:kind==="native-cancel"})}));
+        assert.equal(answered.status,200);
+      }
       await active.renewWaitingProtectedQuestions(); // no lease traffic for cancelled questions
       assert.equal((await submit()).status,409);
     }finally{q.stop();}
   }
-  assert.deepEqual(seen,["renew_input","fill","renew_input","console_recheck"]);
+  assert.deepEqual(seen,["renew_input","fill","status","ordinary_renew","ordinary_fill","ordinary_status","ordinary_disposed","ordinary_renew","ordinary_fill","ordinary_disposed","renew_input","console_recheck"]);
   const chat=store.createChat("Recovery",undefined,owner.id),job=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:"fixture"});
   jobs.updateJob(job.id,{status:"running"});jobs.updateJob(job.id,{status:"waiting_input"});
-  const secure={requestId:randomUUID(),origin:"fixture",expiresAt:null};
+  const secure={requestId:randomUUID(),origin:"fixture",expiresAt:null,browserMode:"native-private" as const};
   const make=()=>questions.createPendingQuestion({questions:[{key:"secure_login",type:"text",question:"Protected input"}]},chat.id,owner.id,{jobId:job.id,secureBrowserInput:secure});
   const q=make(),replacement=make();
   try{

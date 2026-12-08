@@ -7,6 +7,8 @@ import { normalizeQuestionAnswers, questionAnswerDisplay, QuestionValidationErro
 import { questionAnswerAnchor } from "@/features/chat/transcript/question-transcript";
 import { userInputProgress } from "@/server/agents/user-input-progress";
 import { transaction } from "@/server/db/sqlite";
+import {questionBackend} from "@/services/browser-login/deployment-mode";
+import {ordinaryLogin} from "@/server/workspaces/ordinary-login-adapter";
 import { browserLoginRequest, browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
 import { requiresProtectedCredentials } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 import { resolveQuestionUploads, questionAgentAttachments, parseQuestionUploadIds } from "@/server/agents/question-uploads";
@@ -56,7 +58,7 @@ export async function POST(req: Request) {
   if(!cancelled && secure && pending.status!=="answered") {
     if(!req.headers.get("cookie") || !browserLoginSameOrigin(req))return Response.json({error:"Forbidden"},{status:403});
     try {
-      const status=secure.kind==="mcp"?mcpInputStatus(userId!,pending.chatId,pending.jobId!,secure.requestId):await browserLoginRequest(userId!,pending.chatId,secure.kind==="console"?"console_status":"status",{requestId:secure.requestId},true);
+      const status=secure.kind==="mcp"?mcpInputStatus(userId!,pending.chatId,pending.jobId!,secure.requestId):secure.kind==="console"?await browserLoginRequest(userId!,pending.chatId,"console_status",{requestId:secure.requestId},true):questionBackend(secure.browserMode)==="legacy"?await browserLoginRequest(userId!,pending.chatId,"status",{requestId:secure.requestId},true):ordinaryLogin.status(userId!,pending.chatId,secure.requestId);
       if(!status.filled)throw Error();
       const label=secure.kind==="console"?"Password":"Credentials";
       input={secure_login:status.scope==="permanent"?`${label} entered securely and saved permanently.`:`${label} entered securely and saved for this chat only.`};
@@ -70,7 +72,7 @@ export async function POST(req: Request) {
       return Response.json({ error: error instanceof Error ? error.message : "Invalid answers", fieldErrors: error instanceof QuestionValidationError ? error.fieldErrors : {} }, { status: 400 });
     }
   }
-  return transaction(() => {
+  const response=transaction(() => {
     const current = getPendingQuestion(questionId, userId);
     const firstAnswer = current?.status === "waiting_for_user";
     let attachments: StoredAttachment[] | undefined;
@@ -132,4 +134,7 @@ export async function POST(req: Request) {
       message: answerMessage,
     });
   });
+  if(response.ok && userId && !secure?.kind && secure?.browserMode==="native-private")
+    ordinaryLogin.cancel(userId,pending.chatId,secure.requestId);
+  return response;
 }

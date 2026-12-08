@@ -24,7 +24,7 @@ test('secure password input uses the normal chat question UI; only separate secu
     const base={answers:[''],custom:[''],customActive:[false],onAnswersChange:()=>{},onCustomChange:()=>{},onCustomActiveChange:()=>{},onCancel:()=>{},onSubmit:result=>fetch('/safe-answer',{method:'POST',body:JSON.stringify(result)})};
     const question={id:'field',key:'secure_login',question:'Input',type:'text',required:false};
     const unsafe={...question,key:'password',question:'Password'};
-    createRoot(document.getElementById('root')).render(<><section id='legacy'><QuestionForm {...base} form={{questionId:'legacy',title:'Anmeldung',questions:[{...question,question:'Passwort'}]}}/></section><QuestionForm {...base} form={{questionId:'ordinary',title:'Normal task question',questions:[question]}}/><QuestionForm {...base} form={{questionId:'secure',title:'Passwort sicher eingeben',questions:[question],secureBrowserInput:{requestId:'test',origin:'https://portal.example',expiresAt:'2099-01-01T00:00:00Z'}}}/><section id='blocked'><QuestionForm {...base} form={{questionId:'blocked',title:'Legacy unsafe login',questions:[unsafe]}}/></section></>);
+    createRoot(document.getElementById('root')).render(<><section id='legacy'><QuestionForm {...base} form={{questionId:'legacy',title:'Anmeldung',questions:[{...question,question:'Passwort'}]}}/></section><QuestionForm {...base} form={{questionId:'ordinary',title:'Normal task question',questions:[question]}}/><QuestionForm {...base} form={{questionId:'secure',title:'Passwort sicher eingeben',questions:[question],secureBrowserInput:{requestId:'test',origin:'https://portal.example',fields:['username','email','password'],expiresAt:null}}}/><section id='blocked'><QuestionForm {...base} form={{questionId:'blocked',title:'Legacy unsafe login',questions:[unsafe]}}/></section></>);
   `,resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,jsx:'automatic',platform:'browser'});
   bundle=built.outputFiles[0].text;
   const browser=await chromium.launch({headless:true,chromiumSandbox:true});t.after(()=>browser.close());
@@ -41,7 +41,7 @@ test('secure password input uses the normal chat question UI; only separate secu
   assert.equal(await secure.getByRole('checkbox',{name:'Save permanently'}).isChecked(),false);
   const password='TEST-UI-SECRET-46280';await secure.getByLabel('Password',{exact:true}).fill(password);
   const username='TEST-UI-USERNAME',email='TEST-UI@example.test';
-  await secure.getByLabel('Username (optional)',{exact:true}).fill(username);await secure.getByLabel('Email (optional)',{exact:true}).fill(email);
+  await secure.getByLabel('Username',{exact:true}).fill(username);await secure.getByLabel('Email',{exact:true}).fill(email);
   assert(!(await page.locator('body').innerText()).includes(password));
   await secure.getByRole('button',{name:'Enter password'}).click();
   await page.waitForFunction(()=>document.querySelector('button[type="submit"]')!==null);
@@ -53,6 +53,8 @@ test('secure password input uses the normal chat question UI; only separate secu
   await page.getByRole('form',{name:'Passwort sicher eingeben'}).waitFor();
   assert.equal(await page.getByRole('checkbox',{name:'Save permanently'}).isChecked(),false);
   await page.getByLabel('Password',{exact:true}).fill(password);
+  await page.getByLabel('Username',{exact:true}).fill(username);
+  await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByRole('checkbox',{name:'Save permanently'}).check();
   answer=null;
   await page.getByRole('button',{name:'Enter password'}).click();

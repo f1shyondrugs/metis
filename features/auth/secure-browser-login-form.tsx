@@ -15,8 +15,9 @@ function BrowserLoginForm({form,disabled,error,onSubmit,onCancel}:{form:PendingC
   const consoleInput=form.secureBrowserInput?.kind==="console";
   const fields=consoleInput?["password"]:form.secureBrowserInput?.fields??["password"];
   const passwordRequired=fields.includes("password");
-  const showUsername=!consoleInput&&(passwordRequired||fields.includes("username"));
-  const showEmail=!consoleInput&&(passwordRequired||fields.includes("email"));
+  const legacyOptional=passwordRequired && !form.secureBrowserInput?.browserMode;
+  const showUsername=!consoleInput&&(legacyOptional||fields.includes("username"));
+  const showEmail=!consoleInput&&(legacyOptional||fields.includes("email"));
   const clear=()=>{setPassword("");setUsername("");setEmail("");};
   async function submit(event:FormEvent) {
     event.preventDefault();if(disabled||busy)return;

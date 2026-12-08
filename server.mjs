@@ -11,6 +11,8 @@ const importServerModule = specifier => importWorkerModule(new URL(specifier, im
 if (!globalThis.AsyncLocalStorage) {
   globalThis.AsyncLocalStorage = AsyncLocalStorage;
 }
+const { loginDeploymentMode } = await importServerModule("./services/browser-login/deployment-mode.ts");
+const nativeLogin = loginDeploymentMode() === "native-private";
 const { browserLoginRequest } = await importServerModule("./server/workspaces/browser-login-client.ts");
 const { ProtectedBrowserRouting } = await importServerModule("./server/auth/protected-browser-routing.ts");
 const { ProtectedLoginError, protectedLoginFailure } = await importServerModule("./server/auth/protected-login-errors.ts");
@@ -31,6 +33,7 @@ const {
   closeBrowserSession,
   cleanupBrowserSessions,
   performBrowserAction,
+  prepareOrdinaryBrowserLogin,
   getBrowserLoginContext,
   getBrowserAgentContext,
   setBrowserViewport,
@@ -163,10 +166,12 @@ function notifyProtectedBrowserStreams(userId,chatId){
 async function performSharedBrowserAction(userId, chatId, action) {
   if (action.action === "secure_input_prepare" || action.action === "secure_input_prepare_named") {
     if(action.action==="secure_input_prepare_named"&&!action.credentialId)throw new ProtectedLoginError("credential_unavailable");
+    if(nativeLogin)return prepareOrdinaryBrowserLogin(userId,chatId,action);
     try { return await protectedBrowserRouting.prepare(userId, chatId, action); }
     finally { if(protectedBrowserRouting.has(userId,chatId))notifyProtectedBrowserStreams(userId,chatId); }
   }
   if (protectedBrowserRouting.has(userId, chatId) || action.tabId === "protected") {
+    if(nativeLogin)throw new ProtectedLoginError("session_unavailable");
     const result=await protectedBrowserRouting.action(userId, chatId, action);
     if(action.action!=="close_tab"){
       if(protectedBrowserRouting.has(userId,chatId)&&!["screenshot","snapshot","extract_text","form_state"].includes(action.action))notifyProtectedBrowserStreams(userId,chatId);
@@ -242,7 +247,7 @@ async function sendFrame(socket, context, tabId, quality, streamState, includeMe
   let frame;
   try {
     frame = protectedSession
-      ? await protectedBrowserRouting.captureFrame(context.userId,context.chatId,quality)
+      ? nativeLogin ? null : await protectedBrowserRouting.captureFrame(context.userId,context.chatId,quality)
       : await captureBrowserFrame(context.userId, context.chatId, tabId, quality, includeMetadata);
   } catch (error) {
     if (!protectedSession || error?.code !== "session_unavailable") throw error;
@@ -332,7 +337,7 @@ websocketServer.on("connection", async (socket, request, context, options) => {
         const {width,height} = desiredViewport;
         if (protectedBrowserRouting.has(context.userId,context.chatId) || tabId === "protected") {
           try {
-            await protectedBrowserRouting.resizePreview(context.userId,context.chatId,width,height);
+            if(!nativeLogin)await protectedBrowserRouting.resizePreview(context.userId,context.chatId,width,height);
             desiredViewport = null;
           } catch (error) {
             if (error?.code !== "session_unavailable") throw error;
@@ -342,7 +347,7 @@ websocketServer.on("connection", async (socket, request, context, options) => {
       const sentTabId = await sendFrame(socket, context, tabId, quality, streamState, nextMetadata);
       if (sentTabId !== undefined && !stopped) {
         if (sentTabId !== null) tabId = sentTabId;
-        if (sentTabId === null && streamState.sessionStatus === "protected-ended") tabId = undefined;
+        if (!nativeLogin && sentTabId === null && streamState.sessionStatus === "protected-ended") tabId = undefined;
         initialFrameSent = true;
         if (startupTimer) clearTimeout(startupTimer);
         startupTimer = null;

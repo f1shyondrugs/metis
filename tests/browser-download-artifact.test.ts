@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtempSync,openSync,closeSync,writeFileSync,rmSync } from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import {createHash,randomBytes} from "node:crypto";
+
+test("native download is byte-identical behind the existing account-checked upload endpoint",async t=>{
+  const dir=mkdtempSync(path.join(os.tmpdir(),"metis-download-roundtrip-"));
+  Object.assign(process.env,{AI_CHAT_ROOT:dir,CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"db"),AGENT_CWD:dir});
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const auth=await import("../server/auth/auth");
+  const {retainBrowserDownload}=await import("../server/workspaces/browser-download-artifact");
+  const {GET}=await import("../app/api/file-uploads/[id]/file/route");
+  const {browserUploadFiles}=await import("../server/workspaces/browser-file-upload");
+  const owner=auth.createUser("download-fixture",randomBytes(24).toString("hex"));
+  const other=auth.createUser("other-fixture",randomBytes(24).toString("hex"));
+  const file=path.join(dir,"download");const bytes=randomBytes(1024*1024+57);
+  writeFileSync(file,bytes);const fd=openSync(file,"r");t.after(()=>closeSync(fd));
+  const result=await retainBrowserDownload(owner.id,fd,"report.bin");
+  assert.equal(result.downloadBytes,bytes.length);assert.equal(result.downloadFilename,"report.bin");
+  const ctx={params:Promise.resolve({id:result.downloadId})}, url="https://fixture.invalid"+result.downloadUrl;
+  const get=(token:string)=>GET(new Request(url,{headers:{cookie:"ai_chat_auth="+token}}),ctx);
+  assert.equal((await GET(new Request(url),ctx)).status,401);
+  assert.equal((await get(auth.createUserSession(other.id).token)).status,404);
+  const response=await get(auth.createUserSession(owner.id).token); assert.equal(response.status,200);
+  const digest=(v:Buffer)=>createHash("sha256").update(v).digest("hex");
+  assert.equal(digest(Buffer.from(await response.arrayBuffer())),digest(bytes));
+  assert.equal(browserUploadFiles(owner.id,[result.downloadId])[0].name,"report.bin");
+  assert.throws(()=>browserUploadFiles(other.id,[result.downloadId]));
+});

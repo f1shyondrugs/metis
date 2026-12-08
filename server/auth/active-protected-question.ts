@@ -2,6 +2,8 @@ import { expireQuestion, getPendingQuestion } from "../db/db-questions";
 import { getDatabase, transaction } from "../db/sqlite";
 import { appendRunEvent, getJob, updateJob } from "../db/db-jobs";
 import { getChatMetadata, updateChat } from "../db/db-store";
+import {loginDeploymentMode} from "../../services/browser-login/deployment-mode";
+import { ordinaryLogin } from "../workspaces/ordinary-login-adapter";
 import { browserLoginRequest } from "../workspaces/browser-login-client";
 
 /** Resolve the authoritative question; a request ID in a transcript is not authorization. */
@@ -21,7 +23,7 @@ export async function renewActiveProtectedQuestion(owner:string, questionId:stri
   const current=activeProtectedQuestion(owner,questionId);
   if(!current || current.secure.kind==="mcp" || current.secure.expiresAt!==null)return false;
   const id=current.secure.requestId;
-  const reply=await browserLoginRequest(owner,current.chatId,"renew_input",{requestId:id},true);
+  const reply=!current.secure.kind && (current.secure.browserMode??"legacy")!==loginDeploymentMode()?{status:"handle_lost",requestId:id}:current.secure.browserMode==="native-private"&&!current.secure.kind?await ordinaryLogin.renew(owner,current.chatId,id):await browserLoginRequest(owner,current.chatId,"renew_input",{requestId:id},true);
   if(!current.secure.kind && reply.status==="handle_lost" && reply.requestId===id){
     transaction(()=>{
       const latest=activeProtectedQuestion(owner,questionId);

@@ -1,3 +1,5 @@
+import {ordinaryLogin} from "@/server/workspaces/ordinary-login-adapter";
+import {loginDeploymentMode,questionBackend} from "@/services/browser-login/deployment-mode";
 import { questionAgentAttachments } from "@/server/agents/question-uploads";
 import { waitForJobUserInput } from "@/server/agents/user-question-wait";
 import { appendRunEvent, getJob, updateJob } from "@/server/db/db-jobs";
@@ -92,10 +94,16 @@ export async function POST(req: Request) {
         return Response.json(protectedLoginFailure(error), { status: 502 });
       }
       if(prepared.status==="filled_saved")return Response.json({status:"password_filled_from_saved_login",origin:prepared.origin});
-      if(prepared.status==="protected_browser_ready")return Response.json(prepared);
-      if(automation)return Response.json({error:"A saved website login is required. Request its secure password dialog in an interactive chat first."},{status:403});
+      if(prepared.status==="protected_browser_ready"&&loginDeploymentMode()==="legacy")return Response.json(prepared);
+      if(prepared.status==="login_fields_not_visible"&&loginDeploymentMode()==="native-private")return Response.json({status:prepared.status,missingFields:prepared.missingFields,message:"Continue the public login steps in the current tab, then request the visible credential fields. No credentials were entered."});
+      if(prepared.status!=="input_required")return Response.json(protectedLoginFailure(undefined),{status:502});
       secureBrowserInput=prepared.secureInput;
-      if(!secureBrowserInput)return Response.json(protectedLoginFailure(undefined), { status: 502 });
+      if(!secureBrowserInput || secureBrowserInput.kind)return Response.json(protectedLoginFailure(undefined), { status: 502 });
+      const backend=questionBackend(secureBrowserInput.browserMode);
+      if(automation){
+        if(backend==="native-private")ordinaryLogin.cancel(userId!,chatId,secureBrowserInput.requestId);
+        return Response.json({error:"A saved website login is required. Request its secure password dialog in an interactive chat first."},{status:403});
+      }
       input=normalizeAskUserInput({title:secureBrowserInput.fields&&!secureBrowserInput.fields.includes("password")?"Enter credentials securely":"Enter password securely",description:`Website: ${secureBrowserInput.origin}`,questions:[{key:"secure_login",type:"text",question:"Protected login",required:false}],responseTemplate:"Credentials entered securely."});
     }else {
       if(automation)return Response.json({error:"User questions are unavailable during automation runs."},{status:403});

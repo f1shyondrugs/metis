@@ -2,6 +2,8 @@ import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { activeProtectedQuestion } from "@/server/auth/active-protected-question";
 import { ProtectedLoginError } from "@/server/auth/protected-login-errors";
 import { browserLoginRequest, browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
+import {questionBackend} from "@/services/browser-login/deployment-mode";
+import {ordinaryLogin} from "@/server/workspaces/ordinary-login-adapter";
 import { z } from "zod";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -24,7 +26,13 @@ export async function POST(req:Request) {
       await browserLoginRequest(owner,pending.chatId,"console_recheck",{requestId:secure.requestId},true);
       if(activeProtectedQuestion(owner,body.questionId)?.secure.requestId!==secure.requestId)throw Error();
     }
-    await browserLoginRequest(owner,pending.chatId,secure.kind==="console"?"console_fill":"fill",{requestId:secure.requestId,password:body.password,username:body.username,email:body.email,persist:body.persist},true);
+    if(secure.kind==="console")await browserLoginRequest(owner,pending.chatId,"console_fill",{requestId:secure.requestId,password:body.password,persist:body.persist},true);
+    else if(questionBackend(secure.browserMode)==="legacy")await browserLoginRequest(owner,pending.chatId,"fill",{requestId:secure.requestId,password:body.password,username:body.username,email:body.email,persist:body.persist},true);
+    else {
+      const values=Object.fromEntries(Object.entries({password:body.password,username:body.username,email:body.email}).filter(([,v])=>v!==undefined));
+      if(Object.keys(values).length!==required.length)throw Error();
+      await ordinaryLogin.fill(owner,pending.chatId,secure.requestId,values,body.persist,()=>activeProtectedQuestion(owner,body.questionId)?.secure.requestId===secure.requestId);
+    }
     body.password="";body.username="";body.email="";
     return Response.json({status:body.persist?"filled_and_saved":"filled_for_chat"},{headers});
   }catch(error){return Response.json({error:error instanceof ProtectedLoginError?error.message:"This protected form is no longer active. Check the current question in the chat."},{status:409,headers});}
