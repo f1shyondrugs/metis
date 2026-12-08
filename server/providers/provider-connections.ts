@@ -355,8 +355,8 @@ export function updateProviderConnection(
     secretBlob,
     patch.enabled === undefined ? existing.enabled : patch.enabled ? 1 : 0,
     // Renaming / toggling a CLI profile never changes its authentication identity.
-    cli ? existing.last_checked_at : null,
-    cli ? existing.last_error : null,
+    cli ? existing.last_checked_at ?? null : null,
+    cli ? existing.last_error ?? null : null,
     now,
     id,
     ownerId,
