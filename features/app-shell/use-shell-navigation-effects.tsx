@@ -7,6 +7,7 @@ import { parseFileChangeRanges } from "@/shared/attachments/file-change-ranges";
 import { workspaceCrowdsSidebar } from "@/features/workspace/workspace-layout";
 import type { ReferenceItem, WorkspaceItem, Chat } from "@/shared/contracts/chat-client";
 import { fetchReadWithRetry, parseProjectRouteId } from "@/features/chat/session/chat-navigation";
+import { sidebarChatCycleTarget } from "@/features/chat/session/sidebar-chat-cycle";
 import { SIDEBAR_WIDTH_STORAGE_KEY } from "@/features/app-shell/shell-layout-contract";
 
 type UseReadShellPlatformBindings = {
@@ -490,16 +491,17 @@ type UseShellShortcutsBindings = {
   findMatchCount: number;
   openDraft: (opts?: { skipNav?: boolean | undefined; projectId?: string | null | undefined; } | undefined) => void;
   setCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  activeChatIdRef: React.RefObject<string | null>;
+  activeChatId: string | null;
+  calendarOpen: boolean;
+  projectHomeId: string | null;
   chats: import("@/server/db/store").ChatIndexEntry[];
-  loadChat: (id: string, opts?: { skipNav?: boolean | undefined; forceReload?: boolean | undefined; } | undefined) => Promise<boolean>;
 };
 export function useShellShortcuts(read: () => UseShellShortcutsBindings, dependencies: React.DependencyList) {
   useEffect(() => {
     const {
       authed, modes, modeId, selectModeRef, notesOpen, workspaceOpen, accountView, automationsOpen,
       setFindOpen, findInputRef, findOpen, setFindMatchIndex, findMatchCount, openDraft,
-      setCommandPaletteOpen, activeChatIdRef,
+      setCommandPaletteOpen, activeChatId, calendarOpen, projectHomeId, chats,
     } = read();
     if (!authed) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -588,9 +590,13 @@ export function useShellShortcuts(read: () => UseShellShortcutsBindings, depende
         const lists = Array.from(document.querySelectorAll<HTMLElement>("[data-sidebar-chat-list]"));
         const list = lists.find(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible") ?? lists[0];
         const rows = Array.from(list?.querySelectorAll<HTMLButtonElement>("button[data-sidebar-chat-target]") ?? []);
-        const index = rows.findIndex(row => row.dataset.sidebarChatTarget === activeChatIdRef.current);
-        const next = index < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, index + (key === "arrowup" ? -1 : 1)));
-        rows[next]?.click();
+        const buttons = new Map(rows.map(row => [row.dataset.sidebarChatTarget!, row]));
+        const current = notesOpen || accountView || calendarOpen || automationsOpen || projectHomeId ? null : activeChatId;
+        // Project agent rows are top-level destinations, even if the chat index is incomplete.
+        const agents = new Set(rows.filter(row => row.hasAttribute("data-sidebar-agent")).map(row => row.dataset.sidebarChatTarget));
+        const relations = agents.size ? chats.filter(chat => !agents.has(chat.id)) : chats;
+        const next = sidebarChatCycleTarget([...buttons.keys()], relations, current, key === "arrowup" ? -1 : 1);
+        if (next) buttons.get(next)?.click();
         return;
       }
     };

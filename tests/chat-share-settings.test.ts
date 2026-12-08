@@ -298,9 +298,17 @@ test("chat shares use the preset and ignore legacy overrides; locked and revoked
   const longImage = Buffer.from(await (await fetchImage()).arrayBuffer());
   const tile = (image: Buffer, left: number, top: number, width: number, height: number) =>
     sharp(image).extract({ left, top, width, height }).raw().toBuffer();
-  assert.notDeepEqual(await tile(longImage, 105, 215, 690, 210), await tile(Buffer.from(png), 105, 215, 690, 210));
-  assert.deepEqual(await tile(longImage, 800, 0, 400, 630), await tile(Buffer.from(png), 800, 0, 400, 630));
-  assert.deepEqual(await tile(longImage, 0, 0, 800, 210), await tile(Buffer.from(png), 0, 0, 800, 210));
+  const { shareOgPreset } = await import("../server/chats/share-og-layout");
+  const box = shareOgPreset("chat", "View this chat on Metis").title;
+  const same = async (x: number, y: number, w: number, h: number) =>
+    (await tile(longImage, x,y,w,h)).equals(await tile(Buffer.from(png), x,y,w,h));
+  // Check the whole canvas outside the current title slot. Avoid printing
+  // megabytes of binary differences when one pixel changes.
+  assert.equal(await same(box.left,box.top,box.width,box.height),false);
+  assert.ok(await same(0,0,1200,box.top));
+  assert.ok(await same(0,box.top+box.height,1200,630-box.top-box.height));
+  assert.ok(await same(0,box.top,box.left,box.height));
+  assert.ok(await same(box.left+box.width,box.top,1200-box.left-box.width,box.height));
   assert.equal((await DELETE(request("DELETE", ownerToken), context)).status, 200);
   assert.deepEqual(await metadata(shareId), fallback);
   assert.deepEqual(await metadata("unknown-token"), fallback);

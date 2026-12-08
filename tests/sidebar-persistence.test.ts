@@ -5,13 +5,64 @@ import test from "node:test";
 
 const shellSource = readShellSource();
 
-test("mobile sidebar stays open when selecting or creating a chat", () => {
-  const sidebarStart = shellSource.indexOf("renderChat={(chat) => {");
-  const sidebarEnd = shellSource.indexOf("onOpenProject={openProjectHome}", sidebarStart);
-  assert.ok(sidebarStart >= 0 && sidebarEnd > sidebarStart, "chat rows and creation handlers should be present");
-  const sidebarSource = shellSource.slice(sidebarStart, sidebarEnd);
+test("mobile sidebar stays open when selecting or creating a chat", async (t) => {
+  const React = await import("react");
+  const { Children, isValidElement } = React;
+  const previousReact = Object.getOwnPropertyDescriptor(globalThis, "React");
+  Object.defineProperty(globalThis, "React", { configurable: true, value: React });
+  t.after(() => {
+    if (previousReact) Object.defineProperty(globalThis, "React", previousReact);
+    else Reflect.deleteProperty(globalThis, "React");
+  });
+  // Capture ProjectNav's props without importing its browser-only settings UI.
+  const { createRequire, Module } = await import("node:module");
+  const require = createRequire(import.meta.url);
+  const navPath = require.resolve("../features/projects/project-nav");
+  const treePath = require.resolve("../features/app-shell/sidebar-chat-tree");
+  const originalNav = require.cache[navPath], originalTree = require.cache[treePath];
+  const ProjectNav = (_props: React.ComponentProps<typeof import("../features/projects/project-nav").ProjectNav>) => null;
+  const stub = new Module(navPath);
+  stub.exports = { ProjectNav };
+  require.cache[navPath] = stub;
+  t.after(() => {
+    for (const [path, original] of [[navPath, originalNav], [treePath, originalTree]] as const) {
+      if (original) require.cache[path] = original;
+      else delete require.cache[path];
+    }
+  });
+  const { SidebarChatTree } = require(treePath) as typeof import("../features/app-shell/sidebar-chat-tree");
+  const chat = { id: "ordinary", title: "Ordinary chat", ownerId: "owner" };
+  const loadChat = t.mock.fn(async (_id: string) => true);
+  const openDraft = t.mock.fn((_options?: { projectId: string }) => {});
+  const setMobileNavOpen = t.mock.fn((_open: boolean) => {});
+  const tree = SidebarChatTree({
+    state: { chatsLoaded: true, chats: [chat], authenticatedOwner: "owner", unreadChatIds: [],
+      projectChatAgents: {}, runningChatIds: [], sidebarProjects: [], activeChatId: null },
+    actions: { loadChat, openDraft, setMobileNavOpen, queuedCountForChat: () => 0 },
+    refs: { activeChatIdRef: { current: null }, draftProjectIdRef: { current: null } },
+  } as unknown as Parameters<typeof SidebarChatTree>[0]);
 
-  assert.doesNotMatch(sidebarSource, /setMobileNavOpen\(false\)/);
+  function* elements(node: React.ReactNode): Generator<React.ReactElement<{ children?: React.ReactNode }>> {
+    for (const child of Children.toArray(node)) {
+      if (!isValidElement<{ children?: React.ReactNode }>(child)) continue;
+      yield child;
+      yield* elements(child.props.children);
+    }
+  }
+  const nav = [...elements(tree)].find(el => el.type === ProjectNav);
+  assert.ok(nav);
+  const { renderChat, onOpenAgentChat, onNewChat, chats } = nav.props as React.ComponentProps<typeof ProjectNav>;
+  const button = [...elements(renderChat(chats[0]))].find(el =>
+    el.type === "button" && (el.props as Record<string, unknown>)["data-sidebar-chat-target"] === chat.id);
+  assert.ok(button);
+  (button.props as { onClick: () => void }).onClick();
+  onOpenAgentChat("agent");
+  onNewChat("project");
+  onNewChat(null);
+
+  assert.deepEqual(loadChat.mock.calls.map(call => call.arguments), [["ordinary"], ["agent"]]);
+  assert.deepEqual(openDraft.mock.calls.map(call => call.arguments), [[{ projectId: "project" }], [undefined]]);
+  assert.equal(setMobileNavOpen.mock.callCount(), 0);
 });
 
 test("loading or creating a chat does not implicitly dismiss the mobile sidebar", () => {

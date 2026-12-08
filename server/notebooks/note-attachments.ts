@@ -1,3 +1,4 @@
+import { readSafeFile } from "@/server/workspaces/safe-file-read";
 import { getDatabase } from "@/server/db/sqlite";
 import { canAccessProjectResource } from "@/server/projects/project-access";
 import { randomUUID } from "node:crypto";
@@ -68,5 +69,5 @@ export async function listNoteAttachmentFiles(noteId: string, ownerId?: string) 
 export async function resolveNoteFile(noteId:string,id:string,ownerId?:string) {
   if(!/^[a-f0-9-]{36}$/.test(id))return null;
   const dir=attachmentDir(noteId,ownerId);
-  try { const meta=JSON.parse(await readFile(path.join(dir,id+".json"),"utf8")); return {meta,path:path.join(dir,id)}; } catch {return null;}
+  try { const meta=JSON.parse(readSafeFile(path.join(dir,id+".json"), 16 * 1024).toString("utf8")); return {meta,path:path.join(dir,id)}; } catch {return null;}
 }

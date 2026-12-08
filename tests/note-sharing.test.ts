@@ -87,6 +87,64 @@ before(async () => {
 });
 after(() => { modules?.[0].getDatabase().close(); rmSync(dataDir, { recursive: true, force: true }); });
 
+test("public card resolves only root appearance and bounded local rasters", async () => {
+  const [, notes, shares] = modules;
+  const {storeNoteFiles} = await import("../server/notebooks/note-attachments");
+  const sharp = (await import("sharp")).default;
+  const root = notes.createNote({ownerId:owner,title:"Root"});
+  const foreign = notes.createNote({ownerId:stranger,title:"Elsewhere"});
+  const {token} = shares.createNoteShare(root.id,owner);
+  const bytes = await sharp({create:{width:64,height:64,channels:3,background:"#ff0000"}}).png().toBuffer();
+  const file = () => new File([new Uint8Array(bytes)],"banner.png",{type:"image/png"});
+  const [image, spoof] = await storeNoteFiles(root.id,[file(),new File(["<svg/>"],"fake.png",{type:"image/png"})],owner);
+  const [other] = await storeNoteFiles(foreign.id,[file()],stranger);
+  const icon = "noteimg:" + (await sharp(bytes).webp().toBuffer()).toString("base64");
+  const appearance = () => shares.getPublicNoteShareAppearance(token);
+  const patch = (cover: string, value=icon) => notes.updateNote(root.id,{ownerId:owner,icon:value,cover});
+  patch(image.url+"#metis-image=crop,25,0,50,100;banner=fade");
+  const card = await appearance();
+  assert.equal(card?.icon?.kind,"image");
+  assert.ok(card?.banner?.kind === "image");
+  assert.equal(card.banner.fade,true);
+  const meta = await sharp(Buffer.from(card.banner.src.split(",")[1],"base64")).metadata();
+  assert.deepEqual([meta.width,meta.height],[32,64]);
+  const uploads = await import("../server/workspaces/file-upload-store");
+  const uploadCover = async (account: string, complete: boolean) => {
+    const item = uploads.createUpload(account,{name:"banner.png",mimeType:"image/png",size:bytes.length});
+    await uploads.appendUpload(account,item.id,0,new Response(new Uint8Array(bytes)).body);
+    if (complete) uploads.completeUpload(account,item.id);
+    return "/api/file-uploads/"+item.id+"/file";
+  };
+  const owned = await uploadCover(owner,true);
+  for (const source of [owned,"https://metis.example"+image.url]) {
+    const cover = source+"#metis-image=fit";
+    patch(cover);
+    assert.ok(shares.getSharedNote(token)?.assets[cover]);
+    const banner = (await appearance())?.banner;
+    assert.ok(banner?.kind === "image" && banner.fit === "contain");
+  }
+  for (const cover of [await uploadCover(stranger,true),await uploadCover(owner,false),
+    owned.replace("/file-uploads/","/other/"),"#abcd","#abcdef12"]) {
+    patch(cover);
+    assert.equal((await appearance())?.banner,null);
+  }
+  patch(image.url+"#metis-image=fit","lucide:book-open");
+  const fit = await appearance();
+  assert.ok(fit?.banner?.kind === "image" && fit.banner.fit === "contain");
+  assert.equal(fit.icon?.kind,"lucide");
+  patch("#abcdef","🌲");
+  assert.deepEqual(await appearance(),{title:"Root",icon:{kind:"emoji",text:"🌲"},banner:{kind:"color",color:"#abcdef"}});
+  for (const unavailable of [other.url,spoof.url,image.url.replace(/[^/]+$/,randomUUID()),"https://untrusted.example"+image.url]) {
+    patch(unavailable);
+    assert.equal((await appearance())?.banner,null);
+  }
+  patch(image.url);
+  shares.updateNoteShare(root.id,owner,{password:"test pass"});
+  assert.equal(await appearance(),null);
+  shares.revokeNoteShare(root.id,owner);
+  assert.equal(await appearance(),null);
+});
+
 test("shared Markdown download scopes the selected page, filename, password and revocation", async () => {
   const [, notes, shares, , , pageApi] = modules;
   const root = notes.createNote({ ownerId: owner, title: "Shared root", content: "root text" });

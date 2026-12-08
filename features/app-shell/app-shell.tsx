@@ -1324,8 +1324,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   useShellShortcuts(() => ({
     authed, modes, modeId, selectModeRef, notesOpen, workspaceOpen, accountView, automationsOpen,
     setFindOpen, findInputRef, findOpen, setFindMatchIndex, findMatchCount, openDraft,
-    setCommandPaletteOpen, activeChatIdRef, chats, loadChat,
-  }), [accountView, authed, automationsOpen, chats, findMatchCount, findOpen, loadChat, modes, modeId, notesOpen, openDraft, workspaceOpen]);
+    setCommandPaletteOpen, activeChatId, calendarOpen, projectHomeId, chats,
+  }), [accountView, activeChatId, authed, automationsOpen, calendarOpen, projectHomeId, chats, findMatchCount, findOpen, loadChat, modes, modeId, notesOpen, openDraft, workspaceOpen]);
 
   useEffect(() => {
     if (!authed) return;

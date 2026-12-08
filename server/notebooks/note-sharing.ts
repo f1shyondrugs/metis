@@ -7,6 +7,7 @@ import { parseSharePreview, type SharePreview } from "@/shared/sharing/share-pre
 import { signShareCredential, verifyShareCredential } from "@/server/auth/share-credential";
 import { hashSharePassword, verifySharePassword } from "@/server/auth/share-password";
 import { archiveMarkdownUrls } from "@/server/notebooks/note-archive-content";
+import { cardBanner, cardIcon, type CardBanner } from "./note-card-raster";
 import { resolveNoteFile } from "@/server/notebooks/note-attachments";
 import { completedUploadPath, getCompletedUpload } from "@/server/workspaces/file-upload-store";
 import { fileResponse } from "@/server/workspaces/file-response";
@@ -189,11 +190,46 @@ function sharedScope(token: string): SharedScope | null {
   });
 }
 
-/** The card reads the public root title only; no note body, banner, or attachment. */
+// This consumer needs only the canonical grant root, never the descendant tree or a viewer credential.
+function publicCardRoot(token: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  return transaction(() => {
+    const share = getDatabase().prepare("SELECT * FROM note_shares WHERE token=? AND active=1 AND password_hash IS NULL").get(token) as ShareRow | undefined;
+    return share ? sharedRoot(share) : null;
+  });
+}
+
+export async function getPublicNoteShareAppearance(token: string) {
+  const root = publicCardRoot(token);
+  if (!root) return null;
+  const stillPublic = () => {
+    const now = publicCardRoot(token);
+    return now && now.id === root.id && now.ownerId === root.ownerId &&
+      now.projectId === root.projectId && now.cover === root.cover && now.icon === root.icon && now.title === root.title;
+  };
+  let banner: CardBanner | null = null;
+  const cover = root.cover || "";
+  if (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(cover)) {
+    banner = {kind:"color",color:cover};
+  } else if (root.ownerId && cover.length <= 2048) {
+    const {source, framing, valid} = parseImageFraming(cover);
+    // Restrict both the note lookup and the upload namespace to the grant root.
+    const ref = valid ? projectAssetSource(source, root, root.ownerId, id => id === root.id ? root : undefined) : null;
+    if (ref) {
+      const asset = await resolveSharedAsset(ref);
+      if (!stillPublic()) return null;
+      if (asset) banner = await cardBanner(asset.file, asset.meta.mimeType, framing);
+    }
+  }
+  const icon = await cardIcon(root.icon);
+  if (!stillPublic()) return null;
+  return {title: boundedPreviewText(noteDisplayTitle(root.title),120) || "Shared notes",icon,banner};
+}
+
+/** Metadata stays synchronous and never resolves images. */
 export function getPublicNoteShareCard(token: string) {
-  const scope = sharedScope(token);
-  if (!scope || scope.share.password_hash) return null;
-  return { title: boundedPreviewText(noteDisplayTitle(scope.root.title), 120) || "Shared notes" };
+  const root = publicCardRoot(token);
+  return root ? { title: boundedPreviewText(noteDisplayTitle(root.title), 120) || "Shared notes" } : null;
 }
 
 export function noteShareCookieName(token: string) {
@@ -251,6 +287,21 @@ function uploadSource(note: SharedNote, uploadId: string, creatorId: string): As
   return null;
 }
 
+function projectAssetSource(original: string, note: SharedNote, creatorId: string,
+  findPage: (id: string) => SharedNote | undefined): AssetSource | null {
+  const path = localAssetPath(original);
+  if (!path) return null;
+  const attachment = /^\/api\/notes\/([^/]+)\/attachments\/([a-f0-9-]{36})$/.exec(path);
+  if (attachment) {
+    let id: string;
+    try { id = decodeURIComponent(attachment[1]); } catch { return null; }
+    const target = findPage(id);
+    return target?.ownerId ? {kind:"note", noteId:target.id, attachmentId:attachment[2], ownerId:target.ownerId} : null;
+  }
+  const upload = /^\/api\/file-uploads\/([a-f0-9-]{36})\/file$/.exec(path);
+  return upload ? uploadSource(note, upload[1], creatorId) : null;
+}
+
 function assetSources(scope: SharedScope): Map<string, AssetSource> {
   const sources = new Map<string, AssetSource>();
   const byId = new Map(scope.notes.map(note => [note.id, note]));
@@ -260,22 +311,8 @@ function assetSources(scope: SharedScope): Map<string, AssetSource> {
     if (note.asset) urls.add("/api/file-uploads/" + note.asset.id + "/file");
     for (const original of urls) {
       if (sources.has(original)) continue;
-      const path = localAssetPath(original);
-      if (!path) continue;
-      const attachment = /^\/api\/notes\/([^/]+)\/attachments\/([a-f0-9-]{36})$/.exec(path);
-      if (attachment) {
-        let id: string;
-        try { id = decodeURIComponent(attachment[1]); } catch { continue; }
-        const target = byId.get(id);
-        // Even an explicitly authored link cannot grant files from an unshared page.
-        if (target?.ownerId) sources.set(original, { kind: "note", noteId: target.id, attachmentId: attachment[2], ownerId: target.ownerId });
-        continue;
-      }
-      const upload = /^\/api\/file-uploads\/([a-f0-9-]{36})\/file$/.exec(path);
-      if (upload) {
-        const source = uploadSource(note, upload[1], scope.share.creator_id);
-        if (source) sources.set(original, source);
-      }
+      const source = projectAssetSource(original, note, scope.share.creator_id, id => byId.get(id));
+      if (source) sources.set(original, source);
     }
   }
   return sources;
