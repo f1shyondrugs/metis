@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addProviderChoices, chooseAddProvider, createLocalClaude, enrollmentReason, launchClaudeCli, unavailable } from "../features/settings/sections/claude-cli-launch";
+import { addProviderChoices, createLocalClaude, enrollmentReason, launchClaudeCli, unavailable } from "../features/settings/sections/claude-cli-launch";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -65,28 +65,15 @@ function popup(events: string[]) {
   };
 }
 
-test("only explicit CLI picker choices launch synchronously, including a re-selection", () => {
+test("a provider with two sign-in methods has only one picker row", () => {
   const providers = [
-    { key: "claude-code", name: "Claude Code", authTypes: ["oauth", "local"] },
+    { key: "claude-code", name: "Claude Code", authTypes: ["local", "oauth"] },
     { key: "other", name: "Other", authTypes: ["local"] },
   ];
-  const choices = addProviderChoices(providers);
-  let draft = { key: "claude-code", method: "local" };
-  const launched: typeof draft[] = [];
-  const choose = (value: string) => chooseAddProvider(choices, value,
-    (key, method) => { draft = { key, method: method ?? "default" }; },
-    () => launched.push({ ...draft }));
-  assert.deepEqual(launched, []);
-  choose("claude-code");
-  assert.deepEqual(launched, [{ key: "claude-code", method: "local" }]);
-  choose("claude-code:oauth");
-  assert.deepEqual(draft, { key: "claude-code", method: "oauth" });
-  choose("other");
-  assert.equal(launched.length, 1);
-  choose("claude-code");
-  assert.deepEqual(launched[1], { key: "claude-code", method: "local" });
-  const oauthOnly = addProviderChoices([{ ...providers[0], authTypes: ["oauth"] }]);
-  chooseAddProvider(oauthOnly, "claude-code", () => {}, () => assert.fail("OAuth must never launch CLI"));
+  assert.deepEqual(addProviderChoices(providers), [
+    { value: "claude-code", label: "Claude Code", providerLogo: "claude-code" },
+    { value: "other", label: "Other", providerLogo: "other" },
+  ]);
 });
 
 test("one gesture reserves a private tab, saves only CLI fields and starts the saved ID", async () => {

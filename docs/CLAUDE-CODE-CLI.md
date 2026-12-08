@@ -8,9 +8,11 @@ remains selectable, and existing connections keep their saved authentication met
 
 ## Sign in with your own browser and a one-time code
 
-1. In **Add provider**, select **Claude Code**. This selection starts the
-   official CLI sign-in immediately. Opening Settings alone does not. You can
-   rename the connection later. If the server cannot start enrollment, Metis
+1. In **Add provider**, select **Claude Code**. This opens the
+   authentication method picker. **Claude Code CLI** is the default;
+   **OAuth (experimental)** is an alternative. Choose **Connect and sign in**
+   to start the CLI flow. Selecting the provider or opening Settings alone
+   does not start it. You can rename the connection later. If the server cannot start enrollment, Metis
    shows the reason instead of saving a new connection. An existing connection
    has an **Open Claude Code sign-in** action; do not delete it to retry.
 2. A private sign-in tab opens. If pop-ups are blocked, choose **Open private sign-in tab** in Settings. Copy the address printed by the CLI using **Copy sign-in link** (or the browser’s Copy command if clipboard access is unavailable). Check the destination and open it in your own browser.
@@ -28,12 +30,20 @@ connection's own profile. **Refresh models** reads them again immediately. A
 model that disappears is not replaced by a built-in catalog entry. CLI choices
 can be aliases: Metis sends the CLI's actual choice rather than guessing a
 version from its display name. Different connections can show different lists.
+If the CLI advertises an explicit range of effort levels, the composer
+shows them under **Thinking** for that model. Metis never guesses a default
+or applies a level not advertised by that connection.
 
 This reads initialization metadata, not a chat completion. A listed model is
 not proof that an inference will succeed or that its cost is included in the
 subscription. Updating the web application alone does not upgrade an older
 native helper: install the matching native Claude helper as described in
 [Native Linux Claude provisioning](./CLAUDE-NATIVE-INSTALL.md).
+
+The **Usage** control shows plan windows only if the prepared native CLI
+returns structured quota for that profile. It does not show estimated
+percentages, substitute another connection, or make a model request to get
+the numbers. A version that does not return structured quota remains unavailable.
 
 ## Native Linux installation
 

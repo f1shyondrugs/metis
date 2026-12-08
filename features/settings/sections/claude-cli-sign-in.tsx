@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import type { ProviderConnection } from "./provider-connection-types";
 import { enrollmentReason, launchClaudeCli, type LaunchResult } from "./claude-cli-launch";
 
 type Props = {
-  launchRef?: React.Ref<() => void>;
   connectionId: string;
   enrollment?: { available: boolean; reason?: string };
   disabled?: boolean;
@@ -17,7 +16,7 @@ type Props = {
   clearInitial: () => void;
 };
 
-export function ClaudeCliSignIn({ launchRef, connectionId, enrollment, disabled, create, onCreated, initial, clearInitial }: Props) {
+export function ClaudeCliSignIn({ connectionId, enrollment, disabled, create, onCreated, initial, clearInitial }: Props) {
   const request = useRef<AbortController | null>(null);
   const [opening, setOpening] = useState(false);
   const [result, setResult] = useState(initial);
@@ -52,8 +51,6 @@ export function ClaudeCliSignIn({ launchRef, connectionId, enrollment, disabled,
     if (saved) onCreated(saved, outcome);
     else setResult(!connectionId ? { kind: "error", message: "Could not save this connection. Refresh providers before retrying." } : outcome);
   }
-
-  useImperativeHandle(launchRef, () => connect);
 
   return <div className="space-y-2 pt-4 text-xs text-muted-foreground" aria-live="polite">
     <p>{blocked ? enrollmentReason(enrollment?.reason) : "Sign in using the private tab, then return here and select Check sign-in. Each connection keeps its own login."}</p>

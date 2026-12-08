@@ -17,6 +17,8 @@ import type { UsageProvider, UsageSnapshot, UsageWindow } from "@/features/accou
 import { parseCursorUsageBody } from "@/features/account/usage-display";
 import { nextResetCreditExpiry, parseResetCredits } from "@/features/account/usage-reset-types";
 import { isHostAdmin } from "@/server/auth/user-access";
+import { isClaudeCliConnection } from "./claude-code/cli-login";
+import { readClaudePlanUsage } from "./claude-code/plan-usage";
 
 export type { UsageProvider, UsageSnapshot, UsageWindow };
 
@@ -29,6 +31,7 @@ export type { UsageProvider, UsageSnapshot, UsageWindow };
  *
  * Sources:
  *  - Cursor: GET cursor.com/api/usage-summary (session or API key) plus local Cursor app session
+ *  - Claude Code: structured quota from the signed-in, prepared native profile
  *  - Codex (ChatGPT plan): `codex app-server --stdio` JSON-RPC `account/rateLimits/read`
  *  - z.ai Coding Plan: GET https://api.z.ai/api/monitor/usage/quota/limit (raw key, no Bearer)
  *  - Antigravity: POST cloudcode-pa.googleapis.com v1internal:fetchAvailableModels (quotaInfo per model)
@@ -769,11 +772,26 @@ function windowsWithUsableQuota(windows: UsageWindow[]) {
 
 function mergeWithPrevious(previous: UsageSnapshot | undefined, next: UsageSnapshot): UsageSnapshot {
   if (!previous) return next;
-  const oldByKey = new Map(previous.providers.map((provider) => [provider.key, provider]));
+  const keyOf = (provider: UsageProvider) => provider.key === "claude-code"
+    ? JSON.stringify([provider.key, provider.connectionId]) : provider.key;
+  const oldByKey = new Map(previous.providers.map((provider) => [keyOf(provider), provider]));
   return {
     ...next,
-    providers: next.providers.map((provider) => preserveUsageOnTransientFailure(oldByKey.get(provider.key), provider)),
+    providers: next.providers.map((provider) => preserveUsageOnTransientFailure(oldByKey.get(keyOf(provider)), provider)),
   };
+}
+
+async function fetchClaudeUsage(ownerId: string): Promise<UsageProvider[]> {
+  const connections = listProviderConnections(ownerId, false).filter(isClaudeCliConnection);
+  const rows: UsageProvider[] = [];
+  let next = 0;
+  // Bound the number of isolated CLI probes even for accounts with many profiles.
+  await Promise.all(Array.from({ length: Math.min(connections.length, 3) }, async () => {
+    for (let index = next++; index < connections.length; index = next++) {
+      rows[index] = await readClaudePlanUsage(connections[index], ownerId);
+    }
+  }));
+  return rows;
 }
 
 async function collect(ownerId?: string): Promise<UsageSnapshot> {
@@ -783,7 +801,10 @@ async function collect(ownerId?: string): Promise<UsageSnapshot> {
     { key: "zai", name: "z.ai Coding Plan", load: fetchZaiUsage },
     { key: "antigravity", name: "Antigravity", load: fetchAntigravityUsage },
   ] as const;
-  const results = await Promise.allSettled(sources.map(({ load }) => load(ownerId)));
+  const [results, claude] = await Promise.all([
+    Promise.allSettled(sources.map(({ load }) => load(ownerId))),
+    ownerId ? fetchClaudeUsage(ownerId).catch(() => []) : Promise.resolve([]),
+  ]);
   const providers: UsageProvider[] = [];
   results.forEach((result, index) => {
     if (result.status === "fulfilled") {
@@ -799,6 +820,7 @@ async function collect(ownerId?: string): Promise<UsageSnapshot> {
       error,
     });
   });
+  providers.push(...claude);
   providers.push(...fetchGateway5h());
   providers.push(...fetchMetisTelemetry5h());
   return { providers, fetchedAt: new Date().toISOString() };

@@ -276,7 +276,7 @@ export function PlanUsagePanel({
     }
   };
   const quotaProviders = snapshot?.providers.filter((provider) =>
-    provider.key === "cursor" || provider.key === "codex" || provider.key === "zai" || provider.key === "antigravity",
+    provider.key === "cursor" || provider.key === "codex" || provider.key === "zai" || provider.key === "antigravity" || provider.key === "claude-code",
   ) || [];
   return (
     <section className="flex min-w-0 flex-col gap-3">
@@ -313,7 +313,7 @@ export function PlanUsagePanel({
       ) : (
         <div className="min-w-0 divide-y divide-border/45 border-y border-border/45">
           {quotaProviders.map((provider) => (
-            <div key={provider.key} className="min-w-0 py-3 first:pt-3 last:pb-3">
+            <div key={provider.connectionId ? provider.key + ":" + provider.connectionId : provider.key} className="min-w-0 py-3 first:pt-3 last:pb-3">
               <UsageDetails provider={provider} />
             </div>
           ))}

@@ -48,6 +48,7 @@ export function usageKeyForProvider(providerId?: string | null): string | null {
   if (!key) return null;
   if (key === "cursor" || key === "cursor-agent" || key === "cursor-sdk") return "cursor";
   if (key === "codex" || key === "chatgpt" || key === "openai-codex") return "codex";
+  if (key === "claude-code") return "claude-code";
   if (key === "antigravity" || key === "agy") return "antigravity";
   if (key === "zai" || key === "z.ai" || key === "z-ai" || key === "glm" || key === "zhipu") return "zai";
   return null;
@@ -277,6 +278,11 @@ export function matchUsageProvider(
     ? { providerId: selection }
     : selection || {};
   const key = usageKeyForSelection(normalized);
+  // A different Claude CLI profile (or an OAuth connection) can have a
+  // different account plan. Never fall back to another profile's figures.
+  if (key === "claude-code") return normalized.connectionId
+    ? providers.find(provider => provider.key === key && provider.connectionId === normalized.connectionId) ?? null
+    : null;
   const modelKey = normalizedUsageModelId(normalized.modelId);
   if (normalized.connectionId && modelKey) {
     const exact = providers.find((provider) =>

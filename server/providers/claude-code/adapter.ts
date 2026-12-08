@@ -13,6 +13,8 @@ import { getProviderSessionBinding, updateProviderSessionBinding } from "@/serve
 import { resolveClaudeAgentModelId } from "@/server/providers/claude-code/context";
 import { loadManagedProviderSdk } from "../managed-cli";
 import { providerModelsForConnection } from "../discovery";
+import { claudeModelEffort } from "./model-discovery";
+import { selectedReasoning } from "@/shared/model-picker/model-params";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
 import { assertClaudeCliSubscription, selectedClaudeCliProfile, isClaudeCliConnection } from "./cli-login";
 import {
@@ -209,8 +211,9 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const cli = isClaudeCliConnection(context.connection)
     ? selectedClaudeCliProfile(context.job.userId!, context.connection.id)
     : undefined;
+  const cliModel = cli ? providerModelsForConnection(context.connection).find(model => model.id === context.modelId) : undefined;
   if (cli) {
-    if (!providerModelsForConnection(context.connection).some(model => model.id === context.modelId)) {
+    if (!cliModel) {
       throw new Error("This model is no longer listed by the connected Claude Code CLI. Refresh models in Settings.");
     }
     await assertClaudeCliSubscription(cli, context.signal);
@@ -231,6 +234,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     process.geteuid?.() ?? process.getuid?.(),
   );
   const modelParams = effectiveModelParams(context.chat, context.job);
+  const effort = claudeModelEffort(cliModel, selectedReasoning(modelParams));
   const nativeMcp=getMcpServers(providerMcpContext(context));
   if (cli?.prepared) assertPreparedGateway(nativeMcp, cli.owner);
   else assertNativeMcpServers(nativeMcp);
@@ -241,6 +245,11 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   });
   const options: import("@anthropic-ai/claude-agent-sdk").Options = {
     ...(cli ? { pathToClaudeCodeExecutable: cli.executable, settingSources: [] } : {}),
+    // The managed SDK can now send MCP servers inside initialize. The prepared
+    // broker must validate the exact HTTP gateway before Claude ever starts.
+    // Older supported SDKs already use argv and simply ignore this option.
+    ...(cli?.prepared ? { mcpServersDelivery: "argv" as const } : {}),
+    ...(effort ? { effort } : {}),
     spawnClaudeCodeProcess: (options) => cli?.prepared
       ? spawnPreparedClaude("run", cli.owner, cli.connection, options.args, options.signal)
       : spawnNative(cli?.executable ?? options.command, options.args, {

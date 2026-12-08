@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import test from "node:test";
-import { readClaudeModelMetadata, discoverClaudeCliModels } from "../server/providers/claude-code/model-discovery";
+import { claudeModelEffort, readClaudeModelMetadata, discoverClaudeCliModels } from "../server/providers/claude-code/model-discovery";
 
 const row = { value: "official-alias", displayName: "Official alias", description: "Runtime metadata" };
 const frame = { type: "control_response", response: { request_id: "metadata", subtype: "success",
@@ -45,6 +45,23 @@ test("display resolved identities without collapsing aliases or changing selecti
       id:r.value, description:row.description, displayName:i===2 ? resolvedModel : r.displayName+" · "+resolvedModel
     })));
   }
+});
+
+test("effort depends on the selected CLI row, never on a model name or an assumed default", async () => {
+  const [capable, absent, disabled] = await fixture(JSON.stringify([
+    { ...row, value: "primary", supportsEffort: true, supportedEffortLevels: ["high", "max", "high", "future-value"] },
+    { ...row, value: "another-profile", supportsEffort: true },
+    { ...row, value: "disabled", supportsEffort: false, supportedEffortLevels: ["high"] },
+  ]), true);
+  assert.deepEqual(capable.parameters, [{ id: "effort", displayName: "Thinking", values: [{ value: "high" }, { value: "max" }] }]);
+  assert.equal(claudeModelEffort(capable, "max"), "max");
+  assert.equal(claudeModelEffort(capable, "low"), undefined);
+  assert.equal(claudeModelEffort(capable, "future-value"), undefined);
+  assert.equal(claudeModelEffort(capable, undefined), undefined);
+  assert.equal(claudeModelEffort(absent, "high"), undefined);
+  assert.equal(claudeModelEffort(disabled, "high"), undefined);
+  assert.equal(claudeModelEffort({ ...capable, parameterSource: "registry" }, "high"), undefined);
+  assert.equal(capable.defaultParams, undefined);
 });
 
 test("successful empty and 500-row lists are valid; 501 rows are rejected", async () => {

@@ -44,8 +44,12 @@ int main(int n,char **v){
  if(n==2 && !strcmp(v[1],"--version")){puts("1.2.3");return 0;}
  if(n>8 && !strcmp(v[n-1],"stream-json")){
    char line[256];
-   if(!fgets(line,sizeof line,stdin) || strcmp(line,"{\"type\":\"control_request\",\"request_id\":\"metadata\",\"request\":{\"subtype\":\"initialize\"}}\n") || getchar()!=EOF)return 86;
-   puts("{\"type\":\"control_response\",\"response\":{\"request_id\":\"metadata\",\"subtype\":\"success\",\"response\":{\"account\":\"private\",\"models\":[{\"value\":\"fixture\",\"displayName\":\"Fixture\",\"resolvedModel\":\"fixture-wire\",\"private\":\"secret\"}]}}}");
+   if(!fgets(line,sizeof line,stdin) || strcmp(line,"{\"type\":\"control_request\",\"request_id\":\"metadata\",\"request\":{\"subtype\":\"initialize\"}}\n"))return 86;
+   puts("{\"type\":\"control_response\",\"response\":{\"request_id\":\"metadata\",\"subtype\":\"success\",\"response\":{\"account\":\"private\",\"models\":[{\"value\":\"fixture\",\"displayName\":\"Fixture\",\"resolvedModel\":\"fixture-wire\",\"private\":\"secret\",\"supportsEffort\":true,\"supportedEffortLevels\":[\"high\",\"unsupported\"]}]}}}");
+   if(fgets(line,sizeof line,stdin)){
+     if(strcmp(line,"{\"type\":\"control_request\",\"request_id\":\"usage\",\"request\":{\"subtype\":\"get_usage\",\"skip_behaviors\":true}}\n") || getchar()!=EOF)return 86;
+     puts("{\"type\":\"control_response\",\"response\":{\"request_id\":\"usage\",\"subtype\":\"success\",\"response\":{\"session\":{\"private\":\"secret\"},\"rate_limits_available\":true,\"rate_limits\":{\"five_hour\":{\"utilization\":31,\"resets_at\":\"2027-01-02T03:04:05Z\",\"private\":\"secret\"},\"seven_day\":{\"utilization\":999},\"extra_usage\":{\"used_credits\":7}}}}}");
+   }
    return 0;
  }
  if(n==6 && !strcmp(v[5],"status")){
@@ -172,8 +176,15 @@ class Process(unittest.TestCase):
         self.assertEqual(self.invoke('status')[0],0)
         rc,out,err = self.invoke('models', data=b'ignored user input')
         self.assertEqual((rc,err),(0,b''))
-        self.assertEqual(json.loads(out),[{'value':'fixture','displayName':'Fixture','resolvedModel':'fixture-wire'}])
+        self.assertEqual(json.loads(out),[{'value':'fixture','displayName':'Fixture','resolvedModel':'fixture-wire',
+                                           'supportsEffort':True,'supportedEffortLevels':['high']}])
         self.assertEqual(self.invoke('models',args=['--print'])[0],125)
+
+    def test_quota_query_never_uses_caller_input(self):
+        rc,out,err = self.invoke('usage', data=b'ignored user input')
+        self.assertEqual((rc,err),(0,b''))
+        self.assertEqual(json.loads(out),{'five_hour':{'utilization':31,'resets_at':'2027-01-02T03:04:05Z'}})
+        self.assertEqual(self.invoke('usage',args=['--print'])[0],125)
 
     def test_profile_and_pty(self):
         for who,conn in [('bob','one'),('alice','two')]:
@@ -199,6 +210,15 @@ class Process(unittest.TestCase):
             self.assertEqual(self.invoke('run',invalid),(125,b'',b''))
         self.assertEqual(self.invoke('run',a,owner='bob')[0],125)
         self.assertEqual(self.invoke('status',connection='../bad')[0],125)
+
+    def test_modern_sdk_argument_spelling(self):
+        a = self.args()
+        a[4:6] = ['--tools=']
+        a += ['--model=opus','--permission-prompt-tool=stdio','--permission-mode=default','--effort=xhigh']
+        self.assertEqual(self.invoke('run', a, data=b'input'), (17,b'input',b'err'))
+        for invalid in [a+['--effort=low'], a+['--await-initialize'], a+['--strict-mcp-config='],
+                        [v.replace('xhigh','unknown') for v in a], [v.replace('--tools=','--tools=Bash') for v in a]]:
+            self.assertEqual(self.invoke('run',invalid),(125,b'',b''))
 
     def test_model_argv_suffix(self):
         for model in ('alias','alias[1m]'):
@@ -308,12 +328,16 @@ class Process(unittest.TestCase):
 
     def sdk_handshake(self,url,ticket,mode):
         script = """
-import {query} from '@anthropic-ai/claude-agent-sdk';
 import {spawn} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
 const [bridge,socket,url,mode] = process.argv.slice(1);
+const sdk = process.env.CLAUDE_NATIVE_SMOKE_SDK
+  ? pathToFileURL(process.env.CLAUDE_NATIVE_SMOKE_SDK).href : '@anthropic-ai/claude-agent-sdk';
+const {query} = await import(sdk);
 let ticket=''; for await(const b of process.stdin)ticket+=b;
 const q=query({prompt:mode==='stream'?(async function*(){await new Promise(()=>{});})():'Reply with OK.',options:{
   model:'sonnet',tools:[],settingSources:[],strictMcpConfig:true,permissionMode:'default',
+  mcpServersDelivery:'argv',effort:'high',
   canUseTool:async()=>({behavior:'deny'}),includePartialMessages:true,systemPrompt:'fixture',
   mcpServers:{gateway:{type:'http',url,headers:{Authorization:ticket}}},
   spawnClaudeCodeProcess:o=>{
@@ -386,7 +410,12 @@ try {
             self.assertEqual((rc,err),(0,b''))
             rows = json.loads(out)
             self.assertTrue(rows and all(isinstance(row.get('value'), str) and
-                row.get('displayName') and set(row) <= {'value','displayName','description','resolvedModel'} for row in rows))
+                row.get('displayName') and set(row) <= {'value','displayName','description','resolvedModel',
+                    'supportsEffort','supportedEffortLevels'} for row in rows))
+            self.assertTrue(any(row.get('supportedEffortLevels') for row in rows))
+            rc,out,err = self.invoke('usage', owner='metadata-smoke')
+            self.assertEqual((rc,err),(0,b''))
+            self.assertIsNone(json.loads(out), 'an unsigned account has no subscription quota')
         finally:
             backup.replace(cli)
 

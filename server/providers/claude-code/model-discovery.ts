@@ -11,6 +11,19 @@ const initialize = '{"type":"control_request","request_id":"metadata","request":
 const validModelId = (id: unknown): id is string => typeof id === "string" && id.length <= 192 &&
   /^[A-Za-z0-9][A-Za-z0-9.:_-]*(?:\[1m\])?$/.test(id);
 
+// Wire values supported by the official SDK; the CLI must still advertise
+// each value for this exact connection and model before it can be selected.
+const effortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
+type ClaudeEffort = typeof effortLevels[number];
+const isClaudeEffort = (value: unknown): value is ClaudeEffort =>
+  effortLevels.includes(value as ClaudeEffort);
+
+export function claudeModelEffort(model: ProviderModelDefinition | undefined, requested: unknown) {
+  return model?.parameterSource === "provider" && isClaudeEffort(requested) &&
+    model.parameters?.some(param => param.id === "effort" && param.values.some(option => option.value === requested))
+    ? requested : undefined;
+}
+
 function modelRows(rows: unknown): ProviderModelDefinition[] {
   if (!Array.isArray(rows) || rows.length > 500) throw failure();
   const ids = new Set<string>();
@@ -22,18 +35,28 @@ function modelRows(rows: unknown): ProviderModelDefinition[] {
         displayName.length > 256 || /[\x00-\x1f\x7f]/.test(displayName)) throw failure();
     ids.add(id);
     const label = row.resolvedModel && row.resolvedModel !== displayName ? displayName + " · " + row.resolvedModel : displayName;
-    return { id, displayName: label, ...(row.description !== undefined ? { description: row.description } : {}) };
+    const levels = row.supportsEffort !== false && Array.isArray(row.supportedEffortLevels) && row.supportedEffortLevels.length <= 16
+      ? [...new Set<ClaudeEffort>(row.supportedEffortLevels.filter(isClaudeEffort))] : [];
+    return {
+      id, displayName: label,
+      ...(row.description !== undefined ? { description: row.description } : {}),
+      ...(levels.length ? {
+        capabilities: { reasoning: true },
+        parameterSource: "provider",
+        parameters: [{ id: "effort", displayName: "Thinking", values: levels.map(value => ({ value })) }],
+      } : {}),
+    };
   });
 }
 
-// Prepared helpers project the initialize response before crossing the socket.
-// Legacy children speak the official SDK stream-json control protocol directly.
-export function readClaudeModelMetadata(child: Pick<ChildProcessWithoutNullStreams,
-  "stdout" | "stdin" | "stderr" | "kill" | "once">, prepared: boolean): Promise<ProviderModelDefinition[]> {
+type ClaudeMetadataChild = Pick<ChildProcessWithoutNullStreams, "stdout" | "stdin" | "stderr" | "kill" | "once">;
+
+export function readClaudeMetadataOutput(child: ClaudeMetadataChild, input?: string): Promise<string> {
+  const unavailable = () => new Error("Claude CLI metadata is unavailable for this connection.");
   return new Promise((resolve, reject) => {
     const parts: Buffer[] = [];
     let size = 0;
-    const stop = () => { clearTimeout(timer); child.kill("SIGKILL"); reject(failure()); };
+    const stop = () => { clearTimeout(timer); child.kill("SIGKILL"); reject(unavailable()); };
     const timer = setTimeout(stop, 20_000);
     child.once("error", stop);
     child.stdin.on("error", stop);
@@ -45,18 +68,24 @@ export function readClaudeModelMetadata(child: Pick<ChildProcessWithoutNullStrea
     });
     child.once("close", code => {
       clearTimeout(timer);
-      try {
-        if (code !== 0 || size > limit) throw failure();
-        const data = Buffer.concat(parts).toString("utf8").trim();
-        if (prepared) return resolve(modelRows(JSON.parse(data)));
-        const replies = data.split("\n").map(line => JSON.parse(line)).filter(frame =>
-          frame?.type === "control_response" && frame.response?.request_id === "metadata");
-        if (replies.length !== 1 || replies[0].response.subtype !== "success") throw failure();
-        resolve(modelRows(replies[0].response.response.models));
-      } catch { reject(failure()); }
+      if (code !== 0 || size > limit) reject(unavailable());
+      else resolve(Buffer.concat(parts).toString("utf8").trim());
     });
-    child.stdin.end(prepared ? undefined : initialize);
+    child.stdin.end(input);
   });
+}
+
+// Prepared helpers project the initialize response before crossing the socket.
+// Legacy children speak the official SDK stream-json control protocol directly.
+export async function readClaudeModelMetadata(child: ClaudeMetadataChild, prepared: boolean): Promise<ProviderModelDefinition[]> {
+  try {
+    const data = await readClaudeMetadataOutput(child, prepared ? undefined : initialize);
+    if (prepared) return modelRows(JSON.parse(data));
+    const replies = data.split("\n").map(line => JSON.parse(line)).filter(frame =>
+      frame?.type === "control_response" && frame.response?.request_id === "metadata");
+    if (replies.length !== 1 || replies[0].response.subtype !== "success") throw failure();
+    return modelRows(replies[0].response.response.models);
+  } catch { throw failure(); }
 }
 
 export async function discoverClaudeCliModels(ownerId: string, connectionId: string): Promise<ProviderModelDefinition[]> {

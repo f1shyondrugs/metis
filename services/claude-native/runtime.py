@@ -73,7 +73,7 @@ def request(sock):
     op = meta['op']
     fields = {'v', 'op'}
     if op != 'health':
-        require(op in ('status', 'login', 'run', 'models'))
+        require(op in ('status', 'login', 'run', 'models', 'usage'))
         for key in ('owner', 'connection'):
             require(re.fullmatch(ID, meta[key]))
             fields.add(key)
@@ -114,15 +114,14 @@ def sdk(args, owner):
     seen, out, config = set(), [], None
     it = iter(args)
     for flag in it:
-        if flag == '--setting-sources=':
-            flag, val = '--setting-sources', ''
-        elif flag.startswith('--resume='):
-            flag, val = '--resume', flag.partition('=')[2]
-        else:
-            val = None
+        name, sep, attached = flag.partition('=')
+        # New SDKs encode some options as --name=value. Both spellings enter
+        # the same allowlist, duplicate check and per-option validation.
+        flag, val = name, attached if sep else None
         require(flag not in seen)
         seen.add(flag)
         if flag in flags:
+            require(val is None)
             out.append(flag)
             continue
         if val is None:
@@ -134,6 +133,8 @@ def sdk(args, owner):
             val = '/config/mcp.json'
         elif flag == '--model':
             require(len(val) <= 192 and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]*(?:\[1m\])?', val))
+        elif flag == '--effort':
+            require(val in ('low', 'medium', 'high', 'xhigh', 'max'))
         elif flag == '--resume':
             require(re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', val))
         elif flag == '--permission-mode':
@@ -260,7 +261,7 @@ def sandbox(work, projects, config, stack, op):
     argv = ['/usr/bin/bwrap','--unshare-all','--unshare-user','--share-net',
             '--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
             '--proc','/proc','--dev','/dev','--tmpfs','/tmp','--tmpfs','/home',
-            '--dir','/home/private','--tmpfs','/work','--ro-bind' if op == 'models' else '--bind',str(work),'/profile',
+            '--dir','/home/private','--tmpfs','/work','--ro-bind' if op in ('models', 'usage') else '--bind',str(work),'/profile',
             '--ro-bind',str(cli),'/bin/claude','--chdir','/work']
     for path in ('/lib','/lib64','/etc/ssl/certs','/etc/resolv.conf','/etc/hosts','/etc/nsswitch.conf'):
         if os.path.exists(path):
@@ -322,6 +323,53 @@ def relay(src, dst):
         pass
 
 
+def usage_limits(response):
+    # The control reply also contains session/account usage, local behavior
+    # metadata and estimates. None is needed for the plan quota display.
+    if response.get('rate_limits_available') is not True:
+        return None
+    raw = response.get('rate_limits')
+    if not isinstance(raw, dict):
+        return None
+
+    def window(value):
+        if not isinstance(value, dict):
+            return None
+        used = value.get('utilization')
+        if type(used) not in (int, float) or not 0 <= used <= 100:
+            return None
+        reset = value.get('resets_at')
+        if (not isinstance(reset, str) or len(reset) > 48 or
+                not re.fullmatch(r'[0-9:T.Z+\-]+', reset)):
+            reset = None
+        return {'utilization': used, 'resets_at': reset}
+
+    clean = {}
+    for key in ('five_hour','seven_day','seven_day_oauth_apps','seven_day_opus','seven_day_sonnet'):
+        item = window(raw.get(key))
+        if item is not None:
+            clean[key] = item
+    items = raw.get('model_scoped')
+    if isinstance(items, list):
+        models = []
+        for value in items[:64]:
+            projected = window(value)
+            label = value.get('display_name') if projected is not None else None
+            if isinstance(label, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._()+/-]{0,63}', label):
+                models.append(dict(projected, display_name=label))
+        if models:
+            clean['model_scoped'] = models
+    return clean
+
+
+def control_reply(payload, request_id):
+    replies = [msg['response'] for msg in map(decode, payload.splitlines())
+               if msg.get('type') == 'control_response' and
+               msg.get('response', {}).get('request_id') == request_id]
+    require(len(replies) == 1)
+    return replies[0]
+
+
 def serve(sock):
     def cancel(*_):
         raise RuntimeError('lease ended')
@@ -330,7 +378,7 @@ def serve(sock):
     signal.alarm(10)
     meta, (inp,out,err) = request(sock)
     op = meta['op']
-    signal.alarm({'health':30,'status':45,'models':20,'login':600,'run':3600}[op])
+    signal.alarm({'health':30,'status':45,'models':20,'usage':20,'login':600,'run':3600}[op])
     # EOF, protocol data or a dead bridge invalidates this lease immediately.
     # bwrap PR_SET_PDEATHSIG kills the PID namespace init on broker death.
     def watch():
@@ -341,20 +389,23 @@ def serve(sock):
     if op == 'run':
         args, config, chat = sdk(meta['args'],meta['owner'])
     else:
+        metadata_args = ['--safe-mode','--setting-sources','','--tools','','--strict-mcp-config',
+                         '--no-session-persistence','--print','--verbose','--input-format','stream-json',
+                         '--output-format','stream-json']
         args = {'health':['--version'],'status':['--safe-mode','--setting-sources','','auth','status'],
-                'models':['--safe-mode','--setting-sources','','--tools','','--strict-mcp-config',
-                          '--no-session-persistence','--print','--verbose','--input-format','stream-json',
-                          '--output-format','stream-json'],
+                'models':metadata_args, 'usage':metadata_args,
                 'login':['--safe-mode','--setting-sources','','auth','login','--claudeai']}[op]
     with profile(meta, chat) as (work, projects), contextlib.ExitStack() as stack:
         argv, fds = sandbox(work,projects,config,stack,op)
         stdio = [inp,out,err]
         if op in ('health','status'):
             stdio = [subprocess.DEVNULL,subprocess.PIPE,subprocess.DEVNULL]
-        if op == 'models':
+        if op in ('models', 'usage'):
             # No caller stdin, arguments, prompts, MCP configuration or chat lane.
             source = stack.enter_context(tempfile.TemporaryFile())
             source.write(b'{"type":"control_request","request_id":"metadata","request":{"subtype":"initialize"}}\n')
+            if op == 'usage':
+                source.write(b'{"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}\n')
             source.seek(0)
             stdio = [source, subprocess.PIPE, subprocess.DEVNULL]
         if op == 'login':
@@ -372,20 +423,32 @@ def serve(sock):
                 os.close(slave)
                 threading.Thread(target=relay,args=(inp,master),daemon=True).start()
                 relay(master,out)
-            if op == 'models':
+            if op in ('models', 'usage'):
                 payload = proc.stdout.read(LIMIT + 1)
                 require(len(payload) <= LIMIT)
-                replies = [msg['response'] for msg in map(decode, payload.splitlines())
-                           if msg.get('type') == 'control_response' and
-                           msg.get('response', {}).get('request_id') == 'metadata']
-                require(len(replies) == 1 and replies[0]['subtype'] == 'success')
-                rows = replies[0]['response']['models']
+                reply = control_reply(payload, 'metadata')
+                require(reply['subtype'] == 'success')
+            if op == 'usage':
+                reply = control_reply(payload, 'usage')
+                limits = usage_limits(reply['response']) if reply['subtype'] == 'success' else None
+            if op == 'models':
+                rows = reply['response']['models']
                 require(isinstance(rows, list) and len(rows) <= 500)
                 # The initialize frame also contains private account and environment data.
                 fields = ('value','displayName','resolvedModel','description')
                 require(all(isinstance(row, dict) and 'value' in row and 'displayName' in row
                             and all(isinstance(row[k], str) for k in fields if k in row) for row in rows))
-                models = [{k: row[k] for k in fields if k in row} for row in rows]
+                models = []
+                for row in rows:
+                    model = {k: row[k] for k in fields if k in row}
+                    if type(row.get('supportsEffort')) is bool:
+                        model['supportsEffort'] = row['supportsEffort']
+                    levels = row.get('supportedEffortLevels')
+                    if isinstance(levels, list) and len(levels) <= 16:
+                        model['supportedEffortLevels'] = [
+                            level for level in levels if level in ('low','medium','high','xhigh','max')
+                        ]
+                    models.append(model)
             if op in ('health','status'):
                 raw = proc.stdout.read(65537)
                 require(len(raw) <= 65536)
@@ -393,9 +456,9 @@ def serve(sock):
         finally:
             proc.kill()
             proc.wait()
-        if op == 'models':
+        if op in ('models', 'usage'):
             require(rc == 0)
-            emit(out, json.dumps(models).encode()+b'\n')
+            emit(out, json.dumps(models if op == 'models' else limits).encode()+b'\n')
         if op == 'health':
             require(rc == 0 and re.search(rb'\d+\.\d+\.\d+',raw))
             emit(out,b'{"ready":true}\n')
