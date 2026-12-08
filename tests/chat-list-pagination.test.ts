@@ -145,8 +145,8 @@ test("sidebar pages roots, siblings and grandchildren independently; accepted pr
     assert.equal(rest.nextCursor,null);
     assert.deepEqual([...page.chats,...rest.chats].map(c=>c.id).sort(),[...expected].sort());
   }
-  assert.deepEqual((await get({parentChatId:root},peer.token)).chats.map(c=>c.id),(await get({parentChatId:root})).chats.map(c=>c.id));
-  assert.deepEqual((await get({activeChatId:active},peer.token)).ancestry.map(c=>c.id),[root,active]);
+  assert.deepEqual((await get({parentChatId:root},peer.token)).chats.map((c:{id:string})=>c.id),(await get({parentChatId:root})).chats.map((c:{id:string})=>c.id));
+  assert.deepEqual((await get({activeChatId:active},peer.token)).ancestry.map((c:{id:string})=>c.id),[root,active]);
   assert.deepEqual(await get({parentChatId:active,projectId:"outside"}),{chats:[],nextCursor:null});
   const client = new ChatListClient(input => route.GET(req(owner.token,new URL(String(input),"http://fixture").searchParams)));
   client.configure(true,project.id,active);
