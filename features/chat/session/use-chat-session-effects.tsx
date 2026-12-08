@@ -1,7 +1,7 @@
 "use client";
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { normalizeComposerDraftReferences } from "@/shared/references/composer-references";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { scheduleUiBackgroundTask } from "@/shared/ui/ui-work-scheduling";
 import { chatActivityIndicator } from "@/features/chat/session/chat-activity";
 import { shouldPersistComposerSession } from "@/features/chat/composer/composer-send";
@@ -389,10 +389,13 @@ type UseObserveChatRevisionEventsBindings = {
   chatSyncConnectedRef: React.RefObject<boolean>;
 };
 export function useObserveChatRevisionEvents(read: () => UseObserveChatRevisionEventsBindings, dependencies: React.DependencyList) {
+  // A new navigation callback is not a reconnect. Read the current handlers
+  // when the event is delivered, without reopening the account's SSE stream.
+  const latest = useRef(read);
+  useEffect(() => { latest.current = read; }, [read]);
   useEffect(() => {
     const {
-      authed, pendingChatSyncRef, chatSyncRefreshTimerRef, loadChats, activeChatIdRef, openDraft,
-      refreshActiveChatFromServer, chatSyncConnectedRef,
+      authed, pendingChatSyncRef, chatSyncRefreshTimerRef, chatSyncConnectedRef,
     } = read();
     if (!authed) return;
     const pendingChatSync = pendingChatSyncRef.current;
@@ -403,6 +406,7 @@ export function useObserveChatRevisionEvents(read: () => UseObserveChatRevisionE
         chatSyncRefreshTimerRef.current = null;
         const pending = new Map(pendingChatSync);
         pendingChatSync.clear();
+        const { loadChats, activeChatIdRef, openDraft, refreshActiveChatFromServer } = latest.current();
         void loadChats();
         const current = activeChatIdRef.current;
         if (!current) return;
@@ -417,7 +421,7 @@ export function useObserveChatRevisionEvents(read: () => UseObserveChatRevisionE
     };
     const onReady = () => {
       chatSyncConnectedRef.current = true;
-      const current = activeChatIdRef.current;
+      const current = latest.current().activeChatIdRef.current;
       if (current) pendingChatSync.set(current, "updated");
       scheduleRefresh();
     };

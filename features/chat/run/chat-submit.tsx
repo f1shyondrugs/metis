@@ -1,6 +1,7 @@
 "use client";
 import { notifyClientError } from "@/features/app-shell/client-error-notifications";
 import { FormEvent, KeyboardEvent } from "react";
+import { completedPendingUpload } from "@/features/chat/composer/attachment-surfaces";
 import { getUploadStatus } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
 import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
@@ -17,6 +18,7 @@ import type { ReferenceItem, PendingFile, MsgAttachment } from "@/shared/contrac
 
 type createChatSubmitBindings = {
   messages: Msg[];
+  setPendingFiles: (update: (files: PendingFile[]) => PendingFile[]) => void;
   chainSelectionBusyRef: React.RefObject<boolean>;
   reverting: boolean;
   loadingChatId: string | null;
@@ -60,7 +62,7 @@ type createChatSubmitBindings = {
   offerVoiceDictionaryCorrection: (word: string, ownerId: string, chatId?: string | undefined) => void;
 };
 export function createChatSubmit({
-  messages,
+  messages, setPendingFiles,
   chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
   pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
   referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, setMessages,
@@ -113,18 +115,25 @@ export function createChatSubmit({
     if (slashCommand?.id === "btw") {
       setSlashMenu(null);
       const input = btwCommandArgument(slashCommand.argument);
-      if (!input.text) {
+      if (!input.text && !pendingFilesRef.current.length) {
         toast.info("Use /btw followed by a question or update.");
         return;
       }
-      if (!activeChatId || incognito || pendingFilesRef.current.length || restoredAttachments.length ||
+      if (!activeChatId || incognito || restoredAttachments.length ||
           references.length || referenceText.trim()) {
-        toast.error("Use /btw with text only in an active private chat.");
+        toast.error("Use /btw in an active private chat with newly uploaded files and no references.");
         return;
       }
       const previous = sideQuestionRequest.current;
       if (previous?.pending) return;
-      const argument = slashCommand.argument;
+      const selected = pendingFilesRef.current;
+      const uploadIds: string[] = [];
+      for (const file of selected) {
+        const upload = completedPendingUpload(file);
+        if (!upload) { toast.error("Wait for the attachment to finish uploading."); return; }
+        uploadIds.push(upload.id);
+      }
+      const argument = JSON.stringify([slashCommand.argument, uploadIds]);
       const sameSubmission = previous?.chatId === activeChatId && previous.argument === argument;
       const runningReply = runtimeRef.current.get(activeChatId)?.assistantMessageId;
       const source = runningReply ? messages.find(m => m.role === "assistant" && m.id === runningReply)
@@ -148,7 +157,7 @@ export function createChatSubmit({
         }
         const response = await fetch(`/api/chats/${encodeURIComponent(activeChatId)}/side-question`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ requestId: submission.requestId, jobId: submission.jobId, question: input.text, anchor: submission.anchor }),
+          body: JSON.stringify({ requestId: submission.requestId, jobId: submission.jobId, question: input.text, uploadIds, anchor: submission.anchor }),
         });
         const result = await response.json().catch(() => ({})) as { chatId?: string; jobId?: string; message?: Msg; status?: string; error?: string };
         if (!response.ok || result.status !== "accepted" || result.chatId !== activeChatId ||
@@ -161,6 +170,11 @@ export function createChatSubmit({
           if (activeChatIdRef.current !== activeChatId || current.some(m => m.id === message.id)) return current;
           return orderInlineBtw([...current, message]);
         });
+        if (activeChatIdRef.current === activeChatId && selected.length) {
+          const sent = new Set(selected.map(file => file.id));
+          for (const file of selected) if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
+          setPendingFiles(current => current.filter(file => !sent.has(file.id)));
+        }
         if (activeChatIdRef.current === activeChatId &&
             textareaRef.current && composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {
           setInputGuarded("", "submitted");

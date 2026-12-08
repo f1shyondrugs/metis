@@ -2,7 +2,7 @@
 
 import { ReferenceResultIcon, ReferenceResultMetadata } from "./reference-appearance";
 import { AutomationIcon } from "./automation-icon";
-import { PickerFrame, PickerKeyboardHint, PickerRow, pickerOptionId } from "../ui/picker-frame";
+import { PickerFrame, PickerRow, pickerOptionId } from "../ui/picker-frame";
 import type { KeyboardEvent, Ref } from "react";
 import { CalendarDays, Brain, ClipboardList, File as FileIcon, MessageSquare, Monitor, Palette, PanelRight, Puzzle, StickyNote, Terminal } from "lucide-react";
 import { REFERENCE_KINDS, type ReferenceKind, type ReferenceResult } from "@/shared/references/reference-search";
@@ -38,7 +38,6 @@ export function ReferencePicker({ id, rootRef, inputRef, kind, query, results, l
     footer={<>
       {indexing && results.length > 0 ? <p role="status" className="px-2.5 py-2 text-xs text-muted-foreground">Preparing more results…</p> : null}
       {notice ? <p role="status" className="px-2.5 py-2 text-xs text-muted-foreground">{notice} <button type="button" className="underline" onMouseDown={event => event.preventDefault()} onClick={retry}>Try again</button></p> : null}
-      {count > 0 && !onQuery ? <PickerKeyboardHint composerOnly /> : null}
     </>}>
     {categories ? REFERENCE_KINDS.map((category, position) => {
       const Icon = referenceIcon(category);

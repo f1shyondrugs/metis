@@ -2,15 +2,38 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import iconImports from "lucide-react/dynamicIconImports.mjs";
-import type { shareOgPreset } from "./share-og-layout";
+import { ink, type Box, type UiLabel, type shareOgPreset } from "./share-og-layout";
 import type { getPublicNoteShareAppearance } from "@/server/notebooks/note-sharing";
 
 type Preset = ReturnType<typeof shareOgPreset>;
-type Box = { left: number; top: number; width: number; height: number };
 type Appearance = NonNullable<Awaited<ReturnType<typeof getPublicNoteShareAppearance>>>;
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]!);
-const foreground = "#f3f2ef";
+const foreground = ink.fg;
+const fontfile = path.join(process.cwd(), "public", "share-fonts", "Geist-Variable.ttf");
+const cleanText = (value: string) => value.replace(/[\u0000-\u001f\u007f]+/gu, " ").trim();
+const draw = (value: string, size: number, weight: string, color: string, width?: number) => sharp({ text: {
+  text: `<span foreground="${color}">${escape(value)}</span>`,
+  font: `Geist ${weight} ${size}`, fontfile, ...(width ? { width, wrap: "word-char" as const } : {}), align: "left", rgba: true,
+} }).png().toBuffer({ resolveWithObject: true });
+type TextLayer = Awaited<ReturnType<typeof draw>>;
+
+async function labelLayer(spec: UiLabel) {
+  const img = await draw(spec.text, spec.size, spec.weight, spec.color);
+  return { input: img.data, left: spec.left + (spec.align === "end" ? spec.width - img.info.width : 0),
+    top: spec.top + Math.floor((spec.height - img.info.height) / 2) };
+}
+
+async function ellipsize(label: string, fits: (l: TextLayer) => boolean, render: (s: string) => Promise<TextLayer>) {
+  const parts = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(label), s => s.segment);
+  let lo = 0, hi = parts.length - 1, best = await render("…");
+  while (lo <= hi) {
+    const n = Math.floor((lo + hi) / 2);
+    const candidate = await render(parts.slice(0, n).join("").trimEnd() + "…");
+    if (fits(candidate)) { best = candidate; lo = n + 1; } else hi = n - 1;
+  }
+  return best;
+}
 
 let wordmark: Promise<Buffer> | undefined;
 function renderWordmark() {
@@ -18,46 +41,24 @@ function renderWordmark() {
     .then(svg => sharp(Buffer.from(svg.replaceAll("currentColor", foreground))).resize({ width: 154 }).png().toBuffer());
 }
 
-async function renderTitle(title: string, fallback: string, box: Box) {
-  const clean = title.replace(/[\u0000-\u001f\u007f]+/gu, " ").trim();
-  const label = /[\p{L}\p{N}\p{P}\p{S}]/u.test(clean) ? clean : fallback;
-  const draw = (value: string, size: number) => sharp({ text: {
-    text: `<span foreground="${foreground}">${escape(value)}</span>`,
-    font: `sans bold ${size}`, width: box.width, align: "centre", wrap: "word-char", rgba: true,
-  } }).png().toBuffer({ resolveWithObject: true });
-  for (const size of [62, 52, 42]) {
-    const layer = await draw(label, size);
-    if (layer.info.height <= box.height && layer.info.width <= box.width) return layer;
+async function renderTitle(title: string, fallback: string, box: Box, note: boolean) {
+  const cleaned = cleanText(title);
+  const label = /[\p{L}\p{N}\p{P}\p{S}]/u.test(cleaned) ? cleaned : fallback;
+  const fits = (layer: TextLayer) => layer.info.height <= box.height && layer.info.width <= box.width;
+  const sizes = note ? [48,42,36] : [54,46,38];
+  for (const size of sizes) {
+    const layer = await draw(label, size, "Semi-Bold", foreground, box.width);
+    if (fits(layer)) return layer;
   }
-  // Prefer a readable, grapheme-safe ellipsis over squashing a long title.
-  const parts = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(label), s => s.segment);
-  let low = 0, high = parts.length - 1, best = await draw("…", 42);
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2);
-    const layer = await draw(parts.slice(0, mid).join("").trimEnd() + "…", 42);
-    if (layer.info.height <= box.height && layer.info.width <= box.width) { best = layer; low = mid + 1; }
-    else high = mid - 1;
-  }
-  return best;
+  return ellipsize(label, fits, s => draw(s, sizes[sizes.length-1], "Semi-Bold", foreground, box.width));
 }
 
 async function renderRailLabel(title: string, box: Box): Promise<OverlayOptions> {
-  const clean = /[\p{L}\p{N}\p{P}\p{S}]/u.test(title) ? title : "Shared notes";
-  const draw = (label: string) => sharp({ text: { text: `<span foreground="#ebebef">${escape(label)}</span>`,
-    font: "sans 17", rgba: true } }).png().toBuffer({ resolveWithObject: true });
-  let layer = await draw(clean);
-  if (layer.info.width > box.width) {
-    const parts = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(clean), s => s.segment);
-    let lo = 0, hi = parts.length - 1;
-    layer = await draw("…");
-    while (lo <= hi) {
-      const n = Math.floor((lo + hi) / 2);
-      const candidate = await draw(parts.slice(0, n).join("").trimEnd() + "…");
-      if (candidate.info.width <= box.width) { layer = candidate; lo = n + 1; }
-      else hi = n - 1;
-    }
-  }
-  return { input: layer.data, left: box.left, top: box.top + Math.floor((box.height - layer.info.height) / 2) };
+  const text = cleanText(title) || "Shared notes";
+  const render = (s: string) => draw(s, 15, "Regular", foreground);
+  let img = await render(text);
+  if (img.info.width > box.width) img = await ellipsize(text, l => l.info.width <= box.width, render);
+  return { input: img.data, left: box.left, top: box.top + Math.floor((box.height - img.info.height)/2) };
 }
 
 function centered(input: Buffer, width: number, height: number, box: Box): OverlayOptions {
@@ -73,6 +74,12 @@ function framedMask(width: number, height: number, radius: number, fade = false)
 function rasterData(src: string) {
   const prefix = "data:image/png;base64,";
   return src.startsWith(prefix) ? Buffer.from(src.slice(prefix.length), "base64") : null;
+}
+
+async function glyphSvg(name: keyof typeof iconImports, color: string, size: number) {
+  const { __iconNode } = await iconImports[name]();
+  const paths = __iconNode.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([key]) => key !== "key").map(([key, val]) => `${key}="${escape(String(val))}"`).join(" ")}/>`).join("");
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`);
 }
 
 async function renderIcon(icon: Appearance["icon"], box: Box): Promise<OverlayOptions> {
@@ -96,10 +103,8 @@ async function renderIcon(icon: Appearance["icon"], box: Box): Promise<OverlayOp
   const name = icon?.kind === "lucide" && Object.hasOwn(iconImports, icon.name)
     ? icon.name as keyof typeof iconImports : "file-text";
   const color = icon?.kind === "lucide" && /^#[\da-f]{6}$/i.test(icon.color ?? "") ? icon.color! : foreground;
-  const { __iconNode } = await iconImports[name]();
-  const paths = __iconNode.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([key]) => key !== "key").map(([key, val]) => `${key}="${escape(String(val))}"`).join(" ")}/>`).join("");
-  const side = Math.round(size * .67);
-  const input = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`);
+  const side = Math.round(size * .9);
+  const input = await glyphSvg(name, color, side);
   return centered(input, side, side, box);
 }
 
@@ -110,7 +115,7 @@ async function renderBanner(banner: NonNullable<Appearance["banner"]>, box: Box)
   const image = banner.kind === "color"
     ? sharp({ create: { width, height, channels: 4, background: banner.color } })
     : sharp(data!).resize(width, height, { fit: banner.fit, background: "#171717" });
-  const input = await image.ensureAlpha().composite([{ input: framedMask(width, height, 8, banner.kind === "image" && banner.fade), blend: "dest-in" }]).png().toBuffer();
+  const input = await image.ensureAlpha().composite([{ input: framedMask(width, height, 0, banner.kind === "image" && banner.fade), blend: "dest-in" }]).png().toBuffer();
   return { input, left, top };
 }
 
@@ -122,19 +127,30 @@ export function unavailableShareImage() {
 export async function shareImageResponse(title: string | null, preset: Preset, appearance?: Appearance) {
   if (!title) return unavailableShareImage();
   const box = preset.title;
-  const [logo, glyphs, icon, banner, railLabel, railIcon] = await Promise.all([
-    renderWordmark(), renderTitle(title, appearance ? "Shared notes" : "Shared chat", box),
+  const [logo, glyphs, icon, banner, railLabel, railIcon, labels, controls] = await Promise.all([
+    renderWordmark(), renderTitle(title, appearance ? "Shared notes" : "Shared chat", box, !!preset.rail),
     preset.icon ? renderIcon(appearance?.icon ?? null, preset.icon) : null,
     preset.banner && appearance?.banner ? renderBanner(appearance.banner, preset.banner) : null,
     preset.rail ? renderRailLabel(title, preset.rail.label) : null,
     preset.rail ? renderIcon(appearance?.icon ?? null, preset.rail.icon) : null,
+    Promise.all(preset.labels.map(labelLayer)),
+    Promise.all(preset.icons.map(async g => ({input: await glyphSvg(g.name, g.color, g.width), left:g.left, top:g.top}))),
   ]);
-  const layers: OverlayOptions[] = [{ input: logo, left: 52, top: 43 }];
+  const layers: OverlayOptions[] = [{ input: logo, left: 52, top: 43 }, ...labels, ...controls];
   if (banner) layers.push(banner);
   if (icon) layers.push(icon);
   if (railIcon) layers.push(railIcon);
   if (railLabel) layers.push(railLabel);
-  layers.push(centered(glyphs.data, glyphs.info.width, glyphs.info.height, box));
+  layers.push({input:glyphs.data,left:box.left,top:box.top});
+  if (preset.rail) {
+    // Abstract document lines only; never render a note body or sibling titles.
+    const top = box.top + glyphs.info.height + 29;
+    const count = Math.min(3, Math.floor((590 - top) / 20) + 1);
+    if (count > 0) {
+      const lines = [450, 531, 302].slice(0, count).map((w, i) => `<rect y="${i*20}" width="${w}" height="4" rx="2" fill="#303030"/>`).join("");
+      layers.push({input:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="532" height="${count*20}">${lines}</svg>`),left:box.left,top});
+    }
+  }
   const image = await sharp(preset.background).composite(layers).png().toBuffer();
   return new Response(new Uint8Array(image), { headers: { ...headers, "Content-Type": "image/png" } });
 }

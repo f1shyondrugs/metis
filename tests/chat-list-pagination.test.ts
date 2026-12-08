@@ -148,7 +148,12 @@ test("sidebar pages roots, siblings and grandchildren independently; accepted pr
   assert.deepEqual((await get({parentChatId:root},peer.token)).chats.map((c:{id:string})=>c.id),(await get({parentChatId:root})).chats.map((c:{id:string})=>c.id));
   assert.deepEqual((await get({activeChatId:active},peer.token)).ancestry.map((c:{id:string})=>c.id),[root,active]);
   assert.deepEqual(await get({parentChatId:active,projectId:"outside"}),{chats:[],nextCursor:null});
-  const client = new ChatListClient(input => route.GET(req(owner.token,new URL(String(input),"http://fixture").searchParams)));
+  const requests: URLSearchParams[] = [];
+  const client = new ChatListClient(input => {
+    const params = new URL(String(input),"http://fixture").searchParams;
+    requests.push(params);
+    return route.GET(req(peer.token,params));
+  });
   client.configure(true,project.id,active);
   while (client.getSnapshot().loading) await new Promise(resolve=>setTimeout(resolve,1));
   assert.equal(client.getSnapshot().error,"");
@@ -159,10 +164,39 @@ test("sidebar pages roots, siblings and grandchildren independently; accepted pr
   await client.loadChildren(active);
   assert.equal(client.getSnapshot().childCursors[root],before.childCursors[root]);
   assert.equal(client.getSnapshot().nextCursor,before.nextCursor);
+  const sibling = before.chats.find(c=>c.parentChatId===root && c.id!==active)!.id;
+  requests.length = 0;
+  const snapshots: boolean[] = [];
+  const unsubscribe = client.subscribe(() => snapshots.push(client.getSnapshot().loaded));
+  const select = (id: string) => client.configure(true,project.id,id);
+  select(sibling); select(active); select(sibling);
+  while (client.getSnapshot().loading) await new Promise(resolve=>setTimeout(resolve,1));
+  assert.deepEqual(requests.map(p=>[p.get("parentChatId"),p.get("cursor")]),[[sibling,null]]);
+  assert.ok(snapshots.every(Boolean));
+  for (let i=0;i<5;i++) { select(active); select(sibling); }
+  select(active);
+  assert.equal(client.getSnapshot().loading,false);
+  assert.equal(requests.length,1,"repeated warm switches issue no index, ancestry or child requests");
+  assert.equal(client.getSnapshot().childCursors[active],null);
+  assert.equal(client.getSnapshot().childCursors[root],before.childCursors[root]);
+  unsubscribe();
+  const missing = kids.find(id=>!client.getSnapshot().chats.some(row=>row.id===id))!;
+  requests.length = 0;
+  select(missing);
+  while (client.getSnapshot().loading) await new Promise(resolve=>setTimeout(resolve,1));
+  assert.deepEqual(requests.map(p=>[p.get("activeChatId"),p.get("parentChatId")]),[[missing,null],[null,missing]]);
+  select(active);
   await client.loadChildren(root);
+  assert.equal(requests.at(-1)?.get("cursor"),before.childCursors[root]);
   await client.loadMore();
+  assert.equal(requests.at(-1)?.get("cursor"),before.nextCursor);
   await client.refresh();
   assert.deepEqual(client.getSnapshot().chats.map(c=>c.id).sort(),[...roots,...kids,...grandchildren].sort());
+  db.prepare("DELETE FROM project_members WHERE project_id=? AND user_id=?").run(project.id,peer.id);
+  store.clearStoreCaches();
+  await client.refresh();
+  assert.deepEqual(client.getSnapshot().chats,[]);
+  assert.deepEqual(client.getSnapshot().childCursors,{});
   client.dispose();
 });
 

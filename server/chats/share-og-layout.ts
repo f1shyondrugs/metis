@@ -1,37 +1,43 @@
-// Static preset chrome only. Public title and authorized note media are separate layers.
-const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
-
-const glyphs = {
-  chat: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>',
-  notebook: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-13h4m-4 4h3"/>',
-  plus: '<path d="M5 12h14M12 5v14"/>',
-  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-};
-function glyph(name: keyof typeof glyphs, cx: number, cy: number, size = 22) {
-  return `<g transform="translate(${cx-size/2} ${cy-size/2}) scale(${size/24})" fill="none" stroke="#cbcbd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${glyphs[name]}</g>`;
-}
+// The outer wordmark/caption is the existing Metis link preset. The inset is a
+// compact product view: Notebooks' tree and article, or SharedChatView's header,
+// transcript. Neutral lines represent content, never real messages. Both windows run below the crop.
+export type Box = { left: number; top: number; width: number; height: number };
+const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, width, height });
+export const ink = { bg: "#070707", outer: "#111111", fg: "#fafafa", muted: "#a1a1a1", border: "#232323" } as const;
+export type UiLabel = Box & { text: string; size: number; color: string; weight: "Regular" | "Medium"; align?: "end" };
+type UiGlyph = Box & { name: "panel-left" | "plus" | "ellipsis"; color: string };
+const glyph = (name: UiGlyph["name"], x: number, y: number, side: number, color: string = ink.muted): UiGlyph =>
+  ({ ...box(x, y, side, side), name, color });
+const label = (text: string, x: number, y: number, w: number, h: number, size: number, color: string = ink.fg, weight: UiLabel["weight"] = "Regular"): UiLabel =>
+  ({ ...box(x, y, w, h), text, size, color, weight });
 
 export function shareOgPreset(kind: "chat" | "note", description: string, hasBanner = false) {
   const note = kind === "note";
-  const banner = note && hasBanner ? box(308, 212, 824, 104) : null;
-  const icon = note ? (banner ? box(688, 328, 64, 64) : box(684, 236, 72, 72)) : null;
-  const title = note ? (banner ? box(348, 406, 744, 140) : box(348, 328, 744, 196)) : box(192, 318, 816, 204);
-  const caption = description.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const background = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="sans-serif">
-    <rect width="1200" height="630" fill="#121214"/>
-    <text x="1148" y="80" text-anchor="end" fill="#c6c6cb" font-size="26">${caption}</text>
-    <rect x="52.5" y="134.5" width="1095" height="443" rx="16" fill="#101012" stroke="#414145"/>
-    <path d="M53 194.5h1094" stroke="#313136"/>
-    ${glyph(note ? "notebook" : "chat", 89, 165)}
-    <text x="113" y="172" font-size="21" fill="#ececef">${note ? "Notebooks" : "Shared chat"}</text>
-    ${note ? glyph("plus", 1066, 165) : ""}${glyph("more", 1110, 165)}
-    ${note ? `<path d="M292.5 195v382" stroke="#313136"/>
-      <text x="77" y="245" font-size="18" fill="#a2a2a9">Pages</text>
-      <rect x="68" y="263" width="208" height="44" rx="8" fill="#26262b"/>`
-    : `<rect x="564" y="232" width="72" height="72" rx="18" fill="#26262b"/>
-       ${glyph("chat", 600, 268, 36)}`}
+  // A note cover is edge-to-edge in its pane. The icon and H1 share the
+  // article's left inset; neither moves to the centre when a cover is added.
+  const banner = note && hasBanner ? box(293, 199, 854, 120) : null;
+  const icon = note ? box(342, banner ? 339 : 238, 46, 46) : null;
+  const title = note ? box(342, (icon!.top + icon!.height + 17), 745, banner ? 89 : 125) : box(133, 214, 934, 143);
+  const rail = note ? { icon: box(85, 268, 18, 18), label: box(114, 257, 150, 40) } : null;
+  const labels: UiLabel[] = [{ ...label(description, 450, 41, 698, 66, 30), align: "end" }];
+  const icons: UiGlyph[] = [];
+  if (note) {
+    labels.push(label("Notebooks", 105, 152, 300, 46, 17, ink.fg, "Medium"),
+      label("Pages", 76, 214, 175, 29, 15, ink.muted));
+    icons.push(glyph("panel-left", 76, 166, 18), glyph("plus", 1060, 166, 18),
+      glyph("ellipsis", 1104, 166, 18));
+  }
+  const background = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
+    <rect width="1200" height="630" fill="${ink.outer}"/>
+    <rect x="52.5" y="151.5" width="1095" height="540" rx="13" fill="${ink.bg}" stroke="#363636"/>
+    ${note ? `<path d="M53 198.5h1094 M292.5 199v450" fill="none" stroke="${ink.border}"/>
+      <rect x="68" y="257" width="208" height="40" rx="6" fill="#191919"/>` :
+      `<path d="M133 384.5h934" stroke="${ink.border}"/>
+       <rect x="706" y="414" width="360" height="51" rx="12" fill="#171717"/>
+       <rect x="727" y="437" width="254" height="5" rx="2.5" fill="#464646"/>
+       <path d="M136 505h511m-511 20h382" stroke="#393939" stroke-width="5" stroke-linecap="round"/>
+       <rect x="802" y="605" width="264" height="62" rx="12" fill="#171717"/>
+       <rect x="824" y="628" width="169" height="5" rx="2.5" fill="#404040"/>`}
   </svg>`);
-  return { background, title, icon, banner,
-    rail: note ? { icon: box(80, 273, 24, 24), label: box(116, 267, 146, 36) } : null,
-  };
+  return { background, title, icon, rail, banner, labels, icons };
 }

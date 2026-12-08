@@ -294,7 +294,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   // Chat membership identifies its context; only explicit navigation selects the sidebar filter.
   const sidebarProjectId = sidebarAllProjects ? null : projectHomeId || draftProjectId;
   const { chats, setChats, projectActivity, loaded: chatsLoaded, loading: chatsLoading, loadingMore: chatsLoadingMore, error: chatsError,
-    childCursors, loadChildren, nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId, projectHomeId || notesOpen || automationsOpen || calendarOpen ? null : activeChatId);
+    childCursors, loadChildren, nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId, projectHomeId || notesOpen || automationsOpen || calendarOpen ? null : activeChatId, status?.userId);
   const parentChat = useParentChat(chats, activeChatId, authed && !activeChatIncognito ? status?.userId : undefined);
   const modeProjectId = chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId;
   const messageProjectMembers = useProjectMessageMembers(authed && activeChatId ? chats.find(chat => chat.id === activeChatId)?.projectId : null);
@@ -1292,7 +1292,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   useObserveChatRevisionEvents(() => ({
     authed, pendingChatSyncRef, chatSyncRefreshTimerRef, loadChats, activeChatIdRef, openDraft,
     refreshActiveChatFromServer, chatSyncConnectedRef,
-  }), [authed, loadChats, openDraft, refreshActiveChatFromServer]);
+  }), [authed, status?.userId]);
 
   useRefreshRunningChat(() => ({
     authed, activeChatId, loadingChatId, chats, projectedTranscript, busy, runningChatIds,
@@ -1731,7 +1731,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   offerVoiceDictionaryCorrectionRef.current = offerVoiceDictionaryCorrection;
 
   const getChatSubmit = () => createChatSubmit({
-    messages,
+    messages, setPendingFiles,
     chainSelectionBusyRef, reverting, loadingChatId, activeChatIdRef, activeChatId, sendInFlightKeysRef,
     pendingFilesRef, textareaRef, input, setSlashMenu, incognito, restoredAttachments, references,
     referenceText, sideQuestionRequest, setInputGuarded, setComposerSyncNonce, setMessages,

@@ -107,19 +107,24 @@ test("an inline question seen at a real delivery boundary is not scheduled again
     const lease=jobs.claimNextJob({workerId:"btw-"+kind})!;
     assert.equal(queued.id,lease.id);
     const question="How many samples for "+kind+"?";
+    const files=await import("../server/workspaces/file-upload-store");
+    const file=files.createUpload(owner.id,{name:"sample.txt",mimeType:"text/plain",size:6});
+    await files.appendUpload(owner.id,file.id,0,new Response("sample").body);
+    files.completeUpload(owner.id,file.id);
     const r=await api.POST(new Request("http://localhost/api/chats/"+chat.id+"/side-question",{method:"POST",
       headers:{cookie:"ai_chat_auth="+token,origin:"http://localhost","content-type":"application/json"},
-      body:JSON.stringify({jobId:lease.id,requestId:randomUUID(),question})}),{params:Promise.resolve({id:chat.id})});
+      body:JSON.stringify({jobId:lease.id,requestId:randomUUID(),question,uploadIds:[file.id]})}),{params:Promise.resolve({id:chat.id})});
     assert.equal(r.status,202);
     if (kind==="sdk") {
       Object.assign(process.env,{AI_CHAT_JOB_ID:lease.id,AI_CHAT_WORKER_ID:lease.leaseOwner,AI_CHAT_JOB_LEASE_TOKEN:lease.leaseToken});
-      try {assert.ok(inbox.readWorkerBtwContext(lease.id,chat.id,owner.id)?.includes(question));}
+      try {const context=inbox.readWorkerBtwContext(lease.id,chat.id,owner.id); assert.ok(context?.includes(question) && context.includes(file.id));}
       finally {for(const k of ["AI_CHAT_JOB_ID","AI_CHAT_WORKER_ID","AI_CHAT_JOB_LEASE_TOKEN"])delete process.env[k];}
     } else {
       const offer=()=>internal.POST(new Request("http://localhost/api/internal/run-context",{method:"POST",headers:{
         Authorization:"Bearer "+process.env.MCP_BEARER_TOKEN,"x-ai-chat-id":chat.id,"x-ai-chat-user-id":owner.id,
         "x-ai-chat-job-id":lease.id,"x-ai-chat-worker-id":lease.leaseOwner!,"x-ai-chat-lease-token":lease.leaseToken!}}));
-      assert.ok((await (await offer()).json()).context.includes(question));
+      const {context}=await (await offer()).json();
+      assert.ok(context.includes(question) && context.includes(file.id));
       assert.equal((await (await offer()).json()).context,undefined);
     }
     assert.equal(jobs.commitWithUserInputContinuation(lease.id,()=>{jobs.updateJob(lease.id,{status:"completed"});}),"completed");

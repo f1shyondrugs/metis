@@ -48,15 +48,19 @@ test("scope changes and sign-out abort stale results even if transport ignores a
   pending[0].resolve(page(["stale"],"old"));
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(client.getSnapshot().chats.map(c=>c.id),["new"]);
-  client.configure(true,"project-c"); await Promise.resolve();
+  client.configure(true,"project-b",null,"other-user"); await Promise.resolve();
+  assert.deepEqual(client.getSnapshot().chats,[]);
+  client.configure(true,"project-c",null,"other-user"); await Promise.resolve();
+  assert.equal(pending[2].signal.aborted,true);
   client.configure(false,null);
-  pending[2].resolve(page(["signed-out"],null));
+  pending[2].resolve(page(["previous-account"],null));
+  pending[3].resolve(page(["signed-out"],null));
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(client.getSnapshot().chats,[]);
   client.dispose();
 });
 
-test("a late child page cannot commit after switching active branches", async () => {
+test("an in-flight child page stays with its branch when the active branch changes", async () => {
   let finish!: (response:Response)=>void;
   const client = new ChatListClient(async input => {
     const p = new URL(String(input),"http://fixture").searchParams;
@@ -66,10 +70,11 @@ test("a late child page cannot commit after switching active branches", async ()
   });
   client.configure(true,null,"first"); await idle(client);
   const obsolete = client.loadChildren("first"); await Promise.resolve();
-  client.configure(true,null,"second"); await idle(client);
-  finish(page(["obsolete"],null)); await obsolete;
-  assert.deepEqual(Object.keys(client.getSnapshot().childCursors),["second"]);
-  assert.ok(!client.getSnapshot().chats.some(c=>c.id==="obsolete"));
+  client.configure(true,null,"second");
+  finish(Response.json({chats:[{...chat("late"),parentChatId:"first"}],nextCursor:null}));
+  await obsolete; await idle(client);
+  assert.deepEqual(client.getSnapshot().childCursors,{first:null,second:"children"});
+  assert.equal(client.getSnapshot().chats.find(c=>c.id==="late")?.parentChatId,"first");
   client.dispose();
 });
 

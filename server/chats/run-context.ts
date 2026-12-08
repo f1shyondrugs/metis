@@ -74,6 +74,9 @@ export function takeNativeBtwContext(jobId: string, chatId: string, ownerId: str
     if (!verifyLease() || !eligible(jobId, chatId, ownerId)) return;
     const rows = db.prepare(`SELECT request_id AS requestId, text FROM run_context_notes
       WHERE job_id = ? AND offered_to_native = 0 ORDER BY position`).all(jobId) as Note[];
+    // The native gateway rejects payloads over 26,000 characters. Leave the
+    // remainder pending for the next boundary instead of acknowledging it.
+    while (rows.length && (inboxPrompt(rows)?.length ?? 0) > 26_000) rows.pop();
     for (const row of rows) db.prepare("UPDATE run_context_notes SET offered_to_native = 1 WHERE job_id = ? AND request_id = ?")
       .run(jobId, row.requestId);
     return inboxPrompt(rows);

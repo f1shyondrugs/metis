@@ -56,3 +56,28 @@ test("colored Lucide aliases render in both places without a banner; absent icon
   assert.notDeepEqual(await render(null),custom);
   await bounds(custom,preset.title,light);
 });
+
+test("short titles start at the native article or chat-heading inset, with no centered hero",async()=>{
+  for (const kind of ["note","chat"] as const) {
+    for (const hasCover of kind === "note" ? [false,true] : [false]) {
+      const preset = shareOgPreset(kind, "View on Metis", hasCover);
+      const note = kind === "note" ? { title:"Mix", icon:null, banner:hasCover ? {kind:"color" as const,color:"#765432"} : null } : undefined;
+      const bytes = Buffer.from(await (await shareImageResponse("Mix",preset,note)).arrayBuffer());
+      // At the bottom crop the application's surface continues, not its outer mat.
+      const last = await sharp(bytes).extract({left:110,top:629,width:1,height:1}).removeAlpha().raw().toBuffer();
+      assert.deepEqual([...last],[7,7,7]);
+      if (kind === "chat") {
+        assert.equal(preset.icons.length,0);
+        assert.deepEqual(preset.labels.map(label => label.text),["View on Metis"]);
+        assert.ok(preset.title.width >= 900);
+      }
+      const ink = await bounds(bytes,preset.title,light);
+      assert.ok(Math.abs(ink.x - preset.title.left) <= 2 && Math.abs(ink.y - preset.title.top) <= 2);
+      if (preset.icon) assert.equal(preset.icon.left,preset.title.left,"note icon and title share article inset");
+      if (preset.banner) {
+        assert.ok(preset.banner.left < preset.title.left && preset.banner.width > preset.title.width);
+        assert.ok(preset.icon!.top > preset.banner.top + preset.banner.height);
+      }
+    }
+  }
+});

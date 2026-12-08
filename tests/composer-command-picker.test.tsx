@@ -115,9 +115,10 @@ test("@ and / render the same accessible picker shell, but only / offers Deep Re
   const slash = renderToStaticMarkup(<ComposerCommandPicker query="" rows={commands} index={0}
     onIndex={()=>{}} onQuery={()=>{}} onSelect={()=>{}} onKeyDown={()=>{}} />);
   for (const markup of [reference, slash]) {
-    assert.match(markup, /class="reference-picker text-sm"/);
+    assert.match(markup, /class="reference-picker text-sm\b/);
     assert.match(markup, /role="combobox".*aria-activedescendant=/);
     assert.match(markup, /role="listbox"/);
+    assert.doesNotMatch(markup, /Navigate|<kbd>Esc/);
   }
   assert.doesNotMatch(reference, /title="Context"|>Context</);
   assert.doesNotMatch(slash, /title="Commands"|>Commands</);

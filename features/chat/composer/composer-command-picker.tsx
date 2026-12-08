@@ -3,7 +3,7 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { Activity, Brain, CalendarDays, ClipboardList, Cpu, FileCode2, Globe2, Link2, Monitor, NotebookPen, Palette,
   PanelRight, Paperclip, Plus, Search, Settings2, SlidersHorizontal, Telescope, Terminal, Users } from "lucide-react";
-import { PickerFrame, PickerKeyboardHint, PickerRow, pickerOptionId } from "../../../shared/ui/picker-frame";
+import { PickerFrame, PickerRow, pickerOptionId } from "../../../shared/ui/picker-frame";
 import { defaultParamsForModel, modelParametersForModel, normalizeParameterValue, sanitizeModelParams,
   type ModelParameter, type ModelParamSelection } from "@/shared/model-picker/model-params";
 import { DEEP_RESEARCH_MODE_ID } from "@/shared/contracts/deep-research";
@@ -182,8 +182,7 @@ export function ComposerCommandPicker({ scope, query, rows, index, inputRef, onQ
     status={!rows.length ? <p role="status" className="px-2.5 py-4 text-center text-xs text-muted-foreground">
       {number ? (query ? "Enter a supported value." : "Type a value to change this option.") : query ? "No matching commands." : scope?.empty || "No commands available."}
     </p> : undefined}
-    footer={<>{numericHelp ? <p className="px-2.5 py-2 text-xs text-muted-foreground">{numericHelp}{number?.allowMagnitudeSuffix ? <> (e.g. <code>500k</code> or <code>1.05m</code>).</> : "."}</p> : null}
-      {rows.length ? <PickerKeyboardHint /> : null}</>}>
+    footer={numericHelp ? <p className="px-2.5 py-2 text-xs text-muted-foreground">{numericHelp}{number?.allowMagnitudeSuffix ? <> (e.g. <code>500k</code> or <code>1.05m</code>).</> : "."}</p> : null}>
     {rows.map((item, position) => {
       const detail = [item.context, item.detail].filter(Boolean).join(" · ");
       return <PickerRow key={item.id} id={pickerOptionId(COMMAND_OPTION_PREFIX, position)} highlighted={position === index}

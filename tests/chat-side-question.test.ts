@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -10,10 +10,10 @@ Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH
 const fixtures = Promise.all([import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"), import("../server/db/db-jobs"), import("../server/providers/model-access"), import("../app/api/chats/[id]/side-question/route")]);
 after(async () => { (await fixtures)[2].getDatabase().close(); rmSync(root, { recursive:true, force:true }); });
 const proxyModelId = "side-question-fixture";
-function request(token: string | undefined, requestId: string, question: string, headers: Record<string,string> = {}, jobId="test-job") {
+function request(token: string | undefined, requestId: string, question: string, headers: Record<string,string> = {}, jobId="test-job", uploadIds?: string[]) {
   return new Request("http://localhost/api/chats/fixture/side-question", {
     method:"POST",headers:{"Content-Type":"application/json",...(token?{cookie:"ai_chat_auth="+token}:{}),...headers},
-    body:JSON.stringify({requestId,question,jobId,anchor:{assistantMessageId:"working-reply",cursor:{partIndex:2,textOffset:5,ignored:"not stored"}}}),
+    body:JSON.stringify({requestId,question,jobId,uploadIds,anchor:{assistantMessageId:"working-reply",cursor:{partIndex:2,textOffset:5,ignored:"not stored"}}}),
   });
 }
 
@@ -81,16 +81,36 @@ test("late /btw resumes the same job after a natural finish and gets a reply wit
   store.appendMessage(chat.id,{id:"task",role:"user",content:input},owner.id);
   const job=jobs.enqueueJob({chatId:chat.id,userId:owner.id,message:input,messageId:"task",modelId});
   const token=auth.createUserSession(owner.id).token;
-  const post=()=>route.POST(request(token,key,question,{},job.id),{params:Promise.resolve({id:chat.id})});
+  const uploads = await import("../server/workspaces/file-upload-store");
+  const pixel = await (await import("sharp")).default({create:{width:2,height:1,channels:3,background:"#ff0000"}}).png().toBuffer();
+  const upload = uploads.createUpload(owner.id,{name:"sample.png",mimeType:"image/png",size:pixel.length});
+  const stranger = auth.createUser("upload-stranger","fixture-password");
+  const foreign = uploads.createUpload(stranger.id,{name:"private.txt",mimeType:"text/plain",size:1});
+  await uploads.appendUpload(stranger.id,foreign.id,0,new Response("x").body);
+  uploads.completeUpload(stranger.id,foreign.id);
+  const post=(ids=[upload.id])=>route.POST(request(token,key,question,{},job.id,ids),{params:Promise.resolve({id:chat.id})});
   let calls=0;
   t.mock.method(adapter.aiSdkAdapter,"runTurn",async(ctx:import("../server/providers/adapters/provider-support").ProviderContext)=>{
     assert.equal(ctx.job.id,job.id);assert.equal(ctx.job.chatId,chat.id);
     if (++calls===1) {
       ctx.onText("The build passed.");
+      assert.equal((await post([foreign.id])).status,400);
+      assert.equal((await post()).status,400,"incomplete upload");
+      assert.equal(store.getChat(chat.id,owner.id)!.messages.some(m=>m.id.startsWith("btw:")),false);
+      await uploads.appendUpload(owner.id,upload.id,0,new Response(new Uint8Array(pixel)).body);
+      uploads.completeUpload(owner.id,upload.id);
+      assert.equal((await post()).status,202);
+      assert.equal((await post([])).status,409,"same request with changed attachments");
       assert.equal((await post()).status,202);
       assert.equal(jobs.getJob(job.id)?.status,"running");
     } else {
       assert.match(ctx.job.resumePrompt??"",/How many checks passed/);
+      assert.ok(ctx.job.resumePrompt?.includes(upload.id));
+      const message = store.getChat(chat.id,owner.id)!.messages.find(m=>m.content==="/btw "+question)!;
+      assert.deepEqual(message.attachments?.map(a=>a.id),[upload.id]);
+      const { inspectAttachmentImage } = await import("../server/chats/inspect-image");
+      const result = await inspectAttachmentImage(chat.id,owner.id,message.attachments!,upload.id);
+      assert.equal(result.content[1].type,"image");
       ctx.onText("Three checks passed.");
     }
     return {};
@@ -109,6 +129,83 @@ test("late /btw resumes the same job after a natural finish and gets a reply wit
   assert.equal(store.listChatsForUser(owner.id).length,1);
   assert.equal(sqlite.getDatabase().prepare("SELECT COUNT(*) AS n FROM jobs WHERE chat_id=?").get(chat.id)?.n,1);
   assert.equal((await post()).status,202,"lost acknowledgment is recoverable after completion");
+});
+
+test("async upload loses eligibility on job replacement; concurrent replays retain only the winning snapshot", async () => {
+  const [auth,store,sqlite,jobs]=await fixtures;
+  const {insertInlineBtw}=await import("../server/chats/chat-side-question");
+  const files=await import("../server/workspaces/file-upload-store");
+  const {chatUploadDir}=await import("../server/chats/uploads");
+  const owner=auth.createUser("btw-copy-race","fixture-password").id;
+  const chat=store.createChat("Copy race",undefined,owner);
+  const start=()=>jobs.enqueueJob({chatId:chat.id,userId:owner,message:"Task"});
+  const old=start();
+  const upload=files.createUpload(owner,{name:"race.txt",mimeType:"text/plain",size:1});
+  await files.appendUpload(owner,upload.id,0,new Response("r").body);
+  files.completeUpload(owner,upload.id);
+  const key=randomUUID();
+  const send=(job:string)=>insertInlineBtw(chat.id,owner,job,key,"",undefined,[upload.id]);
+  const pending=send(old.id);
+  // No await: replace the job while the actual async snapshot is outstanding.
+  jobs.cancelAgentJob(old.id,owner);
+  const next=start();
+  assert.equal((await pending).status,"not_running");
+  const dir=chatUploadDir(chat.id,owner);
+  assert.deepEqual(readdirSync(dir),[]);
+  assert.equal(store.getChat(chat.id,owner)!.messages.filter(m=>m.id.startsWith("btw:")).length,0);
+  const [a,b]=await Promise.all([send(next.id),send(next.id)]);
+  assert.equal(a.status,"accepted"); assert.equal(b.status,"accepted"); assert.deepEqual(a.message,b.message);
+  assert.deepEqual(readdirSync(dir),[a.message!.attachments![0].storedName]);
+  assert.equal(sqlite.getDatabase().prepare("SELECT COUNT(*) AS n FROM run_context_notes WHERE job_id=?").get(next.id)?.n,1);
+  jobs.cancelAgentJob(next.id,owner);
+});
+
+test("real composer send retains completed upload after lost receipt, retries once with and without text",async t=>{
+  const [auth,store,,jobs,,route]=await fixtures;
+  const {createChatSubmit}=await import("../features/chat/run/chat-submit");
+  const files=await import("../server/workspaces/file-upload-store");
+  const owner=auth.createUser("btw-composer","fixture-password").id,token=auth.createUserSession(owner).token;
+  class Textarea { constructor(public value:string) {} }
+  Object.defineProperty(globalThis,"HTMLTextAreaElement",{value:Textarea,configurable:true});
+  t.after(()=>Reflect.deleteProperty(globalThis,"HTMLTextAreaElement"));
+  for (const question of ["Look at this",""]) {
+    const chat=store.createChat("Composer",undefined,owner);
+    const job=jobs.enqueueJob({chatId:chat.id,userId:owner,message:"Original"});
+    const upload=files.createUpload(owner,{name:"hello.txt",mimeType:"text/plain",size:5});
+    await files.appendUpload(owner,upload.id,0,new Response("hello").body);
+    const selected={id:"chip",file:{name:"hello.txt",type:"text/plain",size:5},uploaded:files.completeUpload(owner,upload.id)};
+    const draft=new Textarea(question?"/btw "+question:"/btw");
+    const pendingFilesRef={current:[selected]};
+    let messages:import("../shared/contracts/chat-client").Msg[]=[];
+    const requests:string[]=[];
+    let discoveries=0;
+    const fetch=t.mock.method(globalThis,"fetch",async(url:string,init:RequestInit)=>{
+      if(url.startsWith("/api/runs?")) { discoveries++; return Response.json({job:{id:job.id}}); }
+      assert.equal(url,"/api/chats/"+chat.id+"/side-question");
+      requests.push(String(init.body));
+      const response=await route.POST(new Request("http://localhost"+url,{...init,headers:{"content-type":"application/json",cookie:"ai_chat_auth="+token}}),{params:Promise.resolve({id:chat.id})});
+      if(requests.length===1) throw Error("Lost receipt");
+      return response;
+    });
+    const {send}=createChatSubmit({
+      messages,activeChatId:chat.id,activeChatIdRef:{current:chat.id},textareaRef:{current:draft},input:draft.value,
+      chainSelectionBusyRef:{current:false},sendInFlightKeysRef:{current:new Set()},pendingFilesRef,
+      runtimeRef:{current:new Map()},sideQuestionRequest:{current:null},restoredAttachments:[],references:[],referenceText:"",
+      setSlashMenu:()=>{},setComposerSyncNonce:()=>{},setInputGuarded:(value:string)=>{draft.value=value;},
+      setPendingFiles:(fn:(v:typeof selected[])=>typeof selected[])=>{pendingFilesRef.current=fn(pendingFilesRef.current);},
+      setMessages:(fn:(v:typeof messages)=>typeof messages)=>{messages=fn(messages);}
+    } as unknown as Parameters<typeof createChatSubmit>[0]);
+    const original=draft.value;
+    await send();
+    assert.equal(draft.value,original);assert.deepEqual(pendingFilesRef.current,[selected]);assert.equal(messages.length,0);
+    await send();
+    assert.equal(discoveries,1);assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);
+    assert.deepEqual(JSON.parse(requests[0]).uploadIds,[upload.id]);assert.equal(JSON.parse(requests[0]).question,question);
+    assert.equal(draft.value,"");assert.equal(pendingFilesRef.current.length,0);assert.equal(messages.length,1);
+    const saved=store.getChat(chat.id,owner)!.messages.filter(m=>m.id.startsWith("btw:"));
+    assert.deepEqual(saved.map(m=>[m.content,m.attachments?.[0].id]),[[original,upload.id]]);
+    fetch.mock.restore();jobs.cancelAgentJob(job.id,owner);
+  }
 });
 
 test("inline timeline keeps multiple interjections before their specific reply, not unrelated replies",async()=>{

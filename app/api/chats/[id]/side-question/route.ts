@@ -15,10 +15,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return Response.json({ error: "Expected a JSON body" }, { status: 415 });
   }
-  const input = await req.json().catch(() => null) as { question?: unknown; requestId?: unknown; anchor?: unknown; context?: unknown; jobId?: unknown } | null;
+  const input = await req.json().catch(() => null) as { uploadIds?: unknown; question?: unknown; requestId?: unknown; anchor?: unknown; context?: unknown; jobId?: unknown } | null;
   if (input && Object.hasOwn(input, "context")) {
     if (typeof input.context !== "string" || typeof input.jobId !== "string" || typeof input.requestId !== "string" ||
-        Object.hasOwn(input, "question")) return Response.json({ error: "Run, text and request ID are required." }, { status: 400 });
+        (Object.hasOwn(input, "question") || Object.hasOwn(input, "uploadIds"))) return Response.json({ error: "Run, text and request ID are required." }, { status: 400 });
     const status = queueRunContext((await params).id, userId, input.jobId, input.requestId, input.context);
     if (status === "queued") return Response.json({ status }, { status: 202 });
     if (status === "not_found") return Response.json({ error: "Run context requires a private, non-incognito chat you own." }, { status: 404 });
@@ -31,9 +31,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return Response.json({ error: "Run, message and request ID are required. Refresh an older client before retrying." }, { status: 400 });
   }
   const chatId = (await params).id;
-  const result = insertInlineBtw(chatId,userId,input.jobId,input.requestId,input.question,input.anchor);
+  const result = await insertInlineBtw(chatId,userId,input.jobId,input.requestId,input.question,input.anchor,input.uploadIds);
   switch (result.status) {
     case "accepted": return Response.json({status:result.status, chatId, jobId:input.jobId, message:result.message}, {status:202,headers:{"Cache-Control":"no-store"}});
+    case "invalid_uploads": return Response.json({error:"Select completed uploads from your account."},{status:400});
     case "invalid": return Response.json({error:"Enter a message of up to 2,000 characters."},{status:400});
     case "not_found": return Response.json({error:"Use /btw in a private, non-incognito chat you own."},{status:404});
     case "not_running": return Response.json({error:"That run is no longer active. Your draft was not sent."},{status:409});

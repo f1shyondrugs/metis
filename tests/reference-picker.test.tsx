@@ -10,7 +10,7 @@ test("a composer-owned query renders only the list, results and status without d
   for (const kind of [null, "file"] as const) {
     const markup=renderToStaticMarkup(<ReferencePicker {...props} kind={kind} onQuery={undefined} />);
     assert.match(markup,/role="listbox" aria-label="Context references"/);
-    assert.doesNotMatch(markup,/<input|All categories|Search context|Search files/);
+    assert.doesNotMatch(markup,/<input|All categories|Search context|Search files|Navigate|<kbd>Esc/);
   }
 });
 test("the shared picker offers all categories before searching and exposes accessible result selection",()=>{

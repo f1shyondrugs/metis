@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronRight, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type Ref, useLayoutEffect, useRef } from "react";
 import { cn } from "@/shared/ui/utils";
 
-export const composerPickerSurfaceClass = "composer-picker-enter group/composer-picker absolute bottom-full inset-x-2 z-40 mb-2 min-w-0 max-w-[34rem] max-h-[min(24rem,45dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg";
+export const composerPickerSurfaceClass = "composer-picker-enter group/composer-picker absolute bottom-full inset-x-2 z-40 mb-2 min-w-0 max-w-[34rem] max-h-[min(24rem,45dvh)] flex flex-col overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-lg";
 export const pickerOptionId = (prefix: string, index: number) => prefix + "-option-" + index;
 
 export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query, index, count, label, title, scope,
@@ -15,20 +15,30 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
   numeric?: boolean; children: ReactNode; footer?: ReactNode; status?: ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const surface = listRef.current?.closest<HTMLElement>("[data-composer-picker]");
     const option = document.getElementById(pickerOptionId(optionIdPrefix, index));
     if (!surface || !option || !listRef.current?.contains(option)) return;
-    const bounds = surface.getBoundingClientRect();
-    const row = option.getBoundingClientRect();
-    const top = headerRef.current?.getBoundingClientRect().bottom ?? bounds.top;
-    if (row.bottom > bounds.bottom) surface.scrollTop += row.bottom - bounds.bottom;
-    else if (row.top < top) surface.scrollTop -= top - row.top;
+    // Only the list scrolls. Its padded viewport excludes the search header and status.
+    const list = listRef.current;
+    const reveal = () => {
+      const start = list.getBoundingClientRect().top + list.clientTop;
+      const style = getComputedStyle(list);
+      const top = start + parseFloat(style.paddingTop);
+      const bottom = start + list.clientHeight - parseFloat(style.paddingBottom);
+      const row = option.getBoundingClientRect();
+      if (row.bottom > bottom) list.scrollTop += row.bottom - bottom;
+      else if (row.top < top) list.scrollTop -= top - row.top;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    observer.observe(option);
+    return () => observer.disconnect();
   }, [count, index, optionIdPrefix, query, scope]);
 
-  return <div ref={rootRef} className="reference-picker text-sm">
-    {onQuery ? <div ref={headerRef} className="sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-1 border-b border-border/50 bg-popover px-2 py-1.5">
+  return <div ref={rootRef} className="reference-picker text-sm group-data-[composer-picker]/composer-picker:flex group-data-[composer-picker]/composer-picker:min-h-0 group-data-[composer-picker]/composer-picker:flex-col">
+    {onQuery ? <div className="group-data-[composer-picker]/composer-picker:shrink-0 group-data-[composer-picker]/composer-picker:static sticky top-0 z-10 -mx-1.5 -mt-1.5 mb-1 border-b border-border/50 bg-popover px-2 py-1.5">
       <div className="flex min-w-0 items-center gap-1">
         {onBack ? <button type="button" aria-label={backLabel} title={backLabel} className="flex size-9 max-sm:size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           onMouseDown={event => event.preventDefault()} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true"/></button>
@@ -41,16 +51,9 @@ export function PickerFrame({ id, optionIdPrefix = id, rootRef, inputRef, query,
         {scope ? <span className="max-w-[36%] truncate pr-1 text-xs text-muted-foreground group-data-[composer-picker]/composer-picker:hidden" title={scope}>{scope}</span> : null}
       </div>
     </div> : null}
-    <div ref={listRef} id={id} role="listbox" aria-label={label} aria-busy={loading} className="flex flex-col gap-0.5">{children}</div>
+    <div ref={listRef} id={id} role="listbox" aria-label={label} aria-busy={loading} className="flex flex-col gap-0.5 group-data-[composer-picker]/composer-picker:-m-0.5 group-data-[composer-picker]/composer-picker:overflow-y-auto group-data-[composer-picker]/composer-picker:overscroll-contain group-data-[composer-picker]/composer-picker:p-0.5 group-data-[composer-picker]/composer-picker:[&>*]:shrink-0">{children}</div>
     {status}
     {footer}
-  </div>;
-}
-
-export function PickerKeyboardHint({ composerOnly = false }: { composerOnly?: boolean }) {
-  return <div className={cn("mt-1 items-center justify-between gap-2 border-t border-border/50 px-2.5 py-1.5 text-[11px] text-muted-foreground max-sm:hidden",
-    composerOnly ? "hidden sm:group-data-[composer-picker]/composer-picker:flex" : "hidden sm:flex")}>
-    <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Select</span><span><kbd>Esc</kbd> Close</span>
   </div>;
 }
 

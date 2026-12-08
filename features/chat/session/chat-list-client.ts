@@ -23,19 +23,42 @@ export class ChatListClient {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach(listener => listener());
   }
-  configure(enabled: boolean, projectId: string | null, activeId: string | null = null) {
-    const sameScope=this.enabled && enabled && this.projectId===projectId;
-    if (!sameScope) {
-      this.pages = 1;
-      this.childPages.clear();
+  // A null cursor is a loaded (exhausted or empty) branch, not a cache miss.
+  private cachedPath(active: string): ChatIndexEntry[] | null {
+    const byId = new Map(this.state.chats.map(row => [row.id, row]));
+    const path: ChatIndexEntry[] = [], seen = new Set<string>();
+    let row = byId.get(active);
+    while (row && !seen.has(row.id)) {
+      seen.add(row.id);
+      path.push(row);
+      if (!row.parentChatId) return row.isSubchat ? null : path.reverse();
+      row = byId.get(row.parentChatId);
     }
+    return null;
+  }
+  private navigate() {
+    if (!this.activeId || this.request) return;
+    const path = this.cachedPath(this.activeId);
+    if (!path || path.some(row => !Object.hasOwn(this.state.childCursors, row.id))) void this.run(false, undefined, true);
+  }
+  private accountId?: string;
+  configure(enabled: boolean, projectId: string | null, activeId: string | null = null, accountId?: string) {
+    const sameScope = this.enabled && enabled && this.projectId === projectId && this.accountId === accountId;
+    if (sameScope) {
+      this.activeId = activeId;
+      this.navigate();
+      return;
+    }
+    this.accountId = accountId;
+    this.pages = 1;
+    this.childPages.clear();
     this.activeId = activeId;
     this.controller?.abort();
     this.request = null;
     this.refreshPending = false;
     this.enabled = enabled;
     this.projectId = projectId;
-    this.state = sameScope ? {...this.state,chats:this.state.chats.filter(c=>!c.parentChatId&&!c.isSubchat),childCursors:{},error:""} : emptyState();
+    this.state = emptyState();
     this.listeners.forEach(listener => listener());
     if (enabled) void this.refresh();
   }
@@ -65,16 +88,16 @@ export class ChatListClient {
     if (!this.enabled || this.request || !this.state.childCursors[parent]) return this.request || Promise.resolve();
     return this.run(true, parent);
   };
-  private run(append: boolean, parent?: string): Promise<void> {
+  private run(append: boolean, parent?: string, navigation = false): Promise<void> {
     const controller = new AbortController();
     this.controller = controller;
     this.publish({ loading: true, loadingMore: append && !parent, error: "" });
     const projectId = this.projectId;
+    const active = this.activeId;
     const task = async () => {
       try {
         let cursor = append ? (parent ? this.state.childCursors[parent] : this.state.nextCursor) : null;
-        const childCursors = append ? { ...this.state.childCursors } : {} as Record<string, string | null>;
-        const active = this.activeId;
+        const childCursors = append || navigation ? { ...this.state.childCursors } : {} as Record<string, string | null>;
         const get = async (extra: Record<string,string>) => {
           const params = new URLSearchParams({ sidebar: "true", ...extra });
           if (projectId) params.set("projectId", projectId);
@@ -82,10 +105,11 @@ export class ChatListClient {
           if (!response.ok) throw new Error("Failed to load chats");
           return response.json();
         };
-        const entries = append ? [...this.state.chats] : [];
-        const count = append ? 1 : this.pages;
+        const incremental = append || navigation;
+        const entries: ChatIndexEntry[] = [];
+        const count = navigation ? 0 : append ? 1 : this.pages;
         let fetched = 0;
-        let projectActivity = append ? this.state.projectActivity : undefined;
+        let projectActivity = append || navigation ? this.state.projectActivity : undefined;
         for (let index = 0; index < count; index++) {
           const page = await get({ limit: parent ? "5" : "20", ...(parent && { parentChatId: parent }), ...(cursor && { cursor }) }) as ChatListPage;
           if (controller.signal.aborted) return;
@@ -100,11 +124,13 @@ export class ChatListClient {
           this.childPages.set(parent, (this.childPages.get(parent) ?? 1) + 1);
           childCursors[parent] = cursor;
         } else if (!append && active) {
-          const { ancestry } = await get({ activeChatId: active }) as { ancestry: ChatIndexEntry[] };
+          const cached = navigation ? this.cachedPath(active) : null;
+          const ancestry = cached ?? (await get({ activeChatId: active }) as { ancestry: ChatIndexEntry[] }).ancestry;
           if (controller.signal.aborted) return;
           const open = new Set(ancestry.map(node => node.id));
-          for (const id of this.childPages.keys()) if (!open.has(id)) this.childPages.delete(id);
+          if (!navigation) for (const id of this.childPages.keys()) if (!open.has(id)) this.childPages.delete(id);
           const branches = await Promise.all(ancestry.map(async (node, depth) => {
+            if (navigation && Object.hasOwn(childCursors, node.id)) return null;
             const rows: ChatIndexEntry[] = [];
             let next: string | null = null;
             for (let i = 0; i < (this.childPages.get(node.id) ?? 1); i++) {
@@ -123,18 +149,21 @@ export class ChatListClient {
           }));
           if (controller.signal.aborted) return;
           for (const branch of branches) {
+            if (!branch) continue;
             entries.push(...branch.rows);
             childCursors[branch.id] = branch.next;
           }
-          entries.push(...ancestry);
+          if (!cached) entries.push(...ancestry);
         }
-        if (!parent) this.pages = append ? this.pages + 1 : fetched;
-        const chats = [...new Map(entries.map(chat => [chat.id, chat])).values()];
+        if (!incremental && !active) this.childPages.clear();
+        if (!parent && !navigation) this.pages = append ? this.pages + 1 : fetched;
+        const merged = incremental ? [...this.state.chats, ...entries] : entries;
+        const chats = [...new Map(merged.map(chat => [chat.id, chat])).values()];
         // Hydrated out-of-page rows belong in the same order as regular pages.
         const desc = (a: string, b: string) => a < b ? 1 : a > b ? -1 : 0;
         if (active) chats.sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned)
           || desc(a.lastMessageSent ?? a.createdAt, b.lastMessageSent ?? b.createdAt) || desc(a.id,b.id));
-        this.publish({ chats, childCursors, nextCursor: parent ? this.state.nextCursor : cursor, projectActivity, loaded: true });
+        this.publish({ chats, childCursors, nextCursor: parent || navigation ? this.state.nextCursor : cursor, projectActivity, loaded: true });
       } catch (error) {
         if (!controller.signal.aborted) this.publish({ loaded: true, error: error instanceof Error ? error.message : "Failed to load chats" });
       } finally {
@@ -144,7 +173,7 @@ export class ChatListClient {
           if (this.refreshPending) {
             this.refreshPending = false;
             void this.refresh();
-          }
+          } else if (active !== this.activeId) this.navigate();
         }
       }
     };
