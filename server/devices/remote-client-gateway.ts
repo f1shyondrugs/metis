@@ -161,7 +161,9 @@ export function requestRemoteClient(input: {
   }
   // Overlay is a GUI action, governed by the existing explicit Computer Use policy.
   const policyInput = { ...input, action: input.action === "desktop_overlay" ? "computer_use" as const : input.action };
-  const requestAuditData = input.action === "desktop_overlay" ? summarizeDesktopOverlay(input.params) : redact(input.params);
+  const requestAuditData = input.action === "desktop_overlay" ? summarizeDesktopOverlay(input.params)
+    : input.action === "computer_use" && input.params?.operation === "set_value" ? {operation:"set_value",textLength:typeof input.params.text==="string"?input.params.text.length:0}
+    : redact(input.params);
   if (input.action === "edit_file") normalizeFileEdit(input.params);
   const authorization = authorizeRemoteAction(client, policyInput.action, input.params);
   if (!authorization.allowed) {
@@ -302,7 +304,7 @@ export function requestRemoteClient(input: {
       status: "completed",
       resultData: result && typeof result === "object"
         ? (input.action === "desktop_overlay" ? summarizeDesktopOverlay(result) : input.action === "computer_use"
-          ? Object.fromEntries(Object.entries(result as Record<string, unknown>).filter(([key]) => key !== "png"))
+          ? Object.fromEntries(Object.entries(result as Record<string, unknown>).filter(([key]) => key !== "png" && key !== "elements"))
           : result as Record<string, unknown>)
         : { value: result },
       durationMs: Date.now() - startedAt,

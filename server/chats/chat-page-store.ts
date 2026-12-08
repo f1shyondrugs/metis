@@ -185,9 +185,10 @@ export function rebuildChatPage(db: DatabaseSync,id: string) {
  } catch(error){db.exec("ROLLBACK");throw error;}
 }
 
+import {inheritedProject} from "@/server/db/subchat-edges";
 function readContextUsage(db: DatabaseSync, chat: Chat, ownerId?: string): ChatContextUsage {
  const {tokens}=db.prepare("SELECT COALESCE(SUM(tokens),0) AS tokens FROM chat_page_context WHERE chat_id=? AND position>=0").get(chat.id) as {tokens:number};
- const owned=chat.projectId && ownerId ? new Set(db.prepare("SELECT id FROM provider_connections WHERE owner_id=?")
+ const owned=ownerId && (chat.projectId || inheritedProject(db,chat.id)) ? new Set(db.prepare("SELECT id FROM provider_connections WHERE owner_id=?")
   .all(ownerId).map(row=>row.id)) : undefined;
  const latest=new Map<string,ContextSample>();
  for(const row of db.prepare("SELECT sample FROM chat_page_context WHERE chat_id=? AND sample IS NOT NULL ORDER BY position DESC").iterate(chat.id)) {

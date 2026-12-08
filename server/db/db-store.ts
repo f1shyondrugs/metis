@@ -3,6 +3,7 @@ import { getChatActivity, recordMessageActivity, recordAttentionActivity, acknow
 import { projectModelOverride } from "@/server/projects/project-model-server";
 import { normalizeComposerDraftReferences, retainComposerDraftReferences } from "@/shared/references/composer-references";
 import { canDrainArchivedSubchat, ownedSubchatParentSql, recordNormalSubchatUserTurn } from "@/server/db/db-subchat-inbox";
+import { inheritedProject } from "@/server/db/subchat-edges";
 import { hasMetisSubchatOriginSql } from "@/server/db/subchat-provenance";
 import { isChatWaitingForUser } from "@/server/agents/user-input-resume";
 import { randomUUID } from "node:crypto";
@@ -315,7 +316,7 @@ export function getChatNotePins(chatId: string, userId?: string): Pick<ChatSessi
   const raw = row.pins ?? (db.prepare(`SELECT json_object('pinnedNoteIds', json_extract(data, '$.sessionState.pinnedNoteIds'),
     'unpinnedGlobalNoteIds', json_extract(data, '$.sessionState.unpinnedGlobalNoteIds')) AS pins FROM chats WHERE id=?`).get(chatId) as { pins: string } | undefined)?.pins;
   try { pins = JSON.parse(raw || "{}"); } catch {}
-  if (userId && row.projectId) {
+  if (userId && (row.projectId || inheritedProject(db,chatId))) {
     if (row.ownerId !== userId) pins = {};
     const own = parseData<{ sessionState?: Record<string, unknown> }>(db.prepare("SELECT data FROM chat_user_settings WHERE chat_id=? AND user_id=?").get(chatId, userId));
     if (own?.sessionState) pins = own.sessionState;
@@ -326,13 +327,13 @@ export function getChatNotePins(chatId: string, userId?: string): Pick<ChatSessi
 
 export function listChatsForUser(
   ownerId?: string,
-  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string | null; sidebar?: boolean; chatIds?: string[]; withSubchatStatus?: boolean; excludeSubchats?: boolean } = {},
+  options: { includeArchived?: boolean; limit?: number; after?: ChatListCursor; projectId?: string | null; sidebar?: boolean; parentChatId?: string; chatIds?: string[]; withSubchatStatus?: boolean; excludeSubchats?: boolean } = {},
 ): ChatIndexEntry[] {
   // Expiry deletion runs in the background worker; sidebar reads never wait for a writer.
   const db = getDatabase();
   const dataVersion=JSON.stringify(db.prepare("PRAGMA data_version").get());
   const cacheKey = JSON.stringify([ownerId || "*", options, dataVersion]);
-  if (chatIndexCache?.key === cacheKey && chatIndexCache.expiresAt > Date.now()) {
+  if (!options.sidebar && chatIndexCache?.key === cacheKey && chatIndexCache.expiresAt > Date.now()) {
     return ownerId ? chatIndexCache.chats.filter(chat => canAccessChat(chat.id,ownerId)).map(chat => chatIndexForUser(chat,ownerId)) : chatIndexCache.chats;
   }
   // Apply visibility and keyset bounds before LIMIT, not after reading the entire list.
@@ -342,18 +343,39 @@ export function listChatsForUser(
     "(? = 1 OR archived = 0)",
   ];
   const params: (string | number)[] = [options.includeArchived ? 1 : 0];
-  if (ownerId) {
+  // Only an already authorized concrete parent may expose child summaries.
+  let branchProject:string|undefined;
+  const requestedChildren=new Map<string,string>();
+  if(ownerId && options.sidebar && options.chatIds){
+    for(const id of options.chatIds){
+      const inherited=inheritedProject(db,id);
+      if(inherited && (!options.projectId||options.projectId===inherited) && projectRole(inherited,ownerId))requestedChildren.set(id,inherited);
+    }
+  }
+  if(options.parentChatId){
+    if(!ownerId || !options.sidebar || !canAccessChat(options.parentChatId,ownerId))return [];
+    const parent=db.prepare("SELECT project_id AS project FROM chat_list WHERE id=? AND incognito=0 AND archived=0").get(options.parentChatId);
+    if(!parent)return [];
+    branchProject=typeof parent.project==="string"?parent.project:inheritedProject(db,options.parentChatId);
+    if(branchProject && !projectRole(branchProject,ownerId))return [];
+    conditions.push("project_id IS NULL AND id IN (SELECT child_id FROM metis_subchat_edges WHERE parent_id=?)");
+    params.push(options.parentChatId);
+    if(!branchProject){conditions.push("owner_id=?");params.push(ownerId);}
+  } else if (ownerId) {
     conditions.push(`((owner_id = ? AND NOT EXISTS(SELECT 1 FROM projects p WHERE p.id=chat_list.project_id))
       OR EXISTS(SELECT 1 FROM projects p WHERE p.id=chat_list.project_id AND
-        (p.owner_id=? OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?))))`);
+        (p.owner_id=? OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?)))
+      ${requestedChildren.size?"OR id IN (SELECT value FROM json_each(?))":""})`);
     params.push(ownerId, ownerId, ownerId);
+    if(requestedChildren.size)params.push(JSON.stringify([...requestedChildren.keys()]));
   }
   if (options.excludeSubchats) conditions.push(`NOT (${hasMetisSubchatOriginSql("chat_list")})`);
   if (options.projectId === null) {
     conditions.push("(project_id IS NULL OR project_id = '')");
   } else if (options.projectId) {
-    conditions.push("project_id = ?");
+    conditions.push(requestedChildren.size?"(project_id=? OR id IN (SELECT value FROM json_each(?)))":"project_id = ?");
     params.push(options.projectId);
+    if(requestedChildren.size)params.push(JSON.stringify([...requestedChildren.keys()]));
   } else if (options.sidebar) {
     conditions.push(`NOT EXISTS(SELECT 1 FROM projects p
       LEFT JOIN project_user_settings s ON s.project_id=p.id AND s.user_id=?
@@ -402,7 +424,7 @@ export function listChatsForUser(
         id: String(item.id || ""),
         ownerId: typeof item.ownerId === "string" ? item.ownerId : undefined,
         title: typeof item.title === "string" ? item.title : "New chat",
-        ...(ownerId === item.ownerId && typeof item.parentChatId === "string" ? { parentChatId: item.parentChatId } : {}),
+        ...((ownerId === item.ownerId || !!branchProject || requestedChildren.has(String(item.id))) && typeof item.parentChatId === "string" ? { parentChatId: item.parentChatId } : {}),
         ...(item.isSubchat ? { isSubchat: true } : {}),
         queuedMessageCount: Number(item.queuedMessageCount) || 0,
         activityRevision: Number(item.activityRevision) || 0,
@@ -424,7 +446,7 @@ export function listChatsForUser(
         ...(item.pinned === 1 || item.pinned === true ? { pinned: true } : {}),
         ...(archived ? { archived: true } : {}),
         ...(share ? { share: publicShare(share) as ChatIndexEntry["share"] } : {}),
-    ...(typeof item.projectId === "string" && item.projectId ? { projectId: item.projectId } : {}),
+    ...(typeof item.projectId === "string" && item.projectId ? { projectId: item.projectId } : branchProject||requestedChildren.has(String(item.id))?{projectId:branchProject??requestedChildren.get(String(item.id))}:{}),
       }];
     });
   chatIndexCache = { key: cacheKey, expiresAt: Date.now() + 1_000, chats: result };

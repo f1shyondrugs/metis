@@ -1,3 +1,4 @@
+import { inheritedProject,subchatPath } from "@/server/db/subchat-edges";
 import { getDatabase, parseData } from "@/server/db/sqlite";
 import type { Chat, ChatIndexEntry, Project } from "@/server/db/store";
 
@@ -32,6 +33,12 @@ export function canAccessChat(chatId: string, userId?: string) {
       COALESCE(json_extract(c.data,'$.incognito'),0) AS incognito,json_extract(c.data,'$.expiresAt') AS expiresAt,p.id AS existingProject
       FROM chats c LEFT JOIN projects p ON p.id=json_extract(c.data,'$.projectId') WHERE c.id=?`).get(chatId) as AccessRow | undefined;
   if(!row || row.incognito && row.expiresAt && Date.parse(row.expiresAt)<=Date.now()) return false;
+  if(db.prepare("SELECT 1 FROM metis_subchat_edges WHERE child_id=?").get(chatId)){
+    const path=subchatPath(db,chatId),root=path[0];
+    if(!root || path.length<2)return false;
+    return root.project ? !!projectRole(root.project,userId) :
+      root.owner===userId && path.every(node=>node.owner===userId);
+  }
   if(row.existingProject) return !row.incognito && !!projectRole(row.projectId,userId);
   return row.ownerId===userId;
 }
@@ -66,24 +73,44 @@ export function projectForUser(project:Project,userId?:string):Project {
   return {...next,...projectUserSettings(project.id,userId)} as Project;
 }
 const actorKey=Symbol("project-chat-actor");
+const inheritedKey=Symbol("inherited-project-view");
+type PrivateViewKeys="queueMessage"|"share"|"pendingApproval"|"pendingQuestion";
+const hiddenViewKeys=Symbol("viewer-redactions");
+function privateKeys(chat:Chat|ChatIndexEntry,actor:string):PrivateViewKeys[] {
+ const hidden:PrivateViewKeys[]=chat.ownerId===actor?[]:["share","queueMessage"];
+ const db=getDatabase();
+ if(chat.pendingQuestion && !db.prepare("SELECT 1 FROM pending_questions WHERE question_id=? AND chat_id=? AND user_id=?").get(chat.pendingQuestion.questionId,chat.id,actor))hidden.push("pendingQuestion");
+ if(chat.pendingApproval && !db.prepare("SELECT 1 FROM pending_approvals WHERE id=? AND chat_id=? AND owner_id=?").get(chat.pendingApproval.id,chat.id,actor))hidden.push("pendingApproval");
+ return hidden;
+}
 const personalKeys=["agentId","modelId","modelParams","sessionState","browserContext","runtimeMode","approvedPatterns","queuedMessages"] as const;
-type ActorChat=Chat & {[actorKey]?:string};
+type ActorChat=Chat & {[hiddenViewKeys]?:PrivateViewKeys[];[actorKey]?:string;[inheritedKey]?:boolean};
 export function chatActor(chat:Chat) { return (chat as ActorChat)[actorKey]; }
 function settings(chatId:string,userId:string) {
   return parseData<Record<string,unknown>>(getDatabase().prepare("SELECT data FROM chat_user_settings WHERE chat_id=? AND user_id=?").get(chatId,userId)) || {};
 }
 export function chatForUser(chat:Chat,userId?:string):Chat {
-  if(!userId || !chat.projectId) return chat;
-  const next={...chat} as ActorChat;
+  if(!userId)return chat;
+  const project=chat.projectId??inheritedProject(getDatabase(),chat.id);
+  if(!project)return chat;
+  const next={...chat,projectId:project} as ActorChat;
+  if(!chat.projectId)next[inheritedKey]=true;
   if(chat.ownerId!==userId) for(const key of personalKeys) delete next[key];
   Object.assign(next,settings(chat.id,userId));
+  if(next[inheritedKey]){
+    const hidden=privateKeys(chat,userId);
+    for(const key of hidden)delete next[key];
+    next[hiddenViewKeys]=hidden;
+  }
   next[actorKey]=userId; // Survives object spreads, but JSON never serializes symbol keys.
   return next;
 }
 export function chatIndexForUser(chat:ChatIndexEntry,userId?:string):ChatIndexEntry {
  if(!userId || !chat.projectId) return chat;
  const own=settings(chat.id,userId);
- return {...chat,
+ const visible={...chat};
+ if(chat.isSubchat)for(const key of privateKeys(chat,userId))delete visible[key];
+ return {...visible,
    modelId:typeof own.modelId==="string" ? own.modelId : chat.ownerId===userId ? chat.modelId : undefined,
    agentId:typeof own.agentId==="string" ? own.agentId : chat.ownerId===userId ? chat.agentId : undefined};
 }
@@ -95,6 +122,11 @@ export function sharedChatForStorage(chat:Chat,before:Chat|null):Chat {
   getDatabase().prepare("INSERT INTO chat_user_settings VALUES(?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET data=excluded.data").run(chat.id,actor,JSON.stringify(own));
   const next={...chat,ownerId:before.ownerId};
   delete (next as ActorChat)[actorKey];
+  if((chat as ActorChat)[inheritedKey]){delete next.projectId;delete (next as ActorChat)[inheritedKey];}
+  for(const key of (chat as ActorChat)[hiddenViewKeys]||[]) {
+    delete next[key];if(before[key]!==undefined)(next as Record<string,unknown>)[key]=before[key];
+  }
+  delete (next as ActorChat)[hiddenViewKeys];
   if(actor===before.ownerId) return next;
   for(const key of personalKeys) {
     delete next[key];

@@ -113,6 +113,104 @@ test("sidebar reports activity of all visible projects without returning their c
   assert.equal((await (await route.GET(req(owner.token))).json()).projectActivity, undefined);
 });
 
+test("sidebar pages roots, siblings and grandchildren independently; accepted project members can open inherited branches", async () => {
+  const [, store, sqlite, route] = await modules;
+  const { enqueueJob } = await import("../server/db/db-jobs");
+  const { ChatListClient } = await import("../features/chat/session/chat-list-client");
+  const { createProject } = await import("../server/projects/projects");
+  const sharing = await import("../server/projects/project-sharing");
+  const owner = await user(), peer = await user();
+  const project = createProject({ ownerId: owner.id, name: "Paging" });
+  sharing.respondProjectInvitation(sharing.inviteProjectMember(project.id, owner.id, peer.username).id, peer.id, "accept");
+  const roots = Array.from({length:24}, (_,i) => store.createChat("Root "+i, undefined, owner.id, undefined, { projectId: project.id }).id);
+  const children = (parent: string) => Array.from({length:8}, (_,i) => {
+    const child = store.createChat("Private "+i, undefined, owner.id);
+    enqueueJob({chatId:child.id, userId:owner.id, parentChatId:parent, parentJobId:"parent-job", subagentDedupeId:child.id, message:"fixture"});
+    return child.id;
+  });
+  const root = roots[0], kids = children(root), active = kids[0], grandchildren = children(active);
+  const db = sqlite.getDatabase();
+  for (const id of [...roots,...kids,...grandchildren]) db.prepare("UPDATE chat_list SET last_message_sent=?,pinned=? WHERE id=?")
+    .run(id === root || id === active ? "2023" : "2025", id === roots[4] ? 1 : 0,id);
+  const get = async (extra: Record<string,string>, token=owner.token) => (await route.GET(req(token,new URLSearchParams({sidebar:"true",projectId:project.id,...extra})))).json();
+  const first = await get({});
+  assert.equal(first.chats.length,20);
+  assert.equal(first.chats[0].id,roots[4]);
+  assert.ok(!first.chats.some((c:{id:string})=>c.id===root));
+  assert.deepEqual((await get({activeChatId:grandchildren[1]})).ancestry.map((c:{id:string})=>c.id),[root,active,grandchildren[1]]);
+  for (const [parent,expected] of [[root,kids],[active,grandchildren]] as const) {
+    const page = await get({parentChatId:parent});
+    assert.equal(page.chats.length,5);
+    const rest = await get({parentChatId:parent,cursor:page.nextCursor});
+    assert.equal(rest.nextCursor,null);
+    assert.deepEqual([...page.chats,...rest.chats].map(c=>c.id).sort(),[...expected].sort());
+  }
+  assert.deepEqual((await get({parentChatId:root},peer.token)).chats.map(c=>c.id),(await get({parentChatId:root})).chats.map(c=>c.id));
+  assert.deepEqual((await get({activeChatId:active},peer.token)).ancestry.map(c=>c.id),[root,active]);
+  assert.deepEqual(await get({parentChatId:active,projectId:"outside"}),{chats:[],nextCursor:null});
+  const client = new ChatListClient(input => route.GET(req(owner.token,new URL(String(input),"http://fixture").searchParams)));
+  client.configure(true,project.id,active);
+  while (client.getSnapshot().loading) await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(client.getSnapshot().error,"");
+  const before = client.getSnapshot();
+  assert.equal(before.chats.filter(c=>c.parentChatId===root).length,5);
+  assert.equal(before.chats.filter(c=>c.parentChatId===active).length,5);
+  assert.ok(before.childCursors[root] && before.childCursors[active]);
+  await client.loadChildren(active);
+  assert.equal(client.getSnapshot().childCursors[root],before.childCursors[root]);
+  assert.equal(client.getSnapshot().nextCursor,before.nextCursor);
+  await client.loadChildren(root);
+  await client.loadMore();
+  await client.refresh();
+  assert.deepEqual(client.getSnapshot().chats.map(c=>c.id).sort(),[...roots,...kids,...grandchildren].sort());
+  client.dispose();
+});
+
+test("existing and new shared descendants follow accepted membership on actual reads, message submissions, moves and revocation", async()=>{
+ const [,store,sqlite]=await modules, owner=await user(), peer=await user(), outsider=await user();
+ const projects=await import("../server/projects/projects"), share=await import("../server/projects/project-sharing"), jobs=await import("../server/db/db-jobs");
+ const {submitChat}=await import("../server/chats/chat-submit"), details=await import("../app/api/chats/[id]/route");
+ const sync=await import("../server/chats/chat-sync");
+ const project=projects.createProject({ownerId:owner.id,name:"Membership"}), root=store.createChat("root",undefined,owner.id,undefined,{projectId:project.id});
+ function child(parent:string,actor=owner.id,parentJobId="synthetic") {
+  const c=store.createChat("child",undefined,actor);
+  const j=jobs.enqueueJob({chatId:c.id,userId:actor,parentChatId:parent,parentJobId,subagentDedupeId:c.id,message:"fixture"});
+  jobs.updateJob(j.id,{status:"completed"},{control:true});return c;
+ }
+ const old=child(root.id), grand=child(old.id);
+ store.updateChat(grand.id,{modelId:"private-owner-model",approvedPatterns:["owner-only"]},owner.id);
+ const inv=share.inviteProjectMember(project.id,owner.id,peer.username);
+ const get=(token:string)=>details.GET(new Request("http://fixture/api/chats/"+grand.id,{headers:{cookie:"ai_chat_auth="+token}}),{params:Promise.resolve({id:grand.id})});
+ const send=(token:string,id:string)=>submitChat(new Request("http://fixture/api/chat",{method:"POST",headers:{cookie:"ai_chat_auth="+token,"content-type":"application/json"},body:JSON.stringify({chatId:grand.id,message:"synthetic project reply",messageId:id})}));
+ assert.equal((await get(peer.token)).status,404);
+ share.respondProjectInvitation(inv.id,peer.id,"accept");
+ assert.equal((await get(peer.token)).status,200);
+ assert.equal(store.getChatMetadata(grand.id,peer.id)?.modelId,undefined);
+ assert.equal(store.getChatMetadata(grand.id,peer.id)?.approvedPatterns,undefined);
+ const prev=sync.recordChatSyncEvent({ownerId:owner.id,chatId:grand.id})!;
+ assert.ok(sync.listChatSyncEvents(peer.id,prev-1).some(e=>e.chatId===grand.id));
+ assert.ok(!sync.listChatSyncEvents(outsider.id,prev-1).some(e=>e.chatId===grand.id));
+ const msg="peer-descendant-message";assert.equal((await send(peer.token,msg)).status,202);
+ const sj=jobs.getJobForMessageId(grand.id,msg)!;
+ assert.equal(sj.userId,peer.id);assert.equal(store.getChat(grand.id)?.messages.find(m=>m.id===msg)?.authorId,peer.id);
+ const mixed=child(grand.id,peer.id,sj.id);
+ assert.equal(store.getChatMetadata(mixed.id,owner.id)?.projectId,project.id);
+ assert.equal(store.getChatMetadata(mixed.id,peer.id)?.projectId,project.id);
+ assert.equal(store.getChatMetadata(mixed.id)?.projectId,undefined);
+ const forged=child(root.id,outsider.id,"unbound");
+ assert.equal(store.getChatMetadata(forged.id,owner.id),null);
+ const {moveChatToProject}=await import("../server/chats/chat-projects");
+ moveChatToProject(root.id,null,owner.id);
+ assert.equal((await get(peer.token)).status,404);
+ store.updateChat(root.id,{projectId:project.id},owner.id);
+ assert.equal((await get(peer.token)).status,200);
+ sqlite.getDatabase().prepare("DELETE FROM project_members WHERE project_id=? AND user_id=?").run(project.id,peer.id);
+ assert.equal((await get(peer.token)).status,404);
+ assert.ok([403,404].includes((await send(peer.token,"revoked")).status));
+ assert.ok(!sync.listChatSyncEvents(peer.id,prev-1).some(e=>e.chatId===grand.id));
+ assert.equal(store.getChatMetadata(mixed.id,peer.id),null);
+});
+
 test("project filtering happens before pagination, honors hidden projects and revoked membership", async () => {
   const [, store,, route] = await modules, owner = await user(), member = await user(), other = await user();
   const projects = await import("../server/projects/projects"), sharing = await import("../server/projects/project-sharing");

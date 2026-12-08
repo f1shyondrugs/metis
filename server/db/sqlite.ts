@@ -1,3 +1,4 @@
+import { ensureSubchatEdges } from "./subchat-edges";
 import { DatabaseSync } from "node:sqlite";
 import { instrumentDatabase } from "../runtime/runtime-performance";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -1050,6 +1051,7 @@ export function getDatabase(): DatabaseSync {
     throw error;
   }
   database.exec(NOTIFICATION_SCHEMA);
+  ensureSubchatEdges(database);
   return database;
 }
 

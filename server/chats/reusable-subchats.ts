@@ -24,7 +24,7 @@ export function getOwnedSubchat(ownerId: string, parentChatId: string, id: strin
     AND NOT EXISTS (SELECT 1 FROM deleted_chats WHERE id = j.chat_id) LIMIT 1`)
     .get(id, ownerId, parentChatId)) return null;
   const chat = getChatMetadata(id, ownerId);
-  return chat?.ownerId === ownerId && !chat.projectId && !chat.incognito ? chat : null;
+  return chat?.ownerId === ownerId && !chat.incognito && db.prepare("SELECT 1 FROM metis_subchat_edges e JOIN chat_list c ON c.id=e.child_id WHERE e.child_id=? AND e.parent_id=? AND e.creator_id=? AND c.project_id IS NULL").get(id,parentChatId,ownerId) ? chat : null;
 }
 
 export type SubchatSearch = { query: string; chatId?: string; before?: number; offset: number };

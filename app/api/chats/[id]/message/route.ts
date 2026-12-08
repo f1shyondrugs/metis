@@ -15,6 +15,7 @@ export async function GET(req:Request,{params}:{params:Promise<{id:string}>}) {
  const query=new URL(req.url).searchParams,messageId=query.get("messageId") || "";
  if(!messageId)return Response.json({error:"messageId is required"},{status:400});
  await ensureChatPage(id);
+ if(!canAccessChat(id,user.id))return Response.json({error:"Not found"},{status:404});
  const db=getDatabase();
  if(query.get("full")==="1"){
   const row=db.prepare("SELECT data FROM chat_page_messages WHERE chat_id=? AND message_id=?").get(id,messageId) as {data:string}|undefined;

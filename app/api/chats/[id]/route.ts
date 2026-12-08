@@ -47,7 +47,7 @@ export async function GET(req: Request, { params }: Params) {
     if (!canAccessChat(id, ownerId)) return Response.json({ error: "Not found" }, { status: 404, headers });
     const row = getDatabase().prepare(`SELECT p.id, p.title FROM chat_list
       JOIN chat_list p ON p.id = ${ownedSubchatParentSql}
-      WHERE chat_list.id = ? AND chat_list.owner_id = ?`).get(id, ownerId) as { id: string; title: string } | undefined;
+      WHERE chat_list.id = ?`).get(id) as { id: string; title: string } | undefined;
     return Response.json({ parentChat: row && canAccessChat(row.id, ownerId) ? row : null }, { headers });
   }
   const requestedLimit = Number(searchParams.get("messageLimit") || "10");
@@ -60,6 +60,7 @@ export async function GET(req: Request, { params }: Params) {
     : 0;
   if (!canAccessChat(id,ownerId)) return Response.json({ error: "Not found" }, { status: 404 });
   try { await ensureChatPage(id); } catch { return Response.json({ error: "History is being prepared. Please retry." }, { status: 503, headers: { "Retry-After": "1" } }); }
+  if (!canAccessChat(id, ownerId)) return Response.json({ error:"Not found" },{status:404});
   // Both local writes and commits from other connections invalidate this token,
   // including job/handoff status changes that do not alter chat.updatedAt.
   const db=getDatabase();

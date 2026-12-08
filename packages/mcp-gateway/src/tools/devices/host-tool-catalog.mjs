@@ -55,10 +55,11 @@ export function hostToolCatalog(targetProp) {
     inputSchema: {
       type: "object",
       properties: {
-        client_id: { type: "string", description: "Exact id from list_remote_clients for the selected online Windows device; not its name/hostname." },
-        operation: { type: "string", enum: ["status", "list_windows", "observe", "move", "click", "key", "type", "scroll", "drag"] },
+        client_id: { type: "string", description: "Exact id of the online Remote Device from list_remote_clients (not its name)." },
+        operation: { type: "string", enum: ["status", "list_windows", "observe", "move", "click", "key", "type", "scroll", "drag", "press_element", "set_value"] },
         window_id: { type: "string", description: "ID returned by list_windows." },
         observation_id: { type: "string", description: "ID returned by the latest observe result for this window." },
+        element_id: { type: "string", description: "Only for press_element/set_value. Use the supported element ID from the same observation of the locally selected macOS window." },
         x: { type: "integer" }, y: { type: "integer" },
         to_x: { type: "integer" }, to_y: { type: "integer" },
         button: { type: "string", enum: ["left", "right", "middle"] },

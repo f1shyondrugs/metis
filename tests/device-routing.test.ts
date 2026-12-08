@@ -108,6 +108,19 @@ test("GamingPC and its hostname resolve to the same returned id for remote shell
   assert.ok(posts.every((post) => post.action === "execute_command"));
 });
 
+test("selected-window AX actions preserve observation and element identity through the gateway",async t=>{
+ const requests: Record<string,unknown>[]=[];
+ t.mock.method(globalThis,"fetch",async (_url:unknown,init:RequestInit)=>{
+  requests.push(JSON.parse(String(init.body)));return Response.json({result:{ok:true}});
+ });
+ for(const operation of ["press_element","set_value"]){
+  const text=operation==="set_value"?"synthetic document":undefined;
+  const result=await call("computer_use",{client_id:"mac-fixture",operation,window_id:"17",observation_id:"observation",element_id:"field-2",text});
+  assert.equal((result as {isError?:boolean}).isError,undefined);
+  assert.deepEqual(requests.at(-1)?.params,{operation,windowId:"17",observationId:"observation",elementId:"field-2",...(text&&{text})});
+ }
+});
+
 test("offline Windows device cannot trigger a desktop command on another host", async (t) => {
   const posts: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {

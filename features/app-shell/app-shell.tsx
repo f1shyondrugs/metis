@@ -294,7 +294,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   // Chat membership identifies its context; only explicit navigation selects the sidebar filter.
   const sidebarProjectId = sidebarAllProjects ? null : projectHomeId || draftProjectId;
   const { chats, setChats, projectActivity, loaded: chatsLoaded, loading: chatsLoading, loadingMore: chatsLoadingMore, error: chatsError,
-    nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId);
+    childCursors, loadChildren, nextCursor: chatsNextCursor, refresh: loadChats, loadMore: loadMoreChats } = useChatList(authed === true, sidebarProjectId, projectHomeId || notesOpen || automationsOpen || calendarOpen ? null : activeChatId);
   const parentChat = useParentChat(chats, activeChatId, authed && !activeChatIncognito ? status?.userId : undefined);
   const modeProjectId = chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId;
   const messageProjectMembers = useProjectMessageMembers(authed && activeChatId ? chats.find(chat => chat.id === activeChatId)?.projectId : null);
@@ -2304,7 +2304,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             pendingApproval, documentVisible, calendarOpen, notesOpen, automationsOpen, projectHomeId,
             sidebarProjectId, sidebarProjects, projectChatAgents, isAgentChat, runningChatIds,
             authenticatedOwner, activeChatIncognito, chatBarSubagents, selectedSubagent,
-            childRunByChatId, chatsNextCursor, chatsLoadingMore, chatsLoading, chatsError,
+            childCursors, childRunByChatId, chatsNextCursor, chatsLoadingMore, chatsLoading, chatsError,
           }}
           actions={{
             renderProjectAgentActions, prefetchChat, loadChat, queuedCountForChat, updateChatFlags,
@@ -2312,7 +2312,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             setFocusedAutomationId, setNotesOpen, setWorkspaceOpen, setMobileNavOpen,
             setAutomationSourceChat, setAutomationsOpen, navigateChat, moveChatToProject, openRename,
             openChatLogs, setDeleteTarget, setActiveSubagent, openDraft, openProjectHome,
-            setSidebarAllProjects, setDraftProjectId, loadMoreChats, loadChats,
+            setSidebarAllProjects, setDraftProjectId, loadMoreChats, loadChildren, loadChats,
           }}
           refs={{
             activeChatIdRef, draftProjectIdRef,

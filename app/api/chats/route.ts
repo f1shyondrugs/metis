@@ -3,7 +3,7 @@ import { getProject } from "@/server/projects/projects";
 import { listProjectChatAttention } from "@/server/projects/project-chat-attention";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { captureApiError } from "@/server/runtime/error-logs";
-import { listOwnedSubchatChildIds } from "@/server/db/db-subchat-inbox";
+import { sidebarAncestry } from "@/server/chats/sidebar-ancestry";
 import {
   createChat,
   listChatsForUser,
@@ -21,8 +21,12 @@ export async function GET(req: Request) {
   try {
     const params = new URL(req.url).searchParams;
     const limitValue = params.get("limit");
-    const limit = limitValue === null ? CHAT_LIST_PAGE_SIZE : Number(limitValue);
-    if (!Number.isInteger(limit) || limit < 1 || limit > CHAT_LIST_MAX_PAGE_SIZE) {
+    const sidebar = params.get("sidebar") === "true";
+    const parent = sidebar ? params.get("parentChatId") : null;
+    const active = sidebar ? params.get("activeChatId") : null;
+    const maximum = sidebar ? (parent !== null ? 5 : 20) : CHAT_LIST_MAX_PAGE_SIZE;
+    const limit = limitValue === null ? (sidebar ? maximum : CHAT_LIST_PAGE_SIZE) : Number(limitValue);
+    if (!Number.isInteger(limit) || limit < 1 || limit > maximum) {
       return Response.json({ error: "Invalid chat list limit" }, { status: 400 });
     }
     let after;
@@ -32,50 +36,25 @@ export async function GET(req: Request) {
       return Response.json({ error: "Invalid chat list cursor" }, { status: 400 });
     }
     const userId = (await getAuthenticatedUserId(req)) ?? undefined;
-    const sidebar = params.get("sidebar") === "true";
-    const rows = listChatsForUser(userId, {
-      includeArchived: params.get("includeArchived") === "true",
-      limit: limit + 1,
-      after,
-      projectId: params.get("projectId") || undefined,
-      sidebar,
-    });
-    const page = rows.slice(0, limit);
-    // Keep pagination anchored to the original page. Backfill authorized ancestors
-    // so a recently active child is not promoted just because its parent is older.
-    const chats = [...page];
-    if (sidebar && userId) {
-      const known = new Set(chats.map(chat => chat.id));
-      let current = page;
-      for (let depth = 0; depth < 4; depth++) {
-        const ids = [...new Set(current.flatMap(chat => chat.parentChatId && !known.has(chat.parentChatId) ? [chat.parentChatId] : []))];
-        if (!ids.length) break;
-        ids.forEach(id => known.add(id));
-        current = listChatsForUser(userId, {
-          chatIds: ids, sidebar: true, projectId: params.get("projectId") || undefined,
-          includeArchived: params.get("includeArchived") === "true",
-        });
-        chats.push(...current);
-      }
-      const projectId = params.get("projectId") || undefined;
-      // A child delegated from a project chat is private by default, not a new
-      // project member's chat. Present it under that parent for its owner only.
-      current = [...chats];
-      for (let depth = 0; depth < 4; depth++) {
-        const parentIds = new Set(current.map(chat => chat.id));
-        const ids = listOwnedSubchatChildIds(userId, [...parentIds], projectId).filter(id => !known.has(id));
-        if (!ids.length) break;
-        ids.forEach(id => known.add(id));
-        current = listChatsForUser(userId, { chatIds: ids, sidebar: true })
-          .filter(chat => chat.parentChatId && parentIds.has(chat.parentChatId));
-        chats.push(...current);
-      }
+    const projectId = params.get("projectId") || undefined;
+    const headers = { "Cache-Control": "private, no-store" };
+    if (sidebar && !userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    if (active !== null) {
+      if (parent !== null || after) return Response.json({ error: "Conflicting sidebar parameters" }, { status: 400 });
+      return Response.json({ ancestry: sidebarAncestry(userId!, active, projectId) }, { headers });
     }
+    const allowed = parent === null || sidebarAncestry(userId!, parent, projectId).length > 0;
+    const rows = allowed ? listChatsForUser(userId, {
+      includeArchived: !sidebar && params.get("includeArchived") === "true",
+      limit: limit + 1, after, sidebar, excludeSubchats: sidebar && parent === null,
+      projectId: parent === null ? projectId : null, parentChatId: parent ?? undefined,
+    }) : [];
+    const chats = rows.slice(0, limit);
     return Response.json({
       chats,
-      nextCursor: rows.length > limit ? encodeChatListCursor(page[page.length - 1]) : null,
-      ...(sidebar && !after && userId ? { projectActivity: listProjectChatAttention(userId) } : {}),
-    }, { headers: { "Cache-Control": "private, no-store" } });
+      nextCursor: rows.length > limit ? encodeChatListCursor(chats[chats.length - 1]) : null,
+      ...(sidebar && parent === null && !after && userId ? { projectActivity: listProjectChatAttention(userId) } : {}),
+    }, { headers });
   } catch (error) {
     captureApiError("/api/chats GET", error, req);
     return Response.json({ error: "Could not list chats" }, { status: 500 });

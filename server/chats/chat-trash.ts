@@ -30,24 +30,23 @@ export function trashChatTree(id: string, userId: string): string[] | null {
     const root = getChat(id, userId);
     if (!root || (root.ownerId !== userId && projectRole(root.projectId, userId) !== "owner")) return null;
     if (root.incognito) return deleteChat(id, userId) ? [id] : null;
-    const db = getDatabase(), owner = root.ownerId || userId;
+    const db = getDatabase();
     const ids = db.prepare(`WITH RECURSIVE tree(id) AS (
-      SELECT ? UNION SELECT chat_list.id FROM tree
-      JOIN jobs j ON json_extract(j.data,'$.parentChatId')=tree.id AND j.user_id=?
-      JOIN chat_list ON chat_list.id=j.chat_id AND chat_list.owner_id=j.user_id AND chat_list.incognito=0
-      WHERE ${METIS_SUBCHAT_JOB_SQL} AND ${ownedSubchatParentSql}=tree.id
-    ) SELECT id FROM tree`).all(id, owner).map(row => String(row.id));
+      SELECT ? UNION SELECT e.child_id FROM tree JOIN metis_subchat_edges e ON e.parent_id=tree.id
+    ) SELECT id FROM tree`).all(id).map(row => String(row.id));
     const chats = ids.map(key => getChatMetadata(key, userId));
-    if (chats.some(chat => !chat || (chat.ownerId !== userId && projectRole(chat.projectId, userId) !== "owner"))) return null;
+    if (chats.some(chat => !chat)) return null; // Root authorizes its verified subtree, atomically.
     const timestamp = new Date().toISOString();
     const links = new Map(ids.map(key => {
       // Preserve only terminal linkage metadata, never a lease, pending task or executable payload.
+      const edge = db.prepare("SELECT parent_id FROM metis_subchat_edges WHERE child_id=?").get(key);
+      if (!edge) return [key, undefined] as const;
       const link = db.prepare(`SELECT j.id, j.status, j.updated_at, json_extract(j.data,'$.parentChatId') AS parentChatId,
         json_extract(j.data,'$.parentJobId') AS parentJobId, json_extract(j.data,'$.subagentDedupeId') AS subagentDedupeId
         FROM jobs j JOIN chat_list ON chat_list.id=j.chat_id WHERE j.chat_id=? AND j.user_id=?
         AND ${METIS_SUBCHAT_JOB_SQL} AND json_extract(j.data,'$.parentChatId')=${ownedSubchatParentSql}
-        ORDER BY j.rowid LIMIT 1`).get(key, owner);
-      return [key, link] as const;
+        ORDER BY j.rowid LIMIT 1`).get(key, getChatMetadata(key)!.ownerId!);
+      return [key, link || {id:randomUUID(),parentChatId:edge.parent_id,updated_at:new Date().toISOString(),status:"completed",subagentDedupeId:"restored-"+key}] as const;
     }));
     for (const key of ids) {
       const chat = getChat(key)!;
@@ -56,9 +55,9 @@ export function trashChatTree(id: string, userId: string): string[] | null {
       if (key !== id) related.trashRoot = id;
       if (links.get(key)) related.delegation = links.get(key);
       db.prepare("INSERT INTO deleted_chats(id,owner_id,project_id,title,data,related_data,deleted_at) VALUES(?,?,?,?,?,?,?)")
-        .run(key, owner, chat.projectId || null, chat.title, JSON.stringify(chat), JSON.stringify(related), timestamp);
+        .run(key, chat.ownerId || userId, root.projectId || null, chat.title, JSON.stringify(chat), JSON.stringify(related), timestamp);
     }
-    for (const key of ids) if (!deleteChat(key, userId)) throw new Error("Could not move chat tree to Recently deleted.");
+    for (const key of ids) if (!deleteChat(key)) throw new Error("Could not move chat tree to Recently deleted.");
     return ids;
   });
 }
@@ -69,9 +68,8 @@ export function moveChatToTrash(id: string, userId: string) {
 function trashGroup(id: string, userId: string) {
   const root = rowForUser(id, userId);
   if (!root || JSON.parse(root.related_data).trashRoot) return null;
-  const children = getDatabase().prepare("SELECT id FROM deleted_chats WHERE owner_id=? AND json_extract(related_data,'$.trashRoot')=?")
-    .all(root.owner_id, id).map(row => rowForUser(String(row.id), userId));
-  return children.every((row): row is TrashRow => !!row) ? [root, ...children] : null;
+  const children = getDatabase().prepare("SELECT * FROM deleted_chats WHERE json_extract(related_data,'$.trashRoot')=?").all(id) as TrashRow[];
+  return [root, ...children];
 }
 
 function restoreRow(row: TrashRow) {
@@ -111,10 +109,12 @@ export function restoreDeletedChat(id: string, userId: string): boolean {
       const link = JSON.parse(row.related_data).delegation;
       return link ? [{row, link}] : [];
     });
-    if (links.some(({row, link}) => !ids.has(link.parentChatId) &&
-      !db.prepare("SELECT 1 FROM chat_list WHERE id=? AND owner_id=?").get(link.parentChatId, row.owner_id))) return false;
+    if (links.some(({link}) => !ids.has(link.parentChatId) &&
+      !getChatMetadata(link.parentChatId, userId))) return false;
     for (const row of group) restoreRow(row);
     for (const {row, link} of links) {
+      // Only our transaction's verified snapshots may restore an edge after job retention.
+      db.prepare("INSERT OR IGNORE INTO metis_subchat_edges(child_id,parent_id,creator_id) VALUES(?,?,?)").run(row.id,link.parentChatId,row.owner_id);
       const status = ["completed","error","interrupted","cancelled"].includes(link.status) ? link.status : "cancelled";
       const data = {id:link.id, chatId:row.id, userId:row.owner_id, parentChatId:link.parentChatId,
         parentJobId:link.parentJobId, subagentDedupeId:link.subagentDedupeId, subagentTitle:row.title,

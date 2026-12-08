@@ -40,6 +40,7 @@ type SidebarChatTreeProps = {
     chatBarSubagents: { sourceMessageCreatedAt: string | undefined; sourceMessageIsLatestAssistant: boolean; type: "tool"; id: string; name: string; status: string; questionResolved?: boolean | undefined; phase?: "preparing" | "executing" | undefined; inputChars?: number | undefined; detail?: string | undefined; kind?: "compaction" | "canvas" | "plan" | "browser" | "memory" | "note" | "automation" | "subagent" | "edit" | "read" | "shell" | "mcp" | "todo" | "other" | undefined; source?: "browser" | "mcp" | "native" | undefined; path?: string | undefined; editedFile?: import("@/features/chat/transcript/edited-files").EditedFile | null | undefined; input?: string | undefined; result?: string | undefined; research?: import("@/features/chat/transcript/research-progress").ResearchProgress | undefined; researchToolName?: string | undefined; resultUrl?: string | undefined; inputUrl?: string | undefined; todos?: { id?: string | undefined; content: string; status?: string | undefined; }[] | undefined; subagent?: { agentId?: string | undefined; chatId?: string | undefined; title?: string | undefined; mode?: string | undefined; model?: string | undefined; prompt?: string | undefined; thinking?: string | undefined; messages?: { role: string; text: string; timestamp?: string | undefined; }[] | undefined; tools?: import("@/server/db/store").ToolPart[] | undefined; } | undefined; diff?: { before?: string | undefined; after?: string | undefined; additions?: number | undefined; deletions?: number | undefined; } | undefined; }[];
     selectedSubagent: import("@/features/chat/transcript/tool-call-chip").ToolCallData | null;
     childRunByChatId: Record<string, string>;
+    childCursors: Record<string, string | null>;
     chatsNextCursor: string | null;
     chatsLoadingMore: boolean;
     chatsLoading: boolean;
@@ -71,6 +72,7 @@ type SidebarChatTreeProps = {
     openProjectHome: (projectId: string) => void;
     setSidebarAllProjects: React.Dispatch<React.SetStateAction<boolean>>;
     setDraftProjectId: React.Dispatch<React.SetStateAction<string | null>>;
+    loadChildren: (parent: string) => Promise<void>;
     loadMoreChats: () => Promise<void>;
     loadChats: () => Promise<void>;
   };
@@ -148,7 +150,7 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
                 aria-current={activeChatId === c.id && !notesOpen && !calendarOpen && !automationsOpen && !projectHomeId ? "page" : undefined}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  {c.projectId ? (() => {
+                  {c.projectId && !c.isSubchat && !c.parentChatId ? (() => {
                     const project = sidebarProjects.find((item) => item.id === c.projectId);
                     if (!project) return null;
                     return (
@@ -220,12 +222,6 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
                     }}>
                       <CalendarClock className="size-3.5" />
                       Create automation
-                    </DropdownMenuItem>
-                  )}
-                  {(c.isSubchat || c.parentChatId) && c.projectId && (
-                    <DropdownMenuItem onClick={() => void moveChatToProject(c.id, null)}>
-                      <FolderX className="size-3.5" />
-                      Remove from project
                     </DropdownMenuItem>
                   )}
                   {c.isSubchat || c.parentChatId || (c.id === activeChatId && activeChatIncognito) ? null : (
@@ -319,6 +315,8 @@ export function SidebarChatTree({ state, actions, refs }: SidebarChatTreeProps) 
             </Fragment>
                 );
               }}
+              renderBranchEnd={c => state.childCursors[c.id] ? <Button variant="ghost" size="sm" className="min-h-9 max-w-full justify-start text-xs" disabled={chatsLoading}
+                aria-label={`Load more sub-chats for ${c.title}`} onClick={() => void actions.loadChildren(c.id)}>Load more sub-chats</Button> : null}
               onOpenAgentChat={(chatId) => void loadChat(chatId)}
               onNewChat={(projectId) => openDraft(projectId ? { projectId } : undefined)}
               onOpenProject={openProjectHome}

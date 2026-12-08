@@ -16,7 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   return transaction(() => {
     const chat = getChatMetadata(id, ownerId);
-    if (!chat || chat.ownerId !== ownerId || chat.incognito || chat.projectId)
+    if (!chat || chat.ownerId !== ownerId || chat.incognito || getDatabase().prepare("SELECT 1 FROM chat_list WHERE id=? AND project_id IS NOT NULL").get(id))
       return Response.json({ error: "Sub-chat not found." }, { status: 404, headers });
     // Match persisted delegation, not an id supplied by a tool's rendered text.
     const exists = getDatabase().prepare(`

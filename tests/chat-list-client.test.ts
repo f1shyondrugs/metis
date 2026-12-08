@@ -22,7 +22,7 @@ test("loads one page, serializes duplicate scrolls, deduplicates and refreshes o
   client.configure(true,null);
   await idle(client);
   assert.equal(requests.length,1);
-  assert.equal(new URL(requests[0],"http://local").searchParams.get("limit"),"30");
+  assert.equal(new URL(requests[0],"http://local").searchParams.get("limit"),"20");
   await Promise.all([client.loadMore(),client.loadMore(),client.loadMore()]);
   assert.equal(requests.length,2);
   assert.deepEqual(client.getSnapshot().chats.map(c=>c.id),["a","b","c"]);
@@ -53,6 +53,23 @@ test("scope changes and sign-out abort stale results even if transport ignores a
   pending[2].resolve(page(["signed-out"],null));
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual(client.getSnapshot().chats,[]);
+  client.dispose();
+});
+
+test("a late child page cannot commit after switching active branches", async () => {
+  let finish!: (response:Response)=>void;
+  const client = new ChatListClient(async input => {
+    const p = new URL(String(input),"http://fixture").searchParams;
+    if (p.has("activeChatId")) return Response.json({ancestry:[chat(p.get("activeChatId")!)]});
+    if (p.has("parentChatId")) return p.has("cursor") ? new Promise(resolve=>{finish=resolve;}) : page([], "children");
+    return page(["first","second"],null);
+  });
+  client.configure(true,null,"first"); await idle(client);
+  const obsolete = client.loadChildren("first"); await Promise.resolve();
+  client.configure(true,null,"second"); await idle(client);
+  finish(page(["obsolete"],null)); await obsolete;
+  assert.deepEqual(Object.keys(client.getSnapshot().childCursors),["second"]);
+  assert.ok(!client.getSnapshot().chats.some(c=>c.id==="obsolete"));
   client.dispose();
 });
 

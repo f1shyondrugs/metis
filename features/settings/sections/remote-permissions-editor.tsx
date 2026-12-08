@@ -142,7 +142,7 @@ export function RemotePermissionsEditor({
               : current.filter((item) => item !== "computer_use"))}
             className="size-4 accent-primary"
           />
-          <span><span className="font-medium">Computer Use</span><span className="block text-muted-foreground">Screen, mouse, and keyboard. Managed here for Windows, macOS and Linux X11 devices with an interactive display.</span></span>
+          <span><span className="font-medium">Computer Use</span><span className="block text-muted-foreground">Screen and input on supported Windows, macOS, X11 and Hyprland desktops. Available actions depend on the client and its local permissions.</span></span>
         </label>
         {supportsComputerUse ? (
           <div className="space-y-2 rounded-md border border-border/70 p-2">

@@ -15,7 +15,7 @@ function Fixture() {
  const ref=useRef<string|null>(active);
  const loadChat=async(id:string)=>{ref.current=id;setActive(id);return true;};
  const actions=new Proxy({loadChat,prefetchChat:async()=>{},queuedCountForChat:()=>0}, {get:(obj,key)=>Reflect.get(obj,key)??noop});
- const state={chatsLoaded:true,chats,unreadChatIds:[],activeChatId:active,documentVisible:true,sidebarProjects:[],projectChatAgents:{},runningChatIds:[],chatBarSubagents:[],childRunByChatId:{}};
+ const state={chatsLoaded:true,chats,unreadChatIds:[],activeChatId:active,documentVisible:true,sidebarProjects:[],projectChatAgents:{},runningChatIds:[],chatBarSubagents:[],childRunByChatId:{},childCursors:{}};
  useShellShortcuts(()=>({authed:true,activeChatIdRef:ref,chats,loadChat} as unknown as ReturnType<Parameters<typeof useShellShortcuts>[0]>),[active]);
  return <><output id="selection">{active}</output><SidebarChatTree {...{state,actions,refs:{activeChatIdRef:ref,draftProjectIdRef:ref}} as unknown as React.ComponentProps<typeof SidebarChatTree>}/></>;
 }

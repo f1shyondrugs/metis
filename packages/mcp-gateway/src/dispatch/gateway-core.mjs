@@ -1698,6 +1698,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           operation: args.operation,
           windowId: args.window_id,
           observationId: args.observation_id,
+          elementId: args.element_id,
           x: args.x, y: args.y, toX: args.to_x, toY: args.to_y,
           button: args.button, count: args.count, deltaY: args.delta_y,
           key: args.key, text: args.text,

@@ -273,8 +273,10 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   const sidebar = await index.GET(new Request("http://fixture/api/chats?sidebar=true&limit=1", { headers: headers(owner) }));
   const result = await sidebar.json();
   assert.equal(sidebar.status, 200);
-  assert(result.nextCursor, "original page, not its ancestor, drives the cursor");
-  assert.deepEqual(result.chats.map((chat: { id: string }) => chat.id), [child.id, parent.id]);
+  assert.equal(result.nextCursor, null, "children do not consume the root quota");
+  assert.deepEqual(result.chats.map((chat: { id: string }) => chat.id), [parent.id]);
+  const branch = await index.GET(new Request("http://fixture/api/chats?sidebar=true&parentChatId="+parent.id,{headers:headers(owner)}));
+  result.chats.push(...(await branch.json()).chats);
   assert.deepEqual(hierarchy.flattenSidebarChatTree(result.chats as { id: string; parentChatId?: string }[], parent.id).map(row => [row.chat.id, row.depth]), [[parent.id, 0], [child.id, 1]]);
   const anotherSidebar = await index.GET(new Request("http://fixture/api/chats?sidebar=true", { headers: headers(other) }));
   assert.deepEqual((await anotherSidebar.json()).chats.map((chat: { id: string }) => chat.id), [decoy.id]);
@@ -325,9 +327,9 @@ test("normal chat listing, settings, submit and queue work for a nested Sub-chat
   chats.updateChat(parent.id, { projectId: project.id }, owner.id);
   const projectUrl = "http://fixture/api/chats?sidebar=true&projectId=" + project.id;
   const projectList = await index.GET(new Request(projectUrl, { headers: headers(owner) }));
-  const visible = filterProjectChats((await projectList.json()).chats as { id: string; projectId?: string; parentChatId?: string; archived?: boolean }[], [project], project.id);
+  const visible = filterProjectChats([...(await projectList.json()).chats,...(await (await index.GET(new Request(projectUrl+"&parentChatId="+parent.id,{headers:headers(owner)}))).json()).chats] as { id: string; projectId?: string; parentChatId?: string; archived?: boolean }[], [project], project.id);
   assert.deepEqual(visible.map(chat => chat.id), [parent.id, child.id]);
-  assert.equal(visible.find(chat => chat.id === child.id)?.projectId, undefined, "visual nesting does not broaden project access");
+  assert.equal(visible.find(chat => chat.id === child.id)?.projectId, project.id, "authorized child inherits the root project");
   const privateList = await index.GET(new Request(projectUrl, { headers: headers(other) }));
   assert.deepEqual((await privateList.json()).chats, []);
 
@@ -362,12 +364,12 @@ test("delegated Sub-chats cannot be assigned to projects and are not ordinary se
   jobs.updateJob(job.id, { status: "completed" }, { control: true });
 
   const side = await index.GET(get("/api/chats?sidebar=true&projectId=" + project.id));
-  const rows = (await side.json()).chats;
+  const rows = [...(await side.json()).chats, ...(await (await index.GET(get("/api/chats?sidebar=true&projectId="+project.id+"&parentChatId="+parent.id))).json()).chats];
   assert.equal(side.status, 200);
   assert.deepEqual(rows.map((row: { id: string }) => row.id), [parent.id, child.id]);
   assert.equal(rows[1].parentChatId, parent.id);
   assert.equal(rows[1].isSubchat, true);
-  assert.equal(rows[1].projectId, undefined);
+  assert.equal(rows[1].projectId, project.id);
 
   const params = { params: Promise.resolve({ id: child.id }) };
   const url = "http://fixture/api/chats/" + child.id;
@@ -377,7 +379,8 @@ test("delegated Sub-chats cannot be assigned to projects and are not ordinary se
   assert.equal((await move.json()).error, "Sub-chats cannot be assigned to projects.");
   assert.throws(() => moves.moveChatToProject(child.id, project.id, owner.id), /Sub-chats cannot be assigned/);
   assert.equal(moves.moveChatToProject(ordinary.id, project.id, owner.id).projectId, project.id);
-  assert.equal(chats.getChatMetadata(child.id, owner.id)?.projectId, undefined);
+  assert.equal(chats.getChatMetadata(child.id, owner.id)?.projectId, project.id);
+  assert.equal(chats.getChatMetadata(child.id)?.projectId, undefined, "no direct assignment stored");
 
   for (const q of ["ScopedNeedle", "InlineNeedle"]) {
     const global = await search.GET(get("/api/chats/search?group=chat&related=1&q=" + q));

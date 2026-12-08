@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { sidebarProjectIndicator, chatActivityIndicator, type ChatAttention, type ProjectActivityIndicators } from "@/features/chat/session/chat-activity";
 import { ChatActivityIndicator } from "@/features/chat/session/chat-activity-indicator";
 import { FolderPlus, Plus, Sparkles } from "lucide-react";
@@ -84,6 +84,7 @@ export function ProjectNav({
  activeProjectId,
  notesOpen,
  renderChat,
+ renderBranchEnd,
  renderAgentActions,
  onNewChat,
  onOpenAgentChat,
@@ -100,6 +101,7 @@ export function ProjectNav({
  activeProjectId?: string | null;
  notesOpen?: boolean;
  renderChat: (chat: SidebarChat) => ReactNode;
+ renderBranchEnd?: (chat: SidebarChat) => ReactNode;
  renderAgentActions?: (agent: ProjectAgent, agents: ProjectAgent[]) => ReactNode;
  onNewChat: (projectId?: string | null) => void;
  onOpenAgentChat: (chatId: string) => void;
@@ -157,6 +159,15 @@ export function ProjectNav({
   [chats, projects, activeProjectId],
  );
  const sidebarRows = useMemo(() => flattenSidebarChatTree(visibleChats, chatHierarchyId), [visibleChats, chatHierarchyId]);
+ const branchEnds = useMemo(() => {
+  const path: typeof sidebarRows = [];
+  return sidebarRows.map((row,i) => {
+   path.push(row);
+   const closing: typeof sidebarRows = [];
+   while (path.length && path[path.length-1].depth >= (sidebarRows[i+1]?.depth ?? 0)) closing.push(path.pop()!);
+   return closing;
+  });
+ }, [sidebarRows]);
 
  async function create() {
   setCreating(true); setCreateError("");
@@ -286,9 +297,8 @@ export function ProjectNav({
        {activeProjectId ? "No chats in this project" : chats.some(chat => !chat.archived) ? "No chats in All Projects. Select a project to see its chats." : "No chats yet"}
       </p>
      ) : (
-      sidebarRows.map(({ chat, depth }) => (
+      sidebarRows.map(({ chat, depth },i) => (<Fragment key={chat.id}>
        <div
-        key={chat.id}
         data-chat-id={chat.id}
         data-chat-depth={depth}
         className={depth ? "relative min-w-0" : undefined}
@@ -303,7 +313,11 @@ export function ProjectNav({
         {depth > 0 && <span aria-hidden="true" className="pointer-events-none absolute -left-2 top-1/2 w-2 border-t border-border/60" />}
         {renderChat(chat)}
        </div>
-      ))
+       {renderBranchEnd && branchEnds[i].map(row=>{
+        const control=renderBranchEnd(row.chat);
+        return control ? <div key={row.chat.id} style={{marginInlineStart:`${Math.min(row.depth+1,4)*0.875}rem`}}>{control}</div> : null;
+       })}
+      </Fragment>))
      )}
     </div>,
    )}
