@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLocalClaude, enrollmentReason, launchClaudeCli, unavailable } from "../features/settings/sections/claude-cli-launch";
+import { addProviderChoices, chooseAddProvider, createLocalClaude, enrollmentReason, launchClaudeCli, unavailable } from "../features/settings/sections/claude-cli-launch";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -62,6 +62,30 @@ function popup(events: string[]) {
     location: { replace(destination: string) { events.push(destination); } },
   };
 }
+
+test("only explicit CLI picker choices launch synchronously, including a re-selection", () => {
+  const providers = [
+    { key: "claude-code", name: "Claude Code", authTypes: ["oauth", "local"] },
+    { key: "other", name: "Other", authTypes: ["local"] },
+  ];
+  const choices = addProviderChoices(providers);
+  let draft = { key: "claude-code", method: "local" };
+  const launched: typeof draft[] = [];
+  const choose = (value: string) => chooseAddProvider(choices, value,
+    (key, method) => { draft = { key, method: method ?? "default" }; },
+    () => launched.push({ ...draft }));
+  assert.deepEqual(launched, []);
+  choose("claude-code");
+  assert.deepEqual(launched, [{ key: "claude-code", method: "local" }]);
+  choose("claude-code:oauth");
+  assert.deepEqual(draft, { key: "claude-code", method: "oauth" });
+  choose("other");
+  assert.equal(launched.length, 1);
+  choose("claude-code");
+  assert.deepEqual(launched[1], { key: "claude-code", method: "local" });
+  const oauthOnly = addProviderChoices([{ ...providers[0], authTypes: ["oauth"] }]);
+  chooseAddProvider(oauthOnly, "claude-code", () => {}, () => assert.fail("OAuth must never launch CLI"));
+});
 
 test("one gesture reserves a private tab, saves only CLI fields and starts the saved ID", async () => {
   const events: string[] = [];

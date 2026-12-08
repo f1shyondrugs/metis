@@ -731,6 +731,8 @@ export function providerAdvertisedOptions(
 }
 
 export function providerModelsForConnection(connection: ProviderConnectionWithSecret) {
+  // A pending CLI connection has an ID for its private terminal, not a verified account.
+  if (isClaudeCliConnection(connection) && (!connection.lastCheckedAt || connection.lastError)) return [] as ProviderModel[];
   const provider = getProviderDefinition(connection.providerKey);
   if (!provider) return [] as ProviderModel[];
   const discovered = listProviderModels(connection.id);

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import type { LaunchResult } from "./claude-cli-launch";
+import { flushSync } from "react-dom";
+import { useRef, useState } from "react";
+import { addProviderChoices, chooseAddProvider, type LaunchResult } from "./claude-cli-launch";
 import { SettingsFeaturePane } from "@/features/settings/navigation/settings-pane";
 import { ProviderSettingsLayout, providerConnectionStatus, ProviderSettingsRow } from "@/features/settings/sections/provider-settings-layout";
 import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -47,6 +48,10 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
     submitOAuthCode,
     discoverProviderModels,
   } = provider;
+  const launchRef = useRef<(() => void) | null>(null);
+  const [addAttempt, setAddAttempt] = useState(0);
+  const startAdd = () => { setAddAttempt(n => n + 1); resetProviderDraft(); };
+  const choices = addProviderChoices(selectableProviders);
   const [handoff, setHandoff] = useState<{id: string; result: LaunchResult} | null>(null);
   const claudeCli = providerDraft.providerKey === "claude-code" && providerDraft.authType === "local";
 
@@ -69,7 +74,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
        const connection = providerConnections.find(item => item.id === id);
        if (connection) editProviderConnection(connection);
      }}
-     onAdd={resetProviderDraft}
+     onAdd={startAdd}
      onRefresh={loadProviders}
      onToggle={async id => {
        const connection = providerConnections.find(item => item.id === id);
@@ -83,7 +88,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
          <PlugZap aria-hidden="true" className="size-7 text-muted-foreground" />
          <p className="text-sm font-medium">Connect your first provider</p>
          <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">Add an API, account, CLI, or local connection.</p>
-         <Button type="button" variant="outline" disabled={!providersLoaded || !providerDefinitions.length} onClick={resetProviderDraft}><Plus aria-hidden="true" className="size-4" /> Add provider</Button>
+         <Button type="button" variant="outline" disabled={!providersLoaded || !providerDefinitions.length} onClick={startAdd}><Plus aria-hidden="true" className="size-4" /> Add provider</Button>
        </div>
      ) : (
        <div id="provider-connection-form" className="min-w-0">
@@ -115,8 +120,13 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
            <legend className="sr-only">Provider connection settings</legend>
            {providerAdding ? (
              <ProviderSettingsRow label="Provider">
-               <CustomSelect value={providerDraft.providerKey} onValueChange={selectProvider} ariaLabel="Provider" className="w-full"
-                 options={selectableProviders.map(provider => ({ value: provider.key, label: provider.name, providerLogo: provider.key }))} />
+               <CustomSelect value={choices.find(option => option.providerLogo === providerDraft.providerKey && option.method === providerDraft.authType)?.value ?? providerDraft.providerKey}
+                 onValueChange={value => {
+                   // Commit the new draft while the picker click still has browser activation.
+                   chooseAddProvider(choices, value, (key, method) => flushSync(() => selectProvider(key, method)),
+                     () => launchRef.current?.());
+                 }} ariaLabel="Provider" className="w-full"
+                 options={choices} />
              </ProviderSettingsRow>
            ) : null}
            <ProviderSettingsRow label="Display name" htmlFor="provider-display-name" description="The name shown in your model picker.">
@@ -184,7 +194,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
              </>
            ) : null}
            {claudeCli ? (
-             <ClaudeCliSignIn key={providerDraft.id ? "saved:" + providerDraft.id : "new:" + providerDraft.slug} connectionId={providerDraft.id}
+             <ClaudeCliSignIn launchRef={launchRef} key={providerDraft.id ? "saved:" + providerDraft.id : "new:" + addAttempt + ":" + providerDraft.slug} connectionId={providerDraft.id}
                disabled={!providersLoaded || providerBusy || (!providerDraft.id && !providerDraft.label.trim())}
                enrollment={provider.claudeCliEnrollment} create={provider.createClaudeCliConnection}
                initial={handoff?.id === providerDraft.id ? handoff.result : undefined} clearInitial={() => setHandoff(null)}

@@ -74,6 +74,25 @@ test("official Claude CLI permits multiple connections per owner without overwri
   assert.equal(account.getProviderConnectionSecret(existing.id, account.ownerId)?.secret, "fixture-oauth");
 });
 
+test("a draft CLI account can be retried in settings but exposes no chat models until verified", async () => {
+  const f = await fixture();
+  const c = f.upsertProviderConnection(f.ownerId, { providerKey: "claude-code", authType: "local", label: "Pending", slug: "pending-cli" })!;
+  const { providerModelsForConnection } = await import("../server/providers/discovery");
+  f.saveProviderModels(c.id, [{ id: "fixture-model", displayName: "Fixture model" }]);
+  const models = () => providerModelsForConnection(f.getProviderConnection(c.id, f.ownerId)!).map(m => m.id);
+  assert.ok(f.listChatProviderConnections(f.ownerId).some(item => item.id === c.id));
+  assert.deepEqual(models(), []);
+  assert.equal(f.findActiveConnection(f.ownerId, "claude-code"), null);
+  f.markProviderConnection(c.id, f.ownerId, { ok: true });
+  assert.equal(f.findActiveConnection(f.ownerId, "claude-code")?.id, c.id);
+  assert.ok(models().includes("fixture-model"));
+  f.updateProviderConnection(c.id, f.ownerId, { label: "Renamed" });
+  assert.ok(models().includes("fixture-model"));
+  f.markProviderConnection(c.id, f.ownerId, { ok: false, error: "Signed out" });
+  assert.deepEqual(models(), []);
+  assert.equal(f.findActiveConnection(f.ownerId, "claude-code"), null);
+});
+
 test("browser sign-in hand-off is owner-bound and optional; it never exposes secrets", async () => {
   const account = await fixture();
   const other = await fixture();

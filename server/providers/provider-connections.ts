@@ -227,6 +227,7 @@ export function findActiveConnection(ownerId: string, providerKey: string) {
             created_at, updated_at
      FROM provider_connections
      WHERE owner_id = ? AND provider_key = ? AND enabled = 1
+       AND (provider_key != 'claude-code' OR auth_type != 'local' OR (last_checked_at IS NOT NULL AND last_error IS NULL))
      ORDER BY CASE
                 WHEN auth_type = 'oauth' AND secret_blob IS NOT NULL THEN 0
                 WHEN auth_type = 'account' AND secret_blob IS NOT NULL THEN 1
@@ -324,7 +325,8 @@ export function updateProviderConnection(
   const existing = getRow(id, ownerId);
   if (!existing) return null;
   if (isProviderPaused(existing.provider_key)) throw new Error("This provider is temporarily unavailable.");
-  if (isClaudeCliConnection({ providerKey: existing.provider_key, authType: existing.auth_type })) validateCliSettings(patch);
+  const cli = isClaudeCliConnection({ providerKey: existing.provider_key, authType: existing.auth_type });
+  if (cli) validateCliSettings(patch);
   const secretBlob =
     patch.clearSecret
       ? null
@@ -340,7 +342,7 @@ export function updateProviderConnection(
   getDatabase().prepare(
     `UPDATE provider_connections
      SET label = ?, base_url = ?, config = ?, secret_blob = ?, enabled = ?,
-         last_checked_at = NULL, last_error = NULL, updated_at = ?
+         last_checked_at = ?, last_error = ?, updated_at = ?
      WHERE id = ? AND owner_id = ?`,
   ).run(
     label,
@@ -352,6 +354,9 @@ export function updateProviderConnection(
     ),
     secretBlob,
     patch.enabled === undefined ? existing.enabled : patch.enabled ? 1 : 0,
+    // Renaming / toggling a CLI profile never changes its authentication identity.
+    cli ? existing.last_checked_at : null,
+    cli ? existing.last_error : null,
     now,
     id,
     ownerId,
