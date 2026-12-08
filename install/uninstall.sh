@@ -114,6 +114,22 @@ if [[ "$INSTALL_METHOD" == "docker" ]]; then
     (cd "$INSTALL_DIR" && { docker compose down >/dev/null 2>&1 || docker-compose down >/dev/null 2>&1 || true; })
   fi
 elif command -v systemctl >/dev/null 2>&1; then
+  [[ "$SERVICE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$ ]] || { echo "Invalid registered service name" >&2; exit 1; }
+  native_operator="/usr/local/lib/metis-claude-native/$SERVICE/operator.py"
+  if [[ -f "$native_operator" ]]; then
+    admin=()
+    (( EUID == 0 )) || admin=(sudo)
+    run "${admin[@]}" /usr/bin/python3 -I -B -c '
+import os, pathlib, runpy, stat, sys
+p = pathlib.Path(sys.argv.pop(1))
+for q in (*reversed(p.parents), p):
+    s = q.lstat()
+    if s.st_uid or s.st_mode & 0o022 or not (stat.S_ISREG(s.st_mode) if q == p else stat.S_ISDIR(s.st_mode)):
+        sys.exit("Untrusted native Claude maintenance path")
+sys.argv[0] = str(p)
+runpy.run_path(str(p), run_name="__main__")
+' "$native_operator" remove --service "$SERVICE" --install-dir "$INSTALL_DIR"
+  fi
   for unit in "$SERVICE.service" "$SERVICE-worker.service" "$SERVICE-mcp.service"; do
     run sudo systemctl disable --now "$unit" >/dev/null 2>&1 || true
     run sudo rm -f "/etc/systemd/system/$unit"

@@ -39,7 +39,7 @@ macOS, Windows, and Remote Client installers are unchanged.
 
 Installing the binary does not turn on native isolation, change OS account
 mappings or namespace policies, or provision Claude's private sign-in service.
-See [Claude Code CLI](./CLAUDE-CODE-CLI.md) for the separate enrollment prerequisites.
+For the prepared native runtime, see [Linux Claude provisioning and first-hop repair](./CLAUDE-NATIVE-INSTALL.md). Explicit managed enrollment remains documented in [Claude Code CLI](./CLAUDE-CODE-CLI.md).
 
 ## Server transaction
 

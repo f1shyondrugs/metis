@@ -4,6 +4,43 @@
 set -Eeuo pipefail
 
 # Keep the updater's exact invocation independent of installer setup and sudo.
+# Used by the operator installer and the already privileged, trusted package runner.
+# Stdin is archive DATA, never shell input. The root-owned snapshot is rehashed.
+stage_claude_release() (
+  set -euo pipefail
+  local expected="$1" service="$2" directory="$3" peer="$4" port="$5" d result file
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  umask 077
+  d=$(mktemp -d /run/metis-claude-install.XXXXXXXX)
+  trap 'rm -rf -- "$d"' EXIT
+  cat > "$d/release.tgz"
+  result=$(sha256sum "$d/release.tgz")
+  [[ "$expected" =~ ^[a-f0-9]{64}$ && ${result%% *} == "$expected" ]] || exit 1
+  /usr/bin/python3 -I -B -c '
+import pathlib, sys, tarfile
+root = pathlib.Path(sys.argv[1])
+wanted = {"payload/" + f for f in ("scripts/claude-native-install.py", "scripts/claude-native-registry.txt",
+                                    "services/claude-native/bridge.py", "services/claude-native/runtime.py")}
+with tarfile.open(root / "release.tgz", "r|gz") as archive:
+    for m in archive:
+        if m.name not in wanted: continue
+        if not m.isfile() or not 0 < m.size <= 1024*1024: sys.exit("Invalid Claude release member")
+        target = root / m.name.removeprefix("payload/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as out: out.write(archive.extractfile(m).read())
+        wanted.remove(m.name)
+        if not wanted: break
+if wanted: sys.exit("Incomplete verified Claude release payload")
+' "$d"
+  local gateway_args=()
+  [[ -z "${6:-}" ]] || gateway_args=(--gateway-file "$6")
+  /usr/bin/python3 -I -B "$d/scripts/claude-native-install.py" provision --service "$service" --install-dir "$directory" --peer-uid "$peer" --mcp-port "$port" "${gateway_args[@]}"
+)
+if [[ $# == 6 || $# == 7 ]] && [[ ${1:-} == --stage-claude-release ]]; then
+  [[ $EUID == 0 && -z ${SUDO_UID+x} ]] || { echo "Operator-only release staging; not a delegated sudo action." >&2; exit 1; }
+  shift; stage_claude_release "$@"; exit
+fi
+
 ensure_bubblewrap() {
   [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] && return 0
   local guidance="Install the bubblewrap package as root, verify /usr/bin/bwrap is executable, then retry."
@@ -671,6 +708,81 @@ upsert_env_key() {
   chmod 600 "$dest"
 }
 
+claude_upstream_refs() (
+  cd /
+  /usr/bin/env -i PATH=/usr/bin:/bin HOME=/ GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    /usr/bin/git ls-remote https://github.com/f1shyondrugs/metis-ai.git "$@"
+)
+
+claude_trusted_file() {
+  /usr/bin/python3 -I -B - "$1" <<'PY'
+import os, stat, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+if not p.is_absolute() or ".." in p.parts: sys.exit(1)
+try:
+    for item in [*reversed(p.parents), p]:
+        s = item.lstat()
+        kind = stat.S_ISREG if item == p else stat.S_ISDIR
+        if s.st_uid or s.st_mode & 0o022 or not kind(s.st_mode): sys.exit(1)
+except OSError:
+    sys.exit(1)
+PY
+}
+
+prepare_source_claude() {
+  local origin helper=scripts/claude-native-install.py
+  local key head refs sha ref match=0 file peer registry
+  case "${REPO_URL%.git}" in https://github.com/f1shyondrugs/metis-ai|https://github.com/f1shyondrugs/metis) ;; *) return 0 ;; esac
+  [[ -f "$install_dir/$helper" ]] || return 0
+  command -v systemctl >/dev/null || return 0
+  for key in METIS_CLAUDE_CLI_SIGN_IN_URL METIS_CLAUDE_CLI_ENROLL_SOCKET METIS_CLAUDE_CODE_CLI; do
+    [[ -z "${!key:-}" && -z "$(read_env_key "$install_dir/.env" "$key")" ]] || return 0
+  done
+  origin="$(git -C "$install_dir" remote get-url origin)" || return 1
+  case "${origin%.git}" in https://github.com/f1shyondrugs/metis-ai|https://github.com/f1shyondrugs/metis) ;;
+    *) echo "Skipping Claude preparation for a non-upstream checkout." >&2; return 0 ;; esac
+
+  # No sudo of checkout scripts, including when a checksum was supplied by the
+  # checkout owner. An operator can provision separately for a developer tree.
+  if [[ $EUID != 0 ]] || ! claude_trusted_file "$install_dir/$helper"; then
+    echo "Claude not prepared: this source install requires a trusted root-owned operator checkout. From a verified copy under a root-only writable path, run scripts/claude-native-install.py with /usr/bin/python3 -I -B as root, using provision --service, --install-dir, --peer-uid and --mcp-port for this installation." >&2
+    return 0
+  fi
+  local -a repo=(/usr/bin/env -i PATH=/usr/bin:/bin HOME=/ GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null /usr/bin/git --no-replace-objects -C "$install_dir")
+  head="$("${repo[@]}" rev-parse --verify HEAD)"
+  if [[ -n "$commit_sha" ]]; then
+    [[ "$head" == "$commit_sha" ]] || die "Claude provisioner checkout does not match the requested commit."
+    # GitHub commit lookup can resolve a fork-network object. Require ancestry
+    # of a branch actually advertised by the canonical repository.
+    refs="$(claude_upstream_refs --heads)" || die "Cannot verify upstream branches for Claude preparation."
+    while read -r sha ref; do
+      if [[ "$sha" =~ ^[0-9a-f]{40}$ && "$ref" == refs/heads/* ]] && "${repo[@]}" merge-base --is-ancestor "$head" "$sha" 2>/dev/null; then match=1; break; fi
+    done <<< "$refs"
+  else
+    refs="$(claude_upstream_refs "refs/tags/$release_version" "refs/tags/$release_version^{}")" || die "Cannot verify upstream release for Claude preparation."
+    while read -r sha ref; do
+      if [[ "$sha" == "$head" && ( "$ref" == "refs/tags/$release_version" || "$ref" == "refs/tags/$release_version^{}" ) ]]; then match=1; fi
+    done <<< "$refs"
+  fi
+  (( match )) || die "Cannot verify Claude checkout identity against the selected upstream revision."
+  local -a inputs=("$helper" services/claude-native/bridge.py services/claude-native/runtime.py)
+  if [[ -e "$install_dir/scripts/claude-native-registry.txt" || -L "$install_dir/scripts/claude-native-registry.txt" ]]; then inputs+=(scripts/claude-native-registry.txt); fi
+  for file in "${inputs[@]}"; do
+    claude_trusted_file "$install_dir/$file" || die "Untrusted Claude operator input: $file"
+    local expected actual
+    expected="$("${repo[@]}" rev-parse --verify "$head:$file")" || die "Untracked Claude operator input: $file"
+    actual="$("${repo[@]}" hash-object --no-filters -- "$install_dir/$file")" || return 1
+    [[ "$actual" == "$expected" ]] || die "Modified Claude operator input: $file"
+  done
+  # Use the same user as the web/worker units below, and the merged MCP port.
+  peer="$(/usr/bin/id -u -- "$USER")"
+  registry="$("$npm_bin" config get registry --userconfig=/dev/null)" || die "Cannot discover the npm registry for Claude."
+  /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
+    /usr/bin/python3 -I -B "$install_dir/$helper" provision --service "$service_name" \
+      --install-dir "$install_dir" --peer-uid "$peer" --mcp-port "$mcp_port" --registry "$registry"
+}
+
 apply_merged_runtime_ports() {
   local dest="$1" value
   [[ -f "$dest" ]] || return 0
@@ -729,6 +841,40 @@ install_prebuilt_package() (
   # Only extract the byte-for-byte verified release, inside a private directory.
   tar -xzf "$scratch/$name" -C "$scratch" --no-same-owner
   local payload="$scratch/payload"
+  # Older packages and custom repositories cannot introduce a privileged action.
+  if [[ ( "$repo_slug" == f1shyondrugs/metis-ai || "$repo_slug" == f1shyondrugs/metis ) && -f "$payload/scripts/claude-native-install.py" ]]; then
+    local peer mcp_native="$mcp_port" key explicit=""
+    for key in METIS_CLAUDE_CLI_SIGN_IN_URL METIS_CLAUDE_CLI_ENROLL_SOCKET METIS_CLAUDE_CODE_CLI; do
+      [[ -z "${!key:-}" ]] || explicit=1
+      if [[ -f "$install_dir/.env" && -n "$(read_env_key "$install_dir/.env" "$key")" ]]; then explicit=1; fi
+    done
+    if [[ -z "$explicit" ]]; then
+      if (( migrate_v1 )); then
+        local wu worker registered_port
+        wu="$(systemctl show -p User --value "$service_name.service")"
+        worker="$(systemctl show -p User --value "$service_name-worker.service")"
+        peer="$(id -u "${wu:-root}")"
+        [[ "$peer" == "$(id -u "${worker:-root}")" ]] || die "Web and worker service users differ"
+        registered_port="$(read_env_key "$install_dir/.env" MCP_PORT)"
+        mcp_native="${registered_port:-$mcp_port}"
+      else
+        peer="$(id -u "$USER")"
+      fi
+      local gateway_dir="$data_dir/mcp-state" gateway_arg=""
+      if [[ -f "$install_dir/.env" ]]; then
+        local state_override
+        state_override="$(read_env_key "$install_dir/.env" AI_CHAT_MCP_STATE_DIR)"
+        gateway_dir="${state_override:-$gateway_dir}"
+      fi
+      [[ ! -f "$gateway_dir/active-endpoint.json" ]] || gateway_arg="$gateway_dir/active-endpoint.json"
+      # Never sudo an extracted script in the invoking user's checkout/profile.
+      # Copy the archive as data, verify the private copy and extract *only*
+      # named regular release contents, not arbitrary archive paths, as root.
+      run_privileged /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root /bin/bash -ceu \
+        "$(declare -f stage_claude_release); stage_claude_release \"\$@\"" -- \
+        "$expected" "$service_name" "$install_dir" "$peer" "$mcp_native" "$gateway_arg" < "$scratch/$name" >&2
+    fi
+  fi
   if (( migrate_v1 )); then
     [[ -f "$payload/scripts/migrate-native-v1-linux.mjs" ]] ||
       die "This release does not provide the native V1 migration."
@@ -959,6 +1105,7 @@ chmod 600 "$install_dir/.env"
 merge_preserved_env "$install_dir/.env"
 upsert_env_key "$install_dir/.env" NODE_ENV "production"
 apply_merged_runtime_ports "$install_dir/.env"
+if (( ! prebuilt )); then prepare_source_claude; fi
 
 cat > "$install_dir/run-service.sh" <<'EOF'
 #!/usr/bin/env bash

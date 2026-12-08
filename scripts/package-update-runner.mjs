@@ -16,6 +16,7 @@ if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(service)||!/^[-\w]+\/[-\w]+$/.test(r
 const name=packageAssetName(tag);
 const diagnostic=path.join(data,"metis-package-diagnostics.json");
 const events=[];
+let verifiedChecksum;
 function record(phase,code){events.push({time:new Date().toISOString(),phase,...(code?{code}:{})});atomicJson(diagnostic,{schemaVersion:1,tag,platform:process.platform,arch:process.arch,events:events.slice(-100)});console.log("Package update: "+phase);}
 async function command(executable,args){await run(executable,args,{cwd:root,timeout:60000,windowsHide:true,maxBuffer:256*1024});}
 const units=[service+".service",service+"-worker.service",service+"-mcp.service"];
@@ -49,6 +50,10 @@ const manager={
         const error=new Error("Bubblewrap preflight failed. Have an administrator install bubblewrap (bwrap) from the distribution repository and verify the installed public/install/linux.sh action, then retry Settings → Updates.");
         error.code="BUBBLEWRAP_PREFLIGHT_FAILED";
         throw error;
+      }
+      if(["f1shyondrugs/metis","f1shyondrugs/metis-ai"].includes(repo)){
+        const {provisionClaude}=await import("./claude-native-update.mjs");
+        await provisionClaude({stage,installed,service,root,data,archive,checksum:verifiedChecksum});
       }
     }
   },
@@ -84,6 +89,8 @@ try{
   const canonical=new URL(release.html_url);
   if(canonical.origin!=="https://github.com"||canonical.pathname.split("/")[1].toLowerCase()!==repo.split("/")[0].toLowerCase()||!canonical.pathname.includes("/releases/tag/"))throw Error("Unexpected release identity");
   const canonicalRepo=canonical.pathname.split("/").slice(1,3).join("/");
+  const official=["f1shyondrugs/metis","f1shyondrugs/metis-ai"];
+  if(official.includes(repo) && !official.includes(canonicalRepo))throw Error("Unexpected native release repository");
   function assertAssetOrigin(value){
     const assetUrl=new URL(value);
     if(assetUrl.origin!=="https://github.com"||!assetUrl.pathname.startsWith("/"+canonicalRepo+"/releases/download/"+tag+"/"))throw Error("Unexpected release asset origin");
@@ -103,6 +110,7 @@ try{
   assertAssetOrigin(asset.browser_download_url);
   record("download");
   await downloadVerified(asset.browser_download_url,archive,checksum);
+  verifiedChecksum=checksum;
   const result=await activatePackage({installRoot:root,dataDir:data,tag,archive,manager,record});
   try{
     const previous=result.previous===root?undefined:result.previous;
