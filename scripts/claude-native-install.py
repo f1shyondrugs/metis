@@ -642,7 +642,8 @@ def provision(args):
             touched_socket = False
             touched_timer = False
             timer_was_enabled = subprocess.run(
-                ["/usr/bin/systemctl", "is-enabled", "--quiet", prefix + "-cli-sync.timer"], env=ENV).returncode == 0
+                ["/usr/bin/systemctl", "is-enabled", "--quiet", prefix + "-cli-sync.timer"], env=ENV,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
             owned = True
             try:
                 for name in FILES:
