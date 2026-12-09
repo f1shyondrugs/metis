@@ -383,6 +383,15 @@ async function runAlternativeProviderAttempt(
       selectedModel || { id: parsed.modelId, providerId: definition.key }, runParams,
     );
     const runConfiguration = usageConfiguration(runParams, selectedContextWindow);
+    if (chat.sessionState?.compactRequestedAt) {
+      // /compact: every provider continuation is replaced by a compacted
+      // context. Native sessions restart from a bounded recap; Metis-owned
+      // history is compacted for this run even below the automatic threshold.
+      emit("status", { status: "compacting", message: "Compacting the conversation context (/compact)…" });
+      updateChat(job.chatId, { agentId: null, sessionState: { providerSessions: {}, compactRequestedAt: undefined } }, job.userId);
+      const fresh = getChat(job.chatId, job.userId) || chat;
+      chat = { ...fresh, sessionState: { ...(fresh.sessionState || {}), forceCompaction: true } };
+    }
     if (adapter.capabilities.contextOwner === "native") {
       const binding = getProviderSessionBinding(chat, execution, credential.id);
       const selectedModel = providerModelsForConnection(credential)

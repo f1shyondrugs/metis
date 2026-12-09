@@ -448,6 +448,10 @@ export type ChatSessionState = {
   /** Original chat scope for goal references inherited by a subagent. */
   goalOriginChatId?: string;
   providerSessions?: Record<string, ProviderSessionBinding>;
+  /** Set by /compact; the next run compacts the context before it starts. */
+  compactRequestedAt?: string;
+  /** In-memory only: this run must compact Metis-owned history now. */
+  forceCompaction?: boolean;
 };
 
 export type ToolPermissionCategory =

@@ -187,6 +187,34 @@ export function createChatSubmit({
       }
       return;
     }
+    if (slashCommand?.id === "compact") {
+      setSlashMenu(null);
+      if (!activeChatId || incognito) {
+        toast.info("Use /compact in an existing chat.");
+        return;
+      }
+      const chatId = activeChatId;
+      try {
+        const response = await fetch(`/api/chats/${encodeURIComponent(chatId)}/compact`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+        });
+        const result = await response.json().catch(() => ({})) as { status?: string; error?: string };
+        if (!response.ok || (result.status !== "compacted" && result.status !== "after_run")) {
+          throw new Error(result.error || "Could not compact this chat.");
+        }
+        toast.success(result.status === "after_run"
+          ? "Context will be compacted before the next turn."
+          : "Context compacted. The next message continues from a compact summary.");
+        if (activeChatIdRef.current === chatId && textareaRef.current &&
+            composerPlainText(textareaRef.current, "Message Metis…").trim() === text) {
+          setInputGuarded("", "submitted");
+          setComposerSyncNonce(value => value + 1);
+        }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not compact this chat.");
+      }
+      return;
+    }
     // An explicitly typed standalone /goal with text keeps the existing
     // set-and-send shortcut. The menu action, including inline use, never sends.
     const explicitGoal = slashCommand?.id === "goal" && slashCommand.argument ? slashCommand : null;

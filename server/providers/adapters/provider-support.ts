@@ -430,6 +430,8 @@ export function compactChatHistoryForPrompt(
       options.onCompaction?.(event);
     },
     options.measuredTokens ?? lastMeasuredInputTokens(chat),
+    0,
+    Boolean(chat.sessionState?.forceCompaction),
   );
   let text = serializeModelMessagesForPrompt(next);
   const maxChars = options.maxChars ?? 120_000;
@@ -461,6 +463,7 @@ export function modelMessages(
     onCompaction,
     lastMeasuredInputTokens(chat),
     reservedTokens,
+    Boolean(chat.sessionState?.forceCompaction),
   );
 }
 
@@ -525,19 +528,26 @@ export function providerCurrentTurnPrompt(context: ProviderContext): string {
   return providerTaskMessage(context.job);
 }
 
+/** Bound of the recap a native session restarts from after /compact. */
+export const REQUESTED_COMPACTION_MAX_CHARS = 48_000;
+
 export function nativeRecoveryPrompt(context: ProviderContext, maxChars = 120_000): string {
+  const requested = Boolean(context.chat.sessionState?.forceCompaction);
+  const limit = requested ? Math.min(maxChars, REQUESTED_COMPACTION_MAX_CHARS) : maxChars;
   compactChatHistoryForPrompt(context.chat, {
     excludeMessageId: context.job.messageId,
     contextWindow: resolvedContextWindow(context),
     contextMode: contextModeOf(effectiveModelParams(context.chat, context.job)),
     onCompaction: context.onCompaction,
-    maxChars,
+    maxChars: limit,
   });
-  const history = recoveryTranscript(context.chat, context.job.messageId, maxChars);
+  const history = recoveryTranscript(context.chat, context.job.messageId, limit);
   if (!history) return providerCurrentTurnPrompt(context);
   return [
     providerCurrentTurnPrompt(context),
-    `Recovery bootstrap ${COMPACTION_MARKER}: the native provider session was unavailable. This is a one-time bounded checkpoint from durable Metis history. Preserve task state, decisions, changed files, tests/errors, and TODOs; do not replay or summarize it back to the user.`,
+    requested
+      ? `Compacted context ${COMPACTION_MARKER}: the user ran /compact, so this run starts a fresh session from this bounded checkpoint of durable Metis history. Preserve task state, decisions, changed files, tests/errors, and TODOs; do not replay or summarize it back to the user.`
+      : `Recovery bootstrap ${COMPACTION_MARKER}: the native provider session was unavailable. This is a one-time bounded checkpoint from durable Metis history. Preserve task state, decisions, changed files, tests/errors, and TODOs; do not replay or summarize it back to the user.`,
     history,
   ].join("\n\n");
 }
@@ -623,6 +633,8 @@ export function compactIfNeeded(
   onCompaction?: (event: CompactionEvent) => void,
   measuredTokens?: number,
   reservedTokens = 0,
+  /** /compact: compact now, even below the automatic threshold. */
+  force = false,
 ): ModelMessage[] {
   // System messages are authoritative input, never part of the recap or tail.
   const systemMessages = messages.filter((message) => message.role === "system");
@@ -650,15 +662,19 @@ export function compactIfNeeded(
   // compaction, translate the provider budget onto the local estimate scale;
   // otherwise every local message can appear to fit and nothing gets removed.
   const measuredConversation = measured ? Math.max(0, measured - protectedTokens) : undefined;
-  const localBudget = measuredConversation && measuredConversation > total
+  let localBudget = measuredConversation && measuredConversation > total
     ? Math.max(1, Math.floor(budget * (total / measuredConversation)))
     : budget;
+  // A requested compaction must actually shrink the history: keep at most
+  // half of the current footprint (recap plus recent tail).
+  if (force) localBudget = Math.min(localBudget, Math.max(256, Math.floor(total * 0.5)));
   const estimatePressure = (total + protectedTokens) / contextWindow >= CONTEXT_COMPACT_RATIO;
   const measuredPressure = Boolean(measured && measured / contextWindow >= CONTEXT_COMPACT_RATIO);
-  if (!estimatePressure && !measuredPressure) return messages;
+  if (!estimatePressure && !measuredPressure && !force) return messages;
   // One compact per pressure wave. A recap is already canonical; compacting it
   // again would drop the tail and break idempotency on the next runner step.
   if (
+    !force &&
     conversation.some((message) =>
       modelMessageText(message).includes(COMPACTION_MARKER),
     )

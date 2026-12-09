@@ -1,4 +1,4 @@
-export type SlashCommandId = "model" | "goal" | "btw";
+export type SlashCommandId = "model" | "goal" | "btw" | "compact";
 
 export const BUILT_IN_SLASH_COMMANDS: ReadonlyArray<{
   id: SlashCommandId;
@@ -8,6 +8,7 @@ export const BUILT_IN_SLASH_COMMANDS: ReadonlyArray<{
   { id: "model", label: "/model", description: "Choose a model" },
   { id: "goal", label: "/goal", description: "Open the chat goal editor; /goal reset clears it" },
   { id: "btw", label: "/btw", description: "Ask or add context in this chat without stopping the current run" },
+  { id: "compact", label: "/compact", description: "Compact the conversation context now (before the next turn while a run is active)" },
 ];
 
 export const SLASH_SCOPES = ["model", "model-options", "mode", "access", "workspace", "chat"] as const;

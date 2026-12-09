@@ -26,11 +26,19 @@ test("the selected CLI run wins over the generic catalog fallback in both compos
 
 test("a run from a different account, model, or context tier cannot relabel the composer", () => {
   const usage = { estimatedTokens: 10, samples: [sample] };
+  assert.equal(selectContextSample(usage, { ...selection, connectionId: "other", contextWindow: 200_000 }), undefined);
+  // The same Claude Code session continues after a model or tier switch: its real
+  // count stays, but the model-specific reported window never relabels the composer.
   for (const other of [
-    { ...selection, connectionId: "other", contextWindow: 200_000 },
     { ...selection, modelId: "sonnet", contextWindow: 200_000 },
     { ...selection, contextWindow: 272_000 },
-  ]) assert.equal(selectContextSample(usage, other), undefined);
+  ]) {
+    const kept = selectContextSample(usage, other);
+    assert.equal(kept?.used, sample.used);
+    assert.equal(kept?.contextWindow, undefined);
+    assert.deepEqual(contextDisplayBudget(opus, [], kept), { total: 0, kind: "unknown" });
+  }
+  assert.equal(selectContextSample(usage, { providerKey: "codex", modelId: "other", connectionId: "cli-fixture" }), undefined);
   const fallback = contextDisplayBudget(opus, [], undefined);
   // Claude Code reports its own window; no catalog estimate is shown instead.
   assert.deepEqual(fallback, { total: 0, kind: "unknown" });

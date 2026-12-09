@@ -77,13 +77,29 @@ export function contextSampleBinding(sample: ContextSample) {
 
 export function selectContextSample(
   usage: ChatContextUsage | undefined,
-  selection: ParsedModelKey & { contextWindow?: number },
+  selection: ParsedModelKey & { contextWindow?: number; resolvedModelId?: string },
 ) {
-  return usage?.samples.find(sample => {
+  const exact = usage?.samples.find(sample => {
     const tier = sample.configuredContextWindow
       ?? (sample.contextWindowSource === "runtime" ? undefined : sample.contextWindow);
     return sample.providerKey === selection.providerKey && sample.modelId === selection.modelId
       && sample.connectionId === selection.connectionId
       && (tier === undefined || selection.contextWindow === undefined || tier === selection.contextWindow);
   });
+  if (exact || selection.providerKey !== "claude-code" || !selection.connectionId) return exact;
+  // A Claude Code session belongs to the connection, not to the model: after a
+  // model switch the same native session (and its real context) continues.
+  // Never fall back to a whole-transcript estimate for it.
+  const session = usage?.samples.find(sample =>
+    sample.providerKey === selection.providerKey && sample.connectionId === selection.connectionId && !sample.estimated);
+  if (!session) return undefined;
+  const sameModel = Boolean(selection.resolvedModelId) && session.modelId === selection.resolvedModelId;
+  // The reported window is model-specific; keep it only for an alias of that model.
+  return sameModel ? session : { ...session, contextWindow: undefined, contextWindowSource: undefined };
+}
+
+/** Claude Code lists aliases as "Opus · claude-opus-5-5"; the suffix is the resolved model. */
+export function claudeResolvedModelId(displayName: string | undefined) {
+  const resolved = displayName?.split(" · ").at(-1)?.trim();
+  return resolved && /^claude-[a-z0-9.-]+(?:\[1m\])?$/i.test(resolved) ? resolved : undefined;
 }

@@ -950,6 +950,8 @@ export function updateChat(
         if (goalEdited) merged.goalRevision = randomUUID();
         else if (previous.goalRevision) merged.goalRevision = previous.goalRevision;
       }
+      // Run-local flag; never persisted, or every later run would compact again.
+      delete merged.forceCompaction;
       next.sessionState = merged;
     }
     const projectModel = projectModelOverride(next.projectId, next.ownerId);

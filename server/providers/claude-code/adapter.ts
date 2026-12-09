@@ -16,7 +16,7 @@ import { providerModelsForConnection } from "../discovery";
 import { claudeModelEffort, claudeModelSupportsFast, discoverClaudeCliModels } from "./model-discovery";
 import { claudeFastPromptGate, waitForClaudeFastReady } from "./fast-mode";
 import { recordClaudeQuotaWindow } from "./quota-window-events";
-import { createClaudeRunSignals } from "./run-signals";
+import { claudeAutoCompactWindow, createClaudeRunSignals } from "./run-signals";
 import { claudeOAuthEnv, discoverClaudeOAuthModels } from "./oauth-discovery";
 import { selectedReasoning } from "@/shared/model-picker/model-params";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
@@ -37,6 +37,7 @@ import {
   providerCurrentTurnPrompt,
   providerMcpContext,
   providerPrompt,
+  resolvedContextWindow,
   type ProviderContext,
 } from "../adapters/provider-support";
 import {
@@ -262,6 +263,9 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   );
   const listedModel = cliModel ?? providerModelsForConnection(context.connection).find(model => model.id === context.modelId);
   const effort = claudeModelEffort(listedModel, selectedReasoning(modelParams));
+  const autoCompactWindow = claudeAutoCompactWindow(
+    sessionBinding?.lastContextWindow ?? resolvedContextWindow(context),
+  );
   const nativeMcp=getMcpServers(providerMcpContext(context));
   if (cli?.prepared) assertPreparedGateway(nativeMcp, cli.owner);
   else assertNativeMcpServers(nativeMcp);
@@ -277,7 +281,12 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     // Older supported SDKs already use argv and simply ignore this option.
     ...(cli?.prepared ? { mcpServersDelivery: "argv" as const } : {}),
     ...(effort ? { effort } : {}),
-    ...(wantsFast ? { settings: { fastMode: true } } : {}),
+    // Same rule as Codex: compact at Metis' threshold of the real window, not
+    // only when Claude Code's default (close to the full window) is reached.
+    ...((wantsFast || autoCompactWindow) ? { settings: {
+      ...(wantsFast ? { fastMode: true } : {}),
+      ...(autoCompactWindow ? { autoCompactWindow } : {}),
+    } } : {}),
     spawnClaudeCodeProcess: (options) => cli?.prepared
       ? spawnPreparedClaude("run", cli.owner, cli.connection, options.args, options.signal)
       : spawnNative(cli?.executable ?? options.command, options.args, {

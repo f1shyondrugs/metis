@@ -1,7 +1,7 @@
 "use client";
 
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { Activity, Brain, CalendarDays, ClipboardList, Cpu, FileCode2, Globe2, Link2, Monitor, NotebookPen, Palette,
+import { Activity, Brain, CalendarDays, Shrink, ClipboardList, Cpu, FileCode2, Globe2, Link2, Monitor, NotebookPen, Palette,
   PanelRight, Paperclip, Plus, Search, Settings2, SlidersHorizontal, Telescope, Terminal, Users } from "lucide-react";
 import { PickerFrame, PickerRow, pickerOptionId } from "../../../shared/ui/picker-frame";
 import { defaultParamsForModel, modelParametersForModel, normalizeParameterValue, sanitizeModelParams,
@@ -92,6 +92,8 @@ export function composerCommands(input: CatalogInput): ComposerCommand[] {
       { id: "btw-question", label: "Message the running agent", shortcut: "/btw", keywords: "btw question context note",
         detail: "Stay in this chat without stopping the run", icon: glyph(NotebookPen), composerPrefix: "/btw ", run: () => {} },
     ] : []),
+    { id: "compact", label: "Compact context", shortcut: "/compact", keywords: "compact compaction context kontext zusammenfassen",
+      detail: "Summarize the conversation to free context", icon: glyph(Shrink), composerPrefix: "/compact", run: () => {} },
     { id: "model", label: "Model", shortcut: "/model", icon: glyph(Cpu), keywords: "models modelle provider chain", detail: input.modelLock || input.modelLabel,
       disabled: Boolean(input.modelLock), children: modelRows, empty: "No available models. Connect a provider in Settings." },
     { id: "model-options", label: "Model options", shortcut: "/model-options", icon: glyph(SlidersHorizontal), keywords: "reasoning thinking effort model settings optionen",

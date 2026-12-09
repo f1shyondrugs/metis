@@ -1,4 +1,5 @@
 import type { CompactionEvent } from "@/server/providers/adapters/provider-support";
+import { CONTEXT_COMPACT_RATIO } from "@/shared/model-picker/context-window";
 
 type Record_ = Record<string, unknown>;
 const record = (value: unknown): Record_ =>
@@ -113,4 +114,17 @@ export function createClaudeRunSignals(sink: ClaudeRunSignalSink, options: {
       endThinking();
     },
   };
+}
+
+/** Claude Code's minimum accepted auto-compact window. */
+export const CLAUDE_MIN_AUTO_COMPACT_WINDOW = 100_000;
+
+/**
+ * Claude Code setting `autoCompactWindow` for Metis' global rule: compact at
+ * CONTEXT_COMPACT_RATIO of the effective window (as Codex does with
+ * model_auto_compact_token_limit). Unknown windows keep Claude's default.
+ */
+export function claudeAutoCompactWindow(contextWindow: number | undefined): number | undefined {
+  if (typeof contextWindow !== "number" || !Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
+  return Math.min(2_000_000, Math.max(CLAUDE_MIN_AUTO_COMPACT_WINDOW, Math.floor(contextWindow * CONTEXT_COMPACT_RATIO)));
 }

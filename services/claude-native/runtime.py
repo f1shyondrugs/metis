@@ -111,7 +111,7 @@ def sdk(args, owner):
              '--output-format': 'stream-json', '--permission-prompt-tool': 'stdio'}
     flags = {'--verbose', '--include-partial-messages', '--strict-mcp-config',
              '--allow-dangerously-skip-permissions', '--print'}
-    seen, out, config, fast = set(), [], None, False
+    seen, out, config, fast, compact_window = set(), [], None, False, None
     it = iter(args)
     for flag in it:
         name, sep, attached = flag.partition('=')
@@ -136,10 +136,17 @@ def sdk(args, owner):
         elif flag == '--effort':
             require(val in ('low', 'medium', 'high', 'xhigh', 'max'))
         elif flag == '--settings':
-            require(len(val) <= 64)
+            # Only Fast Mode (explicit opt-in) and Metis' auto-compact window.
+            require(len(val) <= 96)
             requested = decode(val)
-            require(isinstance(requested, dict) and set(requested) == {'fastMode'} and requested['fastMode'] is True)
-            fast = True
+            require(isinstance(requested, dict) and requested and set(requested) <= {'fastMode', 'autoCompactWindow'})
+            if 'fastMode' in requested:
+                require(requested['fastMode'] is True)
+                fast = True
+            if 'autoCompactWindow' in requested:
+                window = requested['autoCompactWindow']
+                require(type(window) is int and 100000 <= window <= 2000000)
+                compact_window = window
             continue
         elif flag == '--resume':
             require(re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', val))
@@ -158,6 +165,8 @@ def sdk(args, owner):
     settings = {'disableAllHooks': True}
     if fast:
         settings['fastMode'] = True
+    if compact_window is not None:
+        settings['autoCompactWindow'] = compact_window
     return out + ['--settings', json.dumps(settings, separators=(',', ':')), '--disable-slash-commands'], config, chat, fast
 
 

@@ -228,6 +228,14 @@ class Process(unittest.TestCase):
             self.assertEqual(self.invoke('run', a+['--settings', more])[0],125)
         self.assertEqual(self.invoke('run', self.args()+['--settings','{"fastMode":true}'])[0],125)
 
+    def test_auto_compact_window_setting_is_narrow(self):
+        a = self.args()+['--model','opus']
+        self.assertEqual(self.invoke('run', a+['--settings','{"autoCompactWindow":800000}'], data=b'input'), (17,b'input',b'err'))
+        self.assertEqual(self.invoke('run', a+['--settings','{"fastMode":true,"autoCompactWindow":160000}'], data=b'input'), (17,b'input',b'err'))
+        for bad in ['{"autoCompactWindow":99999}', '{"autoCompactWindow":2000001}', '{"autoCompactWindow":"800000"}',
+                    '{"autoCompactWindow":800000.5}', '{"autoCompactWindow":true}', '{}', '{"autoCompactWindow":800000,"x":1}']:
+            self.assertEqual(self.invoke('run', a+['--settings', bad])[0],125)
+
     def test_model_argv_suffix(self):
         for model in ('alias','alias[1m]'):
             self.assertEqual(self.invoke('run',self.args()+['--model',model])[0],17)

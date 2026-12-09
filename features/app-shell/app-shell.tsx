@@ -68,7 +68,7 @@ import { modelForSelection, unavailableClaudeSelectionLabel } from "@/shared/mod
 import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
 import { contextPressure, contextWindowForSelection, estimateContextTokens } from "@/shared/model-picker/context-window";
-import { contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
+import { claudeResolvedModelId, contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
 import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace } from "@/shared/contracts/subagent-bar";
 import { isToolRunning } from "@/shared/contracts/tool-call-display";
 import { composerLiveText } from "@/features/chat/composer/composer-send";
@@ -1810,13 +1810,18 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     ...selectedKey,
     connectionId: selectedKey.connectionId ?? selectedModel.connectionId,
     contextWindow: selectedContextWindow,
+    resolvedModelId: claudeResolvedModelId(selectedModel.displayName),
   });
   const draftContextTokens = useMemo(() => activeChatId ? 0 : messages.reduce(
     (total, message) => total + deriveMessageTokens(message, [message.role, message.content, message.tools], () =>
       estimateContextTokens({ role: message.role, content: message.content, tools: message.tools || [] })),
     0,
   ), [activeChatId, messages]);
-  const contextReady = !activeChatId || contextUsage !== undefined;
+  // A Claude Code session keeps its own context; a whole-transcript estimate
+  // is not what Claude holds. Show no count until Claude reports one.
+  const nativeContextUnknown = Boolean(activeChatId) && !latestUsage
+    && (selectedModel.providerId ?? selectedKey.providerKey) === "claude-code";
+  const contextReady = (!activeChatId || contextUsage !== undefined) && !nativeContextUnknown;
   const contextUsed = latestUsage?.used ?? contextUsage?.estimatedTokens ?? draftContextTokens;
   const contextBudget = contextDisplayBudget(selectedModel, modelParams, latestUsage);
   const contextEstimated = latestUsage?.estimated ?? true;

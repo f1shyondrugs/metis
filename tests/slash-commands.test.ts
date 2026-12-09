@@ -3,7 +3,7 @@ import test from "node:test";
 import { BUILT_IN_SLASH_COMMANDS, btwCommandArgument, goalCommandAction, matchSlashCommand, slashCommandQuery, slashTrigger, consumeSlashTrigger, slashTriggerIdentity } from "../features/chat/composer/slash-commands";
 
 test("built-in slash commands are discoverable at the composer start", () => {
-  assert.deepEqual(BUILT_IN_SLASH_COMMANDS.map((command) => command.id), ["model", "goal", "btw"]);
+  assert.deepEqual(BUILT_IN_SLASH_COMMANDS.map((command) => command.id), ["model", "goal", "btw", "compact"]);
   assert.equal(slashCommandQuery("/mo", 3), "mo");
   assert.equal(slashCommandQuery("/goal ", 6), null);
   assert.equal(slashCommandQuery("hello /model", 12), "model");
