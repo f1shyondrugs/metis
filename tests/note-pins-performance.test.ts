@@ -17,7 +17,7 @@ test.after(async()=>{(await modules)[0].getDatabase().close();rmSync(root,{recur
 test("pinning with 400 histories changes only pin metadata and pages picker results",async t=>{
  const [sqlite,store,api,notes,pins]=await modules,db=sqlite.getDatabase();
  for(const id of ["owner","member","stranger"]){
-  db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run(id,id,"unused",stamp);
+  db.prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES(?,?,?,?,0)").run(id,id,"unused",stamp);
   db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(createHash("sha256").update(id+"-token").digest("hex"),id,"2099-01-01T00:00:00Z");
  }
  sqlite.transaction(()=>{for(let i=0;i<400;i++){

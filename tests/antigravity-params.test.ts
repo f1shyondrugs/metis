@@ -13,7 +13,7 @@ test("Antigravity discards stale inferred options, persists live contracts and v
  const {sanitizeModelParams}=await import("../shared/model-picker/model-params");
  const {getProviderModelDefinition}=await import("../server/providers/registry");
  const db=getDatabase(),stamp=new Date().toISOString();
- db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run("owner","owner","unused",stamp);
+ db.prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES(?,?,?,?,0)").run("owner","owner","unused",stamp);
  const connection=upsertProviderConnection("owner",{providerKey:"antigravity",slug:"test",label:"Test",authType:"oauth",secret:"fixture"})!;
  const stale={id:"gemini-3.6-flash",displayName:"Gemini",parameters:[{id:"effort",values:[{value:"medium"}]}],defaultParams:[{id:"effort",value:"medium"}]};
  saveProviderModels(connection.id,[stale]);

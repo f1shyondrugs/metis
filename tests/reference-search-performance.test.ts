@@ -10,7 +10,7 @@ test("large legacy files stay searchable without parsing histories on the reques
  const {getDatabase}=await import("../server/db/sqlite");
  const {searchReferences}=await import("../server/workspaces/reference-search-server");
  const db=getDatabase(),stamp=new Date().toISOString();
- db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run("owner","owner","unused",stamp);
+ db.prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES(?,?,?,?,0)").run("owner","owner","unused",stamp);
  const chat={id:"large",ownerId:"owner",title:"Large history",createdAt:stamp,updatedAt:stamp,messages:[
   {id:"msg",role:"assistant",content:"x".repeat(8*1024*1024),tools:[
    {id:"tool",name:"read_file",status:"completed",input:{path:"C:\\fixture\\large.txt"},result:"Needle "+"y".repeat(8*1024*1024)},
@@ -72,7 +72,7 @@ test("broad searches materialize bounded file candidates while retaining late Un
  const {getDatabase}=await import("../server/db/sqlite"),{collectReferences}=await import("../server/workspaces/reference-search-engine");
  const index=await import("../server/workspaces/reference-file-index"),{normalizeReferenceText}=await import("../shared/references/reference-search");
  const db=getDatabase(),stamp=new Date().toISOString(),chatId="bounded-files",owner="bounded-owner";
- db.prepare("INSERT OR IGNORE INTO users VALUES(?,?,?,?,0)").run(owner,owner,"unused",stamp);
+ db.prepare("INSERT OR IGNORE INTO users (id, username, password_hash, created_at, is_admin) VALUES(?,?,?,?,0)").run(owner,owner,"unused",stamp);
  const raw=JSON.stringify({id:chatId,ownerId:owner,title:"Bounded files",messages:[],createdAt:stamp,updatedAt:stamp});
  db.prepare("INSERT INTO chats VALUES(?,?,?,?,?)").run(chatId,owner,raw,stamp,stamp);
  db.prepare("INSERT INTO chat_list(id,owner_id,title,created_at,updated_at,incognito,archived) VALUES(?,?,?,?,?,0,0)").run(chatId,owner,"Bounded files",stamp,stamp);

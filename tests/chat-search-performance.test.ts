@@ -21,7 +21,7 @@ test("literal full-text search retains ACL, revisions, original history and boun
     const [{ getDatabase }, store, { searchOffThread }, api] = await modules;
     const db = getDatabase();
     for (const user of ["owner", "member", "stranger"]) {
-        db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run(user, user, "unused", stamp);
+        db.prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES(?,?,?,?,0)").run(user, user, "unused", stamp);
         db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(createHash("sha256").update(user + "-token").digest("hex"), user, "2099-01-01T00:00:00Z");
     }
     const project = { id: "p", ownerId: "owner", name: "Shared project", instructions: "ProjectNeedle", color: "#123456", icon: "folder", createdAt: stamp, updatedAt: stamp };

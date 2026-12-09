@@ -17,7 +17,7 @@ test("28 MB legacy history stays responsive, pages indexed data and retains all 
  const [{getDatabase},store,api,tools,events]=await modules;
  const db=getDatabase();
  for(const owner of ["owner","stranger"]){
-  db.prepare("INSERT INTO users VALUES(?,?,?,?,0)").run(owner,owner,"unused",stamp);
+  db.prepare("INSERT INTO users (id, username, password_hash, created_at, is_admin) VALUES(?,?,?,?,0)").run(owner,owner,"unused",stamp);
   db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(createHash("sha256").update(owner+"-token").digest("hex"),owner,"2099-01-01T00:00:00Z");
  }
  const pad="x".repeat(11_000);
