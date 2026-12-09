@@ -10,8 +10,10 @@ import { bearerTokenMatches } from "@/server/auth/security";
 import { parseWorkerConcurrency } from "@/server/runtime/worker-scheduler";
 import { selectSubchatOptions } from "@/server/chats/subchat-model-options";
 import { chatModelChain } from "@/server/providers/model-chains";
-import { resolveSubchatModel } from "@/server/providers/subchat-models";
-import { delegatedChildMode } from "@/shared/contracts/modes";
+import { formatSubchatModelCatalog, listSubchatModelCatalog, resolveSubchatModel } from "@/server/providers/subchat-models";
+import { projectModelOverride } from "@/server/projects/project-model-server";
+import { inheritedSubchatProject } from "@/server/chats/subchat-model-options";
+import { delegatedChildMode, ORCHESTRATOR_MODE_ID } from "@/shared/contracts/modes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -153,6 +155,18 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
     return Response.json({ error: `A parent agent may have at most ${MAX_CHILDREN} children.` }, { status: 409 });
   }
   const requestedModel = typeof body.modelId === "string" ? body.modelId.trim().slice(0, 300) : "";
+  // An orchestrator that omits modelId would silently run every sub-chat on its own
+  // (usually the most expensive) model. Make the choice explicit, unless the owner
+  // configured a default sub-agent model or a project/model chain fixes the model.
+  if (!requestedModel && (parentJob.modeId || parentChat.sessionState?.modeId) === ORCHESTRATOR_MODE_ID
+      && !preferences.subagentModelEnabled && !parentJob.extendedModelId
+      && !parentJob.modelChain && !chatModelChain(userId, parentChatId)
+      && !projectModelOverride(parentChat.projectId ?? inheritedSubchatProject(userId, parentChatId), userId)) {
+    return Response.json({
+      error: "Orchestrator mode needs an explicit modelId for every sub-chat: without it the sub-chat would run on your own, usually most expensive, model. Choose the smallest model that fits this part (and the lowest Thinking level in modelOptions), then call delegate_subagent again.\n"
+        + formatSubchatModelCatalog(listSubchatModelCatalog(userId, 20, 8), parentJob.modelId || parentChat.modelId),
+    }, { status: 400 });
+  }
   const fallbackModels = [
     parentJob.extendedModelId,
     preferences.subagentModelEnabled ? preferences.subagentModelId : undefined,

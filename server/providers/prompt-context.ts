@@ -163,7 +163,7 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
     `Current agent mode: ${activeMode.name}\n${activeMode.instructions}`,
     // The orchestrator picks each sub-chat's model itself; give it the exact,
     // currently startable choices instead of letting it guess model IDs.
-    activeMode.id === ORCHESTRATOR_MODE_ID && !incognito && ownerId ? formatSubchatModelCatalog(listSubchatModelCatalog(ownerId)) : "",
+    activeMode.id === ORCHESTRATOR_MODE_ID && !incognito && ownerId ? formatSubchatModelCatalog(listSubchatModelCatalog(ownerId), job.modelId || chat.modelId) : "",
     `Current runtime permissions: ${runtimeModeForChat(chat)}. Agent mode and runtime permissions are independent.`,
     buildSkillContext(job.message, skillSettings, {
       modeId: activeMode.id,

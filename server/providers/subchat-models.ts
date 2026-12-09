@@ -61,6 +61,9 @@ const THINKING_OPTIONS = ["effort", "reasoning", "reasoning_effort", "thinking"]
  */
 export function listSubchatModelCatalog(ownerId: string, limit = 60, perConnection = 15): SubchatModelCatalogEntry[] {
   const entries: SubchatModelCatalogEntry[] = [];
+  // The same model offered by several connections (e.g. two Claude sign-ins of one
+  // account) is one choice; listing it twice only crowds out other models.
+  const seen = new Set<string>();
   for (const connection of listChatProviderConnections(ownerId, false)) {
     let taken = 0;
     let models: Array<{ id: string }>;
@@ -75,6 +78,9 @@ export function listSubchatModelCatalog(ownerId: string, limit = 60, perConnecti
       if (taken >= perConnection) break;
       const contract = resolveSubchatModelContract(ownerId, modelKey(connection.providerKey, model.id, connection.id));
       if (!contract || entries.some(entry => entry.id === contract.id)) continue;
+      const identity = `${connection.providerKey}\0${model.id}`;
+      if (seen.has(identity)) continue;
+      seen.add(identity);
       const parameter = contract.parameters?.find(item => THINKING_OPTIONS.includes(item.id));
       const values = parameter?.values?.map((value: { value: unknown }) => String(value.value)).filter(Boolean) ?? [];
       entries.push({
@@ -91,14 +97,22 @@ export function listSubchatModelCatalog(ownerId: string, limit = 60, perConnecti
 }
 
 /** Prompt block for the Orchestrator mode; the orchestrator picks by its own judgment. */
-export function formatSubchatModelCatalog(entries: readonly SubchatModelCatalogEntry[]): string {
+export function formatSubchatModelCatalog(entries: readonly SubchatModelCatalogEntry[], ownModelId?: string): string {
   if (!entries.length) return "Available sub-chat models: none is available. Omit modelId so a sub-chat inherits this chat's model.";
+  const own = ownModelId ? parseModelKey(ownModelId) : undefined;
+  const isOwn = (entry: SubchatModelCatalogEntry) => {
+    if (!ownModelId) return false;
+    if (entry.id === ownModelId) return true;
+    const candidate = parseModelKey(entry.id);
+    return Boolean(own && candidate.providerKey === own.providerKey && candidate.modelId === own.modelId);
+  };
   const lines = entries.map(entry => [
     entry.id,
     entry.displayName,
     entry.connectionLabel,
     entry.contextWindow ? `context ${Math.round(entry.contextWindow / 1000)}K` : "",
     entry.thinking ? `Thinking (modelOptions {"${entry.thinking.option}": …}): ${entry.thinking.values.join("|")}` : "",
+    isOwn(entry) ? "YOUR OWN MODEL: a sub-chat without modelId would run on this" : "",
   ].filter(Boolean).join(" · "));
-  return "Available sub-chat models (pass the exact ID as delegate_subagent modelId; Thinking goes in modelOptions):\n- " + lines.join("\n- ");
+  return "Available sub-chat models (pass the exact ID as delegate_subagent modelId on every call; Thinking goes in modelOptions; mind the user's limited quota and prefer the smallest model that fits):\n- " + lines.join("\n- ");
 }

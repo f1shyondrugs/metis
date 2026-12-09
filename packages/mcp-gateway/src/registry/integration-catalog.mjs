@@ -148,6 +148,7 @@ export function integrationCatalog() {
         title: { type: "string", description: "Short human-readable subagent name." },
         prompt: { type: "string", description: "Tight, self-contained delegated task. Avoid overlapping file ownership with sibling agents." },
         ...subchatModelSelection,
+        modelId: { ...subchatModelSelection.modelId, description: "Exact available model from this account's connected providers. Never guess an ID. Omitting it runs the sub-chat on YOUR OWN model, often the most expensive one, which uses up the user's quota: for simple, read-only or mechanical work choose a smaller available model." },
         modeId: { type: "string", description: "Optional narrower child mode when the parent is in Agent mode." },
         wait: { type: "boolean", default: true, description: "Wait for the child result. Set false when launching several independent subagents in parallel." },
         timeoutMs: AGENT_RUNTIME_SCHEMA,
