@@ -246,6 +246,103 @@ class NativeInstall(unittest.TestCase):
         self.assertFalse(any("disable" in c for c in self.calls))
 
 
+class CliSync(NativeInstall):
+    """The prepared CLI follows the managed runtime's Claude Code version."""
+    NEW = "9.9.1"
+
+    def managed(self, version):
+        directory = self.root / "data" / "agent-runtimes" / "claude"
+        package = directory / "rel-1" / "node_modules/@anthropic-ai/claude-agent-sdk"
+        package.mkdir(parents=True, exist_ok=True)
+        (package / "package.json").write_text(json.dumps({"version": "0.3.999", "claudeCodeVersion": version}))
+        (directory / "active.json").write_text(json.dumps({"version": "0.3.999", "release": "rel-1", "tracking": "latest"}))
+        return directory
+
+    def newer_package(self, version):
+        with tarfile.open(self.args.artifact, "w:gz") as t:
+            for n, data in [("package/claude", b"newer, never executed"), ("package/package.json",
+                 json.dumps({"name": "@anthropic-ai/claude-code-linux-x64", "version": version}).encode())]:
+                h = tarfile.TarInfo(n); h.size = len(data); t.addfile(h, io.BytesIO(data))
+        integrity = "sha512-" + base64.b64encode(hashlib.sha512(self.args.artifact.read_bytes()).digest()).decode()
+        original = m.command
+        artifact = self.args.artifact
+        def command(*a):
+            if a[0].endswith("curl"):
+                url = a[-1]
+                if "--output" in a:
+                    Path(a[a.index("--output") + 1]).write_bytes(artifact.read_bytes())
+                    return ""
+                self.calls.append(("metadata", url))
+                return json.dumps({"name": "@anthropic-ai/claude-code-linux-x64", "version": version,
+                                   "dist": {"integrity": integrity}})
+            return original(*a)
+        patcher = patch.object(m, "command", command)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.args.registry = "https://registry.example.test"
+
+    def test_managed_version_is_read_and_validated(self):
+        directory = self.managed(self.NEW)
+        self.assertEqual(m.managed_cli_version(str(directory)), self.NEW)
+        (directory / "active.json").write_text(json.dumps({"release": "../escape"}))
+        with self.assertRaises(ValueError): m.managed_cli_version(str(directory))
+        with self.assertRaises(ValueError): m.managed_cli_version("/tmp/elsewhere")
+        self.managed("not-a-version")
+        with self.assertRaises(ValueError): m.managed_cli_version(str(directory))
+
+    def test_newer_cli_is_verified_against_the_registry_and_timer_installed(self):
+        a = self.args
+        directory = self.managed(self.NEW)
+        self.newer_package(self.NEW)
+        a.cli_version = self.NEW; a.managed_runtime = str(directory)
+        m.provision(a)
+        home = self.base / a.service
+        record = json.loads((home / "owner.json").read_text())
+        self.assertEqual(record["cliVersion"], self.NEW)
+        self.assertEqual(record["managedRuntime"], str(directory))
+        self.assertEqual(record["registry"], "https://registry.example.test", "the unattended timer reuses this registry")
+        self.assertEqual((home / "claude").read_bytes(), b"newer, never executed")
+        self.assertIn(("metadata", "https://registry.example.test/@anthropic-ai/claude-code-linux-x64/" + self.NEW), self.calls)
+        timer = self.units / ("metis-claude-" + a.service + "-cli-sync.timer")
+        service = self.units / ("metis-claude-" + a.service + "-cli-sync.service")
+        self.assertIn("OnUnitActiveSec=15min", timer.read_text())
+        self.assertIn(str(home / "operator.py") + " sync-cli --service " + a.service, service.read_text())
+        self.assertTrue(any("enable" in c and c[-1].endswith("-cli-sync.timer") for c in self.calls))
+        # Ordinary re-provisioning (e.g. a release update) keeps the synced CLI.
+        a.cli_version = None; a.managed_runtime = None; a.artifact = None
+        m.provision(a)
+        self.assertEqual(json.loads((home / "owner.json").read_text())["cliVersion"], self.NEW)
+        self.assertEqual(json.loads((home / "owner.json").read_text())["managedRuntime"], str(directory))
+
+    def test_tampered_bytes_and_downgrades_are_refused(self):
+        a = self.args
+        self.newer_package(self.NEW)
+        a.artifact.write_bytes(a.artifact.read_bytes() + b"tampered")
+        a.cli_version = self.NEW
+        with self.assertRaisesRegex(ValueError, "SHA512"): m.provision(a)
+        a.cli_version = "1.0.0"
+        with self.assertRaisesRegex(ValueError, "older than the reviewed baseline"): m.provision(a)
+
+    def test_sync_cli_follows_the_managed_runtime_and_is_idempotent(self):
+        a = self.args
+        directory = self.managed(m.VERSION)
+        a.managed_runtime = str(directory)
+        m.provision(a)
+        home = self.base / a.service
+        calls = []
+        with patch.object(m, "provision", side_effect=lambda ns: calls.append(ns)):
+            m.sync_cli(types.SimpleNamespace(service=a.service, registry=None))
+            self.assertEqual(calls, [], "same version: nothing to do")
+            self.managed(self.NEW)
+            m.sync_cli(types.SimpleNamespace(service=a.service, registry=None))
+            self.assertEqual(calls[-1].cli_version, self.NEW)
+            self.assertEqual(calls[-1].helpers, home / os.readlink(home / "current"))
+            self.assertEqual(calls[-1].peer_uid, 8123)
+            self.managed("1.0.0")
+            m.sync_cli(types.SimpleNamespace(service=a.service, registry=None))
+            self.assertEqual(len(calls), 1, "never below the reviewed baseline")
+
+
 class Probe(unittest.TestCase):
     def test_fixed_installed_bridge_health_over_unix_socket(self):
         import array, shutil, socket, stat, struct, threading

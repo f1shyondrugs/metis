@@ -34,6 +34,8 @@ if wanted: sys.exit("Incomplete verified Claude release payload")
 ' "$d"
   local gateway_args=()
   [[ -z "${6:-}" ]] || gateway_args=(--gateway-file "$6")
+  # The prepared CLI follows the managed Claude runtime that OAuth chats use.
+  [[ -z "${METIS_CLAUDE_MANAGED_RUNTIME:-}" ]] || gateway_args+=(--managed-runtime "$METIS_CLAUDE_MANAGED_RUNTIME")
   /usr/bin/python3 -I -B "$d/scripts/claude-native-install.py" provision --service "$service" --install-dir "$directory" --peer-uid "$peer" --mcp-port "$port" "${gateway_args[@]}"
 )
 if [[ $# == 6 || $# == 7 ]] && [[ ${1:-} == --stage-claude-release ]]; then
@@ -796,7 +798,8 @@ prepare_source_claude() {
   registry="$("$npm_bin" config get registry --userconfig=/dev/null)" || die "Cannot discover the npm registry for Claude."
   /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
     /usr/bin/python3 -I -B "$install_dir/$helper" provision --service "$service_name" \
-      --install-dir "$install_dir" --peer-uid "$peer" --mcp-port "$mcp_port" --registry "$registry"
+      --install-dir "$install_dir" --peer-uid "$peer" --mcp-port "$mcp_port" --registry "$registry" \
+      ${data_dir:+--managed-runtime "$data_dir/agent-runtimes/claude"}
 }
 
 apply_merged_runtime_ports() {
@@ -890,7 +893,8 @@ install_prebuilt_package() (
       # Never sudo an extracted script in the invoking user's checkout/profile.
       # Copy the archive as data, verify the private copy and extract *only*
       # named regular release contents, not arbitrary archive paths, as root.
-      run_privileged /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root /bin/bash -ceu \
+      run_privileged /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
+        METIS_CLAUDE_MANAGED_RUNTIME="${data_dir:+$data_dir/agent-runtimes/claude}" /bin/bash -ceu \
         "$(declare -f stage_claude_release); stage_claude_release \"\$@\"" -- \
         "$expected" "$service_name" "$install_dir" "$peer" "$mcp_native" "$gateway_arg" < "$scratch/$name" >&2
     fi

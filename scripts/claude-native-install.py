@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-VERSION = "2.1.337"
+VERSION = "2.1.337"  # reviewed baseline with pinned hashes; sync-cli never installs an older one
 PINS = {
     "x64": "Wce/AADPVSsX4txVsbtajQ8dHgqUZo5JP6DskT91BUHEMsnzlO4oodZMXpc8skllMfIdj6s3sd6ClGQ6ebnOAg==",
     "arm64": "qsDicYqT3y0KDVh2mIJ0fqRDC/We1cHG9dPAEcL4lf0VqnETKIQT1BBePi0VzP75EbcROI0sZckPNVsDKIn2Mg==",
@@ -57,14 +57,86 @@ def digest(path, algorithm="sha256"):
     return h
 
 
-def binary(archive, dest, arch):
-    require(digest(archive, "sha512").digest() == base64.b64decode(PINS[arch]), "Claude CLI SHA512 mismatch")
+VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})")
+MANAGED_RE = re.compile(r"/[A-Za-z0-9_./-]{1,400}/agent-runtimes/claude")
+
+
+def parse_version(value):
+    match = VERSION_RE.fullmatch(value or "")
+    require(match, "Invalid Claude CLI version")
+    return tuple(int(part) for part in match.groups())
+
+
+def cli_version(args):
+    version = getattr(args, "cli_version", None) or VERSION
+    require(parse_version(version) >= parse_version(VERSION), "Refusing a Claude CLI older than the reviewed baseline")
+    return version
+
+
+def registry_base(args):
+    registry = args.registry
+    if not registry:
+        bundled = HERE.with_name("claude-native-registry.txt")
+        if bundled.exists():
+            registry = trusted(bundled).read_text().strip()
+        elif Path("/usr/bin/npm").exists():
+            registry = command("/usr/bin/npm", "config", "get", "registry", "--userconfig=/dev/null")
+    url = urlsplit(registry or "")
+    require(url.scheme == "https" and url.hostname and not (url.username or url.password or url.query or url.fragment),
+            "Provide --artifact or a trusted HTTPS npm --registry")
+    return registry.rstrip("/")
+
+
+def expected_integrity(args, arch, version):
+    """The reviewed baseline is pinned; a newer version must match the registry's published SHA512."""
+    if version == VERSION:
+        return base64.b64decode(PINS[arch])
+    name = "claude-code-linux-" + arch
+    raw = command("/usr/bin/curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+                  "--proto", "=https", "--proto-redir", "=https", "--max-time", "60",
+                  "--max-filesize", str(1024 * 1024), registry_base(args) + "/@anthropic-ai/" + name + "/" + version)
+    meta = json.loads(raw)
+    require(meta.get("name") == "@anthropic-ai/" + name and meta.get("version") == version, "Unexpected registry metadata")
+    integrity = (meta.get("dist") or {}).get("integrity", "")
+    require(isinstance(integrity, str) and integrity.startswith("sha512-"), "Registry publishes no SHA512 integrity")
+    value = base64.b64decode(integrity[len("sha512-"):], validate=True)
+    require(len(value) == 64, "Invalid registry integrity")
+    return value
+
+
+def managed_cli_version(directory):
+    """Claude Code version of the managed Agent SDK runtime that OAuth chats use.
+
+    The directory is application-owned; only a validated version string is read
+    from it, and the CLI bytes are still verified against the registry."""
+    require(MANAGED_RE.fullmatch(directory or "") and ".." not in Path(directory).parts, "Invalid managed runtime path")
+    base = Path(directory)
+    def small_json(path, limit):
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            require(stat.S_ISREG(os.fstat(f.fileno()).st_mode), "Expected a regular file")
+            data = f.read(limit + 1)
+        require(len(data) <= limit, "Managed runtime file is too large")
+        return json.loads(data)
+    active = small_json(base / "active.json", 4096)
+    release = active.get("release")
+    require(isinstance(release, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", release), "Invalid managed release")
+    package = base / release / "node_modules/@anthropic-ai/claude-agent-sdk/package.json"
+    require(os.path.realpath(package).startswith(os.path.realpath(base) + "/"), "Managed runtime escapes its directory")
+    version = small_json(package, 256 * 1024).get("claudeCodeVersion")
+    parse_version(version)
+    return version
+
+
+def binary(archive, dest, arch, version=VERSION, integrity=None):
+    expected = integrity if integrity is not None else base64.b64decode(PINS[arch])
+    require(digest(archive, "sha512").digest() == expected, "Claude CLI SHA512 mismatch")
     with tarfile.open(archive, "r:gz") as t:
         members = {m.name: m for m in t}
         pkg = members["package/package.json"]
         require(pkg.isfile() and pkg.size <= 1024 * 1024, "Invalid package manifest")
         meta = json.load(t.extractfile(pkg))
-        require(meta["name"] == "@anthropic-ai/claude-code-linux-" + arch and meta["version"] == VERSION,
+        require(meta["name"] == "@anthropic-ai/claude-code-linux-" + arch and meta["version"] == version,
                 "Unexpected Claude package identity")
         exe = members["package/claude"]
         require(exe.isfile() and 0 < exe.size <= 768 * 1024**2, "Invalid Claude executable")
@@ -73,6 +145,8 @@ def binary(archive, dest, arch):
 
 
 def fetch(stage, args, arch):
+    version = cli_version(args)
+    integrity = expected_integrity(args, arch, version)
     target = stage / "package.tgz"
     if args.artifact:
         # Copy first: never verify one pathname and subsequently extract different bytes.
@@ -87,22 +161,12 @@ def fetch(stage, args, arch):
                 remaining -= len(chunk)
             require(not src.read(1), "Platform tarball changed during staging")
     else:
-        registry = args.registry
-        if not registry:
-            bundled = HERE.with_name("claude-native-registry.txt")
-            if bundled.exists():
-                registry = trusted(bundled).read_text().strip()
-            elif Path("/usr/bin/npm").exists():
-                registry = command("/usr/bin/npm", "config", "get", "registry", "--userconfig=/dev/null")
-        url = urlsplit(registry or "")
-        require(url.scheme == "https" and url.hostname and not (url.username or url.password or url.query or url.fragment),
-                "Provide --artifact or a trusted HTTPS npm --registry")
         name = "claude-code-linux-" + arch
-        asset = registry.rstrip("/") + "/@anthropic-ai/" + name + "/-/" + name + "-" + VERSION + ".tgz"
+        asset = registry_base(args) + "/@anthropic-ai/" + name + "/-/" + name + "-" + version + ".tgz"
         command("/usr/bin/curl", "--disable", "--fail", "--silent", "--show-error", "--location",
                 "--proto", "=https", "--proto-redir", "=https", "--max-time", "600",
                 "--max-filesize", str(256 * 1024**2), "--output", str(target), asset)
-    binary(target, stage / "claude", arch)
+    binary(target, stage / "claude", arch, version, integrity)
     target.unlink()
 
 
@@ -132,7 +196,7 @@ def gateway_source(path):
     return str(path)
 
 
-def units(service, peer, account, home, mcp_port, gateway_file=None):
+def units(service, peer, account, home, mcp_port, gateway_file=None, managed=None):
     stem = "metis-claude-" + service
     cred = f'LoadCredential="gateway:{gateway_file}"\n' if gateway_file else ""
     # PID 1 snapshots this one operator-owned document per accepted connection.
@@ -187,6 +251,30 @@ CPUQuota=200%
 LimitNOFILE=4096
 RuntimeMaxSec=4h
 TimeoutStopSec=15
+""",
+    } | (sync_units(service, home) if managed else {})
+
+
+def sync_units(service, home):
+    """Root timer: keep the prepared CLI on the managed runtime's Claude Code version."""
+    stem = "metis-claude-" + service
+    return {
+        stem + "-cli-sync.service": f"""[Unit]
+Description=Align Metis native Claude CLI with the managed Claude runtime ({service})
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B {home}/operator.py sync-cli --service {service}
+TimeoutStartSec=15min
+Nice=10
+""",
+        stem + "-cli-sync.timer": f"""[Unit]
+Description=Align Metis native Claude CLI with the managed Claude runtime ({service})
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+RandomizedDelaySec=60
+[Install]
+WantedBy=timers.target
 """,
     }
 
@@ -358,7 +446,8 @@ def check_registration(args):
     prefix = "metis-claude-" + service
     account = "mc-" + hashlib.sha256(service.encode()).hexdigest()[:20]
     require(pwd.getpwnam(account).pw_uid == record["uid"], "Runtime identity differs")
-    for name, body in units(service, args.peer_uid, account, home, args.mcp_port, record.get("gatewayFile")).items():
+    for name, body in units(service, args.peer_uid, account, home, args.mcp_port, record.get("gatewayFile"),
+                            record.get("managedRuntime")).items():
         require(trusted(UNITS / name).read_bytes() == body.encode(), "Native unit differs")
     instance = prefix + "@probe.service"
     effective = dict(s.split("=", 1) for s in shlex.split(command("/usr/bin/systemctl","show","-p",
@@ -436,7 +525,21 @@ def provision(args):
             if record:
                 require(record["peer"] == peer, "Registered peer UID differs")
         require(0 < args.mcp_port <= 65535, "Invalid MCP port")
-        names = [prefix + ".socket", prefix + "@.service"]
+        managed = getattr(args, "managed_runtime", None) or (record or {}).get("managedRuntime")
+        if managed and not (MANAGED_RE.fullmatch(managed) and ".." not in Path(managed).parts):
+            print("Ignoring an unsupported managed runtime path; the Claude CLI keeps its installed version.")
+            managed = None
+        synced = (record or {}).get("cliVersion")
+        if (args.action == "provision" and not getattr(args, "cli_version", None) and not args.artifact and synced
+                and VERSION_RE.fullmatch(synced) and parse_version(synced) > parse_version(VERSION)):
+            args.cli_version = synced  # a newer synced CLI survives ordinary re-provisioning
+        names = [prefix + ".socket", prefix + "@.service", prefix + "-cli-sync.service", prefix + "-cli-sync.timer"]
+        # Remember the registry for later unattended CLI alignment (no fixed host in code).
+        registry = (record or {}).get("registry")
+        try:
+            registry = registry_base(args) if (args.registry or not args.artifact) else registry
+        except ValueError:
+            pass
         trusted(UNITS)
         paths = command("/usr/bin/systemd-analyze", "unit-paths").splitlines()
         for name in names:
@@ -454,6 +557,8 @@ def provision(args):
             if command("/usr/bin/systemctl", "list-units", "--no-legend", "--state=active,activating",
                        prefix + "@*.service"):
                 raise ValueError("Active Claude connections; retry uninstall when idle")
+            subprocess.run(["/usr/bin/systemctl", "disable", "--now", prefix + "-cli-sync.timer"],
+                           capture_output=True, env=ENV)
             command("/usr/bin/systemctl", "disable", "--now", prefix + ".socket")
             if command("/usr/bin/systemctl", "list-units", "--no-legend", "--state=active,activating,deactivating",
                        prefix + "@*.service"):
@@ -514,7 +619,7 @@ def provision(args):
                     ss = sock.lstat()
                     require(record and stat.S_ISSOCK(ss.st_mode) and ss.st_uid == peer and
                             stat.S_IMODE(ss.st_mode) == 0o600, "Refusing foreign control socket")
-            rendered = units(service, peer, account, home, args.mcp_port, gateway)
+            rendered = units(service, peer, account, home, args.mcp_port, gateway, managed)
             for name in FILES:
                 link = home / name
                 require(not os.path.lexists(link) or (link.is_symlink() and os.readlink(link) == "current/" + name),
@@ -525,6 +630,8 @@ def provision(args):
             rollback = previous if previous != key else (record or {}).get("rollback")
             newrecord = dict(service=service, install=root, peer=peer, uid=entry.pw_uid, mcpPort=args.mcp_port,
                              generation=key, rollback=rollback, gatewayFile=gateway,
+                             cliVersion=cli_version(args), **({"managedRuntime": managed} if managed else {}),
+                             **({"registry": registry} if registry else {}),
                              units={n: hashlib.sha256(v.encode()).hexdigest() for n, v in rendered.items()})
             snapshot = {p: (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) if p.exists() else None
                         for p in (marker, home / "operator.py", *(UNITS / n for n in names))}
@@ -533,6 +640,9 @@ def provision(args):
             enabled = had_units and command("/usr/bin/systemctl","show","-p","UnitFileState","--value",sockunit) == "enabled"
             added_links = []
             touched_socket = False
+            touched_timer = False
+            timer_was_enabled = subprocess.run(
+                ["/usr/bin/systemctl", "is-enabled", "--quiet", prefix + "-cli-sync.timer"], env=ENV).returncode == 0
             owned = True
             try:
                 for name in FILES:
@@ -547,6 +657,10 @@ def provision(args):
                 touched_socket = True
                 command("/usr/bin/systemctl", "enable", "--now", sockunit)
                 health(home, service, peer)
+                timer = prefix + "-cli-sync.timer"
+                if timer in rendered:
+                    touched_timer = True
+                    command("/usr/bin/systemctl", "enable", "--now", timer)
                 write_atomic(home / "operator.py", HERE.read_bytes(), 0o444)
                 write_atomic(marker, json.dumps(newrecord).encode(), 0o644)
             except Exception as failure:
@@ -557,6 +671,8 @@ def provision(args):
                     except Exception as err:
                         errors.append(str(err))
                 restore(switch, home, previous)
+                if touched_timer and not timer_was_enabled:
+                    restore(command, "/usr/bin/systemctl", "disable", "--now", prefix + "-cli-sync.timer")
                 if touched_socket:
                     if not enabled:
                         restore(command, "/usr/bin/systemctl", "disable", sockunit)
@@ -590,11 +706,45 @@ def provision(args):
                 shutil.rmtree(home)
 
 
+def sync_cli(args):
+    """Install the managed runtime's Claude Code version if it differs (root timer)."""
+    require(os.geteuid() == 0, "Operator root access required")
+    service = args.service
+    require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", service), "Invalid service name")
+    home = BASE / service
+    record = json.loads(trusted(home / "owner.json").read_text())
+    if record.get("removed") or not record.get("managedRuntime"):
+        print("No managed Claude runtime is registered; nothing to align.")
+        return
+    try:
+        target = managed_cli_version(record["managedRuntime"])
+    except (OSError, ValueError, KeyError) as error:
+        print("Managed Claude runtime is not readable yet:", error)
+        return
+    current = record.get("cliVersion") or VERSION
+    if target == current:
+        print("Claude CLI already matches the managed runtime:", target)
+        return
+    if parse_version(target) < parse_version(VERSION):
+        print("Managed runtime", target, "is older than the reviewed baseline", VERSION, "- keeping", current)
+        return
+    generation_dir = home / os.readlink(home / "current")
+    require(re.fullmatch("gen-[a-f0-9]{64}", generation_dir.name), "Invalid current generation")
+    provision(argparse.Namespace(
+        action="provision", service=service, install_dir=Path(record["install"]), peer_uid=record["peer"],
+        helpers=generation_dir, artifact=None, registry=args.registry or record.get("registry"),
+        gateway_file=Path(record["gatewayFile"]) if record.get("gatewayFile") else None,
+        mcp_port=record["mcpPort"], dry_run=False, cli_version=target, managed_runtime=record["managedRuntime"]))
+    print("Claude CLI aligned with the managed runtime:", current, "->", target)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["provision", "remove", "check"])
+    p.add_argument("action", choices=["provision", "remove", "check", "sync-cli"])
     p.add_argument("--service", required=True)
-    p.add_argument("--install-dir", type=Path, required=True)
+    p.add_argument("--install-dir", type=Path)
+    p.add_argument("--cli-version", help="Claude Code version; newer than the baseline is verified against the registry")
+    p.add_argument("--managed-runtime", help="<data dir>/agent-runtimes/claude; the CLI follows its Claude Code version")
     p.add_argument("--peer-uid", type=int)
     p.add_argument("--helpers", type=Path)
     p.add_argument("--artifact", type=Path)
@@ -605,7 +755,11 @@ if __name__ == "__main__":
     args = p.parse_args()
     if not args.dry_run:
         os.umask(0o022)
-        if args.action == "check":
-            check_registration(args)
+        if args.action == "sync-cli":
+            sync_cli(args)
         else:
-            provision(args)
+            require(args.install_dir is not None, "--install-dir is required")
+            if args.action == "check":
+                check_registration(args)
+            else:
+                provision(args)

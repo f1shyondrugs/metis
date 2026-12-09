@@ -63,8 +63,10 @@ export async function provisionClaude({stage,installed,service,root,data,archive
   const fd=fs.openSync(archive,"r");
   try{
     await new Promise((resolve,reject)=>{
+      // The prepared CLI follows the managed Claude runtime that OAuth chats use.
+      const managed=path.join(data||configured(dotenv,"CHAT_DATA_DIR")||path.join(root,"data"),"agent-runtimes","claude");
       const child=spawn("/bin/bash",[action,"--stage-claude-release",checksum,service,root,peer,port,...(gateway?[gateway]:[])],
-        {cwd:"/",env,stdio:[fd,"inherit","inherit"]});
+        {cwd:"/",env:{...env,METIS_CLAUDE_MANAGED_RUNTIME:managed},stdio:[fd,"inherit","inherit"]});
       child.on("error",reject);
       child.on("exit",(code)=>code===0?resolve():reject(Error("Native Claude provisioning failed before service activation")));
     });
