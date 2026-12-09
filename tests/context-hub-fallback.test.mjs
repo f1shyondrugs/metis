@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { boundedMemoryAnswer, contextHubUnreachable, noteBrainFallbackRequest } from "../packages/mcp-gateway/src/dispatch/gateway-core.mjs";
+// The gateway requires an internal app origin at import; do not depend on the
+// environment the test runner happens to inherit.
+process.env.AI_CHAT_INTERNAL_URL ||= "http://127.0.0.1:3100/api/internal/mcp-question";
+const { boundedMemoryAnswer, contextHubUnreachable, noteBrainFallbackRequest } = await import("../packages/mcp-gateway/src/dispatch/gateway-core.mjs");
 
 test("only a missing context hub falls back to the global Note Brain", () => {
   const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
