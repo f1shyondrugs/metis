@@ -4,6 +4,12 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.34 — 2026-12-09
+
+- Prepare the private Claude Code runtime on Ubuntu 24.04: add a Bubblewrap-only AppArmor user-namespace profile when unprivileged namespaces are restricted, keep the sandbox unit compatible with procfs on newer kernels, and report the actual cause when the sandbox health check fails.
+- Declare server requirements in native release packages; the updater satisfies known requirements before switching and stops before activation on unknown ones. After a confirmed successful update, admins see a one-time Update Complete dialog with the previous and active version and the installed changes.
+- Remove the extra Usage label next to the Claude Code usage gauge in the desktop Composer.
+
 ## v1.0.33 — 2026-12-09
 
 - Add Note Brain in Notebooks, with scoped agent knowledge, linked pages, an interactive graph, and chat links to updated knowledge. Create custom page icons by cropping an uploaded image.

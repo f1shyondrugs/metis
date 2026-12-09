@@ -229,7 +229,6 @@ export function ComposerControlsFooter({ state, actions }: ComposerControlsFoote
                 compacting={contextCompacting}
                 className="hidden h-7 px-0.5 text-[11px] text-muted-foreground/50 hover:text-foreground md:inline-flex"
               /> : <span className="hidden md:inline" aria-label="Context count unavailable">—</span>}
-              {selectedModel.providerId === "claude-code" && <span className="hidden shrink-0 text-[10px] text-muted-foreground/60 md:inline">Usage</span>}
               <PlanUsageGauge
                 provider={selectedUsage}
                 providerName={selectedUsageProviderName}
