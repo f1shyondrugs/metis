@@ -7,10 +7,12 @@ import { projectIsShared } from "@/server/projects/project-access";
 import {
   listNoteResults,
   noteLimit,
+  noteSearchField,
   NOTE_LIST_DEFAULT_LIMIT,
   NOTE_LIST_MAX_LIMIT,
   NOTE_SEARCH_DEFAULT_LIMIT,
   NOTE_SEARCH_MAX_LIMIT,
+  readNoteLines,
   searchNoteResults,
 } from "@/server/agents/note-tool-results";
 import {
@@ -71,23 +73,25 @@ export async function POST(req: Request) {
       chatId,
       workspaceId,
       scope: body.scope === "global" || body.scope === "chat" || body.scope === "workspace" ? body.scope : undefined,
-      search: action === "search" ? query : undefined,
       includeArchived: body.includeArchived === true,
       acrossChats,
       ...(Object.prototype.hasOwnProperty.call(body, "projectId") ? { projectId: body.projectId as string | null } : {}),
       ...(Object.prototype.hasOwnProperty.call(body, "parentId") ? { parentId: body.parentId as string | null } : {}),
     });
-    const withLinks = <T extends { id: string }>(items: T[]) =>
-      items.map((item) => ({ ...item, ...noteLinkFields(found.find((note) => note.id === item.id)!) }));
-    // Read one page in full by ID (the same visibility rules as the lists above).
+    // Pages carry their note:// link and ready-made markdown link; search hits only the link, to stay short.
+    const withLinks = <T extends { id: string }>(items: T[], markdown = true) => items.map((item) => {
+      const links = noteLinkFields(found.find((note) => note.id === item.id)!);
+      return { ...item, noteLink: links.noteLink, ...(markdown ? { markdown: links.markdown } : {}) };
+    });
+    // Read one page by line range (same numbering as search hits; same visibility rules).
     const wanted = typeof body.id === "string" ? body.id.trim() : "";
     if (wanted) {
       const note = found.find((candidate) => candidate.id === wanted);
-      return Response.json({ notes: note ? [{ ...note, ...noteLinkFields(note) }] : [], total: note ? 1 : 0, returned: note ? 1 : 0, truncated: false });
+      return Response.json({ notes: note ? withLinks([readNoteLines(note, body.fromLine, body.lineCount)]) : [] });
     }
     if (action === "search") {
-      const result = searchNoteResults(found, query, noteLimit(body.limit, NOTE_SEARCH_DEFAULT_LIMIT, NOTE_SEARCH_MAX_LIMIT));
-      return Response.json({ ...result, notes: withLinks(result.notes) });
+      const result = searchNoteResults(found, query, noteLimit(body.limit, NOTE_SEARCH_DEFAULT_LIMIT, NOTE_SEARCH_MAX_LIMIT), noteSearchField(body.in));
+      return Response.json({ ...result, notes: withLinks(result.notes, false) });
     }
     const result = listNoteResults(found, noteLimit(body.limit, NOTE_LIST_DEFAULT_LIMIT, NOTE_LIST_MAX_LIMIT));
     return Response.json({ ...result, notes: withLinks(result.notes) });

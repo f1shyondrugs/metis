@@ -393,12 +393,14 @@ export function conversationCatalog() {
   },
   {
     name: "list_notes",
-    description: "List active notes and pages: by default all of the user's pages across chats and projects (in a shared project, that project's pages). Each page's content is shortened (contentTruncated, contentLength); pass id to read one page in full. Pass scope to restrict to this chat, a workspace or global pages.",
+    description: "List notes and pages (title, id, project, last edit, line count, one-line preview; no content): by default all of the user's pages across chats and projects (in a shared project, that project's pages). Pass id to read one page by line range, like a file (fromLine, lineCount; the result says nextFromLine when more follows). Pass scope to restrict to this chat, a workspace or global pages.",
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", description: "Read this one page with its full content." },
-        limit: { type: "integer", minimum: 1, maximum: 200, description: "Maximum pages to return (default 50); total and truncated report what was left out." },
+        id: { type: "string", description: "Read this one page's content." },
+        fromLine: { type: "integer", minimum: 1, description: "With id: first line to read (default 1). Line numbers match search_notes hits." },
+        lineCount: { type: "integer", minimum: 1, maximum: 1000, description: "With id: how many lines to read (default 300)." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Maximum pages to list (default 50); total and truncated report what was left out." },
         scope: { type: "string", enum: ["global", "chat", "workspace"] },
         workspaceId: { type: "string" },
         projectId: { type: ["string", "null"], description: "Existing Metis Project ID, or null for No Project." },
@@ -411,12 +413,13 @@ export function conversationCatalog() {
   },
   {
     name: "search_notes",
-    description: "Search notes and pages by title or content across all of the user's chats and projects (in a shared project, that project's pages). Returns short snippets, newest and title matches first, never whole pages: read a hit in full with list_notes and its id. Pass scope to restrict the search.",
+    description: "Search notes and pages like grep, across all of the user's chats and projects (in a shared project, that project's pages). Every word of the query must appear in the title or content. A hit is the page's title and id plus up to 3 matching lines as \"line: text\" (title matches first, then newest). Read around a hit with list_notes (id, fromLine). Pass scope to restrict the search.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 50, description: "Maximum hits to return (default 20); total and truncated report what was left out." },
+        in: { type: "string", enum: ["title", "content", "both"], description: "Where to look (default both). title only lists pages by name." },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Maximum hits to return (default 15); total and truncated report what was left out." },
         scope: { type: "string", enum: ["global", "chat", "workspace"] },
         workspaceId: { type: "string" },
         projectId: { type: ["string", "null"], description: "Existing Metis Project ID, or null for No Project." },

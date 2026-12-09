@@ -83,7 +83,7 @@ test("in a shared project only that project's pages cross chats", async () => {
   assert.equal(hidden.notes.length, 0);
 });
 
-test("search returns short snippets without editor noise and reports what it left out", async () => {
+test("a hit is the title plus a few numbered matching lines, never the page", async () => {
   const [, , notes] = m;
   for (let i = 0; i < 30; i += 1) {
     notes.createNote({ ownerId: owner, chatId: chatA, scope: "chat", author: "agent", title: `Bulk ${i}`, content: `${"filler text ".repeat(1500)}needle-word ${i}` });
@@ -94,34 +94,61 @@ test("search returns short snippets without editor noise and reports what it lef
   assert.equal(body.returned, 5);
   assert.equal(body.total, 30);
   assert.equal(body.truncated, true);
-  assert.ok(text.length < 8_000, `compact answer, got ${text.length} bytes`);
-  assert.match(body.notes[0].snippets[0], /needle-word/);
-  assert.ok(body.notes[0].contentLength > 15_000);
+  assert.ok(text.length < 3_000, `compact answer, got ${text.length} bytes`);
+  assert.match(body.notes[0].matches[0], /^1: .*needle-word/);
+  assert.ok(body.notes[0].matches[0].length <= 150, "a long line is clipped around the match");
   assert.equal("content" in body.notes[0], false);
+  assert.equal("scope" in body.notes[0], false);
+  assert.match(body.notes[0].noteLink, /^note:\/\//);
 
+  // Real line numbers; the editor's block copy is neither shown nor counted.
   const keyshops = (await json(await call(chatB, owner, { action: "search", query: "Kinguin" }))).notes.find((note: { title: string }) => note.title === "Marktplätze und Keyshops");
-  assert.ok(keyshops.snippets.every((snippet: string) => !snippet.includes("metis-block") && !snippet.includes("noise")));
-  assert.match(keyshops.snippets[0], /Kinguin/);
+  assert.deepEqual(keyshops.matches, ["5: - Kinguin https://www.kinguin.net/"]);
+  assert.equal(keyshops.matchCount, 1);
+  assert.equal(keyshops.lines, 10);
+  assert.deepEqual(keyshops.matchedIn, ["content"]);
+
+  // Every word must appear; title-only search lists pages by name without lines.
+  assert.equal((await json(await call(chatB, owner, { action: "search", query: "Kinguin GAMIVO" }))).notes.some((note: { id: string }) => note.id === keyshops.id), true);
+  assert.equal((await json(await call(chatB, owner, { action: "search", query: "Kinguin zzzz" }))).notes.length, 0);
+  const byTitle = await json(await call(chatB, owner, { action: "search", query: "keyshops", in: "title" }));
+  assert.deepEqual(byTitle.notes.map((note: { title: string }) => note.title), ["Marktplätze und Keyshops"]);
+  assert.deepEqual(byTitle.notes[0].matches, []);
+  assert.equal((await json(await call(chatB, owner, { action: "search", query: "Kinguin", in: "title" }))).notes.length, 0);
+  assert.equal((await json(await call(chatB, owner, { action: "search", query: "Keyshops", in: "content" }))).notes.length, 0);
+
   // A title match ranks before newer pages that only match in the content.
-  const ranked = await json(await call(chatB, owner, { action: "search", query: "Bulk 7" }));
-  assert.equal(ranked.notes[0].title, "Bulk 7");
+  notes.createNote({ ownerId: owner, chatId: chatA, scope: "chat", author: "agent", title: "Zebra guide", content: "stripes" });
+  notes.createNote({ ownerId: owner, chatId: chatA, scope: "chat", author: "agent", title: "Savanna notes", content: "a zebra crossing" });
+  const ranked = await json(await call(chatB, owner, { action: "search", query: "zebra" }));
+  assert.deepEqual(ranked.notes.map((note: { title: string }) => note.title), ["Zebra guide", "Savanna notes"]);
   // Out-of-range limits are clamped instead of failing.
   assert.equal((await json(await call(chatB, owner, { action: "search", query: "needle-word", limit: 9999 }))).returned, 30);
 });
 
-test("list bounds each page's content, and one page can be read in full by its ID", async () => {
+test("list shows page metadata and a preview, and a page is read by line range", async () => {
+  const [, , notes] = m;
+  const long = notes.createNote({ ownerId: owner, chatId: chatA, scope: "chat", author: "agent", title: "Long page",
+    content: Array.from({ length: 500 }, (_, i) => `line ${i + 1}`).join("\n") });
   const listed = await json(await call(chatB, owner, { action: "list", limit: 10 }));
   assert.equal(listed.returned, 10);
-  assert.equal(listed.total, 32);
-  assert.ok(listed.truncated);
-  const bulk = (await json(await call(chatB, owner, { action: "list", limit: 200 }))).notes.find((note: { title: string }) => note.title.startsWith("Bulk"));
-  assert.equal(bulk.contentTruncated, true);
-  assert.equal(bulk.content.length, 500);
-  assert.ok(bulk.contentLength > 15_000);
-  const full = await json(await call(chatB, owner, { action: "list", id: bulk.id }));
-  assert.equal(full.notes.length, 1);
-  assert.equal(full.notes[0].content.length, bulk.contentLength);
-  assert.equal(full.notes[0].contentTruncated, undefined);
+  assert.ok(listed.total > 10);
+  assert.equal(listed.truncated, true);
+  assert.ok(listed.notes.every((note: Record<string, unknown>) => !("content" in note) && typeof note.preview === "string" && typeof note.lines === "number"));
+  assert.ok(JSON.stringify(listed).length < 6_000);
+
+  const slice = (await json(await call(chatB, owner, { action: "list", id: long.id, fromLine: 100, lineCount: 5 }))).notes[0];
+  assert.equal(slice.content, "line 100\nline 101\nline 102\nline 103\nline 104");
+  assert.deepEqual([slice.fromLine, slice.toLine, slice.truncated, slice.nextFromLine, slice.lines], [100, 104, true, 105, 500]);
+  const first = (await json(await call(chatB, owner, { action: "list", id: long.id }))).notes[0];
+  assert.deepEqual([first.fromLine, first.toLine, first.nextFromLine], [1, 300, 301]);
+  const last = (await json(await call(chatB, owner, { action: "list", id: long.id, fromLine: 301, lineCount: 1000 }))).notes[0];
+  assert.deepEqual([last.toLine, last.truncated, last.nextFromLine], [500, false, undefined]);
+  // Search and read agree on line numbers.
+  const hit = (await json(await call(chatB, owner, { action: "search", query: "line 321" }))).notes[0];
+  assert.deepEqual(hit.matches, ["321: line 321"]);
+  const around = (await json(await call(chatB, owner, { action: "list", id: long.id, fromLine: 321, lineCount: 1 }))).notes[0];
+  assert.equal(around.content, "line 321");
   // Another account cannot read it by ID.
-  assert.equal((await json(await call(strangerChat, stranger, { action: "list", id: bulk.id }))).notes.length, 0);
+  assert.equal((await json(await call(strangerChat, stranger, { action: "list", id: long.id }))).notes.length, 0);
 });
