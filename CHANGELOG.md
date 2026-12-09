@@ -4,6 +4,14 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.35 — 2026-12-09
+
+- Add an Orchestrator mode next to Agent, Plan and Ask. It does not change anything itself: it splits larger tasks into separable parts, delegates them to Agent (or Plan/Ask) sub-chats, picks each sub-chat's model and Thinking level from the models that can actually start, and coordinates the result. Sub-chats inherit the chat's runtime permissions and project.
+- Compact every provider at the same threshold of its effective context window, including Claude Code, and add `/compact` to compact a chat at any time (before the next turn while an agent is running).
+- Claude Code: count context per API call instead of summing every step, keep the real session context across model switches, show OAuth plan usage through the official CLI, throttle quota checks and keep the last reported percentage when Claude returns no data, offer Thinking and Fast Mode for OAuth connections, fold CLI heartbeats into the running tool instead of leaving phantom tool calls, let the CLI own its auto-compaction, and keep silent thinking phases from stalling runs.
+- Let every member of a shared project send `/btw` to the chat's running agent, showing the sender.
+- Answer personal-context tools from the global Note Brain when no separate context hub is running.
+
 ## v1.0.34 — 2026-12-09
 
 - Prepare the private Claude Code runtime on Ubuntu 24.04: add a Bubblewrap-only AppArmor user-namespace profile when unprivileged namespaces are restricted, keep the sandbox unit compatible with procfs on newer kernels, and report the actual cause when the sandbox health check fails.
