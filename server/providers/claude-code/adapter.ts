@@ -16,6 +16,7 @@ import { providerModelsForConnection } from "../discovery";
 import { claudeModelEffort, claudeModelSupportsFast, discoverClaudeCliModels } from "./model-discovery";
 import { claudeFastPromptGate, waitForClaudeFastReady } from "./fast-mode";
 import { recordClaudeQuotaWindow } from "./quota-window-events";
+import { createClaudeRunSignals } from "./run-signals";
 import { claudeOAuthEnv, discoverClaudeOAuthModels } from "./oauth-discovery";
 import { selectedReasoning } from "@/shared/model-picker/model-params";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
@@ -374,6 +375,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   let sessionId: string | undefined;
   let receivedText = false;
   const onClaudeToolMessage = createClaudeToolEvents(context.onTool);
+  const runSignals = createClaudeRunSignals(context);
   let usage: ProviderResult["usage"] | undefined;
   let lastCallContextTokens: number | undefined;
   const prompt = previousId ? providerCurrentTurnPrompt(context) : nativeRecoveryPrompt(context);
@@ -391,6 +393,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     for await (const message of conversation) {
       const record = asRecord(message);
       onClaudeToolMessage(record);
+      runSignals.handle(record);
       lastCallContextTokens = claudeCallContextTokens(record) ?? lastCallContextTokens;
       sessionId ||= asString(record.session_id);
       if (sessionId) updateProviderSessionBinding({ chatId: context.chat.id, ownerId: context.job.userId,
@@ -465,6 +468,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       // modelUsage/registry fallback instead of inventing a window.
     }
   } finally {
+    runSignals.finish();
     clearInterval(cancellationWatcher);
     fastGate?.close();
     conversation.close();

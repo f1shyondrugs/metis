@@ -30,9 +30,12 @@ export function nativeSessionNeedsManagedCompaction(
   binding: Pick<ProviderSessionBinding, "lastContextTokens"> | null | undefined,
   contextWindow: number | undefined,
 ): boolean {
-  // Codex compacts its own persistent thread. Replaying Metis's persisted
-  // transcript would lose provider-native context and tool state.
-  return execution !== "codex-sdk" && providerSessionNeedsCompaction(binding, contextWindow);
+  // Codex and Claude Code compact their own persistent sessions (Claude emits
+  // compact_boundary). Replacing them with a Metis recap would discard the
+  // provider-native context and tool state on every threshold hit.
+  return execution !== "codex-sdk"
+    && execution !== "claude-agent"
+    && providerSessionNeedsCompaction(binding, contextWindow);
 }
 
 export function updateProviderSessionBinding(input: {

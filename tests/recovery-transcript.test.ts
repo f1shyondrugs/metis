@@ -49,7 +49,7 @@ test("recovery reserves space for the first request and recent user decisions", 
 test("native provider pressure does not discard Codex or Cursor session state", () => {
   const worker = readFileSync(new URL("../server/runtime/worker-runner.ts", import.meta.url), "utf8");
   assert.equal(nativeSessionNeedsManagedCompaction("codex-sdk", { lastContextTokens: 8_000 }, 10_000), false);
-  assert.equal(nativeSessionNeedsManagedCompaction("claude-agent", { lastContextTokens: 8_000 }, 10_000), true);
+  assert.equal(nativeSessionNeedsManagedCompaction("claude-agent", { lastContextTokens: 8_000 }, 10_000), false);
   assert.match(worker, /const shouldResumeNative = hasPriorNativeAgentId\s+&& !nativeContextWindowChanged/);
   assert.doesNotMatch(worker, /&& !nativeContextPressure/);
 });
