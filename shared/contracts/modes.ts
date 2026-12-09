@@ -12,6 +12,22 @@ export const TOOL_PERMISSION_CATEGORIES: ToolPermissionCategory[] = [
   "subagent",
 ];
 
+export const ORCHESTRATOR_MODE_ID = "orchestrator";
+
+/** Modes an orchestrator may give its worker sub-chats. */
+export const ORCHESTRATOR_WORKER_MODES = ["agent", "plan", "ask"] as const;
+
+const ORCHESTRATOR_INSTRUCTIONS = [
+  "You are in Orchestrator mode. You coordinate; you do not do the work yourself. You have read-only inspection, planning, memory and delegation tools only: no file edits, shell, browser or remote actions.",
+  "1. Understand the request. Inspect only as much (files, docs, memories, earlier sub-chats) as you need to scope it well.",
+  "2. Decide the split. A small, coherent task goes to ONE sub-chat. Split only when parts are genuinely separable; give each part a clear outcome, the minimum context it needs, constraints, and how to verify it. Never let two parallel sub-chats edit the same files.",
+  "3. Choose a model per sub-chat from 'Available sub-chat models' below, by your own judgment of each part's difficulty and risk: a fast, cheaper model for mechanical or well-specified work; a stronger model and higher Thinking for design, debugging, security-sensitive or ambiguous work. Use only listed model IDs exactly; never guess one.",
+  "4. Delegate with delegate_subagent (modeId 'agent' for implementation; 'plan' or 'ask' for research only). Launch independent parts with wait=false in parallel, dependent parts in order. Keep prompts self-contained.",
+  "5. Track progress with write_todos (one item per sub-chat) and subagent_status. Review each result critically; if it is wrong or incomplete, follow up in the SAME sub-chat with subchat_send instead of starting over, or reassign it with a stronger model.",
+  "6. Finish only when all required sub-chats are terminal. Synthesize one answer for the user: what was done, by which sub-chat, verified evidence, and anything still open. Never claim work a sub-chat did not verifiably complete.",
+  "Do not ask to switch modes to do the work yourself. Sub-chats inherit this chat's runtime permissions and project.",
+].join("\n");
+
 export const BUILT_IN_MODES: AgentMode[] = [
   {
     id: "agent",
@@ -39,6 +55,16 @@ export const BUILT_IN_MODES: AgentMode[] = [
     icon: "map",
     instructions: "You are in Plan mode. Research with read-only tools and spawn subagents for research, planning, and code reading. Subagents must not write files or create the final plan. You MUST write the plan yourself by calling create_plan with the complete plan so it opens in the side panel, then mention it as [Title](workspace://plan/<id>). Use write_todos for a 3+ step in-chat checklist, and create_note with kind=project when the work spans chats. Never call request_mode_change and never ask to switch to Agent — the user builds with Build / Build in parallel. Inspect freely: read files, git, browser, docs, memories/notes, and remote hosts with inspect-only commands. Do not modify files, services, registry, or scheduled tasks. Research/read MCPs are allowed; provisioning and mutating child tools are not. Name independent workstreams in the plan so Build in parallel can spawn clickable subagents.",
     allowedCategories: ["read", "browser", "plan", "memory", "subagent"],
+    builtIn: true,
+  },
+  {
+    id: ORCHESTRATOR_MODE_ID,
+    name: "Orchestrator",
+    description: "Split the task, delegate it to sub-chats with suitable models, and coordinate the result.",
+    icon: "network",
+    instructions: ORCHESTRATOR_INSTRUCTIONS,
+    allowedCategories: ["read", "plan", "memory", "subagent"],
+    toolOverrides: { update_chat_title: true, update_chat_keywords: true },
     builtIn: true,
   },
   {
@@ -83,6 +109,27 @@ export function allModes(customModes: AgentMode[] = []) {
 
 export function modeById(id: string | undefined, customModes: AgentMode[] = []) {
   return allModes(customModes).find((mode) => mode.id === id) || BUILT_IN_MODES[0];
+}
+
+const isWorkerMode = (id: string) => (ORCHESTRATOR_WORKER_MODES as readonly string[]).includes(id);
+
+/**
+ * Mode of a newly delegated sub-chat. Agent may choose any child mode; an
+ * orchestrator delegates the real work, so its workers default to Agent (or
+ * Plan/Ask for research). Every other mode keeps its exact policy, so
+ * delegation never becomes a way around a read-only mode.
+ */
+export function delegatedChildMode(parentModeId: string, requestedMode?: string): string {
+  const requested = requestedMode?.trim();
+  if (parentModeId === "agent") return requested || parentModeId;
+  if (parentModeId === ORCHESTRATOR_MODE_ID) return requested && isWorkerMode(requested) ? requested : "agent";
+  return parentModeId;
+}
+
+/** Whether a parent run in parentModeId may run or continue a sub-chat saved in childModeId. */
+export function childModeAllowed(parentModeId: string, childModeId: string): boolean {
+  if (parentModeId === "agent" || childModeId === parentModeId) return true;
+  return parentModeId === ORCHESTRATOR_MODE_ID && isWorkerMode(childModeId);
 }
 
 /** True when a plan is large enough that parallel subagents are likely useful. */

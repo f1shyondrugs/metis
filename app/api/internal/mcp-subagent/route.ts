@@ -11,6 +11,7 @@ import { parseWorkerConcurrency } from "@/server/runtime/worker-scheduler";
 import { selectSubchatOptions } from "@/server/chats/subchat-model-options";
 import { chatModelChain } from "@/server/providers/model-chains";
 import { resolveSubchatModel } from "@/server/providers/subchat-models";
+import { delegatedChildMode } from "@/shared/contracts/modes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -173,9 +174,10 @@ function startAction(req: Request, userId: string, parentChatId: string, parentJ
   const requestedMode = typeof body.modeId === "string" ? body.modeId.trim().slice(0, 80) : "";
   const parentModeId = parentJob.modeId || parentChat.sessionState?.modeId || "agent";
   // Delegation must not become a permission-escalation path. Read-only/custom
-  // parent modes keep their exact policy; Agent mode may deliberately delegate
-  // a narrower child mode.
-  const modeId = parentModeId === "agent" && requestedMode ? requestedMode : parentModeId;
+  // parent modes keep their exact policy; Agent may choose a child mode, and an
+  // Orchestrator hands real work to Agent (or Plan/Ask) workers. Runtime
+  // permissions below are always inherited from the parent chat.
+  const modeId = delegatedChildMode(parentModeId, requestedMode);
 
   const settings = selectSubchatOptions(userId, parentChatId, body, { modelId,
     modelParams: parentJob.extendedModelId === modelId ? parentJob.extendedModelParams : undefined,

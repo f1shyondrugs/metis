@@ -1,5 +1,6 @@
+import { formatSubchatModelCatalog, listSubchatModelCatalog } from "@/server/providers/subchat-models";
 import { assistantOriginPrompt } from "@/server/devices/assistant-origin";
-import { modeById } from "@/shared/contracts/modes";
+import { modeById, ORCHESTRATOR_MODE_ID } from "@/shared/contracts/modes";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { memoryWorkingPrompt } from "@/packages/mcp-gateway/src/tools/conversation/memory-instructions.mjs";
 import { agentRulesPrompt } from "@/server/agents/agent-rules";
@@ -160,6 +161,9 @@ export function buildProviderPromptParts(input: ProviderPromptContext): { instru
     // Layer 1 — Core Context: stable identity, policy, mode and tool contract.
     metisAgentIdentity(),
     `Current agent mode: ${activeMode.name}\n${activeMode.instructions}`,
+    // The orchestrator picks each sub-chat's model itself; give it the exact,
+    // currently startable choices instead of letting it guess model IDs.
+    activeMode.id === ORCHESTRATOR_MODE_ID && !incognito && ownerId ? formatSubchatModelCatalog(listSubchatModelCatalog(ownerId)) : "",
     `Current runtime permissions: ${runtimeModeForChat(chat)}. Agent mode and runtime permissions are independent.`,
     buildSkillContext(job.message, skillSettings, {
       modeId: activeMode.id,

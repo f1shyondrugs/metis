@@ -8,7 +8,7 @@ import { createChat, appendMessage, getChat, getGlobalModelSettings, updateChat 
 import { cancelAgentJob, enqueueJob, getJob, requestJobCancel } from "@/server/db/db-jobs";
 import { DEFAULT_AGENT_RUNTIME_MS, agentRuntimeDeadline, resolveAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";
 import { getProject } from "@/server/projects/projects";
-import { modeById } from "@/shared/contracts/modes";
+import { modeById, delegatedChildMode } from "@/shared/contracts/modes";
 import { syncHandoffForJob } from "@/server/projects/project-team-lifecycle";
 import { deriveProjectAgentStatus } from "@/server/projects/project-team-types";
 import { parseWorkerConcurrency } from "@/server/runtime/worker-scheduler";
@@ -252,7 +252,8 @@ export function createProjectHandoff(input: { projectId: string; ownerId?: strin
   const timeoutMs = resolveAgentRuntimeMs(input.timeoutMs, defaults.agentRuntimeMs);
   const messageId = `handoff:${id}:assignment`;
   const prompt = `Handoff ${id} from ${sender.name} to ${recipient.name}.\nTask: ${task}${context ? "\n\nRelevant context:\n" + context : ""}\n\nReturn a concrete result for the sender. If clarification is needed, state the question in your result.`;
-  const parentModeId = parent.modeId || parentChat.sessionState?.modeId || "agent";
+  // An orchestrator hands work to agents in Agent mode; every other mode keeps its policy.
+  const parentModeId = delegatedChildMode(parent.modeId || parentChat.sessionState?.modeId || "agent");
   updateChat(recipient.chatId, { runtimeMode: parentChat.runtimeMode || "full-access", sessionState: { ...(getChat(recipient.chatId, ownerId)?.sessionState || {}), modeId: parentModeId } }, ownerId);
   const job = enqueueJob({ chatId: recipient.chatId, userId: ownerId, message: prompt, messageId, modelId, modelParams, modeId: parentModeId, parentJobId: parent.id, parentChatId: parent.chatId, subagentTitle: recipient.name, subagentDepth: depth, subagentRequired: true, ...(input.wait === false ? { subagentAutoReview: true } : {}), projectHandoffId: id, projectTeamId: input.projectId, projectTeamRootJobId: rootJobId, maxRuntimeMs: timeoutMs }, { beforeInsert: () => { appendMessage(recipient.chatId, { id: messageId, role: "user", content: prompt }, ownerId); } });
   const previous = input.retryOf ? getProjectHandoff(input.projectId, input.retryOf, ownerId) : null;

@@ -8,7 +8,7 @@ import { chatModelChain, snapshotModelChain } from "@/server/providers/model-cha
 import { describeSubchatOptions, hasOverride, selectSubchatOptions, SubchatRequestError, type ModelOverride } from "./subchat-model-options";
 export { SubchatRequestError } from "./subchat-model-options";
 import type { AgentJob } from "@/server/chats/jobs";
-import { allModes } from "@/shared/contracts/modes";
+import { allModes, childModeAllowed } from "@/shared/contracts/modes";
 import { RUNTIME_MODES, runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 
 type Parent = { job: AgentJob; chat: NonNullable<ReturnType<typeof getChatMetadata>>; ownerId: string };
@@ -77,7 +77,7 @@ function checkPolicy(parent: Parent, child: NonNullable<ReturnType<typeof getOwn
     const policy = modes.find(mode => mode.id === parentMode);
     const canDelegate = policy && (policy.toolOverrides?.delegate_subagent ?? policy.allowedCategories.includes("subagent"));
     if (!canDelegate || !modes.some(mode => mode.id === modeId) ||
-        (parentMode !== "agent" && modeId !== parentMode) ||
+        !childModeAllowed(parentMode, modeId) ||
         RUNTIME_MODES.indexOf(runtimeModeForChat(child)) > RUNTIME_MODES.indexOf(runtimeModeForChat(parent.chat))) {
       throw new SubchatRequestError(403, "The sub-chat's saved permissions are not allowed by the parent run.");
     }

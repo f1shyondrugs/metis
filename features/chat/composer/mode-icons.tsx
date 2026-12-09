@@ -2,7 +2,7 @@
 
 import type { AgentMode } from "@/server/db/store";
 import { DEEP_RESEARCH_MODE_ID } from "@/shared/contracts/deep-research";
-import { Telescope, ClipboardList, MessageSquare, Bot, Eye, Brain, Terminal, Globe2, SlidersHorizontal, ShieldAlert, FilePen, Unlock } from "lucide-react";
+import { Telescope, ClipboardList, MessageSquare, Bot, Eye, Brain, Terminal, Globe2, SlidersHorizontal, ShieldAlert, FilePen, Unlock, Network } from "lucide-react";
 import type { RuntimeMode } from "@/shared/contracts/runtime-mode";
 
 export function ModeIcon({ mode, className }: { mode: AgentMode; className?: string }) {
@@ -10,6 +10,7 @@ export function ModeIcon({ mode, className }: { mode: AgentMode; className?: str
   if (mode.id === "plan") return <ClipboardList className={className} />;
   if (mode.id === "ask") return <MessageSquare className={className} />;
   if (mode.id === "agent") return <Bot className={className} />;
+  if (mode.id === "orchestrator" || mode.icon === "network") return <Network className={className} />;
   if (mode.icon === "eye") return <Eye className={className} />;
   if (mode.icon === "brain") return <Brain className={className} />;
   if (mode.icon === "terminal") return <Terminal className={className} />;

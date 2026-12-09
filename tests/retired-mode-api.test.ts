@@ -30,7 +30,7 @@ test("Gauntlet is absent in the authenticated mode catalog and its ID cannot be 
 
   assert.equal((await api.GET(new Request(href))).status, 401);
   const catalog = await (await api.GET(request())).json();
-  assert.deepEqual(catalog.modes.map((mode: {id: string}) => mode.id), ["agent", "deep-research", "plan", "ask"]);
+  assert.deepEqual(catalog.modes.map((mode: {id: string}) => mode.id), ["agent", "deep-research", "plan", "orchestrator", "ask"]);
   for (const id of ["gauntlet", " Gauntlet "]) assert.equal((await api.POST(request({ ...existing, id }))).status, 400);
   assert.deepEqual(db.getGlobalModelSettings(id).customModes, [existing]);
   const saved = db.getChat(oldChat.id, id)?.sessionState;
