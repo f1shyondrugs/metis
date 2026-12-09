@@ -1,18 +1,11 @@
 import { getActiveParentJob, getJob, isJobLeaseActive } from "@/server/db/db-jobs";
-import { getChatMetadata } from "@/server/db/db-store";
 import { getDatabase, transaction } from "@/server/db/sqlite";
-import { inboxPrompt, privateBtwSource, type InboxRow } from "./btw-inbox";
+import { btwSource, inboxPrompt, type InboxRow } from "./btw-inbox";
 
 export const MAX_NOTES = 6;
 const MAX_TEXT = 2_000;
 const ACTIVE = new Set(["queued", "running", "switching", "waiting_input", "waiting_for_user"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isPrivateChat(chatId: string, ownerId: string) {
-  const chat = getChatMetadata(chatId, ownerId);
-  return Boolean(chat && chat.ownerId === ownerId && !chat.projectId && !chat.incognito &&
-    !chat.archived && !chat.share?.active && !chat.automationRunId);
-}
 
 export function acceptsContext(job: ReturnType<typeof getJob>) {
   return Boolean(job && ACTIVE.has(job.status) && !job.incognito && !job.parentJobId &&
@@ -28,8 +21,9 @@ export function queueRunContext(chatId: string, ownerId: string, jobId: string, 
   const note = text.trim();
   if (!validRunContextInput(ownerId,jobId,requestId,note)) return "invalid";
   return transaction(() => {
-    if (!isPrivateChat(chatId, ownerId)) return "not_found";
-    const job = getActiveParentJob(chatId, ownerId);
+    if (!btwSource(chatId, ownerId)) return "not_found";
+    // Any member may add context to the chat's running agent, whoever started it.
+    const job = getActiveParentJob(chatId);
     if (!job || job.id !== jobId || !acceptsContext(job)) return "not_running";
     const db = getDatabase();
     const previous = db.prepare("SELECT text FROM run_context_notes WHERE job_id = ? AND request_id = ?")
@@ -45,7 +39,7 @@ export function queueRunContext(chatId: string, ownerId: string, jobId: string, 
 
 function eligible(jobId: string, chatId: string, ownerId: string) {
   const job = getJob(jobId);
-  return Boolean(job?.userId === ownerId && job.chatId === chatId && acceptsContext(job) && privateBtwSource(chatId, ownerId));
+  return Boolean(job?.userId === ownerId && job.chatId === chatId && acceptsContext(job) && btwSource(chatId, ownerId));
 }
 
 type Note = { requestId: string; text: string };

@@ -31,6 +31,12 @@ export async function GET(req: Request) {
     const after = Number(search.get("after") || "0");
     if (search.get("status") === "1") {
       if (!chatId || !canAccessChat(chatId, userId)) return Response.json({ error: "Run not found." }, { status: 404 });
+      // /btw may target the chat's running agent even when another project
+      // member started it; only its id and status are disclosed.
+      if (search.get("btw") === "1" && !jobId) {
+        const active = getActiveParentJob(chatId);
+        return Response.json({ job: active ? { id: active.id, status: active.status } : null }, { headers: { "Cache-Control": "private, no-store" } });
+      }
       const job = jobId ? getJob(jobId) : getActiveParentJob(chatId, userId);
       if (!job && !jobId) return Response.json({ job: null }, { headers: { "Cache-Control": "private, no-store" } });
       if (!job || job.chatId !== chatId || job.userId !== userId) return Response.json({ error: "Run not found." }, { status: 404 });

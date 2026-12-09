@@ -121,7 +121,7 @@ export function createChatSubmit({
       }
       if (!activeChatId || incognito || restoredAttachments.length ||
           references.length || referenceText.trim()) {
-        toast.error("Use /btw in an active private chat with newly uploaded files and no references.");
+        toast.error("Use /btw in an active chat with newly uploaded files and no references.");
         return;
       }
       const previous = sideQuestionRequest.current;
@@ -148,7 +148,7 @@ export function createChatSubmit({
       sideQuestionRequest.current = submission;
       try {
         if (!submission.jobId) {
-          const active = await fetch(`/api/runs?chatId=${encodeURIComponent(activeChatId)}&status=1`, { cache: "no-store" });
+          const active = await fetch(`/api/runs?chatId=${encodeURIComponent(activeChatId)}&status=1&btw=1`, { cache: "no-store" });
           const { job } = await active.json().catch(() => ({})) as { job?: { id?: string } };
           if (!active.ok || !job?.id || activeChatIdRef.current !== activeChatId) {
             throw new Error("No active run was found for this message.");

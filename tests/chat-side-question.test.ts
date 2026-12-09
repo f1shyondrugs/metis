@@ -214,3 +214,42 @@ test("inline timeline keeps multiple interjections before their specific reply, 
   const ordered=orderInlineBtw([m("one","assistant"),m("working","assistant"),m("q1","user","working"),m("q2","user","working"),m("late","assistant")]);
   assert.deepEqual(ordered.map(x=>x.id),["one","q1","q2","working","late"]);assert.deepEqual(orderInlineBtw(ordered),ordered);
 });
+
+test("in a shared project any member may /btw into a run another member started; the sender is shown", async () => {
+  const [auth,store,sqlite,jobs,,route] = await fixtures;
+  const [{createProject},runs,context] = await Promise.all([import("../server/projects/projects"),import("../app/api/runs/route"),import("../server/chats/run-context")]);
+  const starter=auth.createUser("shared-starter","fixture-password"), member=auth.createUser("shared-member","fixture-password"),
+    outsider=auth.createUser("shared-outsider","fixture-password");
+  const token=(id:string)=>auth.createUserSession(id).token;
+  const project=createProject({ownerId:starter.id,name:"Shared fixture"});
+  sqlite.getDatabase().prepare("INSERT INTO project_members(project_id,user_id,created_at) VALUES(?,?,?)").run(project.id,member.id,new Date().toISOString());
+  const chat=store.createChat("Team task",undefined,starter.id,{id:proxyModelId},{projectId:project.id});
+  const queued=jobs.enqueueJob({chatId:chat.id,userId:starter.id,message:"Starter's task",modeId:"agent"});
+  const lease=jobs.claimNextJob({workerId:"shared-worker"})!;
+  assert.equal(lease.id,queued.id);
+  jobs.appendRunEvent(lease.id,chat.id,starter.id,"assistantId",{messageId:"working-reply"});
+  // The member's composer finds the starter's run (id and status only).
+  const status=await runs.GET(new Request(`http://localhost/api/runs?chatId=${chat.id}&status=1&btw=1`,{headers:{cookie:"ai_chat_auth="+token(member.id)}}));
+  assert.deepEqual((await status.json()).job,{id:lease.id,status:lease.status});
+  const outsiderStatus=await runs.GET(new Request(`http://localhost/api/runs?chatId=${chat.id}&status=1&btw=1`,{headers:{cookie:"ai_chat_auth="+token(outsider.id)}}));
+  assert.equal(outsiderStatus.status,404);
+  const post=(t:string,text:string)=>route.POST(request(t,randomUUID(),text,{},lease.id),{params:Promise.resolve({id:chat.id})});
+  const response=await post(token(member.id),"Also cover the edge case");
+  const receipt=await response.json();
+  assert.equal(response.status,202,JSON.stringify(receipt));
+  assert.equal(receipt.message.authorId,member.id);
+  assert.equal(receipt.message.authorName,"shared-member");
+  assert.equal(receipt.message.btwReplyId,"working-reply");
+  assert.equal((await post(token(outsider.id),"Not a member")).status,404);
+  // The starter's agent receives it with the sender's name.
+  const row=sqlite.getDatabase().prepare("SELECT text FROM run_context_notes WHERE job_id=?").get(lease.id) as {text:string};
+  assert.equal(row.text,"[From project member shared-member] Also cover the edge case");
+  assert.equal(context.queueRunContext(chat.id,member.id,lease.id,randomUUID(),"Context note"),"queued");
+  assert.equal(context.queueRunContext(chat.id,outsider.id,lease.id,randomUUID(),"Context note"),"not_found");
+  // The starter's own /btw carries no member label for the agent.
+  const ownReceipt=await (await post(token(starter.id),"Starter note")).json();
+  assert.equal(ownReceipt.message.authorName,"shared-starter");
+  const own=sqlite.getDatabase().prepare("SELECT text FROM run_context_notes WHERE job_id=? ORDER BY position DESC LIMIT 1").get(lease.id) as {text:string};
+  assert.equal(own.text,"Starter note");
+  jobs.cancelAgentJob(lease.id,starter.id);
+});
