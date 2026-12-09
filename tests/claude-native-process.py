@@ -44,6 +44,7 @@ int main(int n,char **v){
  if(n==2 && !strcmp(v[1],"--version")){puts("1.2.3");return 0;}
  if(n>8 && !strcmp(v[1],"--safe-mode") && !strcmp(v[4],"--tools")){
    char line[256];
+   if(getenv("CLAUDE_CODE_ENTRYPOINT"))return 87;
    if(!fgets(line,sizeof line,stdin) || strcmp(line,"{\"type\":\"control_request\",\"request_id\":\"metadata\",\"request\":{\"subtype\":\"initialize\"}}\n"))return 86;
    puts("{\"type\":\"control_response\",\"response\":{\"request_id\":\"metadata\",\"subtype\":\"success\",\"response\":{\"account\":\"private\",\"fast_mode_state\":\"on\",\"models\":[{\"value\":\"fixture\",\"displayName\":\"Fixture\",\"resolvedModel\":\"fixture-wire\",\"private\":\"secret\",\"supportsFastMode\":true,\"supportsEffort\":true,\"supportedEffortLevels\":[\"high\",\"unsupported\"]}]}}}");
    if(fgets(line,sizeof line,stdin)){
@@ -67,6 +68,9 @@ int main(int n,char **v){
  }
  if(access("/config/mcp.json",R_OK) || !access("/profile/plugins/injected",F_OK)
      || open("/profile/settings.json",O_WRONLY)>=0 || creat("/profile/plugins/alter",0600)>=0)return 84;
+ /* Chat runs keep the Agent SDK identification that --clearenv would drop. */
+ if(!getenv("CLAUDE_CODE_ENTRYPOINT") || strcmp(getenv("CLAUDE_CODE_ENTRYPOINT"),"sdk-ts")
+    || !getenv("CLAUDE_AGENT_SDK_CLIENT_APP") || strcmp(getenv("CLAUDE_AGENT_SDK_CLIENT_APP"),"metis-ai"))return 85;
  char buf[64];int k;
  while((k=read(0,buf,sizeof buf))>0){
  if(k==4 && !memcmp(buf,"hold",4)){if(!fork())setsid();write(1,"!",1);for(;;)pause();}

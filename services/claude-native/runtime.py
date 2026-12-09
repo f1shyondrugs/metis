@@ -293,6 +293,15 @@ def sandbox(work, projects, config, stack, op, fast=False):
     # Mode, never the SKIP_FAST_MODE_* overrides.
     if op not in ('models', 'usage') and not fast:
         settings['CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'] = '1'
+    if op == 'run':
+        # Chat runs are driven by the official Agent SDK (query()). --clearenv
+        # drops the identification the SDK sets for its child; restore exactly
+        # those values. Otherwise the CLI reports itself as sdk-cli, which
+        # changes the system prompt prefix (cc_entrypoint) and prevents prompt
+        # cache reuse with Metis' OAuth connection on the same account.
+        settings.update({'CLAUDE_CODE_ENTRYPOINT': 'sdk-ts',
+                         'CLAUDE_AGENT_SDK_CLIENT_APP': 'metis-ai',
+                         'CLAUDE_CODE_SDK_READS_SESSION_STATE': '1'})
     for key, value in settings.items():
         argv.extend(['--setenv',key,value])
     if projects is not None:
