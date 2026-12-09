@@ -22,6 +22,7 @@ import { AccountMenu, useAccountProfile } from "@/features/account/account-menu"
 
 import { useAccountNotifications } from "@/features/account/use-account-notifications";
 import { useIsMobile } from "@/shared/ui/use-mobile";
+import { UpdateCompleteDialog } from "@/features/settings/sections/update-complete-dialog";
 import { SettingsDialog } from "@/features/settings/navigation/settings-dialog";
 import { composerIsComposing } from "@/shared/references/composer-references";
 import { resolveReferenceQuery } from "@/shared/references/reference-query";
@@ -2335,8 +2336,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   );
 
    useReadMaintenanceStatus(() => ({
-    setMaintenanceState,
-  }), []);
+    setMaintenanceState, isHostAdmin: Boolean(status?.isHostAdmin),
+  }), [status?.isHostAdmin]);
 
    useReadSetupStatus(() => ({
     setSetupStatus,
@@ -2428,6 +2429,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         onPairDevice={()=>{setSettingsTab("devices");setSettingsSectionRequest("settings-remote-clients");openAccountPage("settings");}}
         /> : null}
       <UploadTray />
+      {status?.isHostAdmin ? <UpdateCompleteDialog key={status.userId} /> : null}
       <UpdateStatusProbe
         isHostAdmin={Boolean(status?.isHostAdmin)}
         onUpdateAvailableChange={setSettingsUpdateAvailable}

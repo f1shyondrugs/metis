@@ -12,6 +12,9 @@ for (const [platform,scenario,expected] of [
   ["linux","action-failure",["runtime","--ensure-bubblewrap"]],
   ["linux","redirected-action",["runtime"]],
   ["linux","bad-runtime",["runtime"]],
+  ["linux","no-requirements",["runtime","activation"]],
+  ["linux","unknown-requirement",["runtime"]],
+  ["linux","declared-requirement",["runtime","--ensure-bubblewrap","activation"]],
   ["darwin","success",["runtime","activation"]],
   ["win32","success",["runtime","activation"]],
 ]) test(platform+" updater: "+scenario,{skip:process.platform!=="linux"},t=>{
@@ -27,6 +30,12 @@ for (const [platform,scenario,expected] of [
   }
   const runner=put(installed,"scripts/package-update-runner.mjs",
     fs.readFileSync(new URL("../scripts/package-update-runner.mjs",import.meta.url)));
+  put(installed,"scripts/native-update-requirements.mjs",
+    fs.readFileSync(new URL("../scripts/native-update-requirements.mjs",import.meta.url)));
+  if (scenario.endsWith("requirements") || scenario.endsWith("requirement")) {
+    put(stage,"server-requirements.json",JSON.stringify({schemaVersion:1,linux:
+      scenario==="declared-requirement"?["bubblewrap"]:scenario==="unknown-requirement"?["arbitrary-command"]:[]}));
+  }
   const action="public/install/linux.sh";
   // HOME and TMPDIR may contain spaces. Pass the trace path as a shell literal.
   const quoted="'"+trace.replaceAll("'","'\\''")+"'";
@@ -63,7 +72,7 @@ for (const [platform,scenario,expected] of [
   const result=spawnSync(process.execPath,["--import",preload,runner,"--install-dir",tmp,"--data-dir",tmp,
     "--tag","v1.2.3","--service-name","fixture","--repo","test/project"],{
     cwd:stage,env:{HOME:tmp,PATH:"",BASH_ENV:path.join(tmp,"must-not-inherit")},encoding:"utf8",timeout:10000});
-  assert.equal(result.status,scenario==="success"?0:1,result.stderr);
+  assert.equal(result.status,["success","no-requirements","declared-requirement"].includes(scenario)?0:1,result.stderr);
   assert.deepEqual(fs.readFileSync(trace,"utf8").trim().split("\n"),expected);
   if(["action-failure","redirected-action"].includes(scenario)){
     assert.match(result.stderr,/administrator install bubblewrap/);

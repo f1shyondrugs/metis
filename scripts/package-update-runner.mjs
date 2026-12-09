@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { activatePackage, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
+import { nativeLinuxRequirements } from "./native-update-requirements.mjs";
 import { windowsHostOperation } from "./package-windows-service.mjs";
 import { pruneManagedReleases } from "../public/install/release-retention.mjs";
 const run=promisify(execFile);
@@ -37,21 +38,24 @@ const manager={
       // Settings launches the installed runner in place. Its release can differ
       // from both the bootstrap install directory and the incoming package.
       const installed=fs.realpathSync(fileURLToPath(new URL("../",import.meta.url)));
+      const required=nativeLinuxRequirements(stage);
       const action="public/install/linux.sh";
-      record("ensure-bubblewrap");
-      try{
-        const script=path.join(installed,action);
-        if(fs.realpathSync(script)!==script || !fs.statSync(script).isFile())throw Error("Invalid installed action");
-        await run("/bin/bash",[action,"--ensure-bubblewrap"],{
-          cwd:installed,timeout:300000,maxBuffer:1024*1024,
-          env:{PATH:"/usr/sbin:/usr/bin:/sbin:/bin",HOME:os.homedir(),DEBIAN_FRONTEND:"noninteractive"},
-        });
-      }catch{
-        const error=new Error("Bubblewrap preflight failed. Have an administrator install bubblewrap (bwrap) from the distribution repository and verify the installed public/install/linux.sh action, then retry Settings → Updates.");
-        error.code="BUBBLEWRAP_PREFLIGHT_FAILED";
-        throw error;
+      if(required.has("bubblewrap")) {
+        record("ensure-bubblewrap");
+        try{
+          const script=path.join(installed,action);
+          if(fs.realpathSync(script)!==script || !fs.statSync(script).isFile())throw Error("Invalid installed action");
+          await run("/bin/bash",[action,"--ensure-bubblewrap"],{
+            cwd:installed,timeout:300000,maxBuffer:1024*1024,
+            env:{PATH:"/usr/sbin:/usr/bin:/sbin:/bin",HOME:os.homedir(),DEBIAN_FRONTEND:"noninteractive"},
+          });
+        }catch{
+          const error=new Error("Bubblewrap preflight failed. Have an administrator install bubblewrap (bwrap) from the distribution repository and verify the installed public/install/linux.sh action, then retry Settings → Updates.");
+          error.code="BUBBLEWRAP_PREFLIGHT_FAILED";
+          throw error;
+        }
       }
-      if(["f1shyondrugs/metis","f1shyondrugs/metis-ai"].includes(repo)){
+      if(required.has("claude-code") && ["f1shyondrugs/metis","f1shyondrugs/metis-ai"].includes(repo)){
         const {provisionClaude}=await import("./claude-native-update.mjs");
         await provisionClaude({stage,installed,service,root,data,archive,checksum:verifiedChecksum});
       }

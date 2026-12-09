@@ -141,20 +141,25 @@ export function useLoadAuthenticatedResources(read: () => UseLoadAuthenticatedRe
 }
 
 type UseReadMaintenanceStatusBindings = {
+  isHostAdmin?: boolean;
   setMaintenanceState: React.Dispatch<React.SetStateAction<{ active?: boolean | undefined; reason?: string | undefined; logs?: string[] | undefined; } | null>>;
 };
 export function useReadMaintenanceStatus(read: () => UseReadMaintenanceStatusBindings, dependencies: React.DependencyList) {
   useEffect(() => {
     const {
-      setMaintenanceState,
+      setMaintenanceState, isHostAdmin,
     } = read();
      let active = true;
      const loadMaintenance = () => {
        void fetch("/api/system/maintenance", { cache: "no-store" })
          .then(async (response) => {
-           const body = (await response.json().catch(() => ({}))) as { active?: boolean; reason?: string; logs?: string[] };
+           const body = (await response.json().catch(() => ({}))) as { active?: boolean; jobId?: string; reason?: string; logs?: string[] };
            if (!active || !response.ok) return;
            setMaintenanceState(body);
+           if (isHostAdmin && body.active && typeof body.jobId === "string" && body.jobId &&
+               !window.localStorage.getItem(UPDATE_JOB_STORAGE_KEY)) {
+             window.localStorage.setItem(UPDATE_JOB_STORAGE_KEY, body.jobId);
+           }
            // Update controls are unmounted while maintenance is shown. Keep
            // checking the saved job here so completion can reload the new UI.
            if (body.active === false) {

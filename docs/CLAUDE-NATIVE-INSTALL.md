@@ -29,6 +29,10 @@ sudo /usr/bin/python3 -I -B "$payload/scripts/claude-native-install.py" provisio
 
 Omit `--artifact` to use the packaged registry configuration, an operator-supplied `--registry HTTPS_ORIGIN[/path]`, or, if installed, system npm's registry. A private operator staging tree may use `--helpers /absolute/root-owned/path` for the two helper files. `--help` and `--dry-run` do not download, register or modify anything. For an existing host, confirm `systemctl is-active "metis-claude-$service.socket"` and check the socket path/owner/mode with `stat`. Socket availability alone is not proof of CLI sign-in or a completed inference.
 
+## Verified update requirements
+
+Each native release carries `server-requirements.json` in its verified package. On Linux the installed updater resolves requirement IDs through its own fixed actions, checks prerequisites before stopping Metis, and reuses a healthy matching Claude generation. The file cannot name executable commands, mirrors, or arbitrary OS packages. Missing manifests in older releases retain legacy preflight behavior; unknown requirements fail before activation. The updater does not elevate itself. An old runner that does not understand these requirements, or an installation requiring a trusted operator for privileged setup, still needs the first-hop procedure above.
+
 ## Health, rollback and changing gateway ports
 
 Provisioning is successful only after the fixed installed bridge returns exactly `{"ready":true}` and exits zero for a profile-free HEALTH request, running as the registered peer. It tries up to three times, eight seconds each. Failure restores the previous pointer, registration, operator and units; a failed fresh registration removes its units and payload but retains the identity reservation and any state. Settings checks both app unit identities and directories, the effective native unit configuration, socket ownership, and HEALTH before reusing a matching generation.

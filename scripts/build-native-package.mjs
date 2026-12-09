@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import * as tar from "tar";
 import { packageAssetName,validatePackage } from "./package-update-core.mjs";
 
+import { nativeLinuxRequirements } from "./native-update-requirements.mjs";
+
 const root=process.cwd(),tag=process.env.METIS_RELEASE_TAG;
 const name=packageAssetName(tag);
 const version=JSON.parse(fs.readFileSync("package.json","utf8")).version;
@@ -24,6 +26,7 @@ try{
     fs.mkdirSync(path.dirname(path.join(payload,file)),{recursive:true});
     fs.cpSync(path.join(root,file),path.join(payload,file),{recursive:true,dereference:false});
   }
+  nativeLinuxRequirements(payload,{legacy:false});
   fs.cpSync(path.join(root,dist),path.join(payload,".next"),{recursive:true,dereference:false,filter:source=>!source.startsWith(path.join(root,dist,"cache"))});
   if (process.platform === "linux") {
     // Ship discovery configuration, NOT a redistribution of the proprietary CLI.

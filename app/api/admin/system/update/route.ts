@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { completedUpdate, readReleaseChanges, UPDATE_COMPLETION_COOKIE, UPDATE_COMPLETION_MAX_AGE, UPDATE_JOB_ID } from "@/server/updates/update-completion";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { config } from "@/server/runtime/config";
 import { isHostAdmin } from "@/server/auth/user-access";
@@ -46,11 +49,34 @@ export async function GET(req: Request) {
   if ("response" in access) return access.response;
   try {
     const searchParams = new URL(req.url).searchParams;
+    const headers = { "Cache-Control": "private, no-store" };
+    if (searchParams.get("complete") === "1") {
+      const token = (req.headers.get("cookie") || "").split(/;\\s*/)
+        .find(value => value.startsWith(UPDATE_COMPLETION_COOKIE + "="))?.slice(UPDATE_COMPLETION_COOKIE.length + 1);
+      if (!token || !UPDATE_JOB_ID.test(token)) return Response.json(null, { headers });
+      const job = await resolveUpdateJob(token);
+      if (job?.status !== "ready") return Response.json(null, { headers });
+      const manifest = await loadReleaseManifest(config.root);
+      const completion = completedUpdate(job, manifest);
+      if (!completion) return Response.json(null, { headers });
+      const changes = manifest.tag
+        ? readReleaseChanges(await readFile(path.join(config.root, "CHANGELOG.md"), "utf8").catch(() => ""), manifest.tag)
+        : (await fetchCommitBySha(manifest.commit!, (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(3500) }), config.root)
+          .catch(() => null))?.commit?.message?.slice(0, 16000) || "";
+      return Response.json({ ...completion, changes }, { headers });
+    }
     const jobId = searchParams.get("job");
     if (jobId) {
       const job = await resolveUpdateJob(jobId);
       if (!job) return Response.json({ error: "Update job not found. It may have expired after a service restart." }, { status: 404 });
-      return Response.json(job, { headers: { "Cache-Control": "private, no-store" } });
+      const response = Response.json(job, { headers });
+      // A client from the old build can record the receipt before it reloads.
+      if (job.status === "ready" && UPDATE_JOB_ID.test(jobId)) {
+        const manifest = await loadReleaseManifest(config.root).catch(() => null);
+        if (manifest && completedUpdate(job, manifest)) response.headers.set("Set-Cookie",
+          `${UPDATE_COMPLETION_COOKIE}=${jobId}; Path=/api/admin/system/update; HttpOnly; SameSite=Strict; Max-Age=${UPDATE_COMPLETION_MAX_AGE}`);
+      }
+      return response;
     }
     const channel: UpdateChannel = searchParams.get("channel") === "commits" ? "commits" : "releases";
     const update = await checkForUpdate(config.root, fetch, channel);
