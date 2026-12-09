@@ -4,6 +4,14 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.33 — 2026-12-09
+
+- Add Note Brain in Notebooks, with scoped agent knowledge, linked pages, an interactive graph, and chat links to updated knowledge. Create custom page icons by cropping an uploaded image.
+- Give reusable Sub-chats their own paging, preserve their project context, and let authorized project members participate. Show inline /btw messages at the point they were sent.
+- Prepare the private Claude Code CLI runtime on supported native Linux installations, simplify sign-in, and use the connected CLI's model list and supported effort levels. Show Fast Mode only when the connection and model are eligible, and report real Usage data or explain why it is unavailable.
+- Prefer the provider-reported context window in the Composer; mark catalog fallback values as estimates.
+- Separate Metis admin roles from Linux sudo privileges, support renaming Metis logins, and improve Quick Import, application logs, and share previews. On hosts configured for the native-private browser runtime, protected sign-in continues in the same browser tab.
+
 ## v1.0.32 — 2026-12-07
 
 - Add `/btw --context` to send a note to the current run without interrupting or replacing it. The standalone `/btw` question still opens separately.
