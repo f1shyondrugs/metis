@@ -36,7 +36,7 @@ export function modelAttrSummary(
   const context = paramSelection(model, params, "context");
   if (contextBudget?.kind === "reported") {
     parts.push(formatContextWindow(contextBudget.total));
-  } else if (contextBudget?.kind !== "estimated") {
+  } else if (contextBudget?.kind !== "estimated" && !(contextBudget?.kind === "unknown" && !context)) {
     if (context) parts.push(context.param.customNumber
       ? formatContextWindow(contextWindowForSelection(model, params))
       : displayLabel(context.param, context.value));

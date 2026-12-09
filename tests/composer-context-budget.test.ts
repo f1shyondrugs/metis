@@ -32,18 +32,23 @@ test("a run from a different account, model, or context tier cannot relabel the 
     { ...selection, contextWindow: 272_000 },
   ]) assert.equal(selectContextSample(usage, other), undefined);
   const fallback = contextDisplayBudget(opus, [], undefined);
-  assert.deepEqual(fallback, { total: 200_000, kind: "estimated" });
+  // Claude Code reports its own window; no catalog estimate is shown instead.
+  assert.deepEqual(fallback, { total: 0, kind: "unknown" });
   assert.equal(modelAttrSummary(opus, [{ id: "effort", value: "high" }], fallback), "high");
 });
 
 test("missing runtime data leaves an estimate, explicit options and catalog data keep their own meaning", () => {
   const broken = { ...sample, contextWindow: undefined };
-  assert.deepEqual(contextDisplayBudget(opus, [], broken), { total: 200_000, kind: "estimated" });
+  // Claude Code: no runtime window means no window, never a catalog guess.
+  assert.deepEqual(contextDisplayBudget(opus, [], broken), { total: 0, kind: "unknown" });
   const model = { ...opus, contextWindow: 250_000, contextWindowSource: "provider" as const };
   assert.deepEqual(contextDisplayBudget(model, [], undefined), { total: 250_000, kind: "known" });
   assert.deepEqual(contextDisplayBudget(model, [{ id: "context_window", value: "272k" }], undefined),
     { total: 272_000, kind: "known" });
   assert.deepEqual(contextDisplayBudget({ ...model, contextWindowSource: "inferred" }, [], undefined),
+    { total: 0, kind: "unknown" });
+  // Other providers keep their labelled estimate.
+  assert.deepEqual(contextDisplayBudget({ ...model, id: "codex:acct:gpt", contextWindowSource: "inferred" }, [], undefined),
     { total: 250_000, kind: "estimated" });
   assert.deepEqual(contextDisplayBudget({ id: "unlisted", displayName: "Unknown" }, [], undefined),
     { total: 0, kind: "unknown" });

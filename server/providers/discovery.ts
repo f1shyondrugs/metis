@@ -12,6 +12,7 @@ import { providerProcessEnv } from "@/server/providers/process-env";
 import {spawnNative,withNativeRuntime} from "./native-sandbox";
 import { isClaudeCliConnection } from "./claude-code/cli-login";
 import { discoverClaudeCliModels } from "./claude-code/model-discovery";
+import { discoverClaudeOAuthModels } from "./claude-code/oauth-discovery";
 import { ollamaBaseUrls, ollamaModelDetails } from "@/server/providers/ollama/discovery";
 import {
   listProviderModels,
@@ -498,6 +499,10 @@ export async function discoverProviderModels(connection: ProviderConnectionWithS
   if (isClaudeCliConnection(connection)) {
     return discoverClaudeCliModels(connection.ownerId, connection.id);
   }
+  // Claude Code OAuth: the account's models come from the CLI, never a fixed list.
+  if (connection.providerKey === "claude-code" && connection.authType === "oauth") {
+    return discoverClaudeOAuthModels(connection);
+  }
   if (connection.providerKey === "ollama") return discoverOllamaModels(connection);
   if (connection.providerKey === "codex" && (connection.authType === "oauth" || connection.authType === "account")) {
     try {
@@ -759,7 +764,7 @@ export function providerModelsForConnection(connection: ProviderConnectionWithSe
   const provider = getProviderDefinition(connection.providerKey);
   if (!provider) return [] as ProviderModel[];
   const discovered = listProviderModels(connection.id);
-  if (isClaudeCliConnection(connection) && !discovered.length) return [] as ProviderModel[];
+  if (connection.providerKey === "claude-code" && !discovered.length) return [] as ProviderModel[];
   const sourceModels: ProviderModelDefinition[] = discovered.length
     ? discovered.map((model) => {
     const catalog = provider.models.find((candidate) => candidate.id === model.id);

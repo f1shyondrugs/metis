@@ -271,7 +271,7 @@ def sandbox(work, projects, config, stack, op, fast=False):
     argv = ['/usr/bin/bwrap','--unshare-all','--unshare-user','--share-net',
             '--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
             '--proc','/proc','--dev','/dev','--tmpfs','/tmp','--tmpfs','/home',
-            '--dir','/home/private','--tmpfs','/work','--ro-bind' if op in ('models', 'usage') else '--bind',str(work),'/profile',
+            '--dir','/home/private','--tmpfs','/work','--ro-bind' if op == 'models' else '--bind',str(work),'/profile',
             '--ro-bind',str(cli),'/bin/claude','--chdir','/work']
     for path in ('/lib','/lib64','/etc/ssl/certs','/etc/resolv.conf','/etc/hosts','/etc/nsswitch.conf'):
         if os.path.exists(path):

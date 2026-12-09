@@ -16,6 +16,7 @@ import { providerModelsForConnection } from "../discovery";
 import { claudeModelEffort, claudeModelSupportsFast, discoverClaudeCliModels } from "./model-discovery";
 import { claudeFastPromptGate, waitForClaudeFastReady } from "./fast-mode";
 import { recordClaudeQuotaWindow } from "./quota-window-events";
+import { claudeOAuthEnv } from "./oauth-discovery";
 import { selectedReasoning } from "@/shared/model-picker/model-params";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
 import { assertClaudeCliSubscription, selectedClaudeCliProfile, isClaudeCliConnection } from "./cli-login";
@@ -73,6 +74,23 @@ function claudeModelUsageMetadata(value: unknown) {
     ...(totalProcessedTokens > 0 ? { totalProcessedTokens } : {}),
     ...(costUsd > 0 ? { costUsd } : {}),
   };
+}
+
+/**
+ * Context occupancy of one API call. A Claude Code `result.usage` is the SUM
+ * over every API call of the turn: each tool step re-reads the cached prompt,
+ * so summing it reports millions of tokens after a few tools. Only the last
+ * top-level call's own input (fresh + cache read + cache write) plus its output
+ * is what currently sits in the context window.
+ */
+export function claudeCallContextTokens(message: Record<string, unknown>): number | undefined {
+  if (message.type !== "assistant" || (message.parent_tool_use_id !== null && message.parent_tool_use_id !== undefined)) return undefined;
+  const raw = asRecord(message.message).usage;
+  if (!raw || typeof raw !== "object") return undefined;
+  const call = asRecord(raw);
+  const total = (finiteNumber(call.input_tokens) || 0) + (finiteNumber(call.cache_read_input_tokens) || 0)
+    + (finiteNumber(call.cache_creation_input_tokens) || 0) + (finiteNumber(call.output_tokens) || 0);
+  return total > 0 ? total : undefined;
 }
 
 function extractClaudeText(message: Record<string, unknown>) {
@@ -189,24 +207,6 @@ function claudePermissionResult(
   };
 }
 
-function claudeOAuthEnv(secret?: string): Record<string, string> {
-  if (!secret?.trim()) return {};
-  try {
-    const parsed = JSON.parse(secret) as Record<string, unknown>;
-    const raw = parsed.anthropic;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const record = raw as Record<string, unknown>;
-    const access = typeof record.access === "string" ? record.access.trim() : "";
-    const refresh = typeof record.refresh === "string" ? record.refresh.trim() : "";
-    return {
-      ...(access ? { CLAUDE_CODE_OAUTH_TOKEN: access } : {}),
-      ...(refresh ? { CLAUDE_CODE_OAUTH_REFRESH_TOKEN: refresh } : {}),
-    };
-  } catch {
-    return {};
-  }
-}
-
 async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const { query } = await loadManagedProviderSdk("claude", () => import("@anthropic-ai/claude-agent-sdk"));
   const abortController = new AbortController();
@@ -247,7 +247,8 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     runtimeMode,
     process.geteuid?.() ?? process.getuid?.(),
   );
-  const effort = claudeModelEffort(cliModel, selectedReasoning(modelParams));
+  const listedModel = cliModel ?? providerModelsForConnection(context.connection).find(model => model.id === context.modelId);
+  const effort = claudeModelEffort(listedModel, selectedReasoning(modelParams));
   const nativeMcp=getMcpServers(providerMcpContext(context));
   if (cli?.prepared) assertPreparedGateway(nativeMcp, cli.owner);
   else assertNativeMcpServers(nativeMcp);
@@ -362,6 +363,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   let receivedText = false;
   const onClaudeToolMessage = createClaudeToolEvents(context.onTool);
   let usage: ProviderResult["usage"] | undefined;
+  let lastCallContextTokens: number | undefined;
   const prompt = previousId ? providerCurrentTurnPrompt(context) : nativeRecoveryPrompt(context);
   const fastGate = wantsFast ? claudeFastPromptGate(prompt) : null;
   const conversation = query({ prompt: fastGate ? fastGate.messages : prompt, options });
@@ -377,6 +379,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     for await (const message of conversation) {
       const record = asRecord(message);
       onClaudeToolMessage(record);
+      lastCallContextTokens = claudeCallContextTokens(record) ?? lastCallContextTokens;
       sessionId ||= asString(record.session_id);
       if (sessionId) updateProviderSessionBinding({ chatId: context.chat.id, ownerId: context.job.userId,
         execution: "claude-agent", connectionId: context.connection.id, contextOwner: "native",
@@ -420,13 +423,13 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
         const outputTokens = finiteNumber(recordUsage.output_tokens);
         const cachedInputTokens = finiteNumber(recordUsage.cache_read_input_tokens);
         const cacheWriteInputTokens = finiteNumber(recordUsage.cache_creation_input_tokens);
-        const estimatedActive = (inputTokens || 0) + (outputTokens || 0) + (cachedInputTokens || 0) + (cacheWriteInputTokens || 0);
         usage = {
           ...(inputTokens !== undefined ? { inputTokens } : {}),
           ...(outputTokens !== undefined ? { outputTokens } : {}),
           ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
           ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
-          ...(estimatedActive > 0 ? { usedTokens: estimatedActive } : {}),
+          // Never the turn-wide sum (see claudeCallContextTokens).
+          ...(lastCallContextTokens ? { usedTokens: lastCallContextTokens } : {}),
           ...(modelUsage.contextWindow ? { maxTokens: modelUsage.contextWindow } : {}),
           ...(modelUsage.maxOutputTokens ? { maxOutputTokens: modelUsage.maxOutputTokens } : {}),
           ...(modelUsage.totalProcessedTokens ? { totalProcessedTokens: modelUsage.totalProcessedTokens } : {}),
@@ -464,11 +467,8 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       candidateCursor: sessionId,
       promoteCursor: true,
       modelId: context.modelId,
-      ...(usage?.usedTokens !== undefined
-        ? { lastContextTokens: usage.usedTokens }
-        : usage?.inputTokens !== undefined
-          ? { lastContextTokens: usage.inputTokens }
-          : {}),
+      // inputTokens is turn-wide, never a context size.
+      ...(usage?.usedTokens !== undefined ? { lastContextTokens: usage.usedTokens } : {}),
       ...(usage?.maxTokens !== undefined ? { lastContextWindow: usage.maxTokens } : {}),
     });
   }

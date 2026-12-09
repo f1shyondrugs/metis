@@ -63,6 +63,11 @@ function modelRows(rows: unknown, prepared: boolean): ProviderModelDefinition[] 
   });
 }
 
+/** Validated rows from the SDK's `supportedModels()` (OAuth connections). */
+export function claudeModelRowsFromCli(rows: unknown): ProviderModelDefinition[] {
+  return modelRows(rows, false);
+}
+
 type ClaudeMetadataChild = Pick<ChildProcessWithoutNullStreams, "stdout" | "stdin" | "stderr" | "kill" | "once">;
 
 export function readClaudeMetadataOutput(child: ClaudeMetadataChild, input?: string): Promise<string> {

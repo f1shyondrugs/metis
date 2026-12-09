@@ -40,6 +40,8 @@ export function contextDisplayBudget(
     ? !contextWindowForSelection({ defaultParams: model.defaultParams }, params)
       && (!positive(model.contextWindow) || model.contextWindowSource === "inferred")
     : sample?.contextWindowSource === "inferred" || sample?.contextWindowSource === "estimate";
+  // Claude Code reports its own window per run; never show a guessed one.
+  if (inferred && (model.providerId ?? parseModelKey(model.id).providerKey) === "claude-code") return { total: 0, kind: "unknown" };
   return { total: Math.round(total), kind: inferred ? "estimated" : "known" };
 }
 
