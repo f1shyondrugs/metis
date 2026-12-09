@@ -7,13 +7,16 @@ import { cn } from "@/shared/ui/utils";
 import { UsageResetsEntry } from "@/features/account/usage-resets-shortcut";
 import { UsageResetsDialog, UsageResetsShortcut, UsageResetExpiryDot, usageResetExpiryLabel } from "@/features/account/usage-resets-shortcut";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
+import { OptionSwitcher } from "@/shared/ui/option-switcher";
+import { useUsageDisplayPreferences } from "@/features/account/usage-display-preferences";
 import {
   formatResetAt,
   usageResetExpiry,
   lowQuotaAlerts,
   matchUsageProvider,
   percentLeft,
-  selectPrimaryUsageWindow,
+  selectDisplayedUsageWindow,
+  USAGE_WINDOW_AUTO,
   windowsWithData,
   type UsageProvider,
   type UsageSelection,
@@ -165,12 +168,40 @@ function displayUsageExtra(provider: UsageProvider) {
     .map(([key, value]) => ({ key, label: labels[key], value }));
 }
 
-function UsageDetails({ provider }: { provider: UsageProvider }) {
+/**
+ * Lets the user pick which limit the footer shows for a provider. Options are
+ * "Auto" plus every window the provider currently reports, so it grows with
+ * the provider (two for Claude's 5h/weekly, more where a model has its own).
+ * Hidden when there is nothing to choose between.
+ */
+export function UsageWindowSwitcher({ provider, className }: { provider: UsageProvider; className?: string }) {
+  const { preferences, choose } = useUsageDisplayPreferences();
+  const windows = provider.status === "live" || provider.status === "stale" ? windowsWithData(provider.windows) : [];
+  if (windows.length < 2) return null;
+  const saved = preferences[provider.key];
+  const shown = selectDisplayedUsageWindow(provider.windows, saved);
+  const value = saved && saved !== USAGE_WINDOW_AUTO && windows.some((window) => window.label === saved) ? saved : USAGE_WINDOW_AUTO;
+  return (
+    <OptionSwitcher
+      className={className}
+      label={`${provider.name}: limit shown in the footer`}
+      caption="Show in footer"
+      value={value}
+      options={[
+        { value: USAGE_WINDOW_AUTO, label: "Auto", title: shown && value === USAGE_WINDOW_AUTO ? `Most limited right now: ${shown.label}` : "Show the most limited window" },
+        ...windows.map((window) => ({ value: window.label, label: window.label, title: `Show the ${window.label} limit` })),
+      ]}
+      onChange={(next) => { void choose(provider.key, next).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "The limit choice could not be saved.")); }}
+    />
+  );
+}
+
+function UsageDetails({ provider, preferredLabel }: { provider: UsageProvider; preferredLabel?: string | null }) {
   const status = String(provider.status);
   const usable = status === "live" || status === "stale" ? windowsWithData(provider.windows) : [];
   const resetOnly = status === "live" || status === "stale" ? provider.windows.filter(window =>
     window.usedPercent === null && formatResetAt(window.resetsAt)) : [];
-  const primary = selectPrimaryUsageWindow(usable);
+  const primary = selectDisplayedUsageWindow(usable, preferredLabel);
   const left = primary ? percentLeft(primary.usedPercent) : null;
   const statusLabel = status === "stale"
     ? "Stale"
@@ -209,7 +240,8 @@ export function PlanUsageGauge({ provider, providerName, className }: { provider
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const [resetsOpen, setResetsOpen] = useState(false);
   const usageTriggerRef = useRef<HTMLButtonElement>(null);
-  const primary = provider ? selectPrimaryUsageWindow(provider.windows) : null;
+  const { preferences } = useUsageDisplayPreferences();
+  const primary = provider ? selectDisplayedUsageWindow(provider.windows, preferences[provider.key]) : null;
   const left = primary ? percentLeft(primary.usedPercent) : null;
   const displayName = provider?.name || providerName || "Selected provider";
   const stale = provider?.status === "stale";
@@ -241,7 +273,8 @@ export function PlanUsageGauge({ provider, providerName, className }: { provider
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end" sideOffset={8} collisionPadding={8} arrowClassName="!bg-popover !fill-popover" className="w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-border/60 bg-popover p-3 pb-1.5 text-popover-foreground shadow-xl">
           <div className="min-w-0 w-full">
-          {provider ? <UsageDetails provider={provider} /> : <div className="space-y-1.5"><p className="font-medium">{displayName}</p><p className="text-[10px] leading-snug text-muted-foreground">Quota unavailable for this connection.</p></div>}
+          {provider ? <UsageDetails provider={provider} preferredLabel={preferences[provider.key]} /> : <div className="space-y-1.5"><p className="font-medium">{displayName}</p><p className="text-[10px] leading-snug text-muted-foreground">Quota unavailable for this connection.</p></div>}
+          {provider ? <UsageWindowSwitcher provider={provider} className="mt-2.5" /> : null}
           <div className="mt-2 border-t border-border/50 pt-1"><UsageResetsShortcut provider={provider} onClick={() => { setTooltipOpen(false); setResetsOpen(true); }} /></div>
           </div>
         </TooltipContent>
@@ -253,7 +286,8 @@ export function PlanUsageGauge({ provider, providerName, className }: { provider
 }
 
 export function PlanUsageCardGauge({ provider }: { provider: UsageProvider }) {
-  const primary = selectPrimaryUsageWindow(provider.windows);
+  const { preferences } = useUsageDisplayPreferences();
+  const primary = selectDisplayedUsageWindow(provider.windows, preferences[provider.key]);
   if (!primary) return null;
   const left = percentLeft(primary.usedPercent);
   return (
@@ -277,6 +311,7 @@ export function PlanUsagePanel({
   onRefresh?: () => Promise<void>;
 }) {
   const [refreshing, setRefreshing] = useState(false);
+  const { preferences } = useUsageDisplayPreferences();
   const refresh = async () => {
     if (!onRefresh || refreshing) return;
     setRefreshing(true);
@@ -325,7 +360,8 @@ export function PlanUsagePanel({
         <div className="min-w-0 divide-y divide-border/45 border-y border-border/45">
           {quotaProviders.map((provider) => (
             <div key={provider.connectionId ? provider.key + ":" + provider.connectionId : provider.key} className="min-w-0 py-3 first:pt-3 last:pb-3">
-              <UsageDetails provider={provider} />
+              <UsageDetails provider={provider} preferredLabel={preferences[provider.key]} />
+              <UsageWindowSwitcher provider={provider} className="mt-3" />
             </div>
           ))}
         </div>

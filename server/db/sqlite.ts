@@ -224,6 +224,13 @@ export function getDatabase(): DatabaseSync {
       resets_at TEXT NOT NULL,
       PRIMARY KEY (connection_id, label)
     );
+    CREATE TABLE IF NOT EXISTS usage_display_preferences (
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      provider_key TEXT NOT NULL,
+      window_label TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (owner_id, provider_key)
+    );
     CREATE TABLE IF NOT EXISTS provider_oauth_flows (
       id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -105,6 +105,26 @@ export function selectPrimaryUsageWindow(windows: UsageWindow[]): (UsageWindow &
  );
 }
 
+/** Footer choice meaning "follow the most constrained window". */
+export const USAGE_WINDOW_AUTO = "auto";
+
+/**
+ * The window the footer gauge shows. A saved choice wins while that window
+ * still reports a percentage; otherwise (no choice, or the provider stopped
+ * reporting it) the most constrained window is used. Alerts never use this:
+ * they always follow the most constrained window.
+ */
+export function selectDisplayedUsageWindow(
+  windows: UsageWindow[],
+  preferredLabel?: string | null,
+): (UsageWindow & { usedPercent: number }) | null {
+  const usable = windowsWithData(windows);
+  const preferred = preferredLabel && preferredLabel !== USAGE_WINDOW_AUTO
+    ? usable.find((window) => window.label === preferredLabel)
+    : undefined;
+  return preferred ?? selectPrimaryUsageWindow(windows);
+}
+
 export function percentLeft(usedPercent: number): number {
   return Math.min(100, Math.max(0, 100 - usedPercent));
 }
