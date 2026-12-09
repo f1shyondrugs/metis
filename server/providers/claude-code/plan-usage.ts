@@ -49,10 +49,65 @@ export function claudeQuotaExplanation(payload: unknown) {
   }
 }
 
-export async function readClaudePlanUsage(connection: ProviderConnection & { secret?: string }, ownerId: string): Promise<UsageProvider> {
+/** One quota probe per connection at most this often while values are good. */
+export const CLAUDE_USAGE_MIN_INTERVAL_MS = 5 * 60_000;
+/** After an empty or failed probe, wait longer before asking Claude again. */
+export const CLAUDE_USAGE_RETRY_AFTER_EMPTY_MS = 10 * 60_000;
+/** A last reported percentage older than this is no longer shown. */
+const CLAUDE_USAGE_LAST_GOOD_MAX_AGE_MS = 60 * 60_000;
+
+type UsageMemo = { at: number; result: UsageProvider; good?: { at: number; result: UsageProvider } };
+const usageMemo = new Map<string, UsageMemo>();
+
+const hasPercent = (result: UsageProvider) =>
+  result.status === "live" && result.windows.some(window => typeof window.usedPercent === "number");
+
+/** Last real percentages, labelled as stale; windows whose reset has passed are dropped. */
+function lastReported(good: { at: number; result: UsageProvider }, now: number): UsageProvider | null {
+  if (now - good.at > CLAUDE_USAGE_LAST_GOOD_MAX_AGE_MS) return null;
+  const windows = good.result.windows.filter(window => !window.resetsAt || Date.parse(window.resetsAt) > now);
+  if (!windows.some(window => typeof window.usedPercent === "number")) return null;
+  const minutes = Math.max(1, Math.round((now - good.at) / 60_000));
+  return { ...good.result, status: "stale", windows,
+    quotaNote: `Last reported by Claude ${minutes} min ago. Claude Code returned no quota data on the latest check; Metis retries in a few minutes.` };
+}
+
+/** Reset the per-connection probe memory (tests, sign-out). */
+export function forgetClaudePlanUsage(connectionId?: string) {
+  if (!connectionId) usageMemo.clear();
+  else for (const key of usageMemo.keys()) if (key.endsWith(":" + connectionId)) usageMemo.delete(key);
+}
+
+/**
+ * Claude Code's usage request is rate limited by Anthropic. Every Metis poll
+ * would otherwise start a fresh CLI query; empty answers then hide the real
+ * balance. Probe each connection at most every few minutes, back off after an
+ * empty answer, and keep the last real percentages visible as stale.
+ */
+export async function readClaudePlanUsage(
+  connection: ProviderConnection & { secret?: string }, ownerId: string,
+  probe: typeof probeClaudePlanUsage = probeClaudePlanUsage, now = Date.now(),
+): Promise<UsageProvider> {
   if (connection.ownerId !== ownerId || !isClaudeQuotaConnection(connection) || !connection.enabled) {
     throw new Error("No authorized Claude Code connection.");
   }
+  const key = ownerId + ":" + connection.id;
+  const previous = usageMemo.get(key);
+  if (previous) {
+    const wait = hasPercent(previous.result) ? CLAUDE_USAGE_MIN_INTERVAL_MS : CLAUDE_USAGE_RETRY_AFTER_EMPTY_MS;
+    if (now - previous.at < wait) {
+      return hasPercent(previous.result) || !previous.good ? previous.result
+        : lastReported(previous.good, now) ?? previous.result;
+    }
+  }
+  const result = await probe(connection, ownerId);
+  const good = hasPercent(result) ? { at: now, result } : previous?.good;
+  usageMemo.set(key, { at: now, result, ...(good ? { good } : {}) });
+  if (hasPercent(result) || result.status === "no_auth" || !good) return result;
+  return lastReported(good, now) ?? result;
+}
+
+async function probeClaudePlanUsage(connection: ProviderConnection & { secret?: string }, ownerId: string): Promise<UsageProvider> {
   const base = { key: "claude-code", name: connection.label, connectionId: connection.id, source: "provider" as const };
   if (!isClaudeCliConnection(connection)) return readOAuthPlanUsage(connection, ownerId, base);
   const noAuth = { ...base, status: "no_auth" as const, windows: [],
