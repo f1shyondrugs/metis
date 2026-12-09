@@ -1212,10 +1212,29 @@ export function adoptOptimisticAssistantId<T extends MergeableChatMessage>(curre
   ));
 }
 
+/**
+ * The live reader already knows the exact server id while the list can still
+ * hold its optimistic placeholder (the rename has not been applied yet). Rename
+ * the placeholder to exactly that id once a checkpoint contains it, so the
+ * stored answer and the placeholder never render as two messages.
+ */
+function adoptStreamedAssistantId<T extends MergeableChatMessage>(current: T[], incoming: T[], id: string) {
+  if (current.some((message) => message.id === id)) return current;
+  if (!incoming.some((message) => message.id === id && message.role === "assistant")) return current;
+  const optimistic = [...current].reverse().find((message) => (
+    message.role === "assistant" && message.streaming && message.id.startsWith("a-")
+  ));
+  if (!optimistic) return current;
+  return current.map((message) => (message.id === optimistic.id ? { ...message, id } : message));
+}
+
 export function mergeChatMessages<T extends MergeableChatMessage>(current: T[], incoming: T[], streamedAssistantId?: string) {
   // A live reader receives the exact assistantId. Guessing from message
-  // order can adopt an unrelated assistant message (e.g. an automation).
-  const live = streamedAssistantId ? current : adoptOptimisticAssistantId(current, incoming);
+  // order can adopt an unrelated assistant message (e.g. an automation),
+  // so with a known id only that exact id is adopted.
+  const live = streamedAssistantId
+    ? adoptStreamedAssistantId(current, incoming, streamedAssistantId)
+    : adoptOptimisticAssistantId(current, incoming);
   const byId = new Map(live.map((message) => [message.id, message]));
   const visibleIds = new Set(byId.keys());
   const insertBefore = new Map<string, string[]>();

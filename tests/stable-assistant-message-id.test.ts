@@ -48,6 +48,18 @@ test("a checkpoint that arrives before the assistantId event does not duplicate 
   assert.equal(merged.find(m => m.role === "assistant")?.content, "Hello wor", "the SSE-owned body stays authoritative");
   assert.equal(bindRunAssistantMessageId(merged as never, optimistic, optimistic), merged as never, "the later assistantId event is a no-op");
 
+  // The reader already holds the server id while the list still has the
+  // placeholder (e.g. a retry attempt with a fresh id): adopt exactly that id.
+  const serverId = randomUUID();
+  const bound = mergeChatMessages(live, [user, { id: serverId, role: "assistant", content: "Hello" }], serverId);
+  assert.deepEqual(bound.map(m => m.id), ["u-1", serverId]);
+  assert.equal(bound[1].content, "Hello wor");
+  // An unrelated assistant message (automation) is never adopted by position.
+  const unrelated = mergeChatMessages(live, [user, { id: "automation", role: "assistant", content: "Auto" }], serverId);
+  assert.deepEqual(unrelated.map(m => m.id).sort(), ["u-1", optimistic, "automation"].sort());
+  assert.equal(unrelated.find(m => m.id === optimistic)?.content, "Hello wor");
+  assert.equal(unrelated.find(m => m.id === "automation")?.content, "Auto");
+
   // The previous behaviour: a different random server id renders twice until
   // the assistantId event arrives. Documented here so the regression stays visible.
   const legacy = mergeChatMessages(live, [user, { id: randomUUID(), role: "assistant", content: "Hello" }], optimistic);
