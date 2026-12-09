@@ -5,6 +5,7 @@ import { readClaudeMetadataOutput } from "./model-discovery";
 import { preparedClaudeSelected, spawnPreparedClaude } from "./prepared-runtime";
 import { recentClaudeQuotaWindows } from "./quota-window-events";
 import { readClaudeOAuthUsage } from "./oauth-discovery";
+import { replaceOAuthConnectionSecret } from "../provider-connections";
 
 /** Claude Code connections with account quota: CLI sign-in or OAuth. */
 export function isClaudeQuotaConnection(connection: { providerKey: string; authType: string }) {
@@ -111,7 +112,10 @@ async function readOAuthPlanUsage(
   if (!connection.secret) return { ...base, status: "no_auth", windows: [],
     quotaNote: "This Claude Code OAuth connection has no stored sign-in. Reconnect it in Providers." };
   try {
-    return liveOrFallback(base, ownerId, connection.id, await readClaudeOAuthUsage({ ownerId, secret: connection.secret }));
+    return liveOrFallback(base, ownerId, connection.id, await readClaudeOAuthUsage(
+      { ownerId, secret: connection.secret },
+      renewed => { replaceOAuthConnectionSecret(connection.id, ownerId, renewed); },
+    ));
   } catch {
     const recent = recentClaudeQuotaWindows(ownerId, connection.id);
     const quotaNote = "Could not read quota through Claude Code for this OAuth connection. Refresh Usage to try again.";

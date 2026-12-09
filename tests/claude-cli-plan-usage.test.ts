@@ -39,7 +39,7 @@ test("the selected CLI profile never borrows another profile's quota", () => {
   assert.equal(matchUsageProvider(rows, "claude-code"), null);
 });
 
-test("an unverified, disabled, OAuth or foreign-owner connection is never probed for CLI quota", async () => {
+test("an unverified, disabled or foreign-owner connection is never probed; OAuth without sign-in is no_auth", async () => {
   const cli: ProviderConnection = {
     id: "fixture", ownerId: "a", providerKey: "claude-code", authType: "local", label: "Test", slug: "test",
     config: {}, enabled: true, hasSecret: false, createdAt: "", updatedAt: "",
@@ -47,5 +47,6 @@ test("an unverified, disabled, OAuth or foreign-owner connection is never probed
   assert.equal((await readClaudePlanUsage(cli, "a")).status, "no_auth");
   await assert.rejects(readClaudePlanUsage(cli, "b"));
   await assert.rejects(readClaudePlanUsage({ ...cli, enabled: false }, "a"));
-  await assert.rejects(readClaudePlanUsage({ ...cli, authType: "oauth" }, "a"));
+  assert.equal((await readClaudePlanUsage({ ...cli, authType: "oauth" }, "a")).status, "no_auth");
+  await assert.rejects(readClaudePlanUsage({ ...cli, authType: "api_key" }, "a"));
 });

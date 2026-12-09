@@ -364,6 +364,16 @@ export function updateProviderConnection(
   return getProviderConnection(id, ownerId);
 }
 
+/** Store renewed OAuth tokens without touching status, label or settings. */
+export function replaceOAuthConnectionSecret(id: string, ownerId: string, secret: string) {
+  if (!secret.trim()) return false;
+  const result = getDatabase().prepare(
+    `UPDATE provider_connections SET secret_blob = ?, updated_at = ?
+     WHERE id = ? AND owner_id = ? AND auth_type = 'oauth'`,
+  ).run(encryptSecret(secret.trim()), new Date().toISOString(), id, ownerId);
+  return Number(result.changes) === 1;
+}
+
 export function deleteProviderConnection(id: string, ownerId: string) {
   return getDatabase().prepare(
     "DELETE FROM provider_connections WHERE id = ? AND owner_id = ?",

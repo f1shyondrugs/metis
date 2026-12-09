@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { claudeModelEffort, claudeModelRowsFromInitialize, claudeModelSupportsFast } from "../server/providers/claude-code/model-discovery";
-import { claudeOAuthUsagePayload } from "../server/providers/claude-code/oauth-discovery";
+import { claudeOAuthCredentialsFile, claudeOAuthSecretAfterProbe, claudeOAuthUsagePayload } from "../server/providers/claude-code/oauth-discovery";
 import { claudePlanWindows } from "../server/providers/claude-code/plan-usage";
 
 const models = [
@@ -44,4 +44,27 @@ test("OAuth usage projects real plan windows and explains missing data", () => {
   assert.deepEqual(claudeOAuthUsagePayload({ rate_limits_available: false }), { usageStatus: "not_reported" });
   assert.deepEqual(claudeOAuthUsagePayload({ rate_limits_available: true }), { usageStatus: "empty" });
   assert.deepEqual(claudeOAuthUsagePayload(null), { usageStatus: "not_reported" });
+});
+
+const oauthSecret = JSON.stringify({ anthropic: { type: "oauth", access: "acc-1", refresh: "ref-1", expires: 1900000000000 }, label: "keep" });
+
+test("OAuth usage hands the CLI a signed-in profile so it can report plan limits", () => {
+  const file = JSON.parse(claudeOAuthCredentialsFile(oauthSecret) ?? "null");
+  assert.equal(file.claudeAiOauth.accessToken, "acc-1");
+  assert.equal(file.claudeAiOauth.refreshToken, "ref-1");
+  assert.equal(file.claudeAiOauth.expiresAt, 1900000000000);
+  assert.ok(file.claudeAiOauth.scopes.includes("user:profile"));
+  assert.equal(claudeOAuthCredentialsFile(undefined), null);
+  assert.equal(claudeOAuthCredentialsFile(JSON.stringify({ anthropic: {} })), null);
+});
+
+test("tokens renewed during the usage probe are kept; unchanged or broken files are ignored", () => {
+  const same = JSON.stringify({ claudeAiOauth: { accessToken: "acc-1", refreshToken: "ref-1", expiresAt: 1900000000000 } });
+  assert.equal(claudeOAuthSecretAfterProbe(oauthSecret, same), null);
+  assert.equal(claudeOAuthSecretAfterProbe(oauthSecret, "not json"), null);
+  assert.equal(claudeOAuthSecretAfterProbe(oauthSecret, JSON.stringify({ claudeAiOauth: {} })), null);
+  const renewed = JSON.parse(claudeOAuthSecretAfterProbe(oauthSecret,
+    JSON.stringify({ claudeAiOauth: { accessToken: "acc-2", refreshToken: "ref-2", expiresAt: 1900000999000 } })) ?? "null");
+  assert.deepEqual(renewed.anthropic, { type: "oauth", access: "acc-2", refresh: "ref-2", expires: 1900000999000 });
+  assert.equal(renewed.label, "keep");
 });
