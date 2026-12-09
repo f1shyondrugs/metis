@@ -68,6 +68,24 @@ export function claudeModelRowsFromCli(rows: unknown): ProviderModelDefinition[]
   return modelRows(rows, false);
 }
 
+/**
+ * Validated rows from the CLI initialize response of a prompt-free OAuth probe
+ * started with `fastMode`. Fast is offered only for models that support it AND
+ * when this authenticated CLI affirmatively reports Fast Mode as on — the same
+ * rule the prepared CLI helper applies.
+ */
+export function claudeModelRowsFromInitialize(init: unknown): ProviderModelDefinition[] {
+  const metadata = init && typeof init === "object" ? init as Record<string, unknown> : {};
+  const rows = metadata.models;
+  if (!Array.isArray(rows)) throw failure();
+  const eligible = metadata.fast_mode_state === "on" && metadata.fast_mode_disabled_reason === undefined;
+  return modelRows(rows.map(row => {
+    if (!row || typeof row !== "object") return row;
+    const { metisFastModeEligible: _ignored, ...rest } = row as Record<string, unknown>;
+    return eligible && rest.supportsFastMode === true ? { ...rest, metisFastModeEligible: true } : rest;
+  }), true);
+}
+
 type ClaudeMetadataChild = Pick<ChildProcessWithoutNullStreams, "stdout" | "stdin" | "stderr" | "kill" | "once">;
 
 export function readClaudeMetadataOutput(child: ClaudeMetadataChild, input?: string): Promise<string> {

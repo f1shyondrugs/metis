@@ -4,6 +4,12 @@ import { assertClaudeCliSubscription, isClaudeCliConnection, selectedClaudeCliPr
 import { readClaudeMetadataOutput } from "./model-discovery";
 import { preparedClaudeSelected, spawnPreparedClaude } from "./prepared-runtime";
 import { recentClaudeQuotaWindows } from "./quota-window-events";
+import { readClaudeOAuthUsage } from "./oauth-discovery";
+
+/** Claude Code connections with account quota: CLI sign-in or OAuth. */
+export function isClaudeQuotaConnection(connection: { providerKey: string; authType: string }) {
+  return connection.providerKey === "claude-code" && (connection.authType === "local" || connection.authType === "oauth");
+}
 
 const windows = [
   ["five_hour", "5h"], ["seven_day", "weekly"], ["seven_day_oauth_apps", "weekly · OAuth apps"],
@@ -42,11 +48,12 @@ export function claudeQuotaExplanation(payload: unknown) {
   }
 }
 
-export async function readClaudePlanUsage(connection: ProviderConnection, ownerId: string): Promise<UsageProvider> {
-  if (connection.ownerId !== ownerId || !isClaudeCliConnection(connection) || !connection.enabled) {
-    throw new Error("No authorized Claude CLI connection.");
+export async function readClaudePlanUsage(connection: ProviderConnection & { secret?: string }, ownerId: string): Promise<UsageProvider> {
+  if (connection.ownerId !== ownerId || !isClaudeQuotaConnection(connection) || !connection.enabled) {
+    throw new Error("No authorized Claude Code connection.");
   }
   const base = { key: "claude-code", name: connection.label, connectionId: connection.id, source: "provider" as const };
+  if (!isClaudeCliConnection(connection)) return readOAuthPlanUsage(connection, ownerId, base);
   const noAuth = { ...base, status: "no_auth" as const, windows: [],
     quotaNote: "Claude Code CLI sign-in could not be verified. Check this connection’s sign-in status in Providers." };
   const withFallback = (availability: Pick<UsageProvider, "status" | "quotaNote">): UsageProvider => {
@@ -76,5 +83,40 @@ export async function readClaudePlanUsage(connection: ProviderConnection, ownerI
       ...(output.some(item => item.usedPercent === null) ? { quotaNote: "A reset time is shown when Claude did not return a percentage." } : {}) };
   } catch {
     return withFallback({ status: "error", quotaNote: "Could not read quota from the connected Claude Code CLI. Refresh Usage to try again." });
+  }
+}
+
+function liveOrFallback(
+  base: Pick<UsageProvider, "key" | "name" | "connectionId" | "source">,
+  ownerId: string, connectionId: string, payload: unknown,
+): UsageProvider {
+  const result = claudePlanWindows(payload);
+  const recent = recentClaudeQuotaWindows(ownerId, connectionId);
+  if (!result.length) {
+    const quotaNote = claudeQuotaExplanation(payload);
+    return recent.length ? { ...base, status: "stale", windows: recent,
+      quotaNote: quotaNote + " Showing reset times reported during recent Claude requests; no percentage was reported." }
+      : { ...base, status: "unsupported", windows: [], quotaNote };
+  }
+  const output = [...result];
+  for (const window of recent) if (!output.some(item => item.label === window.label)) output.push(window);
+  return { ...base, status: "live", windows: output,
+    ...(output.some(item => item.usedPercent === null) ? { quotaNote: "A reset time is shown when Claude did not return a percentage." } : {}) };
+}
+
+async function readOAuthPlanUsage(
+  connection: ProviderConnection & { secret?: string }, ownerId: string,
+  base: Pick<UsageProvider, "key" | "name" | "connectionId" | "source">,
+): Promise<UsageProvider> {
+  if (!connection.secret) return { ...base, status: "no_auth", windows: [],
+    quotaNote: "This Claude Code OAuth connection has no stored sign-in. Reconnect it in Providers." };
+  try {
+    return liveOrFallback(base, ownerId, connection.id, await readClaudeOAuthUsage({ ownerId, secret: connection.secret }));
+  } catch {
+    const recent = recentClaudeQuotaWindows(ownerId, connection.id);
+    const quotaNote = "Could not read quota through Claude Code for this OAuth connection. Refresh Usage to try again.";
+    return recent.length ? { ...base, status: "stale", windows: recent,
+      quotaNote: quotaNote + " Showing reset times reported during recent Claude requests; no percentage was reported." }
+      : { ...base, status: "error", windows: [], quotaNote };
   }
 }

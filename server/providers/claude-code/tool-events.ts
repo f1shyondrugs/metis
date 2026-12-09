@@ -100,6 +100,15 @@ export function createClaudeToolEvents(onTool: (tool: ToolPart) => void, now = D
       }
     } else if (message.type === "tool_progress") {
       const id = string(message.tool_use_id);
+      // Claude Code emits liveness beats for long tools as tool_progress with a
+      // synthetic `<toolId>-heartbeat-<n>` (or `hook-…-heartbeat-<n>`) ID that
+      // points at the real call via parent_tool_use_id. They are not tool calls:
+      // keep the real call alive and never create a separate, never-ending card.
+      if (message.heartbeat === true || /-heartbeat-\d+$/.test(id)) {
+        const parent = tools.get(string(message.parent_tool_use_id));
+        if (parent?.status === "running") progress.executing(parent);
+        return;
+      }
       const previous = tools.get(id);
       if (previous) progress.executing(previous);
       else start({ id, name: message.tool_name });

@@ -16,7 +16,7 @@ import { providerModelsForConnection } from "../discovery";
 import { claudeModelEffort, claudeModelSupportsFast, discoverClaudeCliModels } from "./model-discovery";
 import { claudeFastPromptGate, waitForClaudeFastReady } from "./fast-mode";
 import { recordClaudeQuotaWindow } from "./quota-window-events";
-import { claudeOAuthEnv } from "./oauth-discovery";
+import { claudeOAuthEnv, discoverClaudeOAuthModels } from "./oauth-discovery";
 import { selectedReasoning } from "@/shared/model-picker/model-params";
 import { assertPreparedGateway, spawnPreparedClaude } from "./prepared-runtime";
 import { assertClaudeCliSubscription, selectedClaudeCliProfile, isClaudeCliConnection } from "./cli-login";
@@ -214,7 +214,8 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
     ? selectedClaudeCliProfile(context.job.userId!, context.connection.id)
     : undefined;
   const modelParams = effectiveModelParams(context.chat, context.job);
-  const wantsFast = Boolean(cli && modelParams?.some(param => param.id === "speed" && param.value === "fast"));
+  const oauth = !cli && context.connection.providerKey === "claude-code" && context.connection.authType === "oauth";
+  const wantsFast = Boolean((cli || oauth) && modelParams?.some(param => param.id === "speed" && param.value === "fast"));
   const cliModel = cli ? providerModelsForConnection(context.connection).find(model => model.id === context.modelId) : undefined;
   if (cli) {
     if (!cliModel) {
@@ -231,6 +232,17 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       }
       context.signal.throwIfAborted();
     } else await assertClaudeCliSubscription(cli, context.signal);
+  } else if (oauth && wantsFast) {
+    // Same rule as CLI: cached picker capabilities are not permission to spend credits.
+    const listed = providerModelsForConnection(context.connection).find(model => model.id === context.modelId);
+    if (!claudeModelSupportsFast(listed)) {
+      throw new Error("Claude Fast Mode isn't available for this connection and model. Choose Standard speed.");
+    }
+    const fresh = await discoverClaudeOAuthModels({ ownerId: context.connection.ownerId, secret: context.connection.secret });
+    if (!claudeModelSupportsFast(fresh.find(model => model.id === context.modelId))) {
+      throw new Error("Claude Code no longer reports Fast Mode as available. No prompt was sent. Choose Standard speed.");
+    }
+    context.signal.throwIfAborted();
   }
   const sessionBinding = getProviderSessionBinding(
     context.chat,
@@ -387,7 +399,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       // SDK limit events carry authoritative Unix reset timestamps; warning/allowed events are not failures.
       if (record.type === "rate_limit_event") {
         const info = asRecord(record.rate_limit_info);
-        if (cli && context.job.userId) {
+        if ((cli || oauth) && context.job.userId) {
           recordClaudeQuotaWindow(context.job.userId, context.connection.id, info);
         }
         if (info.status === "rejected") {

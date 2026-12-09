@@ -1,9 +1,10 @@
+import type { Query } from "@anthropic-ai/claude-agent-sdk";
 import type { ProviderModelDefinition } from "@/shared/model-picker/types";
 import { getUserAgentCwd } from "@/server/runtime/mcp";
 import { inheritedEnv } from "../adapters/provider-support";
 import { loadManagedProviderSdk } from "../managed-cli";
 import { nativeSdkEnvironment, spawnNative, withNativeRuntime } from "../native-sandbox";
-import { claudeModelRowsFromCli } from "./model-discovery";
+import { claudeModelRowsFromInitialize } from "./model-discovery";
 
 /** Claude Code OAuth tokens stored on the connection, as SDK environment. */
 export function claudeOAuthEnv(secret?: string): Record<string, string> {
@@ -24,17 +25,20 @@ export function claudeOAuthEnv(secret?: string): Record<string, string> {
   }
 }
 
-const failure = () => new Error("Claude Code did not report models for this OAuth connection.");
+type OAuthConnection = { ownerId: string; secret?: string };
 
 /**
- * Ask the official Claude Code CLI (through the managed Agent SDK) which models
- * this OAuth account offers. Only the initialize handshake runs: the prompt
- * stream never yields, so no model request or usage is created.
+ * Start the official Claude Code CLI (through the managed Agent SDK) for this
+ * OAuth account without sending a prompt: the prompt stream never yields, so
+ * only control requests run and no model request or usage is created.
  */
-export async function discoverClaudeOAuthModels(
-  connection: { ownerId: string; secret?: string },
-  timeoutMs = 20_000,
-): Promise<ProviderModelDefinition[]> {
+async function withClaudeOAuthProbe<T>(
+  connection: OAuthConnection,
+  failure: () => Error,
+  timeoutMs: number,
+  settings: Record<string, unknown> | undefined,
+  read: (conversation: Query) => Promise<T>,
+): Promise<T> {
   const tokens = claudeOAuthEnv(connection.secret);
   if (!tokens.CLAUDE_CODE_OAUTH_TOKEN) throw failure();
   const { query } = await loadManagedProviderSdk("claude", () => import("@anthropic-ai/claude-agent-sdk"));
@@ -51,6 +55,8 @@ export async function discoverClaudeOAuthModels(
         tools: [] as string[],
         settingSources: [],
         strictMcpConfig: true,
+        persistSession: false,
+        ...(settings ? { settings } : {}),
         env,
         abortController,
         spawnClaudeCodeProcess: (options) => spawnNative(options.command, options.args, {
@@ -64,13 +70,10 @@ export async function discoverClaudeOAuthModels(
     });
     let timer: NodeJS.Timeout | undefined;
     try {
-      const rows = await Promise.race([
-        conversation.supportedModels(),
+      return await Promise.race([
+        read(conversation),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(failure()), timeoutMs); }),
       ]);
-      const models = claudeModelRowsFromCli(rows);
-      if (!models.length) throw failure();
-      return models;
     } catch {
       throw failure();
     } finally {
@@ -79,5 +82,42 @@ export async function discoverClaudeOAuthModels(
       abortController.abort();
       conversation.close();
     }
+  });
+}
+
+/**
+ * Models, Thinking levels and Fast Mode eligibility reported by the CLI for
+ * this OAuth account. The probe enables fastMode only so the CLI reports
+ * whether this account may use it; the user's chat speed stays independent.
+ */
+export async function discoverClaudeOAuthModels(
+  connection: OAuthConnection,
+  timeoutMs = 20_000,
+): Promise<ProviderModelDefinition[]> {
+  const failure = () => new Error("Claude Code did not report models for this OAuth connection.");
+  return withClaudeOAuthProbe(connection, failure, timeoutMs, { disableAllHooks: true, fastMode: true }, async conversation => {
+    const models = claudeModelRowsFromInitialize(await conversation.initializationResult());
+    if (!models.length) throw failure();
+    return models;
+  });
+}
+
+/** Plan-quota projection identical to the prepared helper's `usage_limits`. */
+export function claudeOAuthUsagePayload(response: unknown): Record<string, unknown> {
+  const reply = response && typeof response === "object" ? response as Record<string, unknown> : {};
+  if (reply.rate_limits_available !== true) return { usageStatus: "not_reported" };
+  const raw = reply.rate_limits;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { usageStatus: "empty" };
+  return raw as Record<string, unknown>;
+}
+
+/** Structured /usage plan quota for this OAuth account (no prompt is sent). */
+export async function readClaudeOAuthUsage(connection: OAuthConnection, timeoutMs = 20_000) {
+  const failure = () => new Error("Claude Code did not return quota data for this OAuth connection.");
+  return withClaudeOAuthProbe(connection, failure, timeoutMs, { disableAllHooks: true }, async conversation => {
+    const usage = (conversation as unknown as Record<string, unknown>).usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+    if (typeof usage !== "function") return { usageStatus: "cli_no_response" };
+    await conversation.initializationResult();
+    return claudeOAuthUsagePayload(await (usage as () => Promise<unknown>).call(conversation));
   });
 }

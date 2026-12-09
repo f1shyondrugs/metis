@@ -105,6 +105,22 @@ test("replayed starts and progress never erase completed results or add ghost to
   assert.equal(events.at(-1)?.status, "completed");
 });
 
+test("CLI liveness heartbeats never become separate, never-ending tool cards", () => {
+  const { handle, events, parts } = fixture();
+  handle(message("assistant", [use("long", "mcp__gateway__execute_command", { command: "sleep 90" })]));
+  for (let n = 0; n < 3; n++) handle({
+    type: "tool_progress", tool_use_id: `long-heartbeat-${n}`, tool_name: "mcp__gateway__execute_command",
+    parent_tool_use_id: "long", elapsed_time_seconds: 30 * (n + 1), heartbeat: true,
+  });
+  handle({ type: "tool_progress", tool_use_id: "hook-PreToolUse-long-heartbeat-0", tool_name: "PreToolUse", parent_tool_use_id: "long" });
+  handle({ type: "tool_progress", tool_use_id: "orphan-heartbeat-0", tool_name: "x", parent_tool_use_id: "unknown", heartbeat: true });
+  handle(message("user", [{ type: "tool_result", tool_use_id: "long", content: "done" }]));
+  handle({ type: "tool_progress", tool_use_id: "long-heartbeat-3", tool_name: "mcp__gateway__execute_command", parent_tool_use_id: "long", heartbeat: true });
+  assert.equal(parts.length, 1);
+  assert.ok(events.every(t => t.id === "long"));
+  assert.equal(events.at(-1)?.status, "completed");
+});
+
 test("write_todos arguments populate the existing Tasks surface", () => {
   const { handle, events } = fixture();
   handle(message("assistant", [use("todo", "mcp__gateway__write_todos", { todos: [

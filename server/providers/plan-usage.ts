@@ -17,8 +17,7 @@ import type { UsageProvider, UsageSnapshot, UsageWindow } from "@/features/accou
 import { parseCursorUsageBody } from "@/features/account/usage-display";
 import { nextResetCreditExpiry, parseResetCredits } from "@/features/account/usage-reset-types";
 import { isHostAdmin } from "@/server/auth/user-access";
-import { isClaudeCliConnection } from "./claude-code/cli-login";
-import { readClaudePlanUsage } from "./claude-code/plan-usage";
+import { isClaudeQuotaConnection, readClaudePlanUsage } from "./claude-code/plan-usage";
 
 export type { UsageProvider, UsageSnapshot, UsageWindow };
 
@@ -783,7 +782,10 @@ function mergeWithPrevious(previous: UsageSnapshot | undefined, next: UsageSnaps
 }
 
 async function fetchClaudeUsage(ownerId: string): Promise<UsageProvider[]> {
-  const connections = listProviderConnections(ownerId, false).filter(isClaudeCliConnection);
+  // CLI sign-in and OAuth connections both report quota through Claude Code.
+  const connections = listProviderConnections(ownerId, false).filter(isClaudeQuotaConnection)
+    .map(connection => connection.authType === "oauth"
+      ? getProviderConnectionSecret(connection.id, ownerId) ?? connection : connection);
   const rows: UsageProvider[] = [];
   let next = 0;
   // Bound the number of isolated CLI probes even for accounts with many profiles.

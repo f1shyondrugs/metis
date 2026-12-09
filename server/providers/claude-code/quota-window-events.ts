@@ -30,7 +30,7 @@ export function recordClaudeQuotaWindow(ownerId: string, connectionId: string, i
     getDatabase().prepare(`
       INSERT INTO claude_quota_resets(connection_id,label,resets_at)
       SELECT id,?,? FROM provider_connections
-      WHERE id=? AND owner_id=? AND provider_key='claude-code' AND auth_type='local' AND enabled=1
+      WHERE id=? AND owner_id=? AND provider_key='claude-code' AND auth_type IN ('local','oauth') AND enabled=1
       ON CONFLICT(connection_id,label) DO UPDATE SET resets_at=excluded.resets_at
     `).run(window.label, window.resetsAt, connectionId, ownerId);
   } catch { /* Optional quota telemetry must not break model responses. */ }
@@ -41,7 +41,7 @@ export function recentClaudeQuotaWindows(ownerId: string, connectionId: string, 
     const rows = getDatabase().prepare(`
       SELECT r.label,r.resets_at as resetsAt FROM claude_quota_resets r
       JOIN provider_connections p ON p.id=r.connection_id
-      WHERE p.id=? AND p.owner_id=? AND p.provider_key='claude-code' AND p.auth_type='local' AND p.enabled=1
+      WHERE p.id=? AND p.owner_id=? AND p.provider_key='claude-code' AND p.auth_type IN ('local','oauth') AND p.enabled=1
       ORDER BY r.resets_at ASC
     `).all(connectionId, ownerId) as {label:string; resetsAt:string}[];
     return rows.flatMap(({label,resetsAt}) => {
