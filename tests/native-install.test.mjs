@@ -32,7 +32,12 @@ for (const mode of ["missing", "corrupt", "verified", "prepared", "upgrade-prepa
             'assert sys.flags.isolated and sys.flags.dont_write_bytecode\n' +
             'assert sys.argv[1:5] == ["provision","--service","metis-native-install-fixture","--install-dir"]\n' +
             'assert sys.argv[5] == '+JSON.stringify(dest)+'\n' +
-            'assert sys.argv[6:] == ["--peer-uid","'+process.getuid()+'","--mcp-port","49632"]\n' +
+            'rest = sys.argv[6:]\n' +
+            // The prepared CLI follows the managed runtime in the install data directory.
+            'managed = rest.index("--managed-runtime") if "--managed-runtime" in rest else -1\n' +
+            'assert managed < 0 or rest[managed+1] == '+JSON.stringify(path.join(dest,"data/agent-runtimes/claude"))+'\n' +
+            'if managed >= 0: del rest[managed:managed+2]\n' +
+            'assert rest == ["--peer-uid","'+process.getuid()+'","--mcp-port","49632"]\n' +
             'pathlib.Path('+JSON.stringify(path.join(tmp,"prepared"))+').write_text("confirmed")\n',
           "scripts/claude-native-registry.txt":"https://registry.fixture.invalid/",
           "services/claude-native/bridge.py":"# fixture", "services/claude-native/runtime.py":"# fixture",

@@ -4,7 +4,9 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
-## v1.0.36 — 2026-12-09
+## v1.0.37 — 2026-12-09
+
+- Includes everything tagged as v1.0.36, which was never published because a native-install test fixture still expected the old installer arguments. The installer itself was correct.
 
 - Claude Code CLI: keep the prepared CLI on the same Claude Code version as the managed Agent SDK runtime. A root timer aligns it every 15 minutes, verifies the official package against the registry checksum, never goes below the reviewed baseline and keeps the previous version for rollback.
 - Claude Code CLI: chat runs keep the Agent SDK identification, so they share Claude's prompt cache with an OAuth connection on the same account instead of rewriting the whole prompt after switching.

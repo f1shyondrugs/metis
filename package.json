@@ -1,6 +1,6 @@
 {
   "name": "metis-ai",
-  "version": "1.0.36",
+  "version": "1.0.37",
   "private": true,
   "packageManager": "pnpm@9.15.4",
   "engines": {
