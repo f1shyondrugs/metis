@@ -393,10 +393,12 @@ export function conversationCatalog() {
   },
   {
     name: "list_notes",
-    description: "List active shared notes in the current chat or workspace scope.",
+    description: "List active notes and pages: by default all of the user's pages across chats and projects (in a shared project, that project's pages). Each page's content is shortened (contentTruncated, contentLength); pass id to read one page in full. Pass scope to restrict to this chat, a workspace or global pages.",
     inputSchema: {
       type: "object",
       properties: {
+        id: { type: "string", description: "Read this one page with its full content." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Maximum pages to return (default 50); total and truncated report what was left out." },
         scope: { type: "string", enum: ["global", "chat", "workspace"] },
         workspaceId: { type: "string" },
         projectId: { type: ["string", "null"], description: "Existing Metis Project ID, or null for No Project." },
@@ -409,11 +411,12 @@ export function conversationCatalog() {
   },
   {
     name: "search_notes",
-    description: "Search shared notes by title or content.",
+    description: "Search notes and pages by title or content across all of the user's chats and projects (in a shared project, that project's pages). Returns short snippets, newest and title matches first, never whole pages: read a hit in full with list_notes and its id. Pass scope to restrict the search.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Maximum hits to return (default 20); total and truncated report what was left out." },
         scope: { type: "string", enum: ["global", "chat", "workspace"] },
         workspaceId: { type: "string" },
         projectId: { type: ["string", "null"], description: "Existing Metis Project ID, or null for No Project." },

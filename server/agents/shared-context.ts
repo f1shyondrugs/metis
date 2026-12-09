@@ -186,6 +186,13 @@ export function listNotes(input: {
   search?: string;
   projectId?: string | null;
   parentId?: string | null;
+  /**
+   * Also include this owner's pages that belong to other chats (agent-created
+   * pages default to chat scope, yet the Notebooks UI shows them to the user).
+   * `true` = all accessible pages; a project ID = only pages of that project
+   * (shared projects). Chat working memory (`learned_fact`) never crosses chats.
+   */
+  acrossChats?: boolean | string;
 }): SharedNote[] {
   const rows = getDatabase().prepare(
     `SELECT data FROM notes
@@ -193,7 +200,8 @@ export function listNotes(input: {
        (COALESCE(json_extract(notes.data,'$.kind'),'note')!='learned_fact' AND EXISTS(
          SELECT 1 FROM projects p WHERE p.id=json_extract(notes.data,'$.projectId') AND
          (p.owner_id=? OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?)))))
-       AND (? IS NULL OR scope = 'global' OR (scope = 'chat' AND chat_id = ?) OR (scope = 'workspace' AND workspace_id = ?))
+       AND (? IS NULL OR scope = 'global' OR (scope = 'chat' AND chat_id = ?) OR (scope = 'workspace' AND workspace_id = ?) OR
+         (COALESCE(json_extract(notes.data,'$.kind'),'note') != 'learned_fact' AND (? = 1 OR json_extract(notes.data,'$.projectId') = ?)))
        AND (? IS NULL OR scope = ?)
        AND (? = 1 OR archived = 0)
      ORDER BY updated_at DESC`,
@@ -205,6 +213,8 @@ export function listNotes(input: {
     input.chatId ?? null,
     input.chatId ?? null,
     input.workspaceId ?? null,
+    input.acrossChats === true ? 1 : 0,
+    typeof input.acrossChats === "string" ? input.acrossChats : null,
     input.scope ?? null,
     input.scope ?? null,
     input.includeArchived ? 1 : 0,

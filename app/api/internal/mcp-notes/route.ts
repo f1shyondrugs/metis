@@ -3,6 +3,16 @@ import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease"
 import { bearerTokenMatches } from "@/server/auth/security";
 import { featureFlags } from "@/server/settings/feature-flags";
 import { noteLinkFields } from "@/shared/references/note-reference";
+import { projectIsShared } from "@/server/projects/project-access";
+import {
+  listNoteResults,
+  noteLimit,
+  NOTE_LIST_DEFAULT_LIMIT,
+  NOTE_LIST_MAX_LIMIT,
+  NOTE_SEARCH_DEFAULT_LIMIT,
+  NOTE_SEARCH_MAX_LIMIT,
+  searchNoteResults,
+} from "@/server/agents/note-tool-results";
 import {
   createNote,
   listNotes,
@@ -50,18 +60,37 @@ export async function POST(req: Request) {
     return Response.json({ error: "Workspace not found" }, { status: 404 });
   }
   if (action === "list" || action === "search") {
-    return Response.json({
-      notes: listNotes({
-        ownerId: userId,
-        chatId,
-        workspaceId,
-        scope: body.scope === "global" || body.scope === "chat" || body.scope === "workspace" ? body.scope : undefined,
-        search: action === "search" && typeof body.query === "string" ? body.query : undefined,
-        includeArchived: body.includeArchived === true,
-        ...(Object.prototype.hasOwnProperty.call(body, "projectId") ? { projectId: body.projectId as string | null } : {}),
-        ...(Object.prototype.hasOwnProperty.call(body, "parentId") ? { parentId: body.parentId as string | null } : {}),
-      }).map(note => ({ ...note, ...noteLinkFields(note) })),
+    // Without an explicit scope the agent sees every page the user sees in
+    // Notebooks, including pages other chats created. Inside a shared project
+    // that widening is limited to the project's own pages.
+    const unscoped = body.scope === undefined && !workspaceId;
+    const acrossChats = unscoped ? (chat.projectId && projectIsShared(chat.projectId) ? chat.projectId : true) : false;
+    const query = action === "search" && typeof body.query === "string" ? body.query : "";
+    const found = listNotes({
+      ownerId: userId,
+      chatId,
+      workspaceId,
+      scope: body.scope === "global" || body.scope === "chat" || body.scope === "workspace" ? body.scope : undefined,
+      search: action === "search" ? query : undefined,
+      includeArchived: body.includeArchived === true,
+      acrossChats,
+      ...(Object.prototype.hasOwnProperty.call(body, "projectId") ? { projectId: body.projectId as string | null } : {}),
+      ...(Object.prototype.hasOwnProperty.call(body, "parentId") ? { parentId: body.parentId as string | null } : {}),
     });
+    const withLinks = <T extends { id: string }>(items: T[]) =>
+      items.map((item) => ({ ...item, ...noteLinkFields(found.find((note) => note.id === item.id)!) }));
+    // Read one page in full by ID (the same visibility rules as the lists above).
+    const wanted = typeof body.id === "string" ? body.id.trim() : "";
+    if (wanted) {
+      const note = found.find((candidate) => candidate.id === wanted);
+      return Response.json({ notes: note ? [{ ...note, ...noteLinkFields(note) }] : [], total: note ? 1 : 0, returned: note ? 1 : 0, truncated: false });
+    }
+    if (action === "search") {
+      const result = searchNoteResults(found, query, noteLimit(body.limit, NOTE_SEARCH_DEFAULT_LIMIT, NOTE_SEARCH_MAX_LIMIT));
+      return Response.json({ ...result, notes: withLinks(result.notes) });
+    }
+    const result = listNoteResults(found, noteLimit(body.limit, NOTE_LIST_DEFAULT_LIMIT, NOTE_LIST_MAX_LIMIT));
+    return Response.json({ ...result, notes: withLinks(result.notes) });
   }
   if (action === "update") {
     const id = typeof body.id === "string" ? body.id.trim() : "";
