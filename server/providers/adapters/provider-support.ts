@@ -81,6 +81,7 @@ import {
   toolContractPrompt,
 } from "@/server/agents/agent-control";
 import { buildProviderPrompt } from "@/server/providers/prompt-context";
+import { chatTitleReminder, isDelegatedSubchat } from "@/server/chats/chat-title-reminder";
 import { customGenerationOptionsFromParams } from "@/shared/model-picker/custom-generation-options";
 
 export type Usage = {
@@ -525,7 +526,19 @@ export function resolvedContextWindow(context: ProviderContext): number | undefi
 
 export function providerCurrentTurnPrompt(context: ProviderContext): string {
   // References and attachments are already resolved and bounded by providerPrompt.
-  return providerTaskMessage(context.job);
+  // The title note rides on the user's turn, not the system prompt: it changes
+  // with the title and must not invalidate a provider's cached prefix.
+  return [
+    providerTaskMessage(context.job),
+    titleReminderFor(context),
+  ].filter(Boolean).join("\n\n");
+}
+
+function titleReminderFor(context: ProviderContext) {
+  return chatTitleReminder(context.chat, {
+    incognito: Boolean(context.job.incognito),
+    delegated: isDelegatedSubchat(context.chat.id),
+  });
 }
 
 /** Bound of the recap a native session restarts from after /compact. */
@@ -567,6 +580,7 @@ export function providerConversationPrompt(context: ProviderContext): string {
     .join("\n");
   return [
     providerTaskMessage(context.job),
+    titleReminderFor(context),
     "Compacted conversation context (follow the latest task and preserve state from files, todos, errors, and tool results):",
     history,
   ]
