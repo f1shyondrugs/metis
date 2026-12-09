@@ -28,9 +28,14 @@ const configuredPublicUrl = env("AI_CHAT_PUBLIC_URL");
 const publicBaseUrl = resolvePublicBaseUrl(configuredPublicUrl);
 const publicUrl = configuredPublicUrl || `http://${publicHost}:${port}`;
 const docker = isDockerEnv();
+function originOf(value: string | undefined) {
+  try { return value ? new URL(value).origin : ""; } catch { return ""; }
+}
+// Internal API calls stay on this host. The public URL may sit behind a proxy
+// with a short request limit (Cloudflare: ~100 s), which long sub-chat waits exceed.
 const internalOrigin = docker
   ? rewriteDockerServiceUrl(env("AI_CHAT_INTERNAL_ORIGIN") || "http://app:3100", "app", 3100)
-  : env("AI_CHAT_INTERNAL_ORIGIN") || publicUrl;
+  : env("AI_CHAT_INTERNAL_ORIGIN") || originOf(env("AI_CHAT_INTERNAL_URL")) || `http://${publicHost}:${port}`;
 const agentCwd = env("AGENT_CWD") || env("HOME") || os.homedir() || process.cwd();
 
 function internalUrl(name: string, route: string) {

@@ -105,9 +105,26 @@ const researchWorkflow = createResearchWorkflow({
   evidence: context => dispatchResearch("research_sources", {}, context),
 });
 const PUBLIC_URL = env("MCP_PUBLIC_URL", `http://127.0.0.1:${PORT}`);
+// Internal calls must stay on the local app, never go out through the public
+// URL: behind a proxy (e.g. Cloudflare) long waits for sub-chats hit its ~100 s
+// limit and fail with an HTML 504 page. Native installs configure the question
+// endpoint on loopback; its origin is the app's internal origin.
+function originOf(value) {
+  try { return value ? new URL(value).origin : ""; } catch { return ""; }
+}
 const INTERNAL_ORIGIN = isDockerEnv()
   ? rewriteDockerServiceUrl(env("AI_CHAT_INTERNAL_ORIGIN") || "http://app:3100", "app", 3100)
-  : env("AI_CHAT_INTERNAL_ORIGIN", env("AI_CHAT_PUBLIC_URL"));
+  : env("AI_CHAT_INTERNAL_ORIGIN") || originOf(env("AI_CHAT_INTERNAL_URL")) || env("AI_CHAT_PUBLIC_URL");
+
+/** A proxy's HTML error page is useless to the model; keep its title only. */
+export function readableErrorBody(body, max = 500) {
+  const text = String(body || "");
+  if (/^\s*(<!doctype html|<html)/i.test(text)) {
+    const title = text.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim();
+    return `${title || "HTML error page"} (returned by a proxy in front of the app, not by Metis)`;
+  }
+  return text.slice(0, max);
+}
 function configuredInternalUrl(name, route) {
   const configured = env(name);
   if (configured) return rewriteDockerServiceUrl(configured, "app", 3100);
@@ -2340,7 +2357,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           signal: name === "subchat_search" || name === "subchat_configure" || args.wait === false ? requestSignal(context.signal, 30_000) : context.signal,
         });
         const responseBody = await response.text();
-        if (!response.ok) throw new Error(`${APP_NAME} subagent endpoint failed (HTTP ${response.status}): ${responseBody.slice(0, 1000)}`);
+        if (!response.ok) throw new Error(`${APP_NAME} subagent endpoint failed (HTTP ${response.status}): ${readableErrorBody(responseBody, 1000)}`);
         try { return asText(JSON.parse(responseBody)); }
         catch { return asText(responseBody); }
       }
@@ -2400,12 +2417,15 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           method: "POST",
           headers,
           body: JSON.stringify(body),
+          // A status long-poll may legitimately take its full waitMs (up to 5 min):
+          // allow that plus headroom, and no undici header timeout on the way.
+          dispatcher: agentRuntimeDispatcher,
           signal: name === "complete_goal" || name === "wait_for"
             ? requestSignal(options.signal, 35_000)
-            : AbortSignal.timeout(name === "wait" ? 16 * 60 * 1000 : 5 * 60 * 1000),
+            : AbortSignal.timeout(name === "wait" ? 16 * 60 * 1000 : Math.min(Math.max(Number(args.waitMs) || 0, 0), 300_000) + 60_000),
         });
         const responseBody = await response.text();
-        if (!response.ok) throw new Error(`${APP_NAME} agent state endpoint failed (HTTP ${response.status}): ${responseBody.slice(0, 500)}`);
+        if (!response.ok) throw new Error(`${APP_NAME} agent state endpoint failed (HTTP ${response.status}): ${readableErrorBody(responseBody)}`);
         try { return asText(JSON.parse(responseBody)); }
         catch { return asText(responseBody); }
       }

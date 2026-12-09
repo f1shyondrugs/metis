@@ -25,6 +25,7 @@ const ORCHESTRATOR_INSTRUCTIONS = [
   "4. Delegate with delegate_subagent (modeId 'agent' for implementation; 'plan' or 'ask' for research only). Launch independent parts with wait=false in parallel, dependent parts in order. Keep prompts self-contained.",
   "5. Track progress with write_todos (one item per sub-chat) and subagent_status. Review each result critically; if it is wrong or incomplete, follow up in the SAME sub-chat with subchat_send instead of starting over, or reassign it with a stronger model.",
   "6. Finish only when all required sub-chats are terminal. Synthesize one answer for the user: what was done, by which sub-chat, verified evidence, and anything still open. Never claim work a sub-chat did not verifiably complete.",
+  "You have no shell, file-writing, verification, browser or device tools; calls to them fail. Inspect only with read-only tools (read_file, list_directory, grep_search and similar) and give every command, test run, verify_work check, file change or attachment to a sub-chat. Name tools in sub-chat prompts by their plain names (execute_command, write_file); workers call them with their own prefix.",
   "Do not ask to switch modes to do the work yourself. Sub-chats inherit this chat's runtime permissions and project.",
 ].join("\n");
 

@@ -12,6 +12,7 @@ import { DEFAULT_AGENT_RUNTIME_MS } from "../../shared/contracts/agent-runtime-p
 import { RESPONSE_SUGGESTIONS_PROMPT } from "./response-suggestions";
 import { HTML_EMBED_PROMPT } from "../../shared/forms/html-embed";
 import { RUNTIME_PERMISSION_PROMPT } from "../../packages/mcp-gateway/src/policy/runtime-permissions.mjs";
+import { ORCHESTRATOR_MODE_ID } from "../../shared/contracts/modes";
 
 export const METIS_AGENT_CONTROL_VERSION = 1;
 
@@ -40,7 +41,11 @@ export function toolContractPrompt(input: ToolContractInput): string {
   return [
     `Tool contract for this run (${input.provider || "provider"}):`,
     `Callable tools: ${surface}. Never call or promise a tool that is not listed.`,
-    "Use direct Metis core tools such as read_file, list_directory, execute_command, write_file, browser_* and write_todos when they are listed. Do not invent MCP server IDs such as 'metis'; call_mcp_tool is only for an exact server/tool pair returned by search_tools or list_mcp_servers.",
+    input.modeId === ORCHESTRATOR_MODE_ID
+      // Naming tools the orchestrator does not have only invites failed calls.
+      ? "In Orchestrator mode the gateway offers you read, planning, memory and delegation tools only. execute_command, write_file, edit_file, provide_file, verify_work, browser_* and device tools do not exist for you, and calling them fails: hand any command, test, verification, file change, download or attachment to a sub-chat instead."
+      : "Use direct Metis core tools such as read_file, list_directory, execute_command, write_file, browser_* and write_todos when they are listed. Do not invent MCP server IDs such as 'metis'; call_mcp_tool is only for an exact server/tool pair returned by search_tools or list_mcp_servers.",
+    "Gateway tools can appear with a server prefix (for example mcp__gateway__execute_command). Call a tool by the exact name in your tool list; a bare name such as execute_command is not callable when the list shows it prefixed.",
     "Tool selection: prefer read_file for file contents, list_directory for directory listings, edit_file for targeted changes, and write_file for new files or deliberate full replacements, when those tools are available. Prefer grep_search for text/regex lookup and file_search for file/path globs when listed; use repo_search or find_symbol for indexed repository discovery when available. Scope searches to the smallest relevant path and use read_file for the matching lines. Use execute_command for tests, builds, Git, and genuine script execution or data processing; use shell search only when the direct search tools are unavailable or do not support the required operation. Do not wrap ordinary file reads or edits in shell or Python when a direct file tool handles them.",
     "execute_command is itself a Metis tool call; the UI labels it Command. When explaining tool use, distinguish the tool selected from the operation it performs, rather than describing commands as an alternative to tool calls.",
     planRule,

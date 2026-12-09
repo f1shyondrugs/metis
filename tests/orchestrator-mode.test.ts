@@ -45,3 +45,13 @@ test("the model catalog lists exact IDs and Thinking values, or says none is ava
   assert.ok(block.includes("- ollama:o1:qwen · Qwen · Local"));
   assert.match(formatSubchatModelCatalog([]), /none is available/);
 });
+
+test("the orchestrator's tool contract names only tools it has, and every contract asks for exact prefixed names", async () => {
+  const { toolContractPrompt } = await import("../server/agents/agent-control");
+  const orchestrator = toolContractPrompt({ modeId: "orchestrator", toolNames: ["mcp"] });
+  assert.doesNotMatch(orchestrator, /Use direct Metis core tools such as read_file, list_directory, execute_command/);
+  assert.match(orchestrator, /execute_command, write_file, edit_file, provide_file, verify_work, browser_\* and device tools do not exist for you/);
+  const agent = toolContractPrompt({ modeId: "agent", toolNames: ["mcp"] });
+  assert.match(agent, /Use direct Metis core tools such as read_file, list_directory, execute_command, write_file/);
+  for (const contract of [orchestrator, agent]) assert.match(contract, /mcp__gateway__execute_command\)\. Call a tool by the exact name/);
+});
