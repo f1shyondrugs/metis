@@ -443,12 +443,32 @@ export function withEnrichedToolDisplay<T extends {
   };
 }
 
+// Transcript reducers replace changed parts and keep unchanged part objects.
+// Reusing the enriched tool for an unchanged part keeps memoized tool rows
+// stable while a long run streams. The shallow snapshot also catches legacy
+// in-place edits.
+const layoutToolCache = new WeakMap<object, { snapshot: Record<string, unknown>; tool: unknown }>();
+function shallowSame(a: Record<string, unknown>, b: Record<string, unknown>) {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const key of keys) if (!Object.is(a[key], b[key])) return false;
+  return true;
+}
+function cachedLayoutTool<T>(part: object, build: () => T): T {
+  const source = part as Record<string, unknown>;
+  const cached = layoutToolCache.get(part);
+  if (cached && shallowSame(cached.snapshot, source)) return cached.tool as T;
+  const tool = build();
+  layoutToolCache.set(part, { snapshot: { ...source }, tool });
+  return tool;
+}
+
 export function layoutAssistantParts<TTool extends { kind?: string }>(
   parts: Array<LayoutPart<TTool>>,
 ): AssistantViewBlock<TTool>[] {
   // Every tool uses the same activity stream. Only updates to the same call
   // identity merge; separate calls keep their place, including task updates.
-  const byIdentity = new Map<string, TTool & { type: "tool" }>();
+  const byIdentity = new Map<string, { entry: TTool & { type: "tool" }; index: number }>();
   const compactionIds = new Set(parts.flatMap(part => part.type === "compaction" && part.id ? [part.id] : []));
   const normalized: Array<LayoutPart<TTool>> = [];
   for (const part of parts) {
@@ -456,11 +476,14 @@ export function layoutAssistantParts<TTool extends { kind?: string }>(
       normalized.push(part);
       continue;
     }
-    const { type: _type, ...tool } = part;
-    void _type;
-    const next = withEnrichedToolDisplay(tool as unknown as TTool & {
-      name?: string; input?: string; result?: string; kind?: string;
-    }) as unknown as TTool;
+    const entry = cachedLayoutTool(part, () => {
+      const { type: _type, ...tool } = part;
+      void _type;
+      return { type: "tool" as const, ...withEnrichedToolDisplay(tool as unknown as TTool & {
+        name?: string; input?: string; result?: string; kind?: string;
+      }) as unknown as TTool };
+    });
+    const next = entry as unknown as TTool;
     const represented = next as TTool & { id?: string; callId?: string; name?: string };
     if (represented.name?.trim().toLowerCase() === "context_compaction"
       && [represented.id, represented.callId].some(id => id && compactionIds.has(id))) {
@@ -469,10 +492,13 @@ export function layoutAssistantParts<TTool extends { kind?: string }>(
     }
     const key = toolIdentity(next);
     const existing = byIdentity.get(key);
-    if (existing) Object.assign(existing, next);
-    else {
-      const entry = { type: "tool" as const, ...next };
-      byIdentity.set(key, entry);
+    if (existing) {
+      // Never mutate a cached entry; a merged update gets its own object.
+      const merged = { ...existing.entry, ...entry };
+      byIdentity.set(key, { entry: merged, index: existing.index });
+      normalized[existing.index] = merged;
+    } else {
+      byIdentity.set(key, { entry, index: normalized.length });
       normalized.push(entry);
     }
   }

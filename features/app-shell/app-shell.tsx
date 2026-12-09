@@ -2665,7 +2665,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             transcriptMessages, projectChatAgents, chats, activeChatId, highlightedMessageId,
             messageProjectMembers, editingMessageId, editValue, busy, reverting, expandedUserMessages,
             fullyExpandedUserMessages, researchTrackByTool, liveMessageMotion, workspaces,
-            remoteHostnames, composerEditedMessage, canForkCurrentChat, input, replyModifierHeld,
+            remoteHostnames, composerEditedMessage, canForkCurrentChat, input, replyModifierHeld, models,
           }}
           actions={{
             loadChat, setMessages, setEditValue, cancelEditing, submitEdit, expandUserMessage,

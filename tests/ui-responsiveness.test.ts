@@ -134,5 +134,9 @@ test("active view integration deduplicates refreshes and memoizes tool transcrip
   assert.match(body, /deriveAssistantView\(\s*m,\s*\[m.content, m.parts, m.tools, m.attachments, m.thinking, m.thinkingDone, m.thinkingDurationMs, activeChatId\],\s*\(\) => \{/);
   assert.match(projection, /deriveAssistantView = createMessageDerivationCache<Msg>\(\)/);
   assert.match(projection, /deriveMessageSources = createMessageDerivationCache<Msg>\(\)/);
-  assert.ok(chips.includes(")), [tools]);"));
+  assert.match(chips, /const entries = useMemo\(\(\) => tools\.map\(groupEntry\), \[tools\]\);/);
+  // Long transcripts: rows and groups skip renders unless their own inputs change.
+  assert.match(transcript, /const TranscriptMessageRow = memo\(function TranscriptMessageRow\(/);
+  assert.match(body, /export const AssistantMessageBody = memo\(function AssistantMessageBody\(/);
+  assert.match(chips, /export const ToolCallGroup = memo\(ToolCallGroupView, sameToolGroupProps\);/);
 });

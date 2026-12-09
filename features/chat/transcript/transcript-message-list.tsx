@@ -1,4 +1,5 @@
 "use client";
+import { memo, useMemo, useRef } from "react";
 import { AssistantMessageBody } from "@/features/chat/transcript/assistant-message-body";
 import { UserMessageBody } from "@/features/chat/transcript/user-message-body";
 import { MessageHistoryControl } from "@/features/chat/transcript/message-history-control";
@@ -37,6 +38,8 @@ type TranscriptMessageListProps = {
     canForkCurrentChat: boolean;
     input: string;
     replyModifierHeld: boolean;
+    /** Model catalog identity; label-only invalidation for memoized rows. */
+    models?: unknown;
   };
   actions: {
     loadChat: (id: string, opts?: { skipNav?: boolean | undefined; forceReload?: boolean | undefined; } | undefined) => Promise<boolean>;
@@ -68,47 +71,203 @@ type TranscriptMessageListProps = {
   };
 };
 
-export function TranscriptMessageList({ state, actions, refs }: TranscriptMessageListProps) {
+type ResearchTracks = TranscriptMessageListProps["state"]["researchTrackByTool"];
+type ToolBirths = TranscriptMessageListProps["state"]["liveMessageMotion"]["toolBirths"];
+type ToolData = import("@/features/chat/transcript/tool-call-chip").ToolCallData;
+type Attachment = import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment;
+type Suggestion = NonNullable<Msg["suggestions"]>[number];
+const NO_RESEARCH: ResearchTracks = new Map();
+const NO_TOOL_BIRTHS: ToolBirths = new Map();
+
+/** Stable callbacks for memoized rows. They read the latest shell state and
+ * actions when invoked, so rows need not re-render when the shell does. */
+type RowActions = {
+  loadOlderEvents: (message: Msg, chatId: string | null, older: Msg) => void;
+  loadFullMessage: (message: Msg, chatId: string | null, full: Partial<Msg>) => void;
+  setEditValue: (value: string) => void;
+  cancelEditing: () => void;
+  submitEdit: (message: Msg) => void;
+  expandUserMessage: (messageId: string) => void;
+  jumpToChatQuote: (button: HTMLElement, text: string) => void;
+  isResearchRunning: (runId: string) => boolean;
+  modelLabel: (id: string) => string;
+  openDiff: (tool: ToolData, messageId: string) => void;
+  openSubagent: (tool: ToolData) => void;
+  openRaw: (tool: ToolData) => void;
+  openWorkspace: (tool: ToolData, savedWorkspaceId?: string) => void;
+  buildPlan: (tool: ToolData, plan: { title: string; content: string; workspaceLink?: string }, options?: { multiAgent?: boolean }) => void;
+  openAttachment: (attachment: Attachment) => void;
+  applySuggestion: (event: React.MouseEvent, suggestion: Suggestion) => void;
+  requestFork: (message: Msg, trigger: HTMLButtonElement) => void;
+  retryMessage: (message: Msg) => void;
+  startEditing: (message: Msg) => void;
+  setRevertTarget: (message: Msg) => void;
+};
+
+function useRowActions(latest: React.RefObject<TranscriptMessageListProps>): RowActions {
+  return useMemo<RowActions>(() => {
+    const actions = () => latest.current.actions;
+    const merge = (message: Msg, chatId: string | null, update: (current: Msg) => Msg) => {
+      if (latest.current.refs.activeChatIdRef.current !== chatId) return;
+      const id = message.transcriptSourceId || message.id;
+      actions().setMessages(current => current.map(item => item.id !== id ? item : update(item)));
+    };
+    return {
+      loadOlderEvents: (message, chatId, older) => merge(message, chatId, current => ({ ...current, eventsUrl: older.eventsUrl, eventOffset: older.eventOffset,
+        tools: [...(older.tools || []), ...(current.tools || [])], parts: [...(older.parts || []), ...(current.parts || [])] })),
+      loadFullMessage: (message, chatId, full) => merge(message, chatId, current => ({ ...current, content: full.content ?? current.content,
+        thinking: full.thinking ?? current.thinking, parts: full.parts, tools: full.tools ?? current.tools, eventsUrl: undefined, eventOffset: 0, contentUrl: undefined })),
+      setEditValue: value => actions().setEditValue(value),
+      cancelEditing: () => actions().cancelEditing(),
+      submitEdit: message => void actions().submitEdit(message),
+      expandUserMessage: messageId => actions().expandUserMessage(messageId),
+      jumpToChatQuote: (button, text) => actions().jumpToChatQuote(button, text),
+      isResearchRunning: runId => actions().isResearchRunning(runId),
+      modelLabel: id => actions().transcriptModelLabel(id),
+      openDiff: (tool, messageId) => actions().openTranscriptDiff(tool, messageId),
+      openSubagent: tool => actions().setActiveSubagent({ ...tool }),
+      openRaw: tool => actions().setActiveRawTool({ ...tool }),
+      openWorkspace: (tool, savedWorkspaceId) => actions().openTranscriptWorkspace(tool, savedWorkspaceId),
+      buildPlan: (_, plan, options) => void actions().buildPlan(plan, options),
+      openAttachment: attachment => actions().setActiveAttachment({ attachment, chatId: latest.current.state.activeChatId ?? undefined }),
+      applySuggestion: (event, suggestion) => {
+        const { refs, state } = latest.current;
+        const append = event.ctrlKey || event.metaKey;
+        const chatId = refs.activeChatIdRef.current;
+        const draft = (refs.textareaRef.current?.value ?? state.input).trim();
+        const nextInput = append && draft ? `${draft}\n${suggestion.prompt}` : suggestion.prompt;
+        actions().setInput(nextInput);
+        actions().setComposerSyncNonce((current) => current + 1);
+        window.setTimeout(() => {
+          const editor = refs.textareaRef.current;
+          if (!editor || refs.activeChatIdRef.current !== chatId) return;
+          editor.focus();
+          const end = editor.value.length;
+          if (append) {
+            editor.setSelectionRange(end, end);
+            return;
+          }
+          editor.setSelectionRange(0, end);
+        }, 0);
+      },
+      requestFork: (message, trigger) => actions().requestFork(message, trigger),
+      retryMessage: message => void actions().retryMessage(message),
+      startEditing: message => actions().startEditing(message),
+      setRevertTarget: message => actions().setRevertTarget(message),
+    };
+  }, [latest]);
+}
+
+/** Research cards re-render with the live track map; other rows get a stable empty map. */
+function researchMessageIds(tracks: ResearchTracks) {
+  const ids = new Set<string>();
+  for (const key of tracks.keys()) {
+    try { const [messageId] = JSON.parse(key) as [string]; ids.add(messageId); } catch { /* keys are produced by researchTrackKey */ }
+  }
+  return ids;
+}
+
+export function TranscriptMessageList(props: TranscriptMessageListProps) {
+  const { state, refs } = props;
   const {
     transcriptMessages, projectChatAgents, chats, activeChatId, highlightedMessageId,
     messageProjectMembers, editingMessageId, editValue, busy, reverting, expandedUserMessages,
     fullyExpandedUserMessages, researchTrackByTool, liveMessageMotion, workspaces, remoteHostnames,
-    composerEditedMessage, canForkCurrentChat, input, replyModifierHeld,
+    composerEditedMessage, canForkCurrentChat, replyModifierHeld, models,
   } = state;
-  const {
-    loadChat, setMessages, setEditValue, cancelEditing, submitEdit, expandUserMessage, jumpToChatQuote,
-    isResearchRunning, transcriptModelLabel, openTranscriptDiff, setActiveSubagent, setActiveRawTool,
-    openTranscriptWorkspace, buildPlan, setActiveAttachment, requestFork, setInput,
-    setComposerSyncNonce, retryMessage, startEditing, setRevertTarget,
-  } = actions;
-  const {
-    activeChatIdRef, editTextareaRef, textareaRef,
-  } = refs;
+  const latest = useRef(props);
+  latest.current = props;
+  const rowActions = useRowActions(latest);
+  const researchIds = useMemo(() => researchMessageIds(researchTrackByTool), [researchTrackByTool]);
+  const liveFrom = transcriptMessages.length - 2;
   return (
     <>
-                {transcriptMessages.map((item) => {
-                  if (item.kind === "team-activity") return <article key={item.id} data-message-id={item.id} className="chat-transcript-message w-full"><ChatTeamActivity activities={item.activities} agents={Object.values(projectChatAgents).filter(agent => agent.projectId === chats.find(chat => chat.id === activeChatId)?.projectId)} onOpenChat={chatId => void loadChat(chatId)}/></article>;
+                {transcriptMessages.map((item, index) => {
+                  if (item.kind === "team-activity") return <article key={item.id} data-message-id={item.id} className="chat-transcript-message w-full"><ChatTeamActivity activities={item.activities} agents={Object.values(projectChatAgents).filter(agent => agent.projectId === chats.find(chat => chat.id === activeChatId)?.projectId)} onOpenChat={chatId => void props.actions.loadChat(chatId)}/></article>;
                   if (item.kind === "team-review") return <article key={item.id} data-message-id={item.id} className="chat-transcript-message w-full"><ChatTeamReview status={item.status}/></article>;
                   const m = item.message;
-                  const canRevert = m.role === "user";
-                  const sourceLinks = m.role === "assistant" && !m.streaming
-                    ? deriveMessageSources(m, [m.content], () => extractMessageSources(m))
-                    : [];
+                  const editing = editingMessageId === m.id;
                   return (
+                    <TranscriptMessageRow
+                      key={m.id}
+                      message={m}
+                      activeChatId={activeChatId}
+                      highlighted={highlightedMessageId === m.id}
+                      messageProjectMembers={messageProjectMembers}
+                      editing={editing}
+                      editValue={editing ? editValue : ""}
+                      editLocked={Boolean(editingMessageId)}
+                      busy={busy}
+                      reverting={reverting}
+                      expanded={expandedUserMessages.has(m.id)}
+                      fullyExpanded={fullyExpandedUserMessages.has(m.id)}
+                      researchTrackByTool={researchIds.has(m.transcriptSourceId || m.id) ? researchTrackByTool : NO_RESEARCH}
+                      bornAt={liveMessageMotion.messageBirths.get(m.id)}
+                      toolBirths={m.streaming || index >= liveFrom ? liveMessageMotion.toolBirths : NO_TOOL_BIRTHS}
+                      workspaces={workspaces}
+                      remoteHostnames={remoteHostnames}
+                      editedFilesStreaming={m.id === composerEditedMessage?.id}
+                      canForkCurrentChat={canForkCurrentChat}
+                      replyModifierHeld={m.suggestions?.length ? replyModifierHeld : false}
+                      models={models}
+                      actions={rowActions}
+                      editTextareaRef={refs.editTextareaRef}
+                    />
+                  );
+                })}
+    </>
+  );
+}
+
+type TranscriptMessageRowProps = {
+  message: Msg;
+  activeChatId: string | null;
+  highlighted: boolean;
+  messageProjectMembers: TranscriptMessageListProps["state"]["messageProjectMembers"];
+  editing: boolean;
+  editValue: string;
+  editLocked: boolean;
+  busy: boolean;
+  reverting: boolean;
+  expanded: boolean;
+  fullyExpanded: boolean;
+  researchTrackByTool: ResearchTracks;
+  bornAt: number | undefined;
+  toolBirths: ToolBirths;
+  workspaces: TranscriptMessageListProps["state"]["workspaces"];
+  remoteHostnames: Record<string, string>;
+  editedFilesStreaming: boolean;
+  canForkCurrentChat: boolean;
+  replyModifierHeld: boolean;
+  /** Only invalidates model labels when the model catalog changes. */
+  models: unknown;
+  actions: RowActions;
+  editTextareaRef: React.RefObject<HTMLTextAreaElement | null>;
+};
+
+const TranscriptMessageRow = memo(function TranscriptMessageRow({
+  message: m, activeChatId, highlighted, messageProjectMembers, editing, editValue, editLocked, busy, reverting,
+  expanded, fullyExpanded, researchTrackByTool, bornAt, toolBirths, workspaces, remoteHostnames,
+  editedFilesStreaming, canForkCurrentChat, replyModifierHeld, actions, editTextareaRef,
+}: TranscriptMessageRowProps) {
+  const canRevert = m.role === "user";
+  const sourceLinks = m.role === "assistant" && !m.streaming
+    ? deriveMessageSources(m, [m.content], () => extractMessageSources(m))
+    : [];
+  return (
                   <article
-                    key={m.id}
                     data-message-id={m.id}
                     className={cn(
                       "chat-transcript-message w-full transition-colors",
-                      highlightedMessageId === m.id && [
+                      highlighted && [
                         "-mx-2 -my-1 px-2 py-1",
                         "bg-primary/10 ring-1 ring-primary/30",
                         "animate-[pulse_1.4s_ease-in-out_2]",
                       ],
                     )}
                   >
-                    <MessageHistoryControl<Msg> url={m.eventsUrl} label={`Load earlier activity (${m.eventOffset || 0})`} onLoad={older => {if(activeChatIdRef.current!==activeChatId)return;setMessages(current=>current.map(message=>message.id!==(m.transcriptSourceId || m.id)?message:{...message,eventsUrl:older.eventsUrl,eventOffset:older.eventOffset,tools:[...(older.tools || []),...(message.tools || [])],parts:[...(older.parts || []),...(message.parts || [])]}));}}/>
-                    <MessageHistoryControl<Partial<Msg>> url={m.contentUrl} label="Read full message" onLoad={full => {if(activeChatIdRef.current!==activeChatId)return;setMessages(current=>current.map(message=>message.id!==(m.transcriptSourceId || m.id)?message:{...message,content:full.content ?? message.content,thinking:full.thinking ?? message.thinking,parts:full.parts,tools:full.tools ?? message.tools,eventsUrl:undefined,eventOffset:0,contentUrl:undefined}));}}/>
+                    <MessageHistoryControl<Msg> url={m.eventsUrl} label={`Load earlier activity (${m.eventOffset || 0})`} onLoad={older => actions.loadOlderEvents(m, activeChatId, older)}/>
+                    <MessageHistoryControl<Partial<Msg>> url={m.contentUrl} label="Read full message" onLoad={full => actions.loadFullMessage(m, activeChatId, full)}/>
                     {m.importedTextEncoding === IMPORTED_CHAT_TEXT_ENCODING ? (
                       <div data-imported-text className="my-2 min-w-0 rounded-lg border border-border/50 p-3">
                         <p className="mb-1 text-xs font-medium text-muted-foreground">{m.role === "user" ? "Imported user message" : "Imported assistant message"}</p>
@@ -119,19 +278,19 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                         message={m}
                         activeChatId={activeChatId}
                         messageProjectMembers={messageProjectMembers}
-                        editor={editingMessageId === m.id ? {
+                        editor={editing ? {
                           value: editValue,
                           ref: editTextareaRef,
                           disabled: busy || reverting,
                           saving: reverting,
-                          onChange: setEditValue,
-                          onCancel: cancelEditing,
-                          onSubmit: () => void submitEdit(m),
+                          onChange: actions.setEditValue,
+                          onCancel: actions.cancelEditing,
+                          onSubmit: () => actions.submitEdit(m),
                         } : undefined}
-                        expanded={expandedUserMessages.has(m.id)}
-                        fullyExpanded={fullyExpandedUserMessages.has(m.id)}
-                        onExpand={() => expandUserMessage(m.id)}
-                        jumpToChatQuote={jumpToChatQuote}
+                        expanded={expanded}
+                        fullyExpanded={fullyExpanded}
+                        onExpand={() => actions.expandUserMessage(m.id)}
+                        jumpToChatQuote={actions.jumpToChatQuote}
                       />
                     ) : m.role === "system" ? (
                       <ErrorMessageCard message={m.errorMessage || m.content} />
@@ -140,20 +299,20 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                         message={m}
                         activeChatId={activeChatId}
                         researchTrackByTool={researchTrackByTool}
-                        isResearchRunning={isResearchRunning}
-                        modelLabel={transcriptModelLabel}
-                        bornAt={liveMessageMotion.messageBirths.get(m.id)}
-                        toolBirths={liveMessageMotion.toolBirths}
+                        isResearchRunning={actions.isResearchRunning}
+                        modelLabel={actions.modelLabel}
+                        bornAt={bornAt}
+                        toolBirths={toolBirths}
                         workspaces={workspaces}
                         hostnames={remoteHostnames}
-                        editedFilesStreaming={m.id === composerEditedMessage?.id}
+                        editedFilesStreaming={editedFilesStreaming}
                         buildDisabled={busy || reverting}
-                        onOpenDiff={openTranscriptDiff}
-                        onOpenSubagent={tool => setActiveSubagent({ ...tool })}
-                        onOpenRaw={tool => setActiveRawTool({ ...tool })}
-                        onOpenWorkspace={openTranscriptWorkspace}
-                        onBuildPlan={(_, plan, options) => void buildPlan(plan, options)}
-                        onOpenAttachment={attachment => setActiveAttachment({ attachment, chatId: activeChatId ?? undefined })}
+                        onOpenDiff={actions.openDiff}
+                        onOpenSubagent={actions.openSubagent}
+                        onOpenRaw={actions.openRaw}
+                        onOpenWorkspace={actions.openWorkspace}
+                        onBuildPlan={actions.buildPlan}
+                        onOpenAttachment={actions.openAttachment}
                       />
                     )}
                     {sourceLinks.length ? <MessageSources sources={sourceLinks} /> : null}
@@ -187,7 +346,7 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                           </Button>
                           {canForkCurrentChat ? (
                             <Button type="button" size="xs" variant="ghost" className={messageActionButtonClassName}
-                              title="Fork chat from here" onClick={(event) => requestFork(m, event.currentTarget)}>
+                              title="Fork chat from here" onClick={(event) => actions.requestFork(m, event.currentTarget)}>
                               <GitFork className="size-3" /> Fork
                             </Button>
                           ) : null}
@@ -205,25 +364,7 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                             className="h-auto min-w-0 justify-start gap-1.5 whitespace-normal text-left text-xs text-muted-foreground hover:text-foreground"
                             aria-label={`Use suggestion: ${suggestion.label}`}
                             title="Use suggestion"
-                            onClick={(event) => {
-                              const append = event.ctrlKey || event.metaKey;
-                              const chatId = activeChatIdRef.current;
-                              const draft = (textareaRef.current?.value ?? input).trim();
-                              const nextInput = append && draft ? `${draft}\n${suggestion.prompt}` : suggestion.prompt;
-                              setInput(nextInput);
-                              setComposerSyncNonce((current) => current + 1);
-                              window.setTimeout(() => {
-                                const editor = textareaRef.current;
-                                if (!editor || activeChatIdRef.current !== chatId) return;
-                                editor.focus();
-                                const end = editor.value.length;
-                                if (append) {
-                                  editor.setSelectionRange(end, end);
-                                  return;
-                                }
-                                editor.setSelectionRange(0, end);
-                              }, 0);
-                            }}
+                            onClick={(event) => actions.applySuggestion(event, suggestion)}
                           >
                             {replyModifierHeld ? <Plus className="size-3.5 shrink-0" /> : <Reply className="size-3.5 shrink-0" />}
                             <span>{suggestion.label}</span>
@@ -240,9 +381,9 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                         className={messageActionButtonClassName}
                         disabled={
                           reverting ||
-                          Boolean(editingMessageId)
+                          editLocked
                         }
-                        onClick={() => void retryMessage(m)}
+                        onClick={() => actions.retryMessage(m)}
                         title="Revert and resend this message"
                         aria-label="Revert and resend this message"
                       >
@@ -254,8 +395,8 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                         variant="ghost"
                         size="xs"
                         className={messageActionButtonClassName}
-                        disabled={reverting || Boolean(editingMessageId) || busy}
-                        onClick={() => startEditing(m)}
+                        disabled={reverting || editLocked || busy}
+                        onClick={() => actions.startEditing(m)}
                         title="Edit this message and resend"
                         aria-label="Edit this message and resend"
                       >
@@ -276,7 +417,7 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                       </Button>
                       {canForkCurrentChat ? <Button type="button" size="xs" variant="ghost"
                         className={messageActionButtonClassName}
-                        title="Fork chat from here" onClick={(event) => requestFork(m, event.currentTarget)}>
+                        title="Fork chat from here" onClick={(event) => actions.requestFork(m, event.currentTarget)}>
                         <GitFork className="size-3" /> Fork
                       </Button> : null}
                       {canRevert ? <Button
@@ -286,10 +427,10 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                         className={messageActionButtonClassName}
                         disabled={
                           reverting ||
-                          Boolean(editingMessageId) ||
+                          editLocked ||
                           !canRevert
                         }
-                        onClick={() => setRevertTarget(m)}
+                        onClick={() => actions.setRevertTarget(m)}
                         title="Revert this message and everything after it"
                         aria-label="Revert this message and everything after it"
                       >
@@ -299,8 +440,5 @@ export function TranscriptMessageList({ state, actions, refs }: TranscriptMessag
                     </div>
                     ) : null}
                   </article>
-                  );
-                })}
-    </>
   );
-}
+});

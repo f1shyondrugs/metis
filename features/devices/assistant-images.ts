@@ -13,8 +13,26 @@ interface Node {
 }
 const parser = unified().use(remarkParse).use(remarkGfm);
 
+// A streaming message re-derives every text block on each event; unchanged
+// blocks have identical strings, so a bounded cache avoids re-parsing them.
+const PREPARED_CACHE_LIMIT = 400;
+const preparedCache = new Map<string, { content: string; images: AssistantImage[] }>();
+
 /** Collect actual Markdown images without moving them out of the response text. */
 export function prepareAssistantMarkdown(content: string) {
+  const cached = preparedCache.get(content);
+  if (cached) {
+    preparedCache.delete(content);
+    preparedCache.set(content, cached);
+    return cached;
+  }
+  const prepared = parseAssistantMarkdown(content);
+  preparedCache.set(content, prepared);
+  if (preparedCache.size > PREPARED_CACHE_LIMIT) preparedCache.delete(preparedCache.keys().next().value as string);
+  return prepared;
+}
+
+function parseAssistantMarkdown(content: string) {
   const tree = parser.parse(content) as Node;
   const definitions = new Map<string, string>();
   const walk = (node: Node, visit: (node: Node) => void) => {

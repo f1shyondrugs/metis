@@ -168,7 +168,7 @@ test("automation edit form exposes reasoning, fast, and other model options", ()
 });
 
 test("mobile chat actions are touch-sized, edit is reachable, and run status stays with the transcript", () => {
-  assert.match(shellSource, /onClick=\{\(\) => startEditing\(m\)\}/);
+  assert.match(shellSource, /onClick=\{\(\) => (?:actions\.)?startEditing\(m\)\}/);
   assert.match(shellSource, /function startEditing\(message: Msg\)[\s\S]*message\.role !== "user"/);
   assert.doesNotMatch(shellSource, /startEditing[\s\S]{0,240}message\.id\.startsWith\("u-"\)/);
   assert.match(shellSource, /h-9 gap-1 rounded-lg px-2/);

@@ -30,7 +30,7 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
-import { memo, useEffect, useId, useMemo, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { loadToolPayload, resolveWorkspaceToolOpen, type FullToolPayload } from "@/shared/references/tool-result-client";
 import { cn } from "@/shared/ui/utils";
@@ -459,7 +459,97 @@ export type ActivityEntry =
   | { type: "thinking"; thinking: ActivityThinking }
   | { type: "tool"; tool: ToolCallData };
 
-export const ToolCallGroup = memo(function ToolCallGroup({
+const OPEN_GROUP_ROW_LIMIT = 40;
+const OPEN_GROUP_ROW_SLACK = 10;
+
+// Display entries are derived once per tool snapshot. Unchanged tools keep the
+// same entry object, so memoized rows skip work while a long run streams.
+const groupEntryCache = new WeakMap<ToolCallData, ToolCallData>();
+function groupEntry(tool: ToolCallData): ToolCallData {
+  const cached = groupEntryCache.get(tool);
+  if (cached) return cached;
+  const entry = { ...tool, ...enrichToolDisplay(tool) };
+  groupEntryCache.set(tool, entry);
+  return entry;
+}
+
+type ToolGroupHandlers = {
+  openDiff: (tool: ToolCallData) => void;
+  openSubagent: (tool: ToolCallData) => void;
+  openWorkspace: (tool: ToolCallData) => void;
+  buildPlan: (tool: ToolCallData, plan: { title: string; content: string; workspaceLink?: string }, options?: { multiAgent?: boolean }) => void;
+  openRaw: (tool: ToolCallData) => void;
+};
+
+const ToolGroupEntry = memo(function ToolGroupEntry({ tool, open, bornAt, hostnames, workspaces, buildDisabled, handlers }: {
+  tool: ToolCallData;
+  open: boolean;
+  bornAt?: number;
+  hostnames?: Record<string, string>;
+  workspaces?: Array<{ id: string; type?: string; name?: string; content?: string }>;
+  buildDisabled?: boolean;
+  handlers: ToolGroupHandlers;
+}) {
+  return (
+    <ArrivalFade bornAt={bornAt}>
+      {open ? <div className="mt-1 pl-4">
+        <ToolCallChip
+          {...tool}
+          hostnames={hostnames}
+          workspaces={workspaces}
+          nested
+          onOpenDiff={() => handlers.openDiff(tool)}
+          onOpenSubagent={() => handlers.openSubagent(tool)}
+          onOpenWorkspace={() => handlers.openWorkspace(tool)}
+          onBuildPlan={(plan, options) => handlers.buildPlan(tool, plan, options)}
+          buildDisabled={buildDisabled}
+          onOpenRaw={() => handlers.openRaw(tool)}
+        />
+      </div> : null}
+      <ToolCallPreview inline tool={tool} workspaces={workspaces}
+        onOpenWorkspace={() => handlers.openWorkspace(tool)}
+        onBuildPlan={(plan, options) => handlers.buildPlan(tool, plan, options)}
+        buildDisabled={buildDisabled} />
+    </ArrivalFade>
+  );
+});
+
+function sameItems(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined, same: (x: unknown, y: unknown) => boolean = Object.is) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) if (!same(a[index], b[index])) return false;
+  return true;
+}
+function sameShallowObject(a: unknown, b: unknown) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key => Object.is(left[key], right[key]));
+}
+
+type ToolCallGroupProps = Parameters<typeof ToolCallGroupView>[0];
+/** Parents rebuild tool arrays and thinking wrappers on every stream event;
+ * compare their contents so unchanged groups in a long transcript skip work. */
+function sameToolGroupProps(previous: ToolCallGroupProps, next: ToolCallGroupProps) {
+  const keys = new Set([...Object.keys(previous), ...Object.keys(next)] as Array<keyof ToolCallGroupProps>);
+  for (const key of keys) {
+    if (key === "tools") { if (!sameItems(previous.tools, next.tools)) return false; continue; }
+    if (key === "thinking" || key === "activity") { if (!sameItems(previous[key], next[key], sameShallowObject)) return false; continue; }
+    if (key === "toolBirths") {
+      if (previous.toolBirths === next.toolBirths) continue;
+      if (previous.messageId !== next.messageId) return false;
+      for (const tool of next.tools ?? []) {
+        const motionKey = next.messageId ? toolMotionKey(next.messageId, tool.id) : "";
+        if (previous.toolBirths?.get(motionKey) !== next.toolBirths?.get(motionKey)) return false;
+      }
+      continue;
+    }
+    if (!Object.is(previous[key], next[key])) return false;
+  }
+  return true;
+}
+function ToolCallGroupView({
   tools = [],
   thinking = [],
   activity,
@@ -493,62 +583,62 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   workspaces?: Array<{ id: string; type?: string; name?: string; content?: string }>;
 }) {
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const [showEarlier, setShowEarlier] = useState(false);
   const entriesId = useId();
   const toolBornAt = (tool: ToolCallData) => messageId ? toolBirths?.get(toolMotionKey(messageId, tool.id)) : undefined;
-  const entries = useMemo(() => tools.map(tool => ({ ...tool, ...enrichToolDisplay(tool) })), [tools]);
+  const entries = useMemo(() => tools.map(groupEntry), [tools]);
   const thinkingFromActivity = (activity || [])
- .filter((entry): entry is Extract<ActivityEntry, { type: "thinking" }> => entry.type === "thinking")
- .map((entry) => entry.thinking);
- const thinkingList = [...thinking, ...thinkingFromActivity];
- const combinedThinking = thinkingList.length
- ? {
- text: thinkingList.map((item) => item.text).filter(Boolean).join("\n\n"),
- done: thinkingList.every((item) => item.done !== false),
- durationMs: thinkingList.reduce((sum, item) => sum + (item.durationMs || 0), 0) || thinkingList.at(-1)?.durationMs,
- }
- : undefined;
- const preparingTool = latestPreparingTool(entries);
- const groupTitle = activityGroupLabel(entries, combinedThinking);
+    .filter((entry): entry is Extract<ActivityEntry, { type: "thinking" }> => entry.type === "thinking")
+    .map((entry) => entry.thinking);
+  const thinkingList = [...thinking, ...thinkingFromActivity];
+  const combinedThinking = thinkingList.length
+    ? {
+      text: thinkingList.map((item) => item.text).filter(Boolean).join("\n\n"),
+      done: thinkingList.every((item) => item.done !== false),
+      durationMs: thinkingList.reduce((sum, item) => sum + (item.durationMs || 0), 0) || thinkingList.at(-1)?.durationMs,
+    }
+    : undefined;
+  const preparingTool = latestPreparingTool(entries);
+  const groupTitle = activityGroupLabel(entries, combinedThinking);
   const resolvedQuestionOnly = entries.length > 0 && entries.every(tool => tool.questionResolved)
     && combinedThinking?.done !== false;
   const groupOpen = userOpen ?? (!resolvedQuestionOnly && Boolean(live || autoExpand));
-  const openWorkspace = (tool: ToolCallData) => {
-    void resolveWorkspaceToolOpen(tool)
-      .then(open => onOpenWorkspace?.(open.tool, open.workspaceId))
-      .catch(() => toast.error("Could not load workspace details"));
-  };
-  const buildToolPlan = (tool: ToolCallData, plan: { title: string; content: string; workspaceLink?: string }, options?: { multiAgent?: boolean }) => {
-    const url = tool.inputUrl || tool.resultUrl;
-    if (!url) { onBuildPlan?.(tool, plan, options); return; }
-    void loadToolPayload(url).then(payload => onBuildPlan?.({ ...tool, ...payload },
-      planFromToolPayload(payload.input, payload.result, tool.detail) || plan, options))
-      .catch(() => toast.error("Could not load full plan"));
-  };
-  const renderTool = (tool: ToolCallData, nested = false) => (
-    <ToolCallChip
-      {...tool}
-      hostnames={hostnames}
-      workspaces={workspaces}
-      nested={nested}
-      onOpenDiff={() => {
-        const url=tool.inputUrl || tool.resultUrl;
-        if(!url){onOpenDiff?.(tool);return;}
-        void loadToolPayload(url).then(payload=>onOpenDiff?.({...tool,...payload})).catch(()=>toast.error("Could not load file details"));
-      }}
-      onOpenSubagent={() => onOpenSubagent?.(tool)}
-      onOpenWorkspace={() => openWorkspace(tool)}
-      onBuildPlan={(plan, options) => buildToolPlan(tool, plan, options)}
-      buildDisabled={buildDisabled}
-      onOpenRaw={() => {
-        const url = tool.inputUrl || tool.resultUrl;
-        if (!url) { onOpenRaw?.(tool); return; }
-        void loadToolPayload(url).then(payload => onOpenRaw?.({ ...tool, ...payload, inputUrl: undefined, resultUrl: undefined }))
-          .catch(() => toast.error("Could not load full tool details"));
-      }}
-    />
-  );
+  // Handlers read the latest callbacks at click time, so memoized rows do not
+  // re-render merely because a parent created new callback functions.
+  const latest = useRef({ onOpenDiff, onOpenSubagent, onOpenWorkspace, onBuildPlan, onOpenRaw });
+  latest.current = { onOpenDiff, onOpenSubagent, onOpenWorkspace, onBuildPlan, onOpenRaw };
+  const handlers = useMemo<ToolGroupHandlers>(() => ({
+    openDiff: (tool) => {
+      const url = tool.inputUrl || tool.resultUrl;
+      if (!url) { latest.current.onOpenDiff?.(tool); return; }
+      void loadToolPayload(url).then(payload => latest.current.onOpenDiff?.({ ...tool, ...payload })).catch(() => toast.error("Could not load file details"));
+    },
+    openSubagent: (tool) => latest.current.onOpenSubagent?.(tool),
+    openWorkspace: (tool) => {
+      void resolveWorkspaceToolOpen(tool)
+        .then(open => latest.current.onOpenWorkspace?.(open.tool, open.workspaceId))
+        .catch(() => toast.error("Could not load workspace details"));
+    },
+    buildPlan: (tool, plan, options) => {
+      const url = tool.inputUrl || tool.resultUrl;
+      if (!url) { latest.current.onBuildPlan?.(tool, plan, options); return; }
+      void loadToolPayload(url).then(payload => latest.current.onBuildPlan?.({ ...tool, ...payload },
+        planFromToolPayload(payload.input, payload.result, tool.detail) || plan, options))
+        .catch(() => toast.error("Could not load full plan"));
+    },
+    openRaw: (tool) => {
+      const url = tool.inputUrl || tool.resultUrl;
+      if (!url) { latest.current.onOpenRaw?.(tool); return; }
+      void loadToolPayload(url).then(payload => latest.current.onOpenRaw?.({ ...tool, ...payload, inputUrl: undefined, resultUrl: undefined }))
+        .catch(() => toast.error("Could not load full tool details"));
+    },
+  }), []);
   if (!entries.length && !combinedThinking) return null;
   const activityRunning = entries.some(tool => isToolRunning(tool.status) && tool.result === undefined);
+  // Very long open groups mount only their newest rows; earlier rows remain
+  // one click away and keep their inline artifact previews.
+  const hiddenRows = groupOpen && !showEarlier && entries.length > OPEN_GROUP_ROW_LIMIT + OPEN_GROUP_ROW_SLACK
+    ? entries.length - OPEN_GROUP_ROW_LIMIT : 0;
   return (
   <div className="w-full min-w-0" style={{ overflowAnchor: "none" }}>
  <div className="my-0.5 flex w-full flex-col" data-tool-call-group>
@@ -574,18 +664,20 @@ export const ToolCallGroup = memo(function ToolCallGroup({
  />
  </div>
  ) : null}
+ {hiddenRows ? (
+   <button type="button" data-tool-call-earlier className="mt-1 self-start pl-4 text-left text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setShowEarlier(true)}>
+     Show {hiddenRows} earlier steps
+   </button>
+ ) : null}
  {entries.map((tool, index) => (
- <ArrivalFade key={toolReactKey(tool, index)} bornAt={toolBornAt(tool)}>
-   {groupOpen ? <div className="mt-1 pl-4">{renderTool(tool, true)}</div> : null}
-   <ToolCallPreview inline tool={tool} workspaces={workspaces}
-     onOpenWorkspace={() => openWorkspace(tool)}
-     onBuildPlan={(plan, options) => buildToolPlan(tool, plan, options)}
-     buildDisabled={buildDisabled} />
- </ArrivalFade>
+   <ToolGroupEntry key={toolReactKey(tool, index)} tool={tool} open={groupOpen && index >= hiddenRows} bornAt={toolBornAt(tool)}
+     hostnames={hostnames} workspaces={workspaces} buildDisabled={buildDisabled} handlers={handlers} />
  ))}
  </div>
  </div>
  </div>
  );
 
-});
+}
+
+export const ToolCallGroup = memo(ToolCallGroupView, sameToolGroupProps);

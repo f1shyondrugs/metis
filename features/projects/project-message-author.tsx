@@ -6,6 +6,9 @@ import { subscribeVisiblePolling } from "@/shared/ui/visible-polling";
 import { projectMessageAuthor, projectMessageMembers, type ProjectMessageMember } from "@/features/projects/project-message-authors";
 
 /** One request for the active project, shared by every message in the transcript. */
+// Stable empty result keeps memoized transcript rows from re-rendering.
+const NO_MEMBERS: ProjectMessageMember[] = [];
+
 export function useProjectMessageMembers(projectId: string | null | undefined) {
   const [state, setState] = useState<{ projectId: string; members: ProjectMessageMember[] } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -38,7 +41,7 @@ export function useProjectMessageMembers(projectId: string | null | undefined) {
     const unsubscribe = subscribeVisiblePolling(load, 5000);
     return () => { disposed = true; initial.abort(); unsubscribe(); };
   }, [projectId, revision]);
-  return projectId && state?.projectId === projectId ? state.members : [];
+  return projectId && state?.projectId === projectId ? state.members : NO_MEMBERS;
 }
 
 export function ProjectMessageAuthor({ members, authorId, authorName }: {

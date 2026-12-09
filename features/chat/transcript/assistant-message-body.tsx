@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { memo, useCallback, type ComponentProps } from "react";
 import { Brain } from "lucide-react";
 import { brainPageHref, isBrainPageId } from "@/shared/contracts/note-brain";
 import type { Msg, MsgAttachment, ToolPart } from "@/shared/contracts/chat-client";
@@ -54,11 +54,15 @@ function noteBrainUpdate(tool: ToolPart) {
   return brainPageHref(marker.id);
 }
 
-export function AssistantMessageBody({
+/** Memoized: in a long transcript only messages whose snapshot or display
+ * inputs changed re-render during a stream. Callers pass stable callbacks. */
+export const AssistantMessageBody = memo(function AssistantMessageBody({
   message: m, activeChatId, researchTrackByTool, isResearchRunning, modelLabel,
   bornAt, toolBirths, workspaces, hostnames, editedFilesStreaming, buildDisabled,
   onOpenDiff, onOpenSubagent, onOpenRaw, onOpenWorkspace, onBuildPlan, onOpenAttachment,
 }: Props) {
+  const diffSourceId = m.transcriptSourceId || m.id;
+  const openDiff = useCallback((tool: ToolCallData) => onOpenDiff(tool, diffSourceId), [onOpenDiff, diffSourceId]);
   const { viewBlocks, imageBlocks, responseImages, lastBlockIndex, fileLinks, editedFiles } = deriveAssistantView(
     m, [m.content, m.parts, m.tools, m.attachments, m.thinking, m.thinkingDone, m.thinkingDurationMs, activeChatId], () => {
     const messageParts = m.parts?.length ? m.parts : partsFromFlat(m);
@@ -143,7 +147,7 @@ export function AssistantMessageBody({
               thinking={block.thinking ? [{ text: block.thinking.content, done: block.thinking.done, durationMs: block.thinking.durationMs }] : undefined}
               live={Boolean(m.streaming) && bi === lastBlockIndex}
               autoExpand={bi === lastBlockIndex}
-              onOpenDiff={tool => onOpenDiff(tool, m.transcriptSourceId || m.id)}
+              onOpenDiff={openDiff}
               onOpenSubagent={onOpenSubagent}
               onOpenRaw={onOpenRaw}
               onOpenWorkspace={onOpenWorkspace}
@@ -193,4 +197,4 @@ export function AssistantMessageBody({
       {m.errorMessage ? <ErrorMessageCard message={m.errorMessage} /> : null}
     </div>
   );
-}
+});

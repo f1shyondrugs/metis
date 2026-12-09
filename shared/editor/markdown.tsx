@@ -507,4 +507,8 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
   }, []);
 
   return <Markdown content={streaming ? shown : content} streaming={streaming} animateText initialBornAt={initialBornAt} thinkingDurationMs={thinkingDurationMs} inlineAssistantImages={inlineAssistantImages} />;
-});
+}, (previous, next) =>
+  // initialBornAt only seeds the arrival state on mount. Ignoring later values
+  // keeps finished text blocks from re-parsing whenever their message grows.
+  previous.content === next.content && previous.streaming === next.streaming
+  && previous.thinkingDurationMs === next.thinkingDurationMs && previous.inlineAssistantImages === next.inlineAssistantImages);
