@@ -40,6 +40,8 @@ export type AgentJob = {
   incognito?: boolean;
   message: string;
   messageId?: string;
+  /** Client placeholder id for the first assistant message of this run. */
+  assistantMessageId?: string;
   referenceText?: string;
   /** Current-turn Quick Assistant routing hint; resolve ownership/policy from the registry. */
   assistantDeviceId?: string;

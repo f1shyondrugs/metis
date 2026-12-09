@@ -53,6 +53,8 @@ import { clearProviderSessionBinding, getProviderSessionBinding, updateProviderS
 import { providerModelsForConnection } from "@/server/providers/discovery";
 import { routeModel, type RoutingModel } from "@/server/providers/model-routing";
 import type { Chat } from "@/server/db/store";
+import { getChatMessage } from "@/server/db/db-store";
+import { runAssistantMessageId } from "@/server/chats/run-assistant-id";
 import { compactChatHistoryForPrompt, runAlternativeProviderJob, COMPACTION_MARKER } from "@/server/providers/runner";
 import { prepareProviderRuntimes } from "@/server/providers/runtime-updates";
 import { recoveryTranscript } from "@/server/providers/recovery-transcript";
@@ -513,7 +515,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
   }
   const agentCwd = getUserAgentCwd(job.userId);
   const Agent=isolatedCursor(job.userId!,agentCwd);
-  const assistantMessageId = crypto.randomUUID();
+  const assistantMessageId = runAssistantMessageId(job, (id) => Boolean(getChatMessage(job.chatId, id, job.userId)));
   appendMessage(job.chatId, { id: assistantMessageId, role: "assistant", content: "" });
   const emit = (event: string, data: unknown) => {
     appendAgentTrace(job, event, data);

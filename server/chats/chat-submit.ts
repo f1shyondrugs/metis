@@ -1,4 +1,5 @@
 import { recordNormalSubchatUserTurn } from "@/server/db/db-subchat-inbox";
+import { clientAssistantMessageId } from "@/server/chats/run-assistant-id";
 import { rememberAssistantOrigin } from "@/server/chats/assistant-origin-store";
 import { assistantOriginId } from "@/features/devices/desktop-assistant";
 import { materializeUploads } from "@/server/workspaces/file-upload-store";
@@ -32,6 +33,7 @@ type ChatBody = {
   chatId?: string;
   message?: string;
   messageId?: string;
+  assistantMessageId?: string;
   sendQueuedNow?: boolean;
   referenceText?: string;
   assistantDeviceId?: string;
@@ -240,6 +242,7 @@ export async function submitChat(req: Request) {
         userId: ownerId,
         message,
         messageId,
+        ...(clientAssistantMessageId(body.assistantMessageId) ? { assistantMessageId: clientAssistantMessageId(body.assistantMessageId) } : {}),
         ...(assistantDeviceId ? { assistantDeviceId } : {}),
         ...(chat.incognito
           ? {}

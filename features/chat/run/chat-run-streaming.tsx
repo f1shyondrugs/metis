@@ -254,6 +254,9 @@ export function createChatRunLifecycle({
         body: JSON.stringify({
           chatId,
           messageId: userMsg.id,
+          // The server stores its answer under this id, so the placeholder and
+          // the persisted message stay one transcript entry in any event order.
+          assistantMessageId: optimisticAssistantId,
           ...(sendQueuedNow ? { sendQueuedNow: true } : {}),
           message: text,
           streamDeviceId: getMetisDeviceId() || undefined,
