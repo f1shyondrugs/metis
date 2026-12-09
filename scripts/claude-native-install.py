@@ -176,7 +176,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ProtectKernelTunables=yes
+# No ProtectKernelTunables: its /proc overmounts (kallsyms/kcore) make Linux 6.x
+# refuse the fresh procfs that bubblewrap mounts for the PID namespace. The
+# account is unprivileged with NoNewPrivileges, so sysctls stay read-only anyway.
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 TasksMax=128
@@ -189,6 +191,54 @@ TimeoutStopSec=15
     }
 
 
+APPARMOR_MARKER = "# Managed by Metis: allow user namespaces for /usr/bin/bwrap only."
+APPARMOR_PROFILE = Path("/etc/apparmor.d/metis-bwrap")
+APPARMOR_SYSCTL = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+APPARMOR_PARSER = Path("/sbin/apparmor_parser")
+
+
+def userns_probe():
+    # Same primitive the Claude sandbox needs, as an unprivileged account.
+    try:
+        r = subprocess.run(["/usr/bin/bwrap", "--unshare-user", "--ro-bind", "/", "/", "/bin/true"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10, env=ENV, cwd="/",
+                           user=65534, group=65534, extra_groups=[])
+        return r.returncode == 0, r.stderr.decode(errors="replace").strip()[-300:]
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, str(error)
+
+
+def ensure_userns():
+    # Ubuntu 23.10+ restricts unprivileged user namespaces through AppArmor.
+    # Grant them to the distribution bwrap binary only; never relax the global sysctl.
+    ok, detail = userns_probe()
+    if ok:
+        return
+    restricted, parser = APPARMOR_SYSCTL, APPARMOR_PARSER
+    if not (restricted.exists() and restricted.read_text().strip() == "1" and parser.exists()):
+        raise RuntimeError("bubblewrap cannot create a user namespace: " + detail)
+    if APPARMOR_PROFILE.exists():
+        require(APPARMOR_PROFILE.read_text().startswith(APPARMOR_MARKER),
+                "Refusing to replace foreign AppArmor profile " + str(APPARMOR_PROFILE))
+    abi = "abi <abi/4.0>,\n" if Path("/etc/apparmor.d/abi/4.0").exists() else ""
+    write_atomic(APPARMOR_PROFILE, (APPARMOR_MARKER + "\n" + abi + "include <tunables/global>\n\n"
+                 "profile metis-bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n"
+                 "  include if exists <local/metis-bwrap>\n}\n").encode(), 0o644)
+    command(str(parser), "-r", str(APPARMOR_PROFILE))
+    ok, detail = userns_probe()
+    require(ok, "bubblewrap still cannot create a user namespace after loading "
+            + str(APPARMOR_PROFILE) + ": " + detail)
+
+
+def sandbox_journal(service):
+    try:
+        return subprocess.run(["/usr/bin/journalctl", "--no-pager", "-o", "cat", "-n", "12", "--since", "-5min",
+                               "-u", "metis-claude-" + service + "@*.service"], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=3, env=ENV, cwd="/", text=True).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
 def health(home, service, peer, *, attempts=3, timeout=8):
     # All three stdio descriptors must be pipes; fd 3 is a distinct, closed-after-write
     # metadata channel. Drop root/groups so the probe exercises the actual socket ACL.
@@ -199,6 +249,7 @@ def health(home, service, peer, *, attempts=3, timeout=8):
     uid = os.geteuid()
     require(uid in (0, peer), "Health check requires the registered peer")
     creds = dict(user=peer, group=pwd.getpwuid(peer).pw_gid, extra_groups=[]) if uid == 0 else {}
+    detail = ""
     for attempt in range(attempts):
         r, w = os.pipe()
         try:
@@ -214,13 +265,17 @@ def health(home, service, peer, *, attempts=3, timeout=8):
                 reply = json.loads(result.stdout)
                 if type(reply) is dict and list(reply) == ["ready"] and reply["ready"] is True:
                     return
-        except (ValueError, subprocess.TimeoutExpired):
-            pass
+            detail = result.stderr.decode(errors="replace").strip()[-400:]
+        except (ValueError, subprocess.TimeoutExpired) as error:
+            detail = type(error).__name__
         finally:
             os.close(r)
         if attempt + 1 < attempts:
             time.sleep(0.25)
-    raise RuntimeError("Installed Claude sandbox failed HEALTH as registered peer")
+    journal = sandbox_journal(service)
+    raise RuntimeError("Installed Claude sandbox failed HEALTH as registered peer"
+                       + ("\nBridge: " + detail if detail else "")
+                       + ("\nSandbox journal:\n" + journal if journal else ""))
 
 
 def switch(home, key):
@@ -425,6 +480,7 @@ def provision(args):
             write_atomic(marker, json.dumps(record).encode(), 0o644)
             return
         require(os.access("/usr/bin/bwrap", os.X_OK), "Install distribution bubblewrap before provisioning")
+        ensure_userns()
         gateway = gateway_source(args.gateway_file)
         source = args.helpers or HERE.parent.parent / "services/claude-native"
         owned = record is not None

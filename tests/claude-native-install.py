@@ -55,6 +55,7 @@ class NativeInstall(unittest.TestCase):
         stack.enter_context(patch.object(m.pwd,"getpwnam",side_effect=self.users.__getitem__))
         stack.enter_context(patch.object(m.subprocess,"run",return_value=types.SimpleNamespace(stdout="not-found",returncode=4)))
         self.probe=stack.enter_context(patch.object(m,"health"))
+        self.userns=stack.enter_context(patch.object(m,"ensure_userns"))
         self.package()
         stack.enter_context(patch.dict(m.PINS,{"x64":self.pin()}))
 
@@ -286,7 +287,7 @@ assert all(stat.S_ISFIFO(os.fstat(i).st_mode) for i in range(4))
 assert json.load(os.fdopen(3))=={'v':1,'op':'health'}
 assert sys.stdin.read()==''
 """
-            with patch.object(m,"trusted",side_effect=lambda p:p):
+            with patch.object(m,"trusted",side_effect=lambda p:p),patch.object(m,"sandbox_journal",return_value=""):
                 bridge.write_text(pre+"print(json.dumps({'ready':True}))")
                 m.health(h,"fixture",os.getuid(),attempts=1)
                 for tail in ["print(json.dumps({'ready':1}))","print(json.dumps({'ready':True}));sys.exit(1)","time.sleep(10)"]:
@@ -295,6 +296,54 @@ assert sys.stdin.read()==''
                     with self.assertRaisesRegex(RuntimeError,"HEALTH"):
                         m.health(h,"fixture",os.getuid(),attempts=2,timeout=0.15)
                     self.assertLess(time.monotonic()-start,3)
+
+    def test_failed_health_reports_bridge_stderr_and_sandbox_journal(self):
+        with tempfile.TemporaryDirectory() as d:
+            h=Path(d);gen=h/"gen-test";gen.mkdir()
+            (h/"current").symlink_to(gen.name)
+            (h/"bridge.py").symlink_to("current/bridge.py")
+            (gen/"bridge.py").write_text("import sys;sys.stderr.write('sandbox exited 1');sys.exit(1)")
+            journal="bwrap: Can't mount proc on /newroot/proc: Operation not permitted"
+            with patch.object(m,"trusted",side_effect=lambda p:p),patch.object(m,"sandbox_journal",return_value=journal):
+                with self.assertRaises(RuntimeError) as caught:
+                    m.health(h,"fixture",os.getuid(),attempts=1)
+            self.assertIn("sandbox exited 1",str(caught.exception))
+            self.assertIn("Can't mount proc",str(caught.exception))
+
+
+class UserNamespaces(unittest.TestCase):
+    def setUp(self):
+        self.dir=tempfile.TemporaryDirectory();root=Path(self.dir.name)
+        self.profile=root/"metis-bwrap";self.sysctl=root/"restrict";self.parser=root/"apparmor_parser"
+        self.sysctl.write_text("1\n");self.parser.write_text("")
+        self.loaded=[]
+        for key,value in {"APPARMOR_PROFILE":self.profile,"APPARMOR_SYSCTL":self.sysctl,"APPARMOR_PARSER":self.parser}.items():
+            p=patch.object(m,key,value);p.start();self.addCleanup(p.stop)
+        p=patch.object(m,"command",side_effect=lambda *a:self.loaded.append(a) or "");p.start();self.addCleanup(p.stop)
+        self.addCleanup(self.dir.cleanup)
+
+    def test_working_userns_changes_nothing(self):
+        with patch.object(m,"userns_probe",return_value=(True,"")):
+            m.ensure_userns()
+        self.assertFalse(self.profile.exists());self.assertEqual(self.loaded,[])
+
+    def test_apparmor_restriction_gets_bwrap_only_profile(self):
+        with patch.object(m,"userns_probe",side_effect=[(False,"setting up uid map: Permission denied"),(True,"")]):
+            m.ensure_userns()
+        text=self.profile.read_text()
+        self.assertTrue(text.startswith(m.APPARMOR_MARKER))
+        self.assertIn("profile metis-bwrap /usr/bin/bwrap flags=(unconfined)",text)
+        self.assertIn("userns,",text)
+        self.assertEqual(self.loaded,[(str(self.parser),"-r",str(self.profile))])
+        self.assertEqual(self.sysctl.read_text(),"1\n")  # global restriction untouched
+
+    def test_foreign_profile_and_unexplained_failure_are_refused(self):
+        self.profile.write_text("profile something-else {}\n")
+        with patch.object(m,"userns_probe",return_value=(False,"denied")),self.assertRaisesRegex(ValueError,"foreign AppArmor"):
+            m.ensure_userns()
+        self.sysctl.write_text("0\n")
+        with patch.object(m,"userns_probe",return_value=(False,"denied")),self.assertRaisesRegex(RuntimeError,"user namespace: denied"):
+            m.ensure_userns()
 
 
 if __name__=="__main__":
