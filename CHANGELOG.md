@@ -4,6 +4,12 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.36 — 2026-12-09
+
+- Claude Code CLI: keep the prepared CLI on the same Claude Code version as the managed Agent SDK runtime. A root timer aligns it every 15 minutes, verifies the official package against the registry checksum, never goes below the reviewed baseline and keeps the previous version for rollback.
+- Claude Code CLI: chat runs keep the Agent SDK identification, so they share Claude's prompt cache with an OAuth connection on the same account instead of rewriting the whole prompt after switching.
+- Keep long chats responsive while agents stream: transcript rows, tool groups and Markdown are reused instead of re-rendered on every run event, and large tool groups mount their newest steps first.
+
 ## v1.0.35 — 2026-12-09
 
 - Add an Orchestrator mode next to Agent, Plan and Ask. It does not change anything itself: it splits larger tasks into separable parts, delegates them to Agent (or Plan/Ask) sub-chats, picks each sub-chat's model and Thinking level from the models that can actually start, and coordinates the result. Sub-chats inherit the chat's runtime permissions and project.
