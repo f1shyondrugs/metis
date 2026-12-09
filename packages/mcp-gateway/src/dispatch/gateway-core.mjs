@@ -124,6 +124,72 @@ const INTERNAL_NOTES_URL = configuredInternalUrl("AI_CHAT_NOTES_URL", "/api/inte
 const INTERNAL_ISSUES_URL = configuredInternalUrl("AI_CHAT_ISSUES_URL", "/api/internal/mcp-issues");
 const INTERNAL_CALENDAR_URL = configuredInternalUrl("AI_CHAT_CALENDAR_URL", "/api/internal/mcp-calendar");
 const INTERNAL_MEMORY_URL = configuredInternalUrl("AI_CHAT_MEMORY_URL", "/api/internal/mcp-memory");
+
+/** Connection-level failures only; an HTTP error from a running hub is reported as before. */
+export function contextHubUnreachable(error) {
+  const code = error?.cause?.code || error?.code;
+  return ["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ECONNRESET", "EAI_AGAIN"].includes(code)
+    || (error instanceof TypeError && /fetch failed/i.test(String(error.message)));
+}
+
+const CONTEXT_FALLBACK_NOTE = "The personal context hub is not running; answered from the owner's global Note Brain (account memory).";
+
+/** Request body for the global Note Brain that replaces an unreachable context hub. */
+export function noteBrainFallbackRequest(name, args = {}, payload = {}) {
+  if (name === "context_search") return { action: "list", scope: "global", query: String(payload?.query || args.query || "") };
+  if (name === "context_profile") return { action: "list", scope: "global" };
+  if (name === "context_remember") {
+    const tags = Array.isArray(args.tags) ? args.tags.map(tag => String(tag)) : [];
+    const category = typeof args.category === "string" && args.category ? [args.category] : [];
+    return { action: "add", scope: "global", content: String(payload?.text || args.text || "").trim(), tags: [...new Set([...category, ...tags])] };
+  }
+  throw new Error("Unknown context hub tool");
+}
+
+/** Bound the fallback answer like the hub's max_chars budget. */
+export function boundedMemoryAnswer(memories, maxChars) {
+  const out = [];
+  let used = 0;
+  for (const memory of Array.isArray(memories) ? memories : []) {
+    const content = String(memory?.content || "");
+    if (!content) continue;
+    const room = maxChars - used;
+    if (room <= 80) break;
+    const text = content.length > room ? content.slice(0, room - 1) + "…" : content;
+    out.push({ id: memory.id, content: text, ...(memory.tags?.length ? { tags: memory.tags } : {}), ...(memory.updatedAt ? { updatedAt: memory.updatedAt } : {}) });
+    used += text.length;
+  }
+  return out;
+}
+
+async function noteBrainGlobalFallback(name, args, payload, context) {
+  const response = await fetch(INTERNAL_MEMORY_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
+      "X-AI-Chat-Id": String(context.chatId || ""),
+      "X-AI-Chat-User-Id": String(context.userId || ""),
+      "X-AI-Chat-Job-Id": String(context.jobId || ""),
+      ...internalLeaseHeaders(context),
+      "X-AI-Chat-Incognito": context.incognito ? "1" : "0",
+    },
+    body: JSON.stringify(noteBrainFallbackRequest(name, args, payload)),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`Global memory unavailable (HTTP ${response.status}): ${body.slice(0, 300)}`);
+  const result = JSON.parse(body);
+  if (name === "context_remember") {
+    const output = asText({ source: "note_brain_global", note: CONTEXT_FALLBACK_NOTE, ...result });
+    return result.status === "review_required" ? { ...output, isError: true } : output;
+  }
+  const limit = name === "context_search" && Number.isFinite(args?.max_chars)
+    ? Math.min(Math.max(Number(args.max_chars), 500), 12000) : name === "context_search" ? 4000 : 8000;
+  const memories = [...(result.memories || [])]
+    .sort((a, b) => name === "context_profile" ? String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")) : 0);
+  return asText({ source: "note_brain_global", note: CONTEXT_FALLBACK_NOTE, memories: boundedMemoryAnswer(memories, limit) });
+}
 const INTERNAL_BROWSER_URL = configuredInternalUrl("AI_CHAT_BROWSER_URL", "/api/internal/browser");
 const INTERNAL_AGENT_STATE_URL = configuredInternalUrl("AI_CHAT_AGENT_STATE_URL", "/api/internal/mcp-agent-state");
 const INTERNAL_SUBAGENT_URL = configuredInternalUrl("AI_CHAT_SUBAGENT_URL", "/api/internal/mcp-subagent");
@@ -2006,12 +2072,21 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         if (!hubPath) throw new Error("Unknown context hub tool");
         if (name === "context_search" && !payload.query) throw new Error("query is required");
         if (name === "context_remember" && (!payload.id || !payload.text)) throw new Error("fact_id and text are required");
-        const response = await fetch(hubBase + hubPath, {
-          method: payload ? "POST" : "GET",
-          headers: { "Content-Type": "application/json" },
-          body: payload ? JSON.stringify(payload) : undefined,
-          signal: AbortSignal.timeout(30_000),
-        });
+        let response;
+        try {
+          response = await fetch(hubBase + hubPath, {
+            method: payload ? "POST" : "GET",
+            headers: { "Content-Type": "application/json" },
+            body: payload ? JSON.stringify(payload) : undefined,
+            signal: AbortSignal.timeout(30_000),
+          });
+        } catch (error) {
+          // The context hub is an optional external service. Without it, the
+          // owner's global Note Brain is the account-wide memory: answer from
+          // it through the same leased, policy-checked memory endpoint.
+          if (!contextHubUnreachable(error)) throw error;
+          return noteBrainGlobalFallback(name, args, payload, context);
+        }
         const body = await response.text();
         if (!response.ok) throw new Error(`Context hub failed (HTTP ${response.status}): ${body.slice(0, 300)}`);
         return asText((() => { try { return JSON.parse(body); } catch { return { raw: body.slice(0, 2000) }; } })());
