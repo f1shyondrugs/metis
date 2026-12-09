@@ -17,6 +17,7 @@ export type ModelInfo = {
   legacyIds?: string[];
   displayName: string;
   contextWindow?: number;
+  contextWindowSource?: import("@/shared/model-picker/types").ProviderModelDefinition["contextWindowSource"];
   description?: string;
   providerId?: string;
   providerName?: string;

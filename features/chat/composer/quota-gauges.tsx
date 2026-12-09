@@ -20,6 +20,7 @@ import {
   type UsageSnapshot,
 } from "@/features/account/usage-display";
 import { CONTEXT_COMPACT_RATIO, CONTEXT_CRITICAL_RATIO, contextPressure, formatContextWindow } from "@/shared/model-picker/context-window";
+import type { ContextDisplayBudget } from "@/shared/model-picker/chat-context-usage";
 
 function formatTokenCount(value: number) {
   return formatContextWindow(value) || String(Math.round(value));
@@ -88,7 +89,7 @@ function usedBarColor(usedPercent: number) {
 export function ContextUsageText({
   used,
   total,
-  modelMaximum,
+  budgetKind,
   estimated,
   measuredAt,
   source,
@@ -99,7 +100,7 @@ export function ContextUsageText({
 }: {
   used: number;
   total: number;
-  modelMaximum?: number;
+  budgetKind?: ContextDisplayBudget["kind"];
   estimated?: boolean;
   measuredAt?: string;
   source?: string;
@@ -112,7 +113,8 @@ export function ContextUsageText({
   const pressure = contextPressure(used, total);
   const state = contextBudgetState({ used, effectiveInputBudget: total, measuredAt, error, compacting });
   const remaining = pressure.known ? Math.max(0, total - used) : null;
-  const remainingPct = pressure.known ? percentLeft(pressure.usedPercent) : null;
+  const budgetLabel = budgetKind === "reported" ? "Reported context window"
+    : budgetKind === "estimated" ? "Estimated context window" : "Context window";
   const label = pressure.known ? `${formatTokenCount(used)} / ${formatTokenCount(total)}` : `${formatTokenCount(used)} tokens`;
   const freshness = estimated ? "current draft" : formatAge(measuredAt);
   const stateClass = state === "overflow" || state === "error" ? "text-red-400" : state === "compacting" ? "text-amber-400" : "text-muted-foreground/65";
@@ -120,7 +122,7 @@ export function ContextUsageText({
     <TooltipProvider>
       <Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
-          <button type="button" className={cn("inline-flex h-7 shrink-0 items-center rounded-md px-1 text-[11px] font-normal tabular-nums tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", pressure.critical ? "text-red-400" : `${stateClass} hover:text-muted-foreground`, className)} onClick={() => setTooltipOpen((open) => !open)} aria-label={pressure.known ? `Context: ${formatTokenCount(used)} of ${formatTokenCount(total)} effective input tokens used` : `Context: ${formatTokenCount(used)} tokens used; effective input budget unknown`}>
+          <button type="button" className={cn("inline-flex h-7 shrink-0 items-center rounded-md px-1 text-[11px] font-normal tabular-nums tracking-[-0.01em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", pressure.critical ? "text-red-400" : `${stateClass} hover:text-muted-foreground`, className)} onClick={() => setTooltipOpen((open) => !open)} aria-label={pressure.known ? `Context: ${formatTokenCount(used)} of ${formatTokenCount(total)} context tokens used${budgetKind === "estimated" ? " (estimated window)" : ""}` : `Context: ${formatTokenCount(used)} tokens used; context window unknown`}>
             {label}
           </button>
         </TooltipTrigger>
@@ -129,11 +131,15 @@ export function ContextUsageText({
             <div className="flex items-center justify-between gap-3"><span className="font-medium">Context budget</span><span className={cn("font-medium", stateClass)}>{contextStateLabel(state)}</span></div>
             {pressure.known ? <>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/15"><div className={cn("h-full rounded-full transition-[width,background-color] duration-500", usedBarColor(pressure.usedPercent))} style={{ width: `${pressure.usedPercent}%` }} /></div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-muted-foreground"><span>Input used</span><span className="text-right text-foreground tabular-nums">{formatTokenCount(used)} tokens</span><span>Effective input</span><span className="text-right text-foreground tabular-nums">{formatTokenCount(total)} tokens</span><span>Model maximum</span><span className="text-right text-foreground tabular-nums">{modelMaximum ? `${formatTokenCount(modelMaximum)} tokens` : "—"}</span><span>Remaining</span><span className="text-right text-foreground tabular-nums">{formatTokenCount(remaining ?? 0)} tokens</span></div>
-              {pressure.overflow ? <p className="text-[10px] leading-snug text-red-400">Reported usage exceeds this model&apos;s known maximum.</p> : pressure.compactRecommended ? <p className="text-[10px] leading-snug text-muted-foreground">Metis can compact managed history before the next run when context pressure is high.</p> : null}
+              <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">{budgetLabel}</span><span className="text-right font-medium text-foreground tabular-nums">{formatTokenCount(total)} tokens</span>
+                <span>Input used</span><span className="text-right text-foreground tabular-nums">{formatTokenCount(used)} tokens</span>
+                <span>Remaining</span><span className="text-right text-foreground tabular-nums">{formatTokenCount(remaining ?? 0)} tokens</span>
+              </div>
+              {pressure.overflow ? <p className="text-[10px] leading-snug text-red-400">Usage exceeds the displayed context window.</p> : pressure.compactRecommended ? <p className="text-[10px] leading-snug text-muted-foreground">Metis can compact managed history before the next run when context pressure is high.</p> : null}
             </> : null}
             <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] leading-snug text-muted-foreground"><span>Source: {source || (estimated ? "current chat estimate" : "last model run")}</span>{freshness ? <span>Freshness: {freshness}</span> : null}{selectionLabel ? <span>Selection: {selectionLabel}</span> : null}</div>
-            {pressure.known ? <p className="text-[10px] leading-snug text-muted-foreground">{estimated ? "Estimated from the current chat until the next model run reports tokens." : "Measured from the input tokens of the last model run."} Managed-history compaction starts around {Math.round(CONTEXT_COMPACT_RATIO * 100)}%.</p> : <p className="text-[10px] leading-snug text-muted-foreground">Effective input budget is unknown; no percentage is shown.</p>}
+            {pressure.known ? <p className="text-[10px] leading-snug text-muted-foreground">{estimated ? "Estimated from the current chat until the next model run reports tokens." : "Measured from the input tokens of the last model run."} Managed-history compaction starts around {Math.round(CONTEXT_COMPACT_RATIO * 100)}%.</p> : <p className="text-[10px] leading-snug text-muted-foreground">Context window is unknown; no percentage is shown.</p>}
           </div>
         </TooltipContent>
       </Tooltip>

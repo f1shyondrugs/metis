@@ -1,4 +1,5 @@
-import { latestCompactionAfterTokens } from "@/shared/model-picker/context-window";
+import { contextWindowForSelection, latestCompactionAfterTokens } from "@/shared/model-picker/context-window";
+import type { ModelInfo, ModelParamSelection } from "@/shared/model-picker/model-types";
 import { parseModelKey, type ParsedModelKey } from "@/shared/model-picker/types";
 import type { ChatMessage } from "@/server/db/store";
 
@@ -15,6 +16,32 @@ export type ChatContextUsage = { estimatedTokens: number; samples: ContextSample
 
 const positive = (value: number | undefined) =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+export type ContextDisplayBudget = {
+  total: number;
+  kind: "reported" | "known" | "estimated" | "unknown";
+};
+
+/** A runtime total from the matching selection supersedes model-list metadata.
+ * Token-count estimation is independent of where the budget came from. */
+export function contextDisplayBudget(
+  model: ModelInfo,
+  params: ModelParamSelection[],
+  sample: ContextSample | undefined,
+): ContextDisplayBudget {
+  const reported = sample?.contextWindowSource === "runtime" ? positive(sample.contextWindow) : undefined;
+  if (reported !== undefined) return { total: Math.round(reported), kind: "reported" };
+
+  const selected = positive(contextWindowForSelection(model, params));
+  const total = selected ?? positive(sample?.contextWindow);
+  if (total === undefined) return { total: 0, kind: "unknown" };
+
+  const inferred = selected !== undefined
+    ? !contextWindowForSelection({ defaultParams: model.defaultParams }, params)
+      && (!positive(model.contextWindow) || model.contextWindowSource === "inferred")
+    : sample?.contextWindowSource === "inferred" || sample?.contextWindowSource === "estimate";
+  return { total: Math.round(total), kind: inferred ? "estimated" : "known" };
+}
 
 /** Project only the count and its binding, never transcript or billing data. */
 export function contextSample(message: ChatMessage): ContextSample | undefined {

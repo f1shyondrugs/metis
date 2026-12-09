@@ -66,8 +66,8 @@ import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model
 import { modelForSelection, unavailableClaudeSelectionLabel } from "@/shared/model-picker/model-selection";
 import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
-import { contextPressure, contextWindowForModel, contextWindowForSelection, estimateContextTokens, resolveContextTotal } from "@/shared/model-picker/context-window";
-import { selectContextSample } from "@/shared/model-picker/chat-context-usage";
+import { contextPressure, contextWindowForSelection, estimateContextTokens } from "@/shared/model-picker/context-window";
+import { contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
 import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace } from "@/shared/contracts/subagent-bar";
 import { isToolRunning } from "@/shared/contracts/tool-call-display";
 import { composerLiveText } from "@/features/chat/composer/composer-send";
@@ -1799,7 +1799,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         providerName: selectedProvider?.label,
         connectionId: selectedKey.connectionId,
         connectionLabel: selectedConnection?.label,
-        contextWindow: contextWindowForModel({ id: selectedKey.modelId || modelId, displayName }),
       } satisfies ModelInfo;
     })();
   const selectedAccountLabel = modelAccountLabel(selectedModel, availableProviders);
@@ -1818,16 +1817,10 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   ), [activeChatId, messages]);
   const contextReady = !activeChatId || contextUsage !== undefined;
   const contextUsed = latestUsage?.used ?? contextUsage?.estimatedTokens ?? draftContextTokens;
-  const contextTotal = resolveContextTotal(
-    latestUsage?.contextWindowSource === "runtime"
-      ? latestUsage.contextWindow
-      : selectedContextWindow ?? latestUsage?.contextWindow,
-    contextUsed,
-  );
+  const contextBudget = contextDisplayBudget(selectedModel, modelParams, latestUsage);
   const contextEstimated = latestUsage?.estimated ?? true;
-  const contextModelMaximum = contextWindowForModel(selectedModel);
   const contextSelection = contextSelectionLabel(selectedModel, modelParams);
-  const contextCompacting = busy && contextTotal > 0 && contextPressure(contextUsed, contextTotal).compactRecommended;
+  const contextCompacting = busy && contextPressure(contextUsed, contextBudget.total).compactRecommended;
   const { snapshot: planUsageSnapshot, refresh: refreshPlanUsage } = usePlanUsageSnapshot(Boolean(authed));
   const selectedUsage = usageForSelectedProvider(planUsageSnapshot, {
     providerId: selectedModel.providerId,
@@ -1845,7 +1838,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     selectedModel.providerName ||
     selectedProvider?.label ||
     selectedKey.providerKey;
-  const selectedAttrs = unavailableLabel ? "" : modelAttrSummary(selectedModel, modelParams);
+  const selectedAttrs = unavailableLabel ? "" : modelAttrSummary(selectedModel, modelParams, contextBudget);
   const selectedMode = modes.find((mode) => mode.id === modeId) || modes.find(mode => mode.id === "agent") || modes[0];
   const projectModelLock = projectModel ? projectModelLockMessage(modeProject?.name || "this project") : undefined;
  const activeProjectId = projectHomeId || chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId || null;
@@ -2233,7 +2226,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
           state={{
             modelsLoaded, selectedMode, modes, runtimeMode, projectModelLock, selectedModelLabel,
             selectedModel, selectedAttrs, modelMenuOpen, modelId, modelParams, modelOptionLock, activeChatId,
-            contextReady, contextUsed, contextTotal, contextModelMaximum, contextEstimated, latestUsage,
+            contextReady, contextUsed, contextBudget, contextEstimated, latestUsage,
             contextSelection, contextCompacting, selectedUsage, selectedUsageProviderName,
           }}
           actions={{

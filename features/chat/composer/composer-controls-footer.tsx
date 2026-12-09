@@ -29,8 +29,7 @@ type ComposerControlsFooterProps = {
     activeChatId?: string | null;
     contextReady: boolean;
     contextUsed: number;
-    contextTotal: number;
-    contextModelMaximum: number | undefined;
+    contextBudget: import("@/shared/model-picker/chat-context-usage").ContextDisplayBudget;
     contextEstimated: boolean;
     latestUsage: import("@/shared/model-picker/chat-context-usage").ContextSample | undefined;
     contextSelection: string | undefined;
@@ -54,7 +53,7 @@ export function ComposerControlsFooter({ state, actions }: ComposerControlsFoote
   const {
     modelsLoaded, selectedMode, modes, runtimeMode, projectModelLock, selectedModelLabel, selectedModel,
     selectedAttrs, modelMenuOpen, modelId, modelParams, modelOptionLock, contextReady, contextUsed,
-    contextTotal, contextModelMaximum, contextEstimated, latestUsage, contextSelection,
+    contextBudget, contextEstimated, latestUsage, contextSelection,
     contextCompacting, selectedUsage, selectedUsageProviderName,
   } = state;
   const {
@@ -194,13 +193,13 @@ export function ComposerControlsFooter({ state, actions }: ComposerControlsFoote
                 <span className="shrink-0">Context</span>
                 {contextReady ? <ContextUsageText
                   used={contextUsed}
-                  total={contextTotal}
-                  modelMaximum={contextModelMaximum}
+                  total={contextBudget.total}
+                  budgetKind={contextBudget.kind}
                   estimated={contextEstimated}
                   measuredAt={contextEstimated ? undefined : latestUsage?.completedAt}
                   source={contextEstimated
                     ? "current chat estimate"
-                    : latestUsage?.contextWindowSource === "runtime"
+                    : contextBudget.kind === "reported"
                       ? "provider context telemetry"
                       : "last model run"}
                   selectionLabel={contextSelection}
@@ -217,13 +216,13 @@ export function ComposerControlsFooter({ state, actions }: ComposerControlsFoote
               </div>
               {contextReady ? <ContextUsageText
                 used={contextUsed}
-                total={contextTotal}
-                modelMaximum={contextModelMaximum}
+                total={contextBudget.total}
+                budgetKind={contextBudget.kind}
                 estimated={contextEstimated}
                 measuredAt={contextEstimated ? undefined : latestUsage?.completedAt}
                 source={contextEstimated
                   ? "current chat estimate"
-                  : latestUsage?.contextWindowSource === "runtime"
+                  : contextBudget.kind === "reported"
                     ? "provider context telemetry"
                     : "last model run"}
                 selectionLabel={contextSelection}

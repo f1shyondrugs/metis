@@ -1,3 +1,4 @@
+import type { ContextDisplayBudget } from "@/shared/model-picker/chat-context-usage";
 import type { ModelInfo, ModelParamSelection, ModelParameter } from "@/shared/model-picker/model-types";
 import { contextWindowForModel, contextWindowForSelection, formatContextWindow } from "@/shared/model-picker/context-window";
 
@@ -28,16 +29,21 @@ function displayLabel(param: ModelParameter, value: string): string {
 export function modelAttrSummary(
   model: ModelInfo,
   params: ModelParamSelection[],
+  contextBudget?: ContextDisplayBudget,
 ): string {
   const parts: string[] = [];
 
   const context = paramSelection(model, params, "context");
-  if (context) parts.push(context.param.customNumber
-    ? formatContextWindow(contextWindowForSelection(model, params))
-    : displayLabel(context.param, context.value));
-  else {
-    const windowLabel = formatContextWindow(contextWindowForModel(model));
-    if (windowLabel) parts.push(windowLabel);
+  if (contextBudget?.kind === "reported") {
+    parts.push(formatContextWindow(contextBudget.total));
+  } else if (contextBudget?.kind !== "estimated") {
+    if (context) parts.push(context.param.customNumber
+      ? formatContextWindow(contextWindowForSelection(model, params))
+      : displayLabel(context.param, context.value));
+    else {
+      const windowLabel = formatContextWindow(contextWindowForModel(model));
+      if (windowLabel) parts.push(windowLabel);
+    }
   }
 
   const effort =
