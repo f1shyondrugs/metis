@@ -10,6 +10,8 @@ export type ProviderUsage = {
   totalTokens?: number;
   totalProcessedTokens?: number;
   tokenUsageScope?: "turn";
+  /** The concrete model the provider reports having served (an alias like "opus" resolved). */
+  servedModelId?: string;
   usedTokens?: number;
   maxTokens?: number;
   maxOutputTokens?: number;

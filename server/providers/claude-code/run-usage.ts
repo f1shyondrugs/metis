@@ -38,3 +38,21 @@ export function claudeTurnCostUsd(input: {
   // A total below the baseline means the CLI restarted its counter.
   return delta >= 0 ? delta : total;
 }
+
+/** A concrete Claude model id from an API message ("claude-opus-5-5"), never an alias. */
+export function claudeServedModel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const id = value.trim().replace(/\[[^\]]*\]$/, "");
+  return /^claude-[a-z0-9][a-z0-9.-]{1,80}$/.test(id) ? id : undefined;
+}
+
+/**
+ * The concrete model behind a stored alias, from the connection's model
+ * catalog ("Opus · claude-opus-5-5"). Aliases differ per connection ("default"
+ * is Opus on one and Sonnet on another), so the connection is required.
+ */
+export function claudeModelFromCatalogLabel(displayName: unknown): string | undefined {
+  if (typeof displayName !== "string") return undefined;
+  const match = /·\s*(claude-[a-z0-9][a-z0-9.-]{1,80})\s*$/.exec(displayName.trim());
+  return match ? claudeServedModel(match[1]) : undefined;
+}

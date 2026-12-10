@@ -45,7 +45,7 @@ import {
   type ProviderAdapterShape,
   type ProviderResult,
 } from "../adapters/contract";
-import { claudeTurnCostUsd, claudeTurnProcessedTokens } from "./run-usage";
+import { claudeServedModel, claudeTurnCostUsd, claudeTurnProcessedTokens } from "./run-usage";
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -383,6 +383,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const runSignals = createClaudeRunSignals(context);
   let usage: ProviderResult["usage"] | undefined;
   let sessionCostUsd: number | undefined;
+  let servedModelId: string | undefined;
   let lastCallContextTokens: number | undefined;
   const prompt = previousId ? providerCurrentTurnPrompt(context) : nativeRecoveryPrompt(context);
   const fastGate = wantsFast ? claudeFastPromptGate(prompt) : null;
@@ -431,6 +432,8 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
           }
         }
       } else if (record.type === "assistant") {
+        // The API names the concrete model behind an alias such as "opus" or "default".
+        servedModelId = claudeServedModel(asRecord(record.message).model) ?? servedModelId;
         if (!receivedText) {
           const text = extractClaudeText(record);
           if (text) context.onText(text);
@@ -453,6 +456,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
         usage = {
           // result.usage is this turn only; mark it so totals are never taken as session sums.
           tokenUsageScope: "turn" as const,
+          ...(servedModelId ? { servedModelId } : {}),
           ...(inputTokens !== undefined ? { inputTokens } : {}),
           ...(outputTokens !== undefined ? { outputTokens } : {}),
           ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),

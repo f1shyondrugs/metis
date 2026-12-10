@@ -5,8 +5,27 @@ import { usageConfiguration } from "@/server/account/usage-configuration";
 import { apiPriceIndex, resolveApiPrice, estimateApiValue, API_PRICE_SOURCE, type PricingSnapshot } from "@/server/account/usage-cost-estimate";
 import { getProviderDefinition } from "@/server/providers/registry";
 import { splitUsageInput, usageConsumptionTokens } from "@/features/account/usage-token-split";
+import { claudeModelFromCatalogLabel, claudeServedModel } from "@/server/providers/claude-code/run-usage";
 const DAY = 86_400_000;
 const measured = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+
+/**
+ * The model to account a run to. Claude Code runs can be stored under an alias
+ * ("opus", "default") that has no price and splits one model into several rows:
+ * prefer the model the API reported, else the connection's catalog entry.
+ */
+export function accountUsageModelId(meta: Pick<NonNullable<ChatMessage["runMetadata"]>, "providerId" | "modelId" | "servedModelId" | "connectionId">) {
+  const served = claudeServedModel(meta.servedModelId);
+  if (served) return served;
+  const model = meta.modelId || "Unknown model";
+  if (meta.providerId !== "claude-code") return model;
+  const concrete = claudeServedModel(model);
+  if (concrete) return concrete;
+  if (!meta.connectionId) return model;
+  const row = getDatabase().prepare("SELECT display_name FROM provider_models WHERE connection_id=? AND canonical_id=?")
+    .get(meta.connectionId, model) as { display_name?: string } | undefined;
+  return claudeModelFromCatalogLabel(row?.display_name) || model;
+}
 
 /** A Claude Code run from before per-turn usage was recorded (no "turn" scope). */
 export function claudeSessionTotals(meta: Pick<NonNullable<ChatMessage["runMetadata"]>, "providerId" | "tokenUsageScope">) {
@@ -38,7 +57,7 @@ export function recordAccountUsage(ownerId: string | undefined, message: Pick<Ch
     context_window=COALESCE(excluded.context_window,account_usage.context_window),
     reasoning_effort=COALESCE(excluded.reasoning_effort,account_usage.reasoning_effort),
     speed_mode=COALESCE(excluded.speed_mode,account_usage.speed_mode)`)
-    .run(ownerId, message.id, meta.modelId || "Unknown model", meta.providerId || "Unknown provider",
+    .run(ownerId, message.id, accountUsageModelId(meta), meta.providerId || "Unknown provider",
       new Date(meta.completedAt).toISOString(), input, output, tokens, sessionTotals ? null : measured(meta.costUsd),
       measured(meta.configuredContextWindow) || (meta.contextWindowSource !== "inferred" && meta.contextWindowSource !== "estimate" ? measured(meta.contextWindow) : null) || null,
       typeof meta.reasoningEffort === "string" ? meta.reasoningEffort.slice(0,64) : null,

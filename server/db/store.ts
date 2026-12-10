@@ -113,6 +113,7 @@ export type ChatMessage = {
     totalTokens?: number;
     totalProcessedTokens?: number;
     tokenUsageScope?: "turn";
+    servedModelId?: string;
     contextUsedTokens?: number;
     contextWindow?: number;
     configuredContextWindow?: number;

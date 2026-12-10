@@ -62,3 +62,33 @@ test("the session's running cost survives within the same session and resets wit
   bind("s2");
   assert.equal(getProviderSessionBinding(getChat(chat.id, owner.id), "claude-agent", "conn")?.lastSessionCostUsd, undefined);
 });
+
+test("Claude runs are accounted to the concrete model, also when stored under an alias", async () => {
+  const { claudeServedModel, claudeModelFromCatalogLabel } = await import("../server/providers/claude-code/run-usage");
+  assert.equal(claudeServedModel("claude-opus-5-5"), "claude-opus-5-5");
+  assert.equal(claudeServedModel("claude-fable-5-2[1m]"), "claude-fable-5-2");
+  assert.equal(claudeServedModel("opus"), undefined);
+  assert.equal(claudeServedModel(42), undefined);
+  assert.equal(claudeModelFromCatalogLabel("Default (recommended) · claude-sonnet-5-5"), "claude-sonnet-5-5");
+  assert.equal(claudeModelFromCatalogLabel("Opus"), undefined);
+
+  const { createUser } = await import("../server/auth/auth");
+  const { getDatabase } = await import("../server/db/sqlite");
+  const { upsertProviderConnection } = await import("../server/providers/provider-connections");
+  const { recordAccountUsage, getAccountUsage } = await import("../server/account/account-usage");
+  process.env.AI_CHAT_SECRETS_KEY ||= "00".repeat(32);
+  const owner = createUser("alias-owner", "synthetic-pass-123");
+  const cli = upsertProviderConnection(owner.id, { providerKey: "claude-code", slug: "alias-cli", label: "CLI", authType: "local", enabled: true })!;
+  const oauth = upsertProviderConnection(owner.id, { providerKey: "claude-code", slug: "alias-oauth", label: "OAuth", authType: "local", enabled: true })!;
+  const catalog = getDatabase().prepare("INSERT OR REPLACE INTO provider_models(connection_id,canonical_id,display_name,discovered_at) VALUES(?,?,?,?)");
+  catalog.run(cli.id, "default", "Default (recommended) · claude-opus-5-5", "2026-12-10T00:00:00Z");
+  catalog.run(oauth.id, "default", "Default (recommended) · claude-sonnet-5-5", "2026-12-10T00:00:00Z");
+  const record = (id: string, meta: Record<string, unknown>) => recordAccountUsage(owner.id, { id, role: "assistant",
+    runMetadata: { completedAt: "2026-12-10T12:00:00Z", providerId: "claude-code", inputTokens: 1, outputTokens: 1, cachedInputTokens: 0, cacheWriteInputTokens: 0, tokenUsageScope: "turn", ...meta } as never });
+  record("cli-default", { modelId: "default", connectionId: cli.id });
+  record("oauth-default", { modelId: "default", connectionId: oauth.id });
+  record("served", { modelId: "opus", connectionId: oauth.id, servedModelId: "claude-opus-5-5" });
+  record("unknown", { modelId: "opus" });
+  const models = getAccountUsage(owner.id, "2026-12-10", "2026-12-10").models.map(m => [m.modelId, m.requests]).sort();
+  assert.deepEqual(models, [["claude-opus-5-5", 2], ["claude-sonnet-5-5", 1], ["opus", 1]]);
+});
