@@ -128,3 +128,17 @@ export function consumeOAuthManualCode(id: string, ownerId: string) {
     return null;
   }
 }
+
+export async function waitForOAuthManualCode(flowId: string, ownerId: string) {
+  const deadline = Date.now() + 5 * 60_000;
+  while (Date.now() < deadline) {
+    const flow = getOAuthFlow(flowId, ownerId);
+    if (!flow || flow.status === "cancelled") {
+      throw new Error("OAuth flow was cancelled.");
+    }
+    const code = consumeOAuthManualCode(flowId, ownerId);
+    if (code) return code;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("OAuth code input timed out.");
+}

@@ -3,9 +3,9 @@ import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import {
-  consumeOAuthManualCode,
   getOAuthFlow,
   updateOAuthFlow,
+  waitForOAuthManualCode,
 } from "@/server/providers/oauth-flows";
 import {
   getProviderConnectionSecret,
@@ -323,20 +323,6 @@ export async function createOAuthProvider(key: OAuthProviderKey, authFile: strin
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function waitForOAuthManualCode(flowId: string, ownerId: string) {
-  const deadline = Date.now() + 5 * 60_000;
-  while (Date.now() < deadline) {
-    const flow = getOAuthFlow(flowId, ownerId);
-    if (!flow || flow.status === "cancelled") {
-      throw new Error("OAuth flow was cancelled.");
-    }
-    const code = consumeOAuthManualCode(flowId, ownerId);
-    if (code) return code;
-    await delay(250);
-  }
-  throw new Error("OAuth code input timed out.");
 }
 
 export async function runOAuthFlow(input: {
