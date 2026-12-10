@@ -253,3 +253,18 @@ test("incomplete Claude input flushes its count without exposing input or execut
   assert.equal(events.at(-1)?.phase, "executing");
   assert.equal(events.at(-1)?.todos?.[0].content, "Inspect");
 });
+
+test("a Claude delegation carries its sub-chat so the composer can show it as running", () => {
+  const { handle, parts } = fixture();
+  handle(message("assistant", [use("d1", "mcp__gateway__delegate_subagent", { title: "Boost card", wait: false, prompt: "Do it" })]));
+  const result = JSON.stringify({ agentId: "job-1", jobId: "job-1", chatId: "chat-1", title: "Boost card", mode: "agent", delegated: true, status: "queued" });
+  handle(message("user", [{ type: "tool_result", tool_use_id: "d1", content: [{ type: "text", text: result }] }]));
+  const tool = parts.find((part): part is Extract<MessagePart, { type: "tool" }> => part.type === "tool" && part.id === "d1");
+  assert.equal(tool?.status, "completed");
+  assert.equal(tool?.subagent?.chatId, "chat-1");
+  assert.equal(tool?.subagent?.agentId, "job-1");
+  assert.equal(tool?.subagent?.title, "Boost card");
+  // Control calls never become delegations.
+  handle(message("assistant", [use("s1", "mcp__gateway__subagent_status", { agentId: "job-1", waitMs: 90000 })]));
+  assert.equal(parts.find((part): part is Extract<MessagePart, { type: "tool" }> => part.type === "tool" && part.id === "s1")?.subagent, undefined);
+});

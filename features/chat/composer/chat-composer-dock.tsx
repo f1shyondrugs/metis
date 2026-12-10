@@ -25,6 +25,8 @@ type ChatComposerDockProps = {
     activeChatId: string | null;
     latestAssistantHasRunningTool: boolean;
     latestAssistantPreparingTool: import("@/shared/contracts/tool-preparation").PreparingTool | undefined;
+    /** Set while the agent only waits for its sub-chats to finish. */
+    latestAssistantSubagentWait: { label: string; key: string } | null;
     latestAssistantMessage: import("@/shared/contracts/chat-client").Msg | undefined;
     liveStatus: string;
     runningSubagents: { sourceMessageCreatedAt: string | undefined; sourceMessageIsLatestAssistant: boolean; type: "tool"; id: string; name: string; status: string; questionResolved?: boolean | undefined; phase?: "preparing" | "executing" | undefined; inputChars?: number | undefined; detail?: string | undefined; kind?: "compaction" | "canvas" | "plan" | "browser" | "memory" | "note" | "automation" | "subagent" | "edit" | "read" | "shell" | "mcp" | "todo" | "other" | undefined; source?: "browser" | "mcp" | "native" | undefined; path?: string | undefined; editedFile?: import("@/features/chat/transcript/edited-files").EditedFile | null | undefined; input?: string | undefined; result?: string | undefined; research?: import("@/features/chat/transcript/research-progress").ResearchProgress | undefined; researchToolName?: string | undefined; resultUrl?: string | undefined; inputUrl?: string | undefined; todos?: { id?: string | undefined; content: string; status?: string | undefined; }[] | undefined; subagent?: { agentId?: string | undefined; chatId?: string | undefined; title?: string | undefined; mode?: string | undefined; model?: string | undefined; prompt?: string | undefined; thinking?: string | undefined; messages?: { role: string; text: string; timestamp?: string | undefined; }[] | undefined; tools?: import("@/server/db/store").ToolPart[] | undefined; } | undefined; diff?: { before?: string | undefined; after?: string | undefined; additions?: number | undefined; deletions?: number | undefined; } | undefined; }[];
@@ -57,7 +59,7 @@ export function ChatComposerDock({ state, refs, actions }: ChatComposerDockProps
     notesOpen, automationsOpen, projectHomeId, loadingChatId, composerFullscreen, isEmpty,
     composerFocused, mobileKeyboardInset, showScrollDown, hasCurrentAttention, activeChatIsRunning,
     providerWaitingChatId, activeChatId, latestAssistantHasRunningTool, latestAssistantPreparingTool,
-    latestAssistantMessage, liveStatus, runningSubagents, subagentsExpanded, selectedSubagent,
+    latestAssistantSubagentWait, latestAssistantMessage, liveStatus, runningSubagents, subagentsExpanded, selectedSubagent,
     childRunByChatId, cancellingSubagent, composerEditedMessage, composerEditedFiles,
     providerWaitRevision, chats, composer,
   } = state;
@@ -105,13 +107,13 @@ export function ChatComposerDock({ state, refs, actions }: ChatComposerDockProps
                       ) : null}
                     </Button>
                   ) : null}
-                  {activeChatIsRunning && providerWaitingChatId !== activeChatId && (!latestAssistantHasRunningTool || Boolean(latestAssistantPreparingTool)) ? (
+                  {activeChatIsRunning && providerWaitingChatId !== activeChatId && (!latestAssistantHasRunningTool || Boolean(latestAssistantPreparingTool) || Boolean(latestAssistantSubagentWait)) ? (
                     <div
                       className="mb-2 hidden items-center justify-center gap-2 text-xs text-muted-foreground md:flex"
                       role="status"
                       aria-label="Agent running"
                     >
-                      <AgentActivity chatId={activeChatId} activityKey={`${activeChatId}:${latestAssistantMessage?.content.length}:${latestAssistantMessage?.thinking?.length}:${latestAssistantMessage?.parts?.length}`} label={liveStatus || undefined} tool={latestAssistantPreparingTool}/>
+                      <AgentActivity chatId={activeChatId} activityKey={latestAssistantSubagentWait ? `${activeChatId}:${latestAssistantSubagentWait.key}` : `${activeChatId}:${latestAssistantMessage?.content.length}:${latestAssistantMessage?.thinking?.length}:${latestAssistantMessage?.parts?.length}`} label={latestAssistantSubagentWait?.label || liveStatus || undefined} tool={latestAssistantSubagentWait ? undefined : latestAssistantPreparingTool}/>
                     </div>
                   ) : null}
                   {runningSubagents.length > 0 ? (

@@ -95,3 +95,73 @@ export function isBarSubagentLive(
     Date.now() - createdAt > 15 * 60_000;
   return !stale;
 }
+
+type SubagentWaitTool = {
+  name: string;
+  status?: string;
+  result?: unknown;
+  input?: string;
+  subagent?: { agentId?: string; chatId?: string; title?: string } | null;
+};
+type SubagentWaitTarget = { agentId?: string; chatId?: string; title?: string };
+
+function waitInput(tool: SubagentWaitTool): Record<string, unknown> {
+  try {
+    const value = JSON.parse(tool.input || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+/**
+ * A running tool call that blocks the parent agent until a delegated sub-chat
+ * finishes (a blocking status poll, wait_for on a child, or a waiting
+ * delegation). Returns null for every other tool.
+ */
+export function subagentWaitTarget(
+  tool: SubagentWaitTool,
+  running: (status?: string) => boolean = (status) => ["running", "in_progress", "pending"].includes(String(status || "").toLowerCase()),
+): SubagentWaitTarget | null {
+  if (!running(tool.status) || tool.result !== undefined) return null;
+  const name = normalizeToolName(tool.name);
+  const input = waitInput(tool);
+  if (/(?:^|_)subagent_status$/.test(name)) return Number(input.waitMs) > 0 ? { agentId: text(input.agentId) } : null;
+  if (/(?:^|_)wait_for$/.test(name)) return input.event === "subagent.terminal" ? { agentId: text(input.targetId) } : null;
+  if (/(?:^|_)(?:delegate_subagent|subchat_send)$/.test(name)) {
+    if (input.wait === false) return null;
+    return {
+      agentId: tool.subagent?.agentId,
+      chatId: text(input.chatId) ?? tool.subagent?.chatId,
+      title: text(input.title) ?? tool.subagent?.title,
+    };
+  }
+  return null;
+}
+
+/**
+ * Status line for a parent that is only waiting on its sub-chats, so the chat
+ * does not look stuck. Titles come from the delegations already in the chat.
+ */
+export function subagentWaitActivity(
+  tools: ReadonlyArray<SubagentWaitTool>,
+  delegations: ReadonlyArray<{ subagent?: { agentId?: string; chatId?: string; title?: string } | null }>,
+  running?: (status?: string) => boolean,
+): { label: string; key: string } | null {
+  const targets = tools.map((tool) => subagentWaitTarget(tool, running)).filter((target): target is SubagentWaitTarget => Boolean(target));
+  if (!targets.length) return null;
+  const known = (target: SubagentWaitTarget) => delegations.find((item) => (
+    (target.agentId && item.subagent?.agentId === target.agentId) || (target.chatId && item.subagent?.chatId === target.chatId)
+  ))?.subagent;
+  const resolved = targets.map((target) => {
+    const match = known(target);
+    return { id: target.agentId || target.chatId || match?.agentId || "", title: target.title || match?.title };
+  });
+  const ids = [...new Set(resolved.map((target) => target.id).filter(Boolean))];
+  const key = `subagent-wait:${ids.join(",") || "any"}`;
+  const titled = [...new Set(resolved.map((target) => target.title).filter((title): title is string => Boolean(title)))];
+  if (ids.length > 1 || titled.length > 1) return { label: `Waiting for ${Math.max(ids.length, titled.length)} sub-chats to finish`, key };
+  if (titled.length === 1) return { label: `Waiting for sub-chat “${titled[0]}” to finish`, key };
+  return { label: "Waiting for sub-chat to finish", key };
+}

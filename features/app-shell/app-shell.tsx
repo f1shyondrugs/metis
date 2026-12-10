@@ -69,7 +69,7 @@ import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
 import { contextPressure, contextWindowForSelection, estimateContextTokens } from "@/shared/model-picker/context-window";
 import { claudeResolvedModelId, contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
-import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace } from "@/shared/contracts/subagent-bar";
+import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace, subagentWaitActivity } from "@/shared/contracts/subagent-bar";
 import { isToolRunning } from "@/shared/contracts/tool-call-display";
 import { composerLiveText } from "@/features/chat/composer/composer-send";
 import { hiddenTranscriptMessageCount, visibleTranscriptMessages } from "@/features/chat/session/chat-scroll";
@@ -882,6 +882,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     (latestAssistantMessage?.parts ?? (latestAssistantMessage ? partsFromFlat(latestAssistantMessage) : []))
       .filter((part): part is ToolMsgPart => part.type === "tool"),
   ), [latestAssistantMessage]);
+  // The parent agent can sit in a blocking wait for its sub-chats; say so
+  // instead of showing an anonymous running tool that looks stuck.
+  const latestAssistantSubagentWait = useMemo(() => subagentWaitActivity(
+    (latestAssistantMessage?.parts ?? (latestAssistantMessage ? partsFromFlat(latestAssistantMessage) : []))
+      .filter((part): part is ToolMsgPart => part.type === "tool"),
+    subagentOutputs,
+    isToolRunning,
+  ), [latestAssistantMessage, subagentOutputs]);
   const latestAssistantHasRunningTool = Boolean(
     latestAssistantMessage &&
       (latestAssistantMessage.parts ?? partsFromFlat(latestAssistantMessage))
@@ -2678,13 +2686,13 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             activeChatIdRef, editTextareaRef, textareaRef,
           }}
         />
-                {activeChatIsRunning && providerWaitingChatId !== activeChatId && (!latestAssistantHasRunningTool || Boolean(latestAssistantPreparingTool)) ? (
+                {activeChatIsRunning && providerWaitingChatId !== activeChatId && (!latestAssistantHasRunningTool || Boolean(latestAssistantPreparingTool) || Boolean(latestAssistantSubagentWait)) ? (
                   <div
                     className="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground md:hidden"
                     role="status"
                     aria-label="Agent running"
                   >
-                    <AgentActivity chatId={activeChatId} activityKey={`${activeChatId}:${latestAssistantMessage?.content.length}:${latestAssistantMessage?.thinking?.length}:${latestAssistantMessage?.parts?.length}`} label={liveStatus || undefined} tool={latestAssistantPreparingTool}/>
+                    <AgentActivity chatId={activeChatId} activityKey={latestAssistantSubagentWait ? `${activeChatId}:${latestAssistantSubagentWait.key}` : `${activeChatId}:${latestAssistantMessage?.content.length}:${latestAssistantMessage?.thinking?.length}:${latestAssistantMessage?.parts?.length}`} label={latestAssistantSubagentWait?.label || liveStatus || undefined} tool={latestAssistantSubagentWait ? undefined : latestAssistantPreparingTool}/>
                   </div>
                 ) : null}
                 {pendingApproval ? (
@@ -2740,7 +2748,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             notesOpen, automationsOpen, projectHomeId, loadingChatId, composerFullscreen, isEmpty,
             composerFocused, mobileKeyboardInset, showScrollDown, hasCurrentAttention,
             activeChatIsRunning, providerWaitingChatId, activeChatId, latestAssistantHasRunningTool,
-            latestAssistantPreparingTool, latestAssistantMessage, liveStatus, runningSubagents,
+            latestAssistantPreparingTool, latestAssistantSubagentWait, latestAssistantMessage, liveStatus, runningSubagents,
             subagentsExpanded, selectedSubagent, childRunByChatId, cancellingSubagent,
             composerEditedMessage, composerEditedFiles, providerWaitRevision, chats, composer,
           }}

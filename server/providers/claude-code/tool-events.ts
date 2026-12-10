@@ -1,5 +1,6 @@
 import { createToolInputProgress } from "@/shared/contracts/tool-input-progress";
 import { classifyToolKind, todosFromToolPayload } from "@/shared/contracts/tool-call-display";
+import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
 import type { ToolPart } from "@/server/db/store";
 
 type RecordValue = Record<string, unknown>;
@@ -26,6 +27,10 @@ export function createClaudeToolEvents(onTool: (tool: ToolPart) => void, now = D
     merged.kind = classifyToolKind(merged.name, merged.input, merged.result);
     const todos = merged.kind === "todo" ? todosFromToolPayload(merged.input, merged.result) : undefined;
     if (todos?.length) merged.todos = todos;
+    // Delegations carry their sub-chat so the composer can show it as running,
+    // exactly like the other providers' tool paths.
+    const subagent = subagentMetadataFromTool(merged.name, merged.input, merged.result, merged.kind);
+    if (subagent) merged.subagent = subagent;
     if (previous && JSON.stringify(previous) === JSON.stringify(merged)) return;
     tools.set(tool.id, merged);
     onTool({ ...merged });

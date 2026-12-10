@@ -70,3 +70,29 @@ test("a completed spawn stays live while the child run is waiting", () => {
     false,
   );
 });
+
+test("a blocking wait on a sub-chat is announced with its title instead of looking stuck", async () => {
+  const { subagentWaitActivity, subagentWaitTarget } = await import("../shared/contracts/subagent-bar");
+  const delegation = { subagent: { agentId: "job-1", chatId: "chat-1", title: "Boost card" } };
+  const poll = (input: Record<string, unknown>, status = "running") => ({ name: "mcp__gateway__subagent_status", status, input: JSON.stringify(input) });
+  assert.deepEqual(subagentWaitActivity([poll({ agentId: "job-1", waitMs: 90000 })], [delegation]),
+    { label: "Waiting for sub-chat “Boost card” to finish", key: "subagent-wait:job-1" });
+  // The same wait keeps one key across repeated polls, so elapsed time keeps counting.
+  assert.equal(subagentWaitActivity([poll({ agentId: "job-1", waitMs: 60000 })], [delegation])?.key, "subagent-wait:job-1");
+  assert.deepEqual(subagentWaitActivity([poll({ waitMs: 60000 })], [delegation]), { label: "Waiting for sub-chat to finish", key: "subagent-wait:any" });
+  assert.equal(subagentWaitActivity([{ name: "wait_for", status: "running", input: JSON.stringify({ event: "subagent.terminal", targetId: "job-1" }) }], [delegation])?.label,
+    "Waiting for sub-chat “Boost card” to finish");
+  assert.equal(subagentWaitActivity([{ name: "mcp__gateway__delegate_subagent", status: "running", input: JSON.stringify({ title: "Research", prompt: "x" }) }], [])?.label,
+    "Waiting for sub-chat “Research” to finish");
+  assert.equal(subagentWaitActivity([
+    poll({ agentId: "job-1", waitMs: 1 }),
+    { name: "wait_for", status: "running", input: JSON.stringify({ event: "subagent.terminal", targetId: "job-2" }) },
+  ], [delegation])?.label, "Waiting for 2 sub-chats to finish");
+  // Not a wait: instant status reads, finished polls, non-blocking delegations and other tools.
+  assert.equal(subagentWaitActivity([poll({ agentId: "job-1" })], [delegation]), null);
+  assert.equal(subagentWaitActivity([poll({ agentId: "job-1", waitMs: 90000 }, "completed")], [delegation]), null);
+  assert.equal(subagentWaitTarget({ name: "delegate_subagent", status: "running", input: JSON.stringify({ wait: false }) }), null);
+  assert.equal(subagentWaitTarget({ name: "wait_for", status: "running", input: JSON.stringify({ event: "browser.download.completed", targetId: "t" }) }), null);
+  assert.equal(subagentWaitTarget({ name: "mcp__gateway__execute_command", status: "running", input: "{}" }), null);
+  assert.equal(subagentWaitTarget({ name: "mcp__gateway__subagent_status", status: "running", input: JSON.stringify({ waitMs: 5 }), result: "done" }), null);
+});
