@@ -3,7 +3,7 @@ import { waitForJobUserInput } from "@/server/agents/user-question-wait";
 import { getJob } from "@/server/db/db-jobs";
 import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
 import { getChat } from "@/server/db/db-store";
-import { QuestionValidationError } from "@/features/chat/transcript/question-contract";
+import { QuestionValidationError } from "@/shared/domain/chat/question-contract";
 import { runtimeModeForChat } from "@/shared/contracts/runtime-mode";
 import { CredentialQuestionError } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 import { getHostToolPolicy } from "@/server/devices/host-tool-policy-store";

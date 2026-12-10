@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { Check, ChevronDown, Circle, CircleStop, ListChecks } from "lucide-react";
-import { currentChatTodos, newerChatTodos, type ChatTodoState } from "@/features/chat/transcript/chat-todos";
+import { currentChatTodos, newerChatTodos, type ChatTodoState } from "@/shared/domain/chat/chat-todos";
 
 export function ChatTodoBar({ chatId, messages, reverting = false }: {
   chatId: string;

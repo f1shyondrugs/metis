@@ -31,7 +31,7 @@ type createChatQueueActionsBindings = {
   setRestoredAttachments: (next: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[] | ((previous: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[]) => import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[])) => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   queuedMessages: import("@/shared/contracts/chat-client").QueuedMessage[];
-  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestion: import("@/shared/domain/chat/question-contract").PendingChatQuestion | null;
   pendingQuestionIdRef: React.RefObject<string | null>;
   answeringQuestion: boolean;
   runtimeRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatRuntime>>;

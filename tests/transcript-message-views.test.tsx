@@ -48,7 +48,7 @@ function renderAssistant(message: Msg) {
 }
 
 test("two /btw rows split one growing text part through reload, replay, and a later answer", async () => {
-  const { projectQuestionTranscript } = await import("../features/chat/transcript/question-transcript");
+  const { projectQuestionTranscript } = await import("../shared/domain/chat/question-transcript");
   const { mapApiMessages, mergeMessages } = await import("../features/chat/transcript/message-projection");
   const source = (content:string):Msg => ({ id:"working",role:"assistant",content,parts:[{type:"text",content}] });
   const note = (id:string,textOffset:number):Msg => ({ id,role:"user",content:"/btw "+id,btwReplyId:"working",btwCursor:{partIndex:0,textOffset} });

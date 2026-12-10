@@ -1,4 +1,4 @@
-import { innerToolName, isToolRunning } from "../../../shared/contracts/tool-call-display";
+import { innerToolName, isToolRunning } from "../../contracts/tool-call-display";
 
 type Tool = { id: string; name: string; input?: string; status?: string; result?: string };
 type Part = { type: string; content?: string; id?: string; name?: string; input?: string; status?: string; result?: string; transcriptIndex?: number; phase?: string; questionResolved?: boolean };

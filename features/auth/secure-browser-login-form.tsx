@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import {SecureMcpInputForm} from "@/features/auth/secure-mcp-input-form";
 import { Input } from "@/shared/ui/input";
 import { QuestionFormFrame } from "@/features/chat/transcript/question-form-frame";
-import type { PendingChatQuestion, QuestionAnswers } from "@/features/chat/transcript/question-contract";
+import type { PendingChatQuestion, QuestionAnswers } from "@/shared/domain/chat/question-contract";
 
 export function SecureBrowserLoginForm(props:Parameters<typeof BrowserLoginForm>[0]) {
   return props.form.secureBrowserInput?.kind==="mcp"?<SecureMcpInputForm {...props}/>:<BrowserLoginForm {...props}/>;

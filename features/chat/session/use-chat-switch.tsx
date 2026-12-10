@@ -2,7 +2,7 @@
 
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { readChatPage, projectChatPage, storedChatPageModelId } from "@/features/chat/session/chat-page-reader";
-import { restoreQuestionDraft } from "@/features/chat/transcript/question-contract";
+import { restoreQuestionDraft } from "@/shared/domain/chat/question-contract";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { modelForSelection } from "@/shared/model-picker/model-selection";
@@ -40,7 +40,7 @@ type UseOpenChatDraftBindings = {
   chatLoadRequestRef: React.RefObject<number>;
   setLoadingChatId: React.Dispatch<React.SetStateAction<string | null>>;
   pendingQuestionIdRef: React.RefObject<string | null>;
-  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
+  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/shared/domain/chat/question-contract").PendingChatQuestion | null>>;
   setQuestionAnswers: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionCustom: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionCustomActive: React.Dispatch<React.SetStateAction<boolean[]>>;
@@ -257,7 +257,7 @@ type UseLoadChatBindings = {
   setHasEarlierMessages: React.Dispatch<React.SetStateAction<boolean>>;
   setLoadingEarlierMessages: React.Dispatch<React.SetStateAction<boolean>>;
   pendingQuestionIdRef: React.RefObject<string | null>;
-  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
+  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/shared/domain/chat/question-contract").PendingChatQuestion | null>>;
   setPendingApproval: React.Dispatch<React.SetStateAction<import("@/features/chat/approvals/approval-panel").PendingApprovalView | null>>;
   setLiveStatus: React.Dispatch<React.SetStateAction<string>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;

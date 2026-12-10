@@ -6,7 +6,7 @@ import {QuestionForm} from "../features/chat/transcript/question-form";
 import {HtmlEmbed} from "../shared/forms/html-embed-view";
 import {TooltipProvider} from "../shared/ui/tooltip";
 import {VoiceInput} from "../shared/forms/voice-input";
-import type {PendingChatQuestion} from "../features/chat/transcript/question-contract";
+import type {PendingChatQuestion} from "../shared/domain/chat/question-contract";
 
 const host=document.createElement("main"),report=document.createElement("pre");
 document.body.append(host,report);

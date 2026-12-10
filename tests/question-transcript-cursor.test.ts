@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectQuestionTranscript, questionAnswerAnchor } from "../features/chat/transcript/question-transcript";
+import { projectQuestionTranscript, questionAnswerAnchor } from "../shared/domain/chat/question-transcript";
 
 const text = (content: string) => ({ type: "text", content });
 const answer = (questionId: string, anchor: ReturnType<typeof questionAnswerAnchor>) => ({

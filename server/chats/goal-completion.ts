@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { AgentJob } from "@/server/chats/jobs";
 import type { ChatSessionState } from "@/server/db/types";
-import { currentChatTodos } from "@/features/chat/transcript/chat-todos";
+import { currentChatTodos } from "@/shared/domain/chat/chat-todos";
 
 /** Stable across attempts of the same Goal; a revised Goal must not inherit old Tasks. */
 export function goalChecklistScope(state: ChatSessionState | undefined): string | null {

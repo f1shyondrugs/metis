@@ -1,12 +1,12 @@
 "use client";
-import { type QuestionAnswers } from "@/features/chat/transcript/question-contract";
+import { type QuestionAnswers } from "@/shared/domain/chat/question-contract";
 import { toast } from "sonner";
 import type { Chat } from "@/shared/contracts/chat-client";
 import { mapApiMessages } from "@/features/chat/transcript/message-projection";
 
 
 type createRunQuestionActionsBindings = {
-  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestion: import("@/shared/domain/chat/question-contract").PendingChatQuestion | null;
   answeringQuestion: boolean;
   activeChatIdRef: React.RefObject<string | null>;
   setAnsweringQuestion: React.Dispatch<React.SetStateAction<boolean>>;
@@ -14,7 +14,7 @@ type createRunQuestionActionsBindings = {
   setQuestionFieldErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   pendingQuestionIdRef: React.RefObject<string | null>;
   setMessages: React.Dispatch<React.SetStateAction<import("@/shared/contracts/chat-client").Msg[]>>;
-  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
+  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/shared/domain/chat/question-contract").PendingChatQuestion | null>>;
   setAttentionChatIds: React.Dispatch<React.SetStateAction<string[]>>;
   setRecoveryStatus: React.Dispatch<React.SetStateAction<"restored" | "needs_attention" | "not_available" | null>>;
   setRecoveryJobId: React.Dispatch<React.SetStateAction<string | null>>;

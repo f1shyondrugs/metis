@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { ChatMessage, ToolPart } from "@/server/db/types";
-import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
+import { editedFileFromTool } from "@/shared/domain/chat/edited-files";
 import {readSafeFile,ensureSafeDirectory,writeSafeFile,unlinkSafeFile} from "@/server/workspaces/safe-file-read";
 
 const MAX_ROLLBACK_BYTES = 10 * 1024 * 1024;

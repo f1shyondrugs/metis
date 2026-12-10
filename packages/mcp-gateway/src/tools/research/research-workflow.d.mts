@@ -1,6 +1,6 @@
-import type { AskUserInput } from "../../../../../features/chat/transcript/question-contract";
+import type { AskUserInput } from "../../../../../shared/domain/chat/question-contract";
 import type { GatewayTool } from "../../dispatch/gateway-core.mjs";
-import type { ResearchProgress } from "../../../../../features/chat/transcript/research-progress";
+import type { ResearchProgress } from "../../../../../shared/domain/chat/research-progress";
 type Context = Record<string, unknown>;
 type PlanInput = { title: string; plan: string[] | string; language?: string; source_target?: number; minimum_words?: number };
 type ReportInput = { title: string; content: string };

@@ -27,7 +27,7 @@ import {
   updateThinkingMessagePart,
   upsertToolMessagePart,
   type MessagePartLike,
-} from "../features/chat/transcript/message-parts";
+} from "../shared/domain/chat/message-parts";
 
 test("timed waits use explicit request fields and the actual MCP completion deadline", () => {
   const input = JSON.stringify({ durationMs: 1250, reason: "Allow the export to finish" });

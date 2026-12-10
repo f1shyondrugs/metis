@@ -123,7 +123,7 @@ test("wrapped ask_user answers persist their exact transcript boundary before th
   } finally { pending.stop(); }
 });
 test("opaque provider questions persist their submission cursor and stay before later streamed text", async () => {
-  const { projectQuestionTranscript } = await import("../features/chat/transcript/question-transcript");
+  const { projectQuestionTranscript } = await import("../shared/domain/chat/question-transcript");
   const chat = store.createChat("Opaque form flow", undefined, owner.id);
   const pending = questions.createPendingQuestion([{ question: "Choice", key: "choice", type: "text" }], chat.id, owner.id);
   store.appendMessage(chat.id, {

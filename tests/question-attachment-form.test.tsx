@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import { QuestionForm } from "../features/chat/transcript/question-form";
-import type { PendingChatQuestion } from "../features/chat/transcript/question-contract";
+import type { PendingChatQuestion } from "../shared/domain/chat/question-contract";
 
 Object.assign(globalThis, { React });
 

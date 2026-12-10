@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { createResearchWorkflow, researchPlanForm, RESEARCH_WORKFLOW_TOOLS } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
-import { normalizeAskUserInput, normalizeStoredQuestions, normalizeQuestionAnswers } from "../features/chat/transcript/question-contract";
+import { normalizeAskUserInput, normalizeStoredQuestions, normalizeQuestionAnswers } from "../shared/domain/chat/question-contract";
 import { researchReportAttachment } from "../server/agents/research-report";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-research-workflow-"));

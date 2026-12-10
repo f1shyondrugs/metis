@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { ChevronRight, ChevronUp, FileCode2 } from "lucide-react";
-import type { EditedFileSummary } from "@/features/chat/transcript/edited-files";
-import { editedFileHref } from "@/features/chat/transcript/edited-files";
+import type { EditedFileSummary } from "@/shared/domain/chat/edited-files";
+import { editedFileHref } from "@/shared/domain/chat/edited-files";
 import type { FileChangeRange } from "@/shared/attachments/file-change-ranges";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/ui/utils";

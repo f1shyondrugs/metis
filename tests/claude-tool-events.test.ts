@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { claudeMessageContent, createClaudeToolEvents } from "../server/providers/claude-code/tool-events";
-import { upsertToolMessagePart } from "../features/chat/transcript/message-parts";
+import { upsertToolMessagePart } from "../shared/domain/chat/message-parts";
 import type { ToolInputPart } from "../shared/contracts/tool-input-progress";
 import type { MessagePart, ToolPart } from "../server/db/types";
 

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {reconcileChatMessageWindow} from "../features/chat/session/chat-message-window";
-import {projectQuestionTranscript} from "../features/chat/transcript/question-transcript";
+import {projectQuestionTranscript} from "../shared/domain/chat/question-transcript";
 import {chatNavigationSnapshot} from "../features/chat/session/chat-navigation-snapshot";
 import {mergeChatMessages} from "../shared/contracts/tool-call-display";
 import type {ChatMessage,MessagePart} from "../server/db/types";

@@ -15,7 +15,7 @@ import {
   normalizeQuestionAnswers, previewQuestionValues, questionKey, questionType,
   optionValue, isQuestionVisible, questionSummary,
   QuestionValidationError, type PendingChatQuestion, type QuestionAnswers,
-} from "@/features/chat/transcript/question-contract";
+} from "@/shared/domain/chat/question-contract";
 
 type Props = {
   form: PendingChatQuestion; chatId?: string; answers: string[]; custom: string[]; customActive: boolean[];

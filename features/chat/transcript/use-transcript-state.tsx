@@ -1,9 +1,9 @@
 "use client";
 import type { TranscriptReadingAnchor } from "@/features/chat/session/chat-scroll";
-import { researchTracks } from "@/features/chat/transcript/research-progress";
+import { researchTracks } from "@/shared/domain/chat/research-progress";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { projectChatTranscript } from "@/features/chat/run/chat-program-events";
-import { projectQuestionTranscript } from "@/features/chat/transcript/question-transcript";
+import { projectQuestionTranscript } from "@/shared/domain/chat/question-transcript";
 import { type ChatContextUsage } from "@/shared/model-picker/chat-context-usage";
 import type { Msg, ChatPage } from "@/shared/contracts/chat-client";
 import type { ActiveDiff } from "@/features/chat/transcript/transcript-surfaces";

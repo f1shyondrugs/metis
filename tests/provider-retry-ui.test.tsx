@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import { ProviderRetryEvent } from "../features/chat/transcript/provider-retry-event";
 import { layoutAssistantParts } from "../shared/contracts/tool-call-display";
-import { reconcileMessageParts } from "../features/chat/transcript/message-parts";
+import { reconcileMessageParts } from "../shared/domain/chat/message-parts";
 import type { MessagePart, ToolPart } from "../server/db/types";
 
 Object.assign(globalThis, { React });

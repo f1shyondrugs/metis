@@ -35,7 +35,7 @@ import { FileWorkspaceContext } from "@/shared/attachments/file-workspace-action
 import { InternalLinkPreviewChat } from "@/shared/references/internal-link-preview";
 import { useLiveMessageMotion } from "@/features/chat/run/use-live-message-motion";
 import { AgentActivity } from "@/features/chat/run/agent-activity";
-import { activeEditedFilesMessageId, editedFilesForMessage } from "@/features/chat/transcript/edited-files";
+import { activeEditedFilesMessageId, editedFilesForMessage } from "@/shared/domain/chat/edited-files";
 import { SidebarQueuedCount } from "@/features/chat/queue/sidebar-queued-count";
 import { ChatFileDropZone } from "@/features/chat/composer/chat-file-drop-zone";
 import { useComposerResume } from "@/features/chat/composer/use-composer-resume";

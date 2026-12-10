@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectQuestionTranscript, questionAnswerAnchor } from "../features/chat/transcript/question-transcript";
+import { projectQuestionTranscript, questionAnswerAnchor } from "../shared/domain/chat/question-transcript";
 import { projectChatTranscript } from "../features/chat/run/chat-program-events";
 
 type Message = Parameters<typeof projectQuestionTranscript>[0][number] & { streaming?: boolean; runMetadata?: { completedAt: string }; attachments?: unknown[]; transcriptSourceId?: string };

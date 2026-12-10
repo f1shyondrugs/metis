@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { Check, Circle, Loader2, Telescope, ArrowUpRight } from "lucide-react";
-import { researchReportNavigation, type ResearchProgress } from "@/features/chat/transcript/research-progress";
+import { researchReportNavigation, type ResearchProgress } from "@/shared/domain/chat/research-progress";
 
 export function ResearchProgressCard({ progress, running = false }: { progress: ResearchProgress; running?: boolean }) {
   const done = progress.status === "report_attached";

@@ -30,7 +30,7 @@ type TranscriptMessageListProps = {
     reverting: boolean;
     expandedUserMessages: Set<string>;
     fullyExpandedUserMessages: Set<string>;
-    researchTrackByTool: Map<string, import("@/features/chat/transcript/research-progress").ResearchProgress>;
+    researchTrackByTool: Map<string, import("@/shared/domain/chat/research-progress").ResearchProgress>;
     liveMessageMotion: { messageBirths: Map<string, number>; toolBirths: Map<string, number>; };
     workspaces: import("@/server/db/types").WorkspaceItem[];
     remoteHostnames: Record<string, string>;

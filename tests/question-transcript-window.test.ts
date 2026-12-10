@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectQuestionTranscript, questionAnswerAnchor } from "../features/chat/transcript/question-transcript";
+import { projectQuestionTranscript, questionAnswerAnchor } from "../shared/domain/chat/question-transcript";
 import { reconcileChatMessageWindow } from "../features/chat/session/chat-message-window";
 import { chatNavigationSnapshot } from "../features/chat/session/chat-navigation-snapshot";
 import type { ChatMessage, MessagePart } from "../server/db/types";

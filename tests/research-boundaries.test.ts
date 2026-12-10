@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createResearchWorkflow } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
-import { researchProgressFromTool, researchTracks } from "../features/chat/transcript/research-progress";
+import { researchProgressFromTool, researchTracks } from "../shared/domain/chat/research-progress";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-research-boundaries-"));
 Object.assign(process.env, {

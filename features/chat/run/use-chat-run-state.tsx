@@ -1,6 +1,6 @@
 "use client";
 import type { BtwSubmission } from "@/features/chat/composer/slash-commands";
-import { type PendingChatQuestion as PendingQuestion } from "@/features/chat/transcript/question-contract";
+import { type PendingChatQuestion as PendingQuestion } from "@/shared/domain/chat/question-contract";
 import { useCallback, useRef, useState } from "react";
 import type { ToolPart, Msg, ChatRuntime } from "@/shared/contracts/chat-client";
 import { ActiveSubagent } from "@/features/chat/transcript/active-tool-state";

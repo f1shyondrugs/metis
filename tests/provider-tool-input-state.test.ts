@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import {canonicalizeToolPart} from "../server/providers/tool-events";
-import {upsertToolMessagePart} from "../features/chat/transcript/message-parts";
+import {upsertToolMessagePart} from "../shared/domain/chat/message-parts";
 import type {ToolPart,MessagePart} from "../server/db/types";
 
 function fixture(){

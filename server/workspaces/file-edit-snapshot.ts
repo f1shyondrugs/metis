@@ -1,5 +1,5 @@
 import path from "node:path";
-import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
+import { editedFileFromTool } from "@/shared/domain/chat/edited-files";
 import { unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { readFileEditSnapshot, type FileSnapshotScope } from "@/packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs";
 import type { ToolPart } from "@/server/db/types";

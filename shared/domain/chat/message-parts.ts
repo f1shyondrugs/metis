@@ -7,7 +7,7 @@ export type MessageToolLike = {
 
 export type MessagePartLike<TTool extends MessageToolLike = MessageToolLike> =
   | import("../../../server/providers/provider-retry").ProviderRetryPart
-  | import("../run/run-control-event").RunControlPart
+  | import("../../../features/chat/run/run-control-event").RunControlPart
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
   | ({ type: "tool" } & TTool)
   | ({ type: "compaction" } & Record<string, unknown>)

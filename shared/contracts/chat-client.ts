@@ -3,10 +3,10 @@ import type { ToolPart as StoredToolPart } from "@/server/db/types";
 import type { ProviderRetryPart } from "@/server/providers/provider-retry";
 import type { ChatAttachment } from "@/features/chat/transcript/chat-attachment-previews";
 import type { ChatProgramEvent } from "@/features/chat/run/chat-program-events";
-import type { QuestionAnswerReference } from "@/features/chat/transcript/question-transcript";
+import type { QuestionAnswerReference } from "@/shared/domain/chat/question-transcript";
 import type { UploadedFile } from "@/shared/attachments/upload-limits";
 import type { ClientQueueItem, QueuePayloadItem } from "@/features/chat/queue/queue-client";
-import type { PendingChatQuestion as PendingQuestion } from "@/features/chat/transcript/question-contract";
+import type { PendingChatQuestion as PendingQuestion } from "@/shared/domain/chat/question-contract";
 import type { PendingApprovalView } from "@/features/chat/approvals/approval-panel";
 import type { IMPORTED_CHAT_TEXT_ENCODING } from "@/features/chat/session/chat-transcript";
 import type { ModelParamSelection } from "@/shared/model-picker/model-types";
@@ -69,7 +69,7 @@ export type Suggestion = { label: string; prompt: string };
 export type MsgAttachment = ChatAttachment;
 
 export type Msg = {
-  btwCursor?: import("@/features/chat/transcript/question-transcript").QuestionTranscriptCursor;
+  btwCursor?: import("@/shared/domain/chat/question-transcript").QuestionTranscriptCursor;
   btwReplyId?: string;
   importedTextEncoding?: Chat["messages"][number]["importedTextEncoding"];
   authorId?: string;
@@ -159,7 +159,7 @@ export type ChatIndexEntry = {
 
 export type Chat = ChatIndexEntry & {
   messages: Array<{
-    btwCursor?: import("@/features/chat/transcript/question-transcript").QuestionTranscriptCursor;
+    btwCursor?: import("@/shared/domain/chat/question-transcript").QuestionTranscriptCursor;
     btwReplyId?: string;
     importedTextEncoding?: typeof IMPORTED_CHAT_TEXT_ENCODING;
     authorId?: string;

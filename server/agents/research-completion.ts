@@ -4,7 +4,7 @@ import { getChat } from "@/server/db/db-store";
 import type { AgentJob } from "@/server/chats/jobs";
 import { createResearchWorkflow } from "@/packages/mcp-gateway/src/tools/research/research-workflow.mjs";
 import { createResearchTools } from "@/packages/mcp-gateway/src/tools/research/research-tools.mjs";
-import { researchProgressFromTool } from "@/features/chat/transcript/research-progress";
+import { researchProgressFromTool } from "@/shared/domain/chat/research-progress";
 
 export async function researchContinuationForJob(job: AgentJob): Promise<{required: boolean; prompt?: string; signature?: string; blockedReason?: string; stopped?: boolean}> {
   const chat = getChat(job.chatId, job.userId);

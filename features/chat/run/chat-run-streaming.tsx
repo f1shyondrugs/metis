@@ -5,7 +5,7 @@ import {
 } from "@/features/chat/run/run-transcript";
 import { createClientId } from "@/shared/contracts/client-id";
 import { notifyClientError } from "@/features/app-shell/client-error-notifications";
-import { normalizeStoredQuestions, initialQuestionAnswers, type PendingChatQuestion as PendingQuestion } from "@/features/chat/transcript/question-contract";
+import { normalizeStoredQuestions, initialQuestionAnswers, type PendingChatQuestion as PendingQuestion } from "@/shared/domain/chat/question-contract";
 import { FormEvent, KeyboardEvent, startTransition } from "react";
 import { startUpload, waitForUpload } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
@@ -31,7 +31,7 @@ type createChatRunLifecycleBindings = {
   references: import("@/shared/contracts/chat-client").ReferenceItem[];
   restoredAttachments: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[];
   referenceText: string;
-  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestion: import("@/shared/domain/chat/question-contract").PendingChatQuestion | null;
   queueCurrentMessage: (text: string, files: import("@/shared/contracts/chat-client").PendingFile[], correction?: { ownerId: string; word: string; } | undefined) => void;
   setBusySynced: (value: boolean) => void;
   modelId: string;
@@ -68,7 +68,7 @@ type createChatRunLifecycleBindings = {
   setAttentionChatIds: React.Dispatch<React.SetStateAction<string[]>>;
   setChats: (value: import("@/server/db/types").ChatIndexEntry[] | ((current: import("@/server/db/types").ChatIndexEntry[]) => import("@/server/db/types").ChatIndexEntry[])) => void;
   notifiedQuestionRef: React.RefObject<string | null>;
-  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
+  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/shared/domain/chat/question-contract").PendingChatQuestion | null>>;
   setQuestionAnswers: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionError: React.Dispatch<React.SetStateAction<string | null>>;
   setQuestionFieldErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;

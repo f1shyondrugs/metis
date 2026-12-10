@@ -5,7 +5,7 @@ import { googleToolSchema, withGoogleToolSchemas } from "../server/providers/goo
 import { ASK_USER_INPUT_SCHEMA } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
 import { sanitizeJsonSchema } from "../server/providers/tool-schema";
 import { listProviderDefinitions } from "../server/providers/registry";
-import { normalizeAskUserInput } from "../features/chat/transcript/question-contract";
+import { normalizeAskUserInput } from "../shared/domain/chat/question-contract";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";

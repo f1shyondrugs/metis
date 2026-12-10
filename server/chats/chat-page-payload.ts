@@ -2,7 +2,7 @@ import type { ChatMessage, ToolPart } from "@/server/db/types";
 import { estimateContextTokens } from "@/shared/model-picker/context-window";
 import { enrichToolDisplay, unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { isMemoryScope } from "@/shared/contracts/memory-scopes.mjs";
-import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
+import { editedFileFromTool } from "@/shared/domain/chat/edited-files";
 
 const INLINE_PAYLOAD_LIMIT = 2_048;
 const PREVIEW_LENGTH = 256;

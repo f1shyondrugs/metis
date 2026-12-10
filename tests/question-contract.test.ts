@@ -6,7 +6,7 @@ import {
   normalizeAskUserInput, normalizeQuestionAnswers, normalizeStoredQuestions,
   initialQuestionAnswers, previewQuestionValues, questionSummary, restoreQuestionDraft,
   QuestionValidationError, type AgentQuestion, type AskUserInput,
-} from "../features/chat/transcript/question-contract";
+} from "../shared/domain/chat/question-contract";
 import { remarkChatIcons } from "../shared/editor/markdown-icons";
 import { ASK_USER_INPUT_SCHEMA, QUESTION_TYPES, QUESTION_ICONS } from "../packages/mcp-gateway/src/tools/conversation/question-schema.mjs";
 import { sanitizeJsonSchema } from "../server/providers/tool-schema";

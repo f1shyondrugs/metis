@@ -15,10 +15,10 @@ export type ToolPart = {
   source?: "mcp" | "native" | "browser";
   path?: string;
   /** Small, durable record of a successful file edit; null excludes dry runs/no-ops. */
-  editedFile?: import("../../features/chat/transcript/edited-files").EditedFile | null;
+  editedFile?: import("../../shared/domain/chat/edited-files").EditedFile | null;
   input?: string;
   result?: string;
-  research?: import("../../features/chat/transcript/research-progress").ResearchProgress;
+  research?: import("../../shared/domain/chat/research-progress").ResearchProgress;
   /** Server-derived research route, retained before wrapper input truncation; never read from result bodies. */
   researchToolName?: string;
   /** UI-only URL for a large persisted output, loaded on expansion. */
@@ -46,7 +46,7 @@ export type ToolPart = {
 };
 
 export type ChatMessage = {
-  btwCursor?: import("@/features/chat/transcript/question-transcript").QuestionTranscriptCursor;
+  btwCursor?: import("@/shared/domain/chat/question-transcript").QuestionTranscriptCursor;
   btwReplyId?: string; // Durable assistant row split at btwCursor for presentation only.
   importedTextEncoding?: "uri-component-v1";
   authorId?: string;
@@ -60,7 +60,7 @@ export type ChatMessage = {
   contentUrl?: string;
   /** UI-only program activity; the agent still receives the original transcript. */
   programEvent?: import("../../features/chat/run/chat-program-events").ChatProgramEvent;
-  questionAnswer?: import("../../features/chat/transcript/question-transcript").QuestionAnswerReference;
+  questionAnswer?: import("../../shared/domain/chat/question-transcript").QuestionAnswerReference;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -343,7 +343,7 @@ export type BrowserContext = {
   updatedAt: string;
 };
 
-export type PendingChatQuestion = import("../../features/chat/transcript/question-contract").PendingChatQuestion;
+export type PendingChatQuestion = import("../../shared/domain/chat/question-contract").PendingChatQuestion;
 
 export type ChatRunStatus =
   | "idle"

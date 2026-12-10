@@ -5,7 +5,7 @@ import test from "node:test";
 import { ModelSwitchDetails, RunEventDivider } from "../features/chat/run/run-event-divider";
 import { parseRunControlEvent } from "../features/chat/run/run-control-event";
 import { layoutAssistantParts } from "../shared/contracts/tool-call-display";
-import { reconcileMessageParts } from "../features/chat/transcript/message-parts";
+import { reconcileMessageParts } from "../shared/domain/chat/message-parts";
 import type { MessagePart, ToolPart } from "../server/db/types";
 
 Object.assign(globalThis, { React });

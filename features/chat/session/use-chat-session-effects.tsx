@@ -172,7 +172,7 @@ type UsePersistComposerSessionBindings = {
   referencesRef: React.RefObject<import("@/shared/contracts/chat-client").ReferenceItem[]>;
   inputUpdatedAtRef: React.RefObject<string>;
   browserUrl: string;
-  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestion: import("@/shared/domain/chat/question-contract").PendingChatQuestion | null;
   questionCustom: string[];
   questionAnswers: string[];
   questionCustomActive: boolean[];
@@ -592,7 +592,7 @@ type UseWarmChatSnapshotCacheBindings = {
   workspaceOpen: boolean;
   workspaceWidth: number;
   modeId: string;
-  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestion: import("@/shared/domain/chat/question-contract").PendingChatQuestion | null;
   hasEarlierMessages: boolean;
   chats: import("@/server/db/types").ChatIndexEntry[];
 };

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createResearchWorkflow, researchPlanForm } from "../packages/mcp-gateway/src/tools/research/research-workflow.mjs";
-import { researchTracks, researchTrackKey, researchProgressFromTool, researchReportNavigation, type ResearchProgress } from "../features/chat/transcript/research-progress";
+import { researchTracks, researchTrackKey, researchProgressFromTool, researchReportNavigation, type ResearchProgress } from "../shared/domain/chat/research-progress";
 import { ResearchProgressCard } from "../features/chat/transcript/research-progress-card";
 import { compactToolForPersistence } from "../server/chats/tool-persistence";
 

@@ -23,7 +23,7 @@ import {
   reconcileMessageParts,
   updateThinkingMessagePart,
   upsertToolMessagePart,
-} from "@/features/chat/transcript/message-parts";
+} from "@/shared/domain/chat/message-parts";
 import {
   findActiveConnection,
   getProviderConnection,

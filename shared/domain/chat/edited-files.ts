@@ -1,7 +1,18 @@
 import { fileChangeDetails, rebaseFileChangeRanges, type FileChangeRange, type FileLineChange } from "@/shared/attachments/file-change-ranges";
-import type { ToolPart } from "@/server/db/types";
 import { innerToolName, unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { parseWorkspaceFileLink, workspaceFileHref } from "@/shared/attachments/workspace-file-link";
+
+/** Structural subset of the persisted tool record that edit summaries read; the server's ToolPart satisfies it. */
+export type ToolPart = {
+  id: string;
+  name: string;
+  status: "running" | "completed" | "error" | string;
+  path?: string;
+  editedFile?: EditedFile | null;
+  input?: string;
+  result?: string;
+  diff?: { before?: string; after?: string; additions?: number; deletions?: number };
+};
 
 export type EditedFile = { path: string; target: string; additions?: number; deletions?: number; ranges?: FileChangeRange[]; lineChanges?: FileLineChange[] };
 export type EditedFileSummary = EditedFile & {

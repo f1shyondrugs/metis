@@ -3,7 +3,7 @@
 import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-session-snapshot-state";
 import { readChatPage } from "@/features/chat/session/chat-page-reader";
 import { normalizeComposerDraftReferences } from "@/shared/references/composer-references";
-import { restoreQuestionDraft } from "@/features/chat/transcript/question-contract";
+import { restoreQuestionDraft } from "@/shared/domain/chat/question-contract";
 import { useCallback } from "react";
 import { chatProgramEventsChanged } from "@/features/chat/run/chat-program-events";
 import { mergeQueuedFollowUps, shouldAcceptRemoteComposerInput } from "@/features/chat/composer/composer-send";
@@ -170,7 +170,7 @@ type UseApplyChatSnapshotBindings = {
   setBusySynced: (value: boolean) => void;
   runtimeRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatRuntime>>;
   pendingQuestionIdRef: React.RefObject<string | null>;
-  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
+  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/shared/domain/chat/question-contract").PendingChatQuestion | null>>;
   setQuestionAnswers: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionCustom: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionCustomActive: React.Dispatch<React.SetStateAction<boolean[]>>;
@@ -342,7 +342,7 @@ type UseRefreshActiveChatBindings = {
   workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
   pendingQuestionIdRef: React.RefObject<string | null>;
-  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
+  setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/shared/domain/chat/question-contract").PendingChatQuestion | null>>;
   setPendingApproval: React.Dispatch<React.SetStateAction<import("@/features/chat/approvals/approval-panel").PendingApprovalView | null>>;
   setQuestionAnswers: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionCustom: React.Dispatch<React.SetStateAction<string[]>>;

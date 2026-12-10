@@ -1,5 +1,5 @@
 "use client";
-import { researchProgressFromTool } from "@/features/chat/transcript/research-progress";
+import { researchProgressFromTool } from "@/shared/domain/chat/research-progress";
 import { toast } from "sonner";
 import { locateChatQuote, markChatQuote } from "@/features/chat/transcript/chat-quote-navigation";
 import { modelForSelection } from "@/shared/model-picker/model-selection";

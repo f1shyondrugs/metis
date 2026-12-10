@@ -2,7 +2,7 @@ import type { StoredAttachment } from "@/server/chats/uploads";
 import { randomUUID } from "node:crypto";
 import { assertOrdinaryQuestionSafe, requiresProtectedCredentials } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 import { getDatabase, transaction } from "@/server/db/sqlite";
-import { normalizeAskUserInput, normalizeQuestionAnswers, questionSummary, type AgentQuestion, type QuestionInput, type AskUserInput, type QuestionForm, type QuestionValue } from "@/features/chat/transcript/question-contract";
+import { normalizeAskUserInput, normalizeQuestionAnswers, questionSummary, type AgentQuestion, type QuestionInput, type AskUserInput, type QuestionForm, type QuestionValue } from "@/shared/domain/chat/question-contract";
 
 type QuestionStatus = "waiting_for_user" | "answered" | "cancelled" | "expired";
 

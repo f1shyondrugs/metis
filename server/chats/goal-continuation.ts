@@ -1,4 +1,4 @@
-import { currentChatTodos, type ChatTodo, type ChatTodoState } from "@/features/chat/transcript/chat-todos";
+import { currentChatTodos, type ChatTodo, type ChatTodoState } from "@/shared/domain/chat/chat-todos";
 import type { JobStatus } from "@/server/chats/jobs";
 import { isJobWaitingForUser } from "@/server/agents/user-input-resume";
 

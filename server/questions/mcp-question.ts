@@ -5,7 +5,7 @@ import { appendRunEvent, getJob, updateJob } from "@/server/db/db-jobs";
 import { internalRunContextAuthorized } from "@/server/runtime/internal-run-lease";
 import { createPendingQuestion, getPendingQuestion } from "@/server/db/db-questions";
 import { canTransitionRunStatus, getChat, updateChat } from "@/server/db/db-store";
-import { normalizeAskUserInput, type AskUserInput } from "@/features/chat/transcript/question-contract";
+import { normalizeAskUserInput, type AskUserInput } from "@/shared/domain/chat/question-contract";
 import { performSharedBrowserAction } from "@/server/workspaces/shared-browser-client";
 import { z } from "zod";
 import { RUNTIME_MODES, RUNTIME_MODE_DETAILS } from "@/packages/mcp-gateway/src/policy/runtime-permissions.mjs";

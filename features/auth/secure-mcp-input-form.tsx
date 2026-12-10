@@ -2,7 +2,7 @@
 import {useState,type FormEvent} from "react";
 import {Input} from "@/shared/ui/input";
 import {QuestionFormFrame} from "@/features/chat/transcript/question-form-frame";
-import type {PendingChatQuestion,QuestionAnswers} from "@/features/chat/transcript/question-contract";
+import type {PendingChatQuestion,QuestionAnswers} from "@/shared/domain/chat/question-contract";
 
 export function SecureMcpInputForm({form,disabled,error,onSubmit,onCancel}:{form:PendingChatQuestion;disabled?:boolean;error?:string|null;onSubmit:(result:QuestionAnswers)=>void;onCancel:()=>void}){
  const [values,setValues]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[filled,setFilled]=useState(false),[failure,setFailure]=useState("");

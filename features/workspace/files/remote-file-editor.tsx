@@ -20,7 +20,7 @@ import { filePreviewKind, isBinaryFilePreview } from "@/shared/attachments/file-
 import { applyFileSyncContent, resolveFileHighlight } from "@/features/workspace/files/file-editor-highlights";
 import { EditedFileEditorDiff } from "@/features/chat/transcript/edited-file-diff-view";
 import type { EditedFileDiffRequest } from "@/features/chat/transcript/edited-file-diff";
-import { editedFileHref } from "@/features/chat/transcript/edited-files";
+import { editedFileHref } from "@/shared/domain/chat/edited-files";
 import { EditableMarkdown } from "@/shared/editor/editable-markdown";
 import { isMarkdownFile } from "@/shared/attachments/markdown-file";
 import { markdownFileDisplayUrl } from "@/shared/attachments/markdown-file-url";

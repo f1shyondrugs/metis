@@ -4,7 +4,7 @@ import { loader } from "@monaco-editor/react";
 import { FileExplorerSearch } from "@/features/workspace/files/file-explorer-search";
 import { EditedFiles } from "@/features/chat/transcript/edited-files-view";
 import { EditedFileEditorDiff } from "@/features/chat/transcript/edited-file-diff-view";
-import { editedFilesForMessage } from "@/features/chat/transcript/edited-files";
+import { editedFilesForMessage } from "@/shared/domain/chat/edited-files";
 import type { EditedFileDiffRequest } from "@/features/chat/transcript/edited-file-diff";
 import type { ToolPart } from "@/server/db/types";
 import type { WorkspaceFileLocation } from "@/shared/attachments/workspace-file-link";

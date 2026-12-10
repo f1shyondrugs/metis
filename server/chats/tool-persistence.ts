@@ -1,8 +1,8 @@
 import type { MessagePart, ToolPart } from "@/server/db/types";
 import { getDatabase } from "@/server/db/sqlite";
-import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
+import { editedFileFromTool } from "@/shared/domain/chat/edited-files";
 import { unwrapToolRecord } from "@/shared/contracts/tool-call-display";
-import { researchProgressFromTool, researchToolNameFromTool } from "@/features/chat/transcript/research-progress";
+import { researchProgressFromTool, researchToolNameFromTool } from "@/shared/domain/chat/research-progress";
 import { acknowledgeFileEditSnapshot } from "@/packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs";
 
 const TOOL_INPUT_MAX_CHARS = 32_000;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileChangeDetails,rebaseFileChangeRanges,parseFileChangeRanges } from "../shared/attachments/file-change-ranges";
-import { editedFileFromTool,editedFilesForMessage } from "../features/chat/transcript/edited-files";
+import { editedFileFromTool,editedFilesForMessage } from "../shared/domain/chat/edited-files";
 import { workspaceFileHref,parseWorkspaceFileLink } from "../shared/attachments/workspace-file-link";
 test("ranges describe exact new lines and deletion anchors",()=>{
  const diff=fileChangeDetails("one\nold\nkeep\nbefore\n","one\nnew\nkeep\nafter\n")!;

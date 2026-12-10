@@ -3,8 +3,8 @@ import { getPendingQuestion, resolveQuestion, cancelQuestionAsResponse } from "@
 import { queueUserInputResume, releaseUserInputWait } from "@/server/db/db-jobs";
 import { appendIndexedMessageInTransaction, getChat, getChatMessage, getChatMetadata, updateChat } from "@/server/db/db-store";
 
-import { normalizeQuestionAnswers, questionAnswerDisplay, QuestionValidationError } from "@/features/chat/transcript/question-contract";
-import { questionAnswerAnchor } from "@/features/chat/transcript/question-transcript";
+import { normalizeQuestionAnswers, questionAnswerDisplay, QuestionValidationError } from "@/shared/domain/chat/question-contract";
+import { questionAnswerAnchor } from "@/shared/domain/chat/question-transcript";
 import { userInputProgress } from "@/server/agents/user-input-progress";
 import { transaction } from "@/server/db/sqlite";
 import {questionBackend} from "@/services/browser-login/deployment-mode";

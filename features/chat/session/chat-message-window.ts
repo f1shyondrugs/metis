@@ -1,4 +1,4 @@
-import { reconcileMessageParts, type MessagePartLike, type MessageToolLike } from "../transcript/message-parts";
+import { reconcileMessageParts, type MessagePartLike, type MessageToolLike } from "../../../shared/domain/chat/message-parts";
 
 type WindowInput<TTool extends MessageToolLike, TPart extends MessagePartLike<TTool>> = {
   parts?: readonly TPart[];

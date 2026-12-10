@@ -16,12 +16,12 @@ import { detectedFileLinks, FileShareEmbed } from "@/features/chat/composer/atta
 import { RunEventDivider } from "@/features/chat/run/run-event-divider";
 import { ResearchProgressCard } from "./research-progress-card";
 import { partsFromFlat } from "./chat-message-parts";
-import { researchTrackKey, type researchTracks } from "./research-progress";
+import { researchTrackKey, type researchTracks } from "../../../shared/domain/chat/research-progress";
 import { deriveAssistantView, stripAssistantControlBlocks, stripInlineThinkingBlocks } from "./message-projection";
 import { ErrorMessageCard } from "./transcript-surfaces";
 import { ContextCompactionRow } from "./context-compaction-row";
 import { EditedFiles } from "./edited-files-view";
-import { editedFilesForMessage } from "./edited-files";
+import { editedFilesForMessage } from "../../../shared/domain/chat/edited-files";
 import { ToolCallGroup, type ToolCallData } from "./tool-call-chip";
 
 type ToolGroupProps = ComponentProps<typeof ToolCallGroup>;

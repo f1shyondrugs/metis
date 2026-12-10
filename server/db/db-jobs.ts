@@ -12,7 +12,7 @@ import { getProviderLimitResumeEnabled } from "@/server/providers/provider-rate-
 import { takeUnseenInlineAtCompletion } from "@/server/chats/btw-inbox";
 import { providerContinuationPrompt } from "@/server/providers/provider-continuation";
 import { goalCompletionToken, readGoalChecklistCheckpoint } from "@/server/chats/goal-completion";
-import { currentChatTodos } from "@/features/chat/transcript/chat-todos";
+import { currentChatTodos } from "@/shared/domain/chat/chat-todos";
 import { randomUUID } from "node:crypto";
 import { syncHandoffForJob } from "@/server/projects/project-team-lifecycle";
 import { resolveAgentRuntimeMs } from "@/shared/contracts/agent-runtime-policy.mjs";

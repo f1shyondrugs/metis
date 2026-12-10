@@ -1,4 +1,4 @@
-import { transcriptEndCursor, validCursor, type QuestionAnswerAnchor } from "@/features/chat/transcript/question-transcript";
+import { transcriptEndCursor, validCursor, type QuestionAnswerAnchor } from "@/shared/domain/chat/question-transcript";
 import { getActiveParentJob } from "@/server/db/db-jobs";
 import { appendIndexedMessageInTransaction, getChatMessage } from "@/server/db/db-store";
 import { getDatabase, transaction } from "@/server/db/sqlite";

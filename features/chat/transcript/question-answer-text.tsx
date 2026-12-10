@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import type { QuestionAnswerReference } from "@/features/chat/transcript/question-transcript";
+import type { QuestionAnswerReference } from "@/shared/domain/chat/question-transcript";
 import { RichUserText } from "@/features/chat/transcript/rich-user-text";
 
 export function questionAnswerFields(content: string, reference?: QuestionAnswerReference) {

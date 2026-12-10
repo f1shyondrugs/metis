@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { editedFileFromTool as detailedEditedFileFromTool, editedFilesForMessage as detailedEditedFilesForMessage, editedFileHref, type EditedFileSummary } from "../features/chat/transcript/edited-files";
+import { editedFileFromTool as detailedEditedFileFromTool, editedFilesForMessage as detailedEditedFilesForMessage, editedFileHref, type EditedFileSummary } from "../shared/domain/chat/edited-files";
 import type { ToolPart } from "../server/db/types";
 import { compactChatPageMessages } from "../server/chats/chat-page-payload";
 import { parseWorkspaceFileLink } from "../shared/attachments/workspace-file-link";

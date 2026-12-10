@@ -6,7 +6,7 @@ import { getUploadStatus } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
 import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
 import { btwCommandArgument, goalCommandAction, matchSlashCommand, slashTrigger, type BtwSubmission } from "@/features/chat/composer/slash-commands";
-import { transcriptEndCursor } from "@/features/chat/transcript/question-transcript";
+import { transcriptEndCursor } from "@/shared/domain/chat/question-transcript";
 import { orderInlineBtw } from "@/features/chat/transcript/inline-btw-order";
 import type { Msg } from "@/shared/contracts/chat-client";
 import { createClientId } from "@/shared/contracts/client-id";
@@ -51,7 +51,7 @@ type createChatSubmitBindings = {
   runtimeRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatRuntime>>;
   busy: boolean;
   busyRef: React.RefObject<boolean>;
-  pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
+  pendingQuestion: import("@/shared/domain/chat/question-contract").PendingChatQuestion | null;
   pendingQuestionIdRef: React.RefObject<string | null>;
   authenticatedOwner: string | undefined;
   voiceInsertionRef: React.RefObject<import("@/features/chat/composer/voice-dictionary-correction").ComposerVoiceInsertion | null>;
