@@ -72,7 +72,7 @@ import type { FinishSound } from "@/features/settings/sections/finish-sound-type
 import type { SettingsPaneId } from "@/features/settings/navigation/settings-pane";
 import { SETTINGS_SECTION_TO_PANE, scrollSettingsSection, settingsCategoryLabel, SETTINGS_CATEGORY_DESCRIPTIONS, settingsCategoryIcon, SettingsExternalLinks, SettingsFeaturePane, SettingsOverview } from "@/features/settings/navigation/settings-pane";
 import type { RemoteClient } from "@/features/settings/sections/remote-permissions-editor";
-import type { ProviderConnection } from "@/features/settings/providers/provider-connection-types";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
 import { providerConnectionDraft } from "@/features/settings/providers/provider-connection-types";
 import { RemotePermissionsEditor } from "@/features/settings/sections/remote-permissions-editor";
 import { useProviderConnections } from "@/features/settings/providers/use-provider-connections";

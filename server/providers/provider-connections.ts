@@ -12,6 +12,8 @@ import type {
   ProviderModelDefinition,
 } from "@/shared/model-picker/types";
 
+import type { ProviderConnectionInput } from "@/shared/contracts/provider-connections";
+
 export { isVoiceOnlyProviderConnection } from "@/server/providers/voice-connection";
 
 type ConnectionRow = {
@@ -31,18 +33,7 @@ type ConnectionRow = {
   updated_at: string;
 };
 
-export type ProviderConnectionInput = {
-  id?: string;
-  providerKey: string;
-  slug: string;
-  label: string;
-  authType: ProviderAuthType;
-  baseUrl?: string;
-  config?: Record<string, unknown>;
-  secret?: string;
-  clearSecret?: boolean;
-  enabled?: boolean;
-};
+export type { ProviderConnectionInput };
 
 export type ProviderConnectionWithSecret = ProviderConnection & {
   secret?: string;

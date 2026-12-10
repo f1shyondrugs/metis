@@ -1,30 +1,4 @@
-
-
-export type ProviderDefinition = {
-  key: string;
-  name: string;
-  description: string;
-  kind: string;
-  authTypes: string[];
-  defaultBaseUrl?: string;
-  capabilities: Record<string, boolean>;
-  models: Array<{ id: string; displayName: string; tags?: string[] }>;
-  setupHint: string;
-};
-
-export type ProviderConnection = {
-  id: string;
-  providerKey: string;
-  slug: string;
-  label: string;
-  authType: string;
-  baseUrl?: string;
-  config?: Record<string, unknown>;
-  enabled: boolean;
-  hasSecret: boolean;
-  lastCheckedAt?: string;
-  lastError?: string;
-};
+import type { ProviderConnection, ProviderDefinition } from "@/shared/contracts/provider-connections";
 
 export function providerConnectionDraft(connection: ProviderConnection) {
   return {

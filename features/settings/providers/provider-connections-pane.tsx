@@ -13,7 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { API_KEY_URLS } from "@/features/settings/providers/provider-connection-types";
 import { ClaudeCliSignIn } from "./claude-cli-sign-in";
 import type { useProviderConnections } from "./use-provider-connections";
-import type { ProviderConnection } from "./provider-connection-types";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
 export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTarget }: {
   provider: ReturnType<typeof useProviderConnections>;
   backToSettings: (sectionId: string) => void;
