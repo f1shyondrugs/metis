@@ -7,7 +7,7 @@ import { usesMappedLinuxFileAccess } from "../shared/contracts/os-file-access.mj
 
 test("file editor API creates exclusively, reports conflicts, renames, saves and enforces workspace access", async () => {
   const root = mkdtempSync(path.join(userInfo().uid === 0 ? userInfo().homedir : tmpdir(), "metis-file-editor-test-")); // root is only accepted inside its own home
-  Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, AI_CHAT_ALLOW_ROOT_AGENTS: "true", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
+  Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, AI_CHAT_ALLOW_ROOT_AGENTS: "true", AI_CHAT_INTERNAL_URL: "http://127.0.0.1:9/api/internal/mcp-question", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
   const { createUser, authenticateUser } = await import("../server/auth/auth");
   const { getDatabase } = await import("../server/db/sqlite");
   const { POST } = await import("../app/api/remote/route");
