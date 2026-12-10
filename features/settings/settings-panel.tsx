@@ -78,19 +78,10 @@ import { RemotePermissionsEditor } from "@/features/settings/sections/remote-per
 import { useProviderConnections } from "@/features/settings/providers/use-provider-connections";
 import { useDeviceManagement } from "@/features/settings/sections/use-device-management";
 import { ProviderConnectionsPane } from "@/features/settings/providers/provider-connections-pane";
-
-type ArchivedChat = {
-  id: string;
-  title: string;
-  updatedAt: string;
-  pinned?: boolean;
-  archived?: boolean;
-  share?: {
-    id: string;
-    active: boolean;
-    passwordProtected: boolean;
-  };
-};
+import { useBrowserStorage } from "@/features/settings/use-browser-storage";
+import { useArchivedChats } from "@/features/settings/use-archived-chats";
+import { useSettingsMemories } from "@/features/settings/use-settings-memories";
+import { useCompressionPreview } from "@/features/settings/use-compression-preview";
 
 type Props = {
   open: boolean;
@@ -216,26 +207,20 @@ export function SettingsPanel({
 }: Props) {
   const appearance = useAppearance();
   const publicBaseUrl = usePublicBaseUrl();
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [deletingMemoryIds, setDeletingMemoryIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-  type BrowserStorageItem = {
-    origin: string;
-    storageTypes: string[];
-    lastAccess?: string;
-    sizeBytes: number;
-    cookies: Array<{ name: string; domain: string; path: string; expires: number; size: number }>;
-    localStorage: Array<{ key: string; value: string }>;
-    sessionStorage: Array<{ key: string; value: string }>;
-  };
-  const [browserStorage, setBrowserStorage] = useState<BrowserStorageItem[]>([]);
-  const [browserStorageLoading, setBrowserStorageLoading] = useState(false);
+  const { draft, setDraft, busy, deletingMemoryIds, addMemory, removeMemory } =
+    useSettingsMemories({ onMemoriesChanged, onMemoryDeleted });
+  const {
+    browserStorage,
+    browserStorageLoading,
+    browserStorageDraft,
+    setBrowserStorageDraft,
+    browserStorageSaving,
+    browserStorageError,
+    loadBrowserStorage,
+    createBrowserStorage,
+    clearBrowserStorage,
+  } = useBrowserStorage();
   const [expandedBrowserOrigin, setExpandedBrowserOrigin] = useState<string | null>(null);
-  const [browserStorageDraft, setBrowserStorageDraft] = useState({ type: "cookie" as "cookie" | "localStorage" | "sessionStorage", name: "", value: "" });
-  const [browserStorageSaving, setBrowserStorageSaving] = useState(false);
-  const [browserStorageError, setBrowserStorageError] = useState("");
   const [browserStorageDeleteTarget, setBrowserStorageDeleteTarget] = useState<string | null>(null);
   const [browserStorageClearAll, setBrowserStorageClearAll] = useState(false);
   const [settingsPane, setSettingsPane] = useState<SettingsPaneId>(() => sectionRequest ? SETTINGS_SECTION_TO_PANE[sectionRequest] ?? "tab" : "tab");
@@ -307,14 +292,13 @@ export function SettingsPanel({
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [browserStorageQuery, setBrowserStorageQuery] = useState("");
-  const [compressionPreview, setCompressionPreview] = useState("");
-  const [compressionPreviewResult, setCompressionPreviewResult] = useState<{
-    text: string;
-    inputChars: number;
-    outputChars: number;
-    savingsPercent: number;
-  } | null>(null);
-  const [compressionPreviewBusy, setCompressionPreviewBusy] = useState(false);
+  const {
+    compressionPreview,
+    setCompressionPreview,
+    compressionPreviewResult,
+    compressionPreviewBusy,
+    analyzeCompressionPreview,
+  } = useCompressionPreview(compressionMode);
   const notificationSettings = useNotificationSettings(open);
   const {
     loadRemoteClients,
@@ -389,58 +373,16 @@ export function SettingsPanel({
     deleteProviderConnection,
   } = provider;
 
-  const [archivedChats, setArchivedChats] = useState<ArchivedChat[]>([]);
-  const [sharedChats, setSharedChats] = useState<ArchivedChat[]>([]);
-  const [archivedChatsLoaded, setArchivedChatsLoaded] = useState(false);
-  const [archivedChatsError, setArchivedChatsError] = useState("");
-
-  const loadBrowserStorage = useCallback(async () => {
-    setBrowserStorageLoading(true);
-    setBrowserStorageError("");
-    try {
-      const response = await fetch("/api/browser/storage", { cache: "no-store" });
-      const data = (await response.json()) as { origins?: typeof browserStorage; error?: string };
-      if (!response.ok) throw new Error(data.error || "Could not load browser storage");
-      setBrowserStorage(data.origins || []);
-    } catch (error) {
-      setBrowserStorageError(error instanceof Error ? error.message : "Could not load browser storage");
-    } finally {
-      setBrowserStorageLoading(false);
-    }
-  }, []);
-
-  const createBrowserStorage = useCallback(async (origin: string) => {
-    if (!browserStorageDraft.name.trim()) return;
-    setBrowserStorageSaving(true);
-    try {
-      const response = await fetch("/api/browser/storage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ origin, ...browserStorageDraft, name: browserStorageDraft.name.trim() }),
-      });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(data.error || "Could not create browser storage entry");
-      setBrowserStorageDraft((current) => ({ ...current, name: "", value: "" }));
-      toast.success("Storage entry created");
-      await loadBrowserStorage();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not create browser storage entry");
-    } finally {
-      setBrowserStorageSaving(false);
-    }
-  }, [browserStorageDraft, loadBrowserStorage]);
-
-  const clearBrowserStorage = useCallback(async (origin?: string) => {
-    const response = await fetch("/api/browser/storage", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(origin ? { origin } : { all: true }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { error?: string };
-    if (!response.ok) throw new Error(data.error || "Could not clear browser storage");
-    toast.success(origin ? `Browser data cleared for ${origin}` : "All browser data cleared");
-    await loadBrowserStorage();
-  }, [loadBrowserStorage]);
+  const {
+    archivedChats,
+    sharedChats,
+    archivedChatsLoaded,
+    archivedChatsError,
+    loadArchivedChats,
+    updateArchivedChat,
+    deleteArchivedChat,
+    deactivateShare,
+  } = useArchivedChats({ onChatsChanged });
 
   useEffect(() => {
    if (!open) {
@@ -497,119 +439,12 @@ export function SettingsPanel({
     };
   }, [remotePairExistingIds, remotePairStep]);
 
-  const loadArchivedChats = useCallback(async () => {
-    setArchivedChatsLoaded(false);
-    setArchivedChatsError("");
-    try {
-      const chats: ArchivedChat[] = [];
-      let cursor: string | null = null;
-      do {
-        const params = new URLSearchParams({ includeArchived: "true", limit: "100" });
-        if (cursor) params.set("cursor", cursor);
-        const res = await fetch("/api/chats?" + params, { cache: "no-store" });
-        if (!res.ok) throw new Error("Failed to load archived chats");
-        const data = (await res.json()) as { chats?: ArchivedChat[]; nextCursor: string | null };
-        chats.push(...(data.chats || []));
-        cursor = data.nextCursor;
-      } while (cursor);
-      setArchivedChats(chats.filter((chat) => chat.archived));
-      setSharedChats(chats.filter((chat) => chat.share?.active));
-    } catch (error) {
-      setArchivedChatsError(error instanceof Error ? error.message : "Failed to load chats");
-    } finally {
-      setArchivedChatsLoaded(true);
-    }
-  }, []);
-
   useEffect(() => {
     if (open) {
       void loadArchivedChats();
       void loadProviders();
     }
   }, [loadArchivedChats, loadProviders, open]);
-
-  async function updateArchivedChat(id: string, archived: boolean) {
-    const res = await fetch(`/api/chats/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ archived }),
-    });
-    if (!res.ok) {
-      toast.error("Failed to update chat");
-      return;
-    }
-    await loadArchivedChats();
-    onChatsChanged();
-    toast.success(archived ? "Chat archived" : "Chat restored");
-  }
-
-  async function deleteArchivedChat(id: string) {
-    const res = await fetch(`/api/chats/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      toast.error("Failed to delete chat");
-      return;
-    }
-    await loadArchivedChats();
-    onChatsChanged();
-    toast.success("Chat deleted");
-  }
-
-  async function deactivateShare(chat: ArchivedChat) {
-    const res = await fetch(`/api/chats/${chat.id}/share`, { method: "DELETE" });
-    if (!res.ok) {
-      toast.error("Failed to deactivate share");
-      return;
-    }
-    await loadArchivedChats();
-    onChatsChanged();
-    toast.success("Share link deactivated");
-  }
-
-  async function addMemory() {
-    const content = draft.trim();
-    if (!content || busy) return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/memories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(
-          (err as { error?: string }).error || "Could not add memory",
-        );
-      }
-      setDraft("");
-      onMemoriesChanged();
-      toast.success("Memory saved");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not add memory");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeMemory(id: string) {
-    if (deletingMemoryIds.has(id)) return;
-    setDeletingMemoryIds((current) => new Set(current).add(id));
-    try {
-      const res = await fetch(`/api/memories/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
-      onMemoryDeleted(id);
-      toast.success("Memory deleted");
-    } catch {
-      toast.error("Could not delete memory");
-    } finally {
-      setDeletingMemoryIds((current) => {
-        const next = new Set(current);
-        next.delete(id);
-        return next;
-      });
-    }
-  }
-
 
 
   function handleFinishSoundUpload(event: ChangeEvent<HTMLInputElement>) {
@@ -1060,23 +895,7 @@ export function SettingsPanel({
                     type="button"
                     size="sm"
                     disabled={!compressionPreview.trim() || compressionPreviewBusy}
-                    onClick={async () => {
-                      setCompressionPreviewBusy(true);
-                      try {
-                        const response = await fetch("/api/compression/preview", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ text: compressionPreview, mode: compressionMode }),
-                        });
-                        const data = await response.json() as typeof compressionPreviewResult & { error?: string };
-                        if (!response.ok) throw new Error(data.error || "Preview failed");
-                        setCompressionPreviewResult(data);
-                      } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "Preview failed");
-                      } finally {
-                        setCompressionPreviewBusy(false);
-                      }
-                    }}
+                    onClick={() => void analyzeCompressionPreview()}
                   >
                     {compressionPreviewBusy ? "Analyzing…" : "Analyze preview"}
                   </Button>
