@@ -48,7 +48,7 @@ test("native policy stays stable while task context, project selection and expli
   // providerCurrentTurnPrompt appends the chat title note (cc3d5316), so it needs the real chat, as in production.
   const agentTitled = { ...store.getChat(chat.id, owner)!, titleSource: "agent" as const };
   assert.equal(support.providerCurrentTurnPrompt({ job, chat: agentTitled } as ProviderContext), "quartz");
-  const defaultTitled = support.providerCurrentTurnPrompt({ job, chat: { ...agentTitled, titleSource: "default" as never } } as ProviderContext);
+  const defaultTitled = support.providerCurrentTurnPrompt({ job, chat: { ...agentTitled, titleSource: "default" as never } } as unknown as ProviderContext);
   assert.match(defaultTitled, /^quartz\n\n\[Metis chat note, not from the user\]/);
   assert.match(defaultTitled, /update_chat_title/);
   store.updateChat(chat.id, { title: "Renamed context fixture" }, owner);
