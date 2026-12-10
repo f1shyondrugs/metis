@@ -46,7 +46,7 @@ test("buffered calls get no fabricated input counts", () => {
 });
 
 test("actual AI SDK consumer uses fullStream identities and preserves todo/results/errors", async () => {
-  const source = ts.createSourceFile("provider-support.ts", readFileSync(new URL("../server/providers/adapters/provider-support.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile("stream.ts", readFileSync(new URL("../server/providers/adapters/stream.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const fn = source.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === "consumeAiStream")!;
   const js = ts.transpileModule(fn.getText(source) + "\nconsumeAiStream(result, context, {}, []);", { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const events: ToolInputPart[] = [];

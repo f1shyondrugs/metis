@@ -49,7 +49,7 @@ test("silent agent runs abort after the inactivity timeout instead of looping fo
 });
 
 test("xAI provider path exposes live web search tools", () => {
-  const source = readFileSync(path.join(root, "server", "providers", "adapters", "provider-support.ts"), "utf8");
+  const source = ["remote-tools.ts", "options.ts", "context.ts", "stream.ts"].map((file) => readFileSync(path.join(root, "server", "providers", "adapters", file), "utf8")).join("\n");
   assert.match(source, /tools\.webSearch|tools\.web_search/);
   assert.match(source, /\.responses\(modelId\)/);
   assert.match(source, /onThinking/);

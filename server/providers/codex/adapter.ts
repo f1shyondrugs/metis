@@ -29,12 +29,14 @@ import {
   RUNTIME_MODE_TO_CODEX,
   runtimeModeForChat,
 } from "@/shared/contracts/runtime-mode";
+import {
+  codexReasoningEffortForSelection,
+  codexServiceTierForSelection,
+} from "@/server/providers/codex/reasoning";
 import { codexEventsWithResumeRetry } from "@/server/providers/codex/resume";
 import {
   asRecord,
   asString,
-  codexReasoningEffortForSelection,
-  codexServiceTierForSelection,
   effectiveModelParams,
   inheritedEnv,
   nativeRecoveryPrompt,

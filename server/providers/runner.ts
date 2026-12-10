@@ -731,11 +731,13 @@ export {
   COMPACTION_MARKER,
   compactChatHistoryForPrompt,
   compactProviderMessages,
-  codexReasoningEffortForSelection,
-  codexServiceTierForSelection,
   aiReasoningForSelection,
   anthropicProviderOptionsForSelection,
   compatibleProviderOptionsForSelection,
 } from "@/server/providers/adapters/provider-support";
+export {
+  codexReasoningEffortForSelection,
+  codexServiceTierForSelection,
+} from "@/server/providers/codex/reasoning";
 export { codexTool } from "@/server/providers/codex/adapter";
 export type { CompactionEvent } from "@/server/providers/adapters/provider-support";
