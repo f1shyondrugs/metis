@@ -39,3 +39,76 @@ Do not stop live Metis systemd units as a side effect of a test.
 - Prefer a clear "not available" state over a fabricated value.
 - Keep this policy synchronized with any future `CLAUDE.md`, `GEMINI.md`,
   `CODEX.md`, or other repository agent instruction file.
+
+## Repository map
+
+Start here when you do not know where code lives. Details and the rules behind
+the layers: `docs/MODULE-ARCHITECTURE.md`; enforcement:
+`tests/module-architecture.test.ts`.
+
+### Folders
+
+| Folder | Purpose |
+| --- | --- |
+| `app/` | Next.js pages, layouts and entry points (`app/c`, `app/p`, `app/share`, `app/skills`, `app/desktop-assistant`, `app/desktop-overlay`) |
+| `app/api/` | HTTP routes. Thin: auth, parse, call a facade in `server/<area>`, map status (see `app/api/README.md`) |
+| `features/<area>/` | Client UI and client-side state per product area (`chat`, `settings`, `notebooks`, `workspace`, `calendar`, `automations`, `projects`, `devices`, `account`, `agents`, `app-shell`, `sharing`, `skills`, `auth`, `onboarding`) |
+| `server/<area>/` | Server-only code: persistence (`db`), auth, `providers`, `chats`, `runtime`, `settings`, `updates` and the other areas |
+| `server/providers/<key>/` | One folder per provider (`codex`, `claude-code`, `cursor`, `google`, `ollama`, ...); registry, runner and ACP stay outside it |
+| `shared/` | Code used by both sides: `contracts`, `domain/<area>`, `utils`, `ui`, `editor`, `attachments`, `model-picker`, `references`, `sharing`, `visualization`, `generated` |
+| `packages/mcp-gateway/` | The MCP gateway module (`packages/mcp-gateway/index.mjs`, `packages/mcp-gateway/cli.mjs`; code under `src/{dispatch,policy,registry,transport,tools}`) |
+| `services/` | Independently launched service processes (browser login, secure console, Claude enrollment, native runtime) |
+| `remote-client/`, `integrations/`, `install/`, `deploy/`, `patches/`, `public/` | Remote client sources, integrations, installer, deployment templates, dependency patches, static assets |
+| `scripts/` | Repository tooling (for example `scripts/list-unwired-tests.mjs`) |
+| `tests/` | Integration and regression tests; see `tests/README.md` |
+| `docs/` | Documentation index: `docs/README.md` |
+
+### Layer direction
+
+- `shared/` imports neither `server/` nor `features/` (runtime, `import type` or `import("...")`).
+- `server/` imports nothing from `features/`.
+- Logic that both sides need is pure and lives in `shared/domain/<area>/`.
+- Provider-specific server code lives in `server/providers/<key>/`.
+- `app/api/**` routes call `server/<area>` and do not hold domain logic.
+
+### Task to start files
+
+| Task | Start here |
+| --- | --- |
+| New API route | `app/api/<area>/route.ts` plus a facade function in `server/<area>/` |
+| Provider integration | `server/providers/<key>/` (shared dispatcher: `server/providers/adapters/index.ts`, registry: `server/providers/registry.ts`) |
+| MCP gateway tool | `packages/mcp-gateway/src/tools/` (handlers merged in `packages/mcp-gateway/src/tools/handlers.mjs`; schemas are `*-catalog.mjs` files collected by `packages/mcp-gateway/src/dispatch/tool-catalog.mjs`) |
+| MCP gateway authorization or dispatch order | `packages/mcp-gateway/src/dispatch/gateway-core.mjs`, test `tests/gateway-dispatch-order.test.mjs` |
+| Settings pane | `features/settings/sections/` and `features/settings/navigation/settings-pane.tsx` |
+| Chat composer | `features/chat/composer/` |
+| Chat run, streaming and status | `features/chat/run/` |
+| Transcript rendering | `features/chat/transcript/` |
+| Types of the JSON store | `shared/contracts/store-types.ts` (`server/db/types.ts` is only a re-export shim) |
+| Tool display in chat | `shared/contracts/tool-display/` (`shared/contracts/tool-call-display.ts` is a barrel) |
+| Pure logic used by server and features | `shared/domain/<area>/` |
+| Notebook, calendar or automation UI | `features/notebooks/`, `features/calendar/`, `features/automations/` |
+| Write or wire a test | `tests/README.md`; check with `node scripts/list-unwired-tests.mjs` |
+
+Paths in the table are verified; when a folder has many files, list it before
+opening files.
+
+### Commands
+
+- `pnpm -s typecheck` runs `tsc --noEmit`.
+- `pnpm -s test:architecture` runs the layer-rule and test-wiring tests plus
+  related UI contracts.
+- `node scripts/list-unwired-tests.mjs` must report `unaccounted=0`
+  (`--all` and `--json` give details).
+- Run heavy commands (build, full test runs) in a dedicated working folder and
+  under resource limits, for example via `systemd-run` with `MemoryMax` and
+  `CPUQuota`.
+
+### Project rules for every change
+
+- Do not hardcode real domains, origins, CDN hosts or instance URLs in product
+  code. Use trusted configuration or validated discovery. Synthetic domains in
+  tests are fine.
+- Do not stop or restart live Metis services as a side effect of a task.
+- Do not commit generated output, `node_modules` or symlinks to it.
+- Never log secrets; everything with effect (jobs, waits, aborts, settings
+  changes) must be traceable in logs.
