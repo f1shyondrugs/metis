@@ -1,7 +1,5 @@
 import { startGatewayHttp } from "../transport/http-server.mjs";
 import { createToolCatalog } from "./tool-catalog.mjs";
-import { preservedMcpEnv, encryptMcpEnv } from "../registry/env-credentials.mjs";
-import {mutateRegistry} from "../registry/registry-store.mjs";
 import { buildFileEditProgram, buildFileWriteProgram, normalizeFileEdit, FILE_EDIT_DESCRIPTION, FILE_EDIT_PROPERTIES } from "../../../../remote-client/file-edit.mjs";
 import { storeFileEditSnapshot } from "../tools/files/file-edit-snapshots.mjs";
 import { requiresProtectedCredentials, CREDENTIAL_QUESTION_ERROR } from "../policy/credential-question-policy.mjs";
@@ -9,14 +7,13 @@ import { MEMORY_SCOPES } from "../../../../shared/contracts/memory-scopes.mjs";
 import { ISSUE_ACTIONS, ISSUE_TOOLS } from "../tools/notebooks/issue-tools.mjs";
 import { CALENDAR_ACTIONS, CALENDAR_TOOLS } from "../tools/calendar/calendar-tools.mjs";
 import { randomUUID } from "node:crypto";
-import { AGENT_RUNTIME_SCHEMA, normalizeAgentRuntimeMs } from "../../../../shared/contracts/agent-runtime-policy.mjs";
+import { AGENT_RUNTIME_SCHEMA } from "../../../../shared/contracts/agent-runtime-policy.mjs";
 import { awaitUserQuestionGate, withUserQuestionBarrier } from "../policy/user-question-gate.mjs";
 import { hostRuleForTool, HOST_TOOL_GROUPS } from "../policy/host-tool-policy.mjs";
 import { ASK_USER_INPUT_SCHEMA, ASK_USER_DESCRIPTION } from "../tools/conversation/question-schema.mjs";
-import { RUNTIME_MODES, RUNTIME_PERMISSION_TOOL, RUNTIME_PERMISSION_PROMPT } from "../policy/runtime-permissions.mjs";
-import { assertOrdinaryQuestionSafe } from "../policy/credential-question-policy.mjs";
+import { RUNTIME_PERMISSION_TOOL, RUNTIME_PERMISSION_PROMPT } from "../policy/runtime-permissions.mjs";
 import { runWorkflow } from "./workflow-store.mjs";
-import { WORKSPACE_SEARCH_TOOLS, normalizeWorkspaceSearch, buildWorkspaceSearchProgram } from "../tools/files/workspace-search.mjs";
+import { WORKSPACE_SEARCH_TOOLS } from "../tools/files/workspace-search.mjs";
 import { DEVICE_ROUTING_PROMPT, DEVICE_TOOL_DESCRIPTIONS } from "../tools/devices/device-routing.mjs";
 import { DESKTOP_OVERLAY_INPUT_SCHEMA, normalizeDesktopOverlay, summarizeDesktopOverlay } from "../tools/devices/desktop-overlay.mjs";
 import { selectWindowsClient, windowsClientCommand, windowsClientJobResult, windowsScreenshotScript } from "../tools/devices/windows-client-bridge.mjs";
@@ -24,9 +21,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { isDirectExecution } from "../transport/entrypoint.mjs";
-import { findSymbol, inspectCodebase, searchRepository } from "../../../../server/workspaces/repo-index.mjs";
-import { localWebSearch } from "../tools/research/local-search.mjs";
-import { localWebFetch } from "../tools/research/local-scraper.mjs";
 import { RESEARCH_TOOLS, createResearchTools } from "../tools/research/research-tools.mjs";
 import { RESEARCH_WORKFLOW_TOOLS, createResearchWorkflow } from "../tools/research/research-workflow.mjs";
 import { researchCanvasArtifact } from "../tools/research/research-canvas-artifact.mjs";
@@ -34,16 +28,15 @@ import { MEMORY_SCOPE_GUIDANCE } from "../tools/conversation/memory-instructions
 import { researchSearchResults, researchFetchResults } from "../tools/research/research-web-results.mjs";
 import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
 import { usesMappedLinuxFileAccess } from "../../../../shared/contracts/os-file-access.mjs";
-import { STATE_DIR, ROOT, REGISTRY_PATH, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, PUBLIC_URL, INTERNAL_SUBAGENT_URL, requestSignal, readableErrorBody, INTERNAL_PROJECT_HANDOFF_URL, INTERNAL_AGENT_STATE_URL, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
+import { STATE_DIR, ROOT, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, requestSignal, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
 import { writeWorkspace, isHostAdminContext, executionContext, resolveExecutionIdentity, assertExplicitRootOutput, targetInfo, currentIdentity, currentWorkspace, isInsideWorkspace, readInternalJson, provideFile, screenshotArtifact, psq, q, clampTimeout, psEncoded } from "./execution-context.mjs";
 import { StreamableHTTPServerTransport, isInitializeRequest, Server, StdioServerTransport, ListToolsRequestSchema, CallToolRequestSchema } from "./mcp-sdk.mjs";
-import { childMcpAllows, assertChildMcpGrant, capabilityAllowsTool, assertToolPolicy, assertModePolicy, assertSharedBrowserCommand, childCacheKey } from "../policy/capability-policy.mjs";
+import { capabilityAllowsTool, assertToolPolicy, assertSharedBrowserCommand, childCacheKey } from "../policy/capability-policy.mjs";
 import { asText, audit } from "./result-helpers.mjs";
 import { runWindowsJob, runShell, runSpawn, runWindowsPowerShell } from "../tools/command/shell-runner.mjs";
 import { canonicalToolName, modeToolCategory, runtimeModeRequiresApproval, shouldAutoApprove } from "../policy/tool-categories.mjs";
 import { ensureRuntimeApproval } from "../policy/runtime-approval.mjs";
-import { visibleRegistry, loadRegistry, searchEnabledChildTools, childTools, returnChildResult, callChild, childResultText, childResultJson, closeChild, ensureState } from "../registry/child-registry.mjs";
-import { SHARED_BROWSER_TOOLS, sharedBrowserArgs } from "../tools/browser/shared-browser-tools.mjs";
+import { loadRegistry, childResultText, ensureState } from "../registry/child-registry.mjs";
 import { TOOL_HANDLERS } from "../tools/handlers.mjs";
 export { removeMcpServer, listMcpCredentialTargets, getMcpEnvironment, updateMcpEnvironment } from "../registry/child-registry.mjs";
 export { readableErrorBody } from "./runtime-config.mjs";
@@ -319,432 +312,9 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         if (!response.ok) throw new Error(`Issues endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
         return asText(JSON.parse(body));
       }
-      if (name === "list_mcp_servers") {
-        const registry = visibleRegistry(await loadRegistry(), context)
-          .filter((server) => childMcpAllows(server.id, "*", context));
-        const selected = args.include_disabled === false ? registry.filter((s) => s.enabled) : registry;
-        return asText(selected.map(({ env, headers, ...s }) => ({ ...s, configured_env_keys: Object.keys(env || {}), configured_header_keys: Object.keys(headers || {}) })));
-      }
-      if (name === "search_tools") {
-        const registry = visibleRegistry(await loadRegistry(), context)
-          .filter((s) => childMcpAllows(s.id, "*", context))
-          .filter((s) => s.enabled && (!args.server || s.id === args.server));
-        const query = String(args.query || "").trim();
-        const limit = Math.max(1, Math.min(Number(args.limit || 20), 100));
-        if (!query) return asText({ tools: [], errors: [{ server: "*", error: "query is required" }] });
-        return asText(await searchEnabledChildTools(registry, query, limit, context));
-      }
-      if (name === "list_server_tools") {
-        const serverId = String(args.server || "").trim();
-        if (!serverId) throw new Error("server is required");
-        if (!childMcpAllows(serverId, "*", context)) {
-          throw new Error(`Child MCP server ${serverId} is not granted by the run capability manifest.`);
-        }
-        return asText(await childTools(serverId, Boolean(args.refresh), context));
-      }
-      if (name === "call_mcp_tool") {
-        const childToolName = String(args.tool || "").trim();
-        const childServerName = String(args.server || "").trim();
-        if (!childServerName || !childToolName) throw new Error("server and tool are required");
-        assertChildMcpGrant(childServerName, childToolName, context);
-        const childToolCatalog = await childTools(childServerName, false, context);
-        if (!childToolCatalog.some((tool) => tool && tool.name === childToolName)) {
-          throw new Error(`MCP tool ${childServerName}/${childToolName} was not found in the server tool catalog`);
-        }
-        // Playwright is exposed as a compatibility MCP server, but browser
-        // actions must use the same chat-scoped session as the workspace.
-        if (args.server === "playwright" && SHARED_BROWSER_TOOLS.has(args.tool)) {
-          return await dispatchGatewayTool(
-            args.tool === "browser_take_screenshot"
-              ? "browser_screenshot"
-              : args.tool === "browser_press_key"
-                ? "browser_press"
-                : args.tool === "browser_wait_for"
-                  ? "browser_wait_for"
-                  : args.tool,
-            sharedBrowserArgs(args.tool, args.arguments || {}),
-            { context, auditCall: false },
-          );
-        }
-        return returnChildResult(await callChild(args.server, args.tool, args.arguments || {}, context));
-      }
-      if (name === "notify") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId || !context.userId) throw new Error("notify requires an owner/run/chat context");
-        const response = await fetch(INTERNAL_URL.replace("/api/internal/mcp-question", "/api/internal/mcp-notifications"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": chatId, "X-AI-Chat-User-Id": String(context.userId), "X-AI-Chat-Job-Id": jobId, ...internalLeaseHeaders(context) },
-          body: JSON.stringify(args), signal: options.signal,
-        });
-        if (!response.ok) throw new Error(`Notification endpoint failed (HTTP ${response.status})`);
-        return asText(await response.json());
-      }
-      if(name==="credential_vault_list"){
-        if(Object.keys(args).length)throw Error("Credential vault listing takes no arguments");
-        if(!context.chatId||!context.jobId||!context.userId)throw Error("Credential vault listing requires an owner/run/chat context");
-        const response=await fetch(INTERNAL_URL.replace("/api/internal/mcp-question","/api/internal/mcp-credentials"),{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${String(process.env.MCP_BEARER_TOKEN||"").trim()}`,"X-AI-Chat-Id":String(context.chatId),"X-AI-Chat-User-Id":String(context.userId),"X-AI-Chat-Job-Id":String(context.jobId),...internalLeaseHeaders(context)},body:"{}",signal:options.signal,dispatcher:agentRuntimeDispatcher});
-        if(!response.ok)throw Error("Credential vault listing unavailable");
-        return asText(await response.json());
-      }
-      if(["console_command","console_read","console_close"].includes(name)){
-        const operation=name==="console_command"?"console_input":name;
-        const response=await fetch(INTERNAL_URL.replace("/api/internal/mcp-question","/api/internal/mcp-console"),{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${String(process.env.MCP_BEARER_TOKEN||"").trim()}`,"X-AI-Chat-Id":String(context.chatId||""),"X-AI-Chat-User-Id":String(context.userId||""),"X-AI-Chat-Job-Id":String(context.jobId||""),...internalLeaseHeaders(context)},body:JSON.stringify({operation,...(name==="console_command"?{command:args.command}:{}),...(name==="console_read"?{waitMs:args.wait_ms}:{})}),signal:options.signal,dispatcher:agentRuntimeDispatcher});
-        if(!response.ok)throw Error("Secure console operation denied");return asText(await response.json());
-      }
-      if (name === "ask_user" || name === "request_runtime_mode_change" || name === "mcp_request_credentials" || name === "browser_request_login" || ["console_connect","console_authenticate","console_request_password"].includes(name)) {
-        if (name === "ask_user") assertOrdinaryQuestionSafe(args);
-        if (name === "request_runtime_mode_change" && (!RUNTIME_MODES.includes(args.runtimeMode) || Object.keys(args).some(key => !["runtimeMode", "reason"].includes(key)) || (args.reason !== undefined && (typeof args.reason !== "string" || args.reason.length > 1000)))) throw new Error("Invalid runtime permission request");
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`ask_user requires a ${APP_NAME} session context`);
-        const baseUrl = INTERNAL_URL;
-        const token = String(process.env.MCP_BEARER_TOKEN || "").trim();
-        const response = await fetch(baseUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            ...internalLeaseHeaders(context),
-            "X-AI-Chat-Automation": context.automation ? "1" : "0",
-            ...(name === "request_runtime_mode_change" || options.modeChangeQuestion
-              ? { "X-AI-Chat-Control-Tool": options.modeChangeQuestion ? "request_mode_change" : name } : {}),
-          },
-          body: JSON.stringify(name==="request_runtime_mode_change"?{runtimeModeChange:args}:name==="mcp_request_credentials"?{mcpInput:args}:name.startsWith("console_")?{consoleLogin:{...args,action:name==="console_connect"?"connect":name==="console_authenticate"?"authenticate":"request_password",...(name==="console_request_password"?{replace:true}:{})}}:name === "browser_request_login" ? {browserLogin:{tabId:args.tab_id,selector:args.selector,usernameSelector:args.username_selector,emailSelector:args.email_selector,fields:args.fields,replace:args.replace,credentialId:args.credential_id}} : args),
-          signal: options.signal,
-          dispatcher: agentRuntimeDispatcher,
-        });
-        const body = await response.text();
-        if (!response.ok) throw new Error(`${APP_NAME} question endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
-        let result;
-        try { result = JSON.parse(body); }
-        catch {
-          if (name === "request_runtime_mode_change") throw new Error("Invalid runtime permission response");
-          return asText(body);
-        }
-        if (name === "request_runtime_mode_change" && result.switched === true && RUNTIME_MODES.includes(result.runtimeMode)) context.runtimeMode = result.runtimeMode;
-        return asText(result);
-      }
-      if (name === "request_mode_change") {
-        const modeId = String(args.modeId || "").trim();
-        if (!modeId) throw new Error("modeId is required");
-        const answer = await dispatchGatewayTool("ask_user", {
-          questions: [{
-            question: `Switch this chat to mode "${modeId}"?${args.reason ? `\n\nReason: ${String(args.reason).slice(0, 1_000)}` : ""}`,
-            options: ["Accept", "Cancel"],
-          }],
-        }, { context, auditCall: false, signal: options.signal, modeChangeQuestion: true });
-        const answerText = childResultText(answer);
-        if (!/\baccept\b/i.test(answerText) || /\bcancel\b/i.test(answerText)) return asText({ switched: false, modeId });
-        const response = await fetch(INTERNAL_URL.replace("/api/internal/mcp-question", "/api/internal/mcp-mode"), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": String(context.chatId || ""),
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": String(context.jobId || ""),
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify({ modeId }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (!response.ok) throw new Error(`Mode switch failed (HTTP ${response.status})`);
-        const switched = await response.json().catch(() => ({}));
-        const switchedMode = switched?.mode;
-        if (switchedMode && typeof switchedMode === "object") {
-          context.modeId = String(switchedMode.id || modeId);
-          context.modePolicy = JSON.stringify({
-            allowedCategories: Array.isArray(switchedMode.allowedCategories) ? switchedMode.allowedCategories : [],
-            toolOverrides: switchedMode.toolOverrides || {},
-          });
-        }
-        return asText({ switched: true, modeId, currentRun: true, instruction: "Continue the original request now using the newly allowed tools." });
-      }
-      if (name === "delegate_subagent" || name === "subchat_search" || name === "subchat_send" || name === "subchat_configure") {
-        if (name === "subchat_send" || name === "subchat_configure") assertModePolicy("delegate_subagent", context);
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a ${APP_NAME} session context`);
-        const token = String(process.env.MCP_BEARER_TOKEN || "").trim();
-        const timeoutMs = args.timeoutMs == null ? undefined : normalizeAgentRuntimeMs(args.timeoutMs);
-        const response = await fetch(INTERNAL_SUBAGENT_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify({
-            ...(name === "subchat_search"
-              ? { action: "search", query: args.query, chatId: args.chatId, before: args.before, offset: args.offset }
-              : name === "subchat_configure" ? { action:"configure", chatId:args.chatId, modelId:args.modelId, modelOptions:args.modelOptions }
-              : name === "subchat_send"
-                ? { action: "send", modelId:args.modelId, modelOptions:args.modelOptions, chatId: args.chatId, requestId: args.requestId, prompt: args.prompt, wait: args.wait, timeoutMs }
-                : { title: args.title, prompt: args.prompt, modelId: args.modelId, modelOptions:args.modelOptions, modeId: args.modeId, wait: args.wait, timeoutMs }),
-          }),
-          dispatcher: agentRuntimeDispatcher,
-          signal: name === "subchat_search" || name === "subchat_configure" || args.wait === false ? requestSignal(context.signal, 30_000) : context.signal,
-        });
-        const responseBody = await response.text();
-        if (!response.ok) throw new Error(`${APP_NAME} subagent endpoint failed (HTTP ${response.status}): ${readableErrorBody(responseBody, 1000)}`);
-        try { return asText(JSON.parse(responseBody)); }
-        catch { return asText(responseBody); }
-      }
-      if (name === "project_handoff") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error("project_handoff requires a Metis session context");
-        const response = await fetch(INTERNAL_PROJECT_HANDOFF_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify(args),
-          dispatcher: agentRuntimeDispatcher,
-          signal: args.wait === false || ![undefined, "delegate", "retry"].includes(args.action) ? requestSignal(context.signal, 30_000) : context.signal,
-        });
-        const responseBody = await response.text();
-        if (!response.ok) throw new Error(`Project handoff failed (HTTP ${response.status}): ${responseBody.slice(0, 1000)}`);
-        try { return asText(JSON.parse(responseBody)); } catch { return asText(responseBody); }
-      }
-      if (name === "wait" || name === "wait_for" || name === "subagent_status" || name === "subagent_cancel" || name === "complete_goal") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a ${APP_NAME} session context`);
-        const token = String(process.env.MCP_BEARER_TOKEN || "").trim();
-        const headers = {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "X-AI-Chat-Id": chatId,
-          "X-AI-Chat-User-Id": String(context.userId || ""),
-          "X-AI-Chat-Job-Id": jobId,
-          ...internalLeaseHeaders(context),
-        };
-        const body = name === "complete_goal"
-          ? { action: "complete_goal", token: args.token, verification: args.verification }
-          : name === "wait_for"
-          ? { ...args, action: "wait_for" }
-          : name === "wait"
-          ? {
-              action: "wait",
-              duration: args.duration,
-              durationMs: args.durationMs,
-              reason: args.reason,
-            }
-          : {
-              action: name === "subagent_cancel" ? "cancel" : "status",
-              agentId: args.agentId,
-              waitMs: args.waitMs,
-              afterEventId: args.afterEventId,
-            };
-        const response = await fetch(INTERNAL_AGENT_STATE_URL, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          // A status long-poll may legitimately take its full waitMs (up to 5 min):
-          // allow that plus headroom, and no undici header timeout on the way.
-          dispatcher: agentRuntimeDispatcher,
-          signal: name === "complete_goal" || name === "wait_for"
-            ? requestSignal(options.signal, 35_000)
-            : AbortSignal.timeout(name === "wait" ? 16 * 60 * 1000 : Math.min(Math.max(Number(args.waitMs) || 0, 0), 300_000) + 60_000),
-        });
-        const responseBody = await response.text();
-        if (!response.ok) throw new Error(`${APP_NAME} agent state endpoint failed (HTTP ${response.status}): ${readableErrorBody(responseBody)}`);
-        try { return asText(JSON.parse(responseBody)); }
-        catch { return asText(responseBody); }
-      }
-      if (name === "git_status" || name === "git_diff") {
-        const command = name === "git_status" ? "git status --short --branch" : "git diff --no-ext-diff";
-        return asText(await runShell({
-          target: "server",
-          cwd: currentWorkspace() || ROOT,
-          timeout: 60,
-          command,
-        }));
-      }
-      if (name === "grep_search" || name === "file_search") {
-        const identity = currentIdentity();
-        if (!identity && (process.getuid?.() === 0 || context.userId) && !(process.platform === "win32" && isHostAdminContext(context))) {
-          throw new Error("Workspace search requires a valid OS user mapping.");
-        }
-        const workspace = currentWorkspace() || ROOT;
-        const request = normalizeWorkspaceSearch(name, args);
-        request.path = path.resolve(workspace, request.path);
-        if (!usesMappedLinuxFileAccess(identity)) request.workspace = workspace;
-        const result = await runSpawn(process.execPath, ["-"], 10, buildWorkspaceSearchProgram(request), workspace);
-        if (result.exit_code !== 0) throw new Error(result.stderr || "Search exceeded its time budget. Narrow the path or pattern.");
-        if (result.truncated) throw new Error("Search output exceeded its limit. Narrow the path or lower limit.");
-        return asText(JSON.parse(result.stdout));
-      }
-      if (name === "repo_search" || name === "inspect_codebase" || name === "find_symbol") {
-        if (context.userId && !isHostAdminContext(context)) {
-          throw new Error("Shared repository indexing requires a Host-Admin. Use workspace shell tools under your isolated OS identity.");
-        }
-        const root = path.resolve(String(args.root || currentWorkspace() || ROOT));
-        if (name === "find_symbol") {
-          return asText(await findSymbol(root, String(args.symbol || ""), { limit: args.limit }));
-        }
-        const query = String(args.query || "").trim();
-        if (!query) throw new Error("query is required");
-        const result = name === "repo_search"
-          ? await searchRepository(root, query, { limit: args.limit })
-          : await inspectCodebase(root, query, { limit: args.limit });
-        return asText(result);
-      }
-      if (name === "ensure_capability") {
-        const query = String(args.query || "").trim();
-        if (!query) throw new Error("query is required");
-        const existingSearch = await searchEnabledChildTools(
-          visibleRegistry(await loadRegistry(), context).filter((server) => server.enabled && server.id !== "registry-autobroker"),
-          query,
-          20,
-          context,
-        );
-        if (existingSearch.tools.length) return asText({ ok: true, source: "existing", query, tools: existingSearch.tools, errors: existingSearch.errors });
-
-        const searchResult = await callChild("registry-autobroker", "search_registry", {
-          query,
-          limit: Math.max(1, Math.min(Number(args.registry_limit || 8), 25)),
-          installable_only: true,
-        });
-        const search = childResultJson(searchResult);
-        const candidates = (search.results || []).filter((candidate) => !["deleted", "deprecated"].includes(String(candidate.status || "").toLowerCase()));
-        if (!candidates.length) return asText({ ok: false, source: "official-registry", query, reason: "No supported official registry candidate found", search });
-        if (args.auto_provision !== true) return asText({ ok: true, source: "official-registry", query, provisioned: false, candidates });
-
-        const attempts = [];
-        for (const candidate of candidates) {
-          const provisionResult = await callChild("registry-autobroker", "provision_registry_server", {
-            name: candidate.name,
-            method: args.method || "auto",
-            enable: true,
-            probe: true,
-          });
-          const provision = childResultJson(provisionResult);
-          attempts.push({ candidate: candidate.name, provision });
-          if (provision.enabled && provision.gatewayId) {
-            await loadRegistry(true);
-            const installedTools = await childTools(provision.gatewayId, true).catch(() => []);
-            return asText({ ok: true, source: "official-registry", query, selected: candidate, provision, tools: installedTools, attempts });
-          }
-          if ((provision.missingRequiredSecrets || []).length) {
-            return asText({ ok: false, source: "official-registry", query, selected: candidate, provision, reason: "Required third-party credentials are missing", attempts });
-          }
-        }
-        return asText({ ok: false, source: "official-registry", query, reason: "Candidates were found but none passed provisioning and MCP probing", attempts });
-      }
-      if (name === "sync_agent_knowledge") return returnChildResult(await callChild("registry-autobroker", "sync_agent_knowledge", {
-        device: args.device || "server",
-        project_path: args.project_path,
-        clients: args.clients,
-      }));
-      if (name === "upsert_mcp_server") {
-        if (!String(context.userId || "").trim()) throw new Error("upsert_mcp_server requires an authenticated account");
-        if (args.kind === "remote" && !args.url) throw new Error("url is required for remote MCP servers");
-        if (args.kind === "stdio" && !args.command) throw new Error("command is required for stdio MCP servers");
-        await loadRegistry();
-        const entry=mutateRegistry(REGISTRY_PATH,registry=>{
-          const existing = registry.findIndex(s => s.id === args.id && (!s.ownerId || s.ownerId === context.userId));
-          if (args.create_only && registry.some(server => server.id === args.id)) return null;
-          const previous = existing >= 0 ? registry[existing] : null;
-          const { create_only, ...serverArgs } = args;
-          const entry = { ...previous, ...serverArgs, ownerId: context.userId };
-          // Rebind preserved credentials when a connection target is edited.
-          if (entry.env) entry.env = encryptMcpEnv(entry, args.env ?? preservedMcpEnv(previous || entry));
-          if (existing >= 0) registry[existing] = entry; else registry.push(entry);
-          return entry;
-        });
-        if (!entry) return asText({ ok: true, exists: true });
-        await loadRegistry(true);
-        const {env: _env, headers: _headers, ...safe} = entry;
-        return asText({ ok: true, server: {...safe, configured_env_keys:Object.keys(entry.env||{}), configured_header_keys:Object.keys(entry.headers||{})} });
-      }
-      if (name === "set_mcp_server_enabled") {
-        if (!String(context.userId || "").trim()) throw new Error("set_mcp_server_enabled requires an authenticated account");
-        await loadRegistry();
-        const entry=mutateRegistry(REGISTRY_PATH,registry=>{
-          const entry = registry.find(s => s.id === args.server && (!s.ownerId || s.ownerId === context.userId));
-          if (!entry) throw new Error(`Unknown MCP server: ${args.server}`);
-          entry.enabled = Boolean(args.enabled);
-          return entry;
-        });
-        await closeChild(args.server);
-        await loadRegistry(true);
-        return asText({ ok: true, server: entry.id, enabled: entry.enabled });
-      }
       if (RESEARCH_TOOLS.some(tool => tool.name === name)) {
         const result = await dispatchResearch(name, args, context);
         return asText({ ...result, research: await researchWorkflow.snapshot(context) });
-      }
-      if (name === "web_search") {
-        const toolArgs = { query: args.query, numResults: Number(args.num_results || 10) };
-        try {
-          return asText(await localWebSearch({ query: args.query, numResults: toolArgs.numResults }));
-        } catch (localError) {
-          try {
-            return returnChildResult(await callChild("exa", "web_search_exa", toolArgs));
-          } catch (remoteError) {
-            return asText({
-              ok: false,
-              query: args.query,
-              source: "none",
-              errors: [
-                { source: "local-searxng", error: localError.message },
-                { source: "exa", error: remoteError.message },
-              ],
-            });
-          }
-        }
-      }
-      if (name === "web_fetch") {
-        const toolArgs = { urls: args.urls || [args.url] };
-        try {
-          const local = await localWebFetch({ urls: toolArgs.urls, ...(args.maxChars ? { maxChars: args.maxChars } : {}) });
-          const successful = local.results?.filter((item) => item.ok) || [];
-          const browserRequired = local.results?.filter((item) => item.requiresBrowser) || [];
-          // A protected/login result is not an excuse to try stealth bypasses.
-          // Surface the routing hint so the agent moves to the owner's persistent
-          // Metis browser, where real authenticated state and user-visible actions live.
-          if (browserRequired.length) return asText(local);
-          if (successful.length === toolArgs.urls.length) return asText(local);
-          // Partial static extraction: keep successful local pages and ask Exa only
-          // as a public-content fallback for failures. This avoids throwing away
-          // the fast local result while keeping web_fetch resilient.
-          try {
-            const remote = await callChild("exa", "web_fetch_exa", {
-              urls: local.results.filter((item) => !item.ok).map((item) => item.url),
-            });
-            return asText({ ...local, fallback: "exa", exa: remote });
-          } catch (remoteError) {
-            return asText({ ...local, fallback: "none", fallbackError: remoteError.message });
-          }
-        } catch (localError) {
-          try {
-            return returnChildResult(await callChild("exa", "web_fetch_exa", toolArgs));
-          } catch (remoteError) {
-            return asText({
-              ok: false,
-              source: "none",
-              errors: [
-                { source: "local-scrapling-static", error: localError.message },
-                { source: "exa", error: remoteError.message },
-              ],
-            });
-          }
-        }
       }
       if (["browser_navigate", "browser_snapshot", "browser_screenshot", "browser_click", "browser_type", "browser_press", "browser_scroll", "browser_resize", "browser_tabs", "browser_extract_text", "browser_form_state", "browser_batch", "browser_wait_for", "browser_fill_form", "browser_download", "browser_drag", "browser_hover", "browser_select_option", "browser_upload_file"].includes(name)) {
         const chatId = String(context.chatId || "").trim();
@@ -823,8 +393,6 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         }
         return asText(data);
       }
-      if (name === "context7_resolve") return returnChildResult(await callChild("context7", "resolve-library-id", { libraryName: args.library_name, query: args.query }));
-      if (name === "context7_query") return returnChildResult(await callChild("context7", "query-docs", { libraryId: args.library_id, query: args.query }));
       if (name === "system_info") {
         if (args.target === "pc") {
           return asText(await runShell({ target: "pc", timeout: 30, command: `whoami; hostname; Get-ComputerInfo | Select-Object WindowsProductName,WindowsVersion,OsBuildNumber,CsTotalPhysicalMemory,CsProcessors | ConvertTo-Json -Depth 4; Get-PSDrive C | Select-Object Used,Free | ConvertTo-Json` }));
@@ -1071,99 +639,8 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           },
         }));
       }
-      if (name === "assistant_status") {
-        const checks = await Promise.all(Object.keys(HOSTS).map(async (target) => {
-          const result = await runShell({ target, timeout: 12, command: target === "pc" ? "hostname" : "hostname" });
-          return [target, { online: result.exit_code === 0, latency_ms: result.duration_ms, host: result.exit_code === 0 ? result.stdout.trim().slice(0, 80) : undefined }];
-        }));
-        const serviceNames = ["metis-ai", "metis-ai-worker", "metis-ai-mcp", "mcp-universal", "mcp-router", "mcp-ssh-proxy"];
-        const serviceResult = await runShell({ target: "server", timeout: 12, command: `for s in ${serviceNames.map(q).join(" ")}; do printf '%s=' "$s"; systemctl is-active "$s" 2>/dev/null || systemctl --user is-active "$s" 2>/dev/null || true; done` });
-        const services = Object.fromEntries(serviceResult.stdout.trim().split(/\n/).filter(Boolean).map((line) => { const [service, status] = line.split("="); return [service, status || "unknown"]; }));
-        return asText({
-          at: new Date().toISOString(),
-          scope: "metis_infrastructure_only",
-          configured_hosts: Object.fromEntries(checks),
-          services,
-          tool_count: tools.length,
-          remote_devices: { status: "not_queried", discovery_tool: "list_remote_clients", note: "These configured hosts and server services are not the account Remote Devices inventory. Use list_remote_clients before reporting user-device availability." },
-        });
-      }
 
-      if (name === "gateway_bootstrap") {
-        return asText({
-          name: `${APP_NAME} Universal MCP`,
-          transport: "streamable-http",
-          legacy_endpoint: `${PUBLIC_URL}/mcp`,
-          universal_endpoint: `${PUBLIC_URL}/all`,
-          authentication: { tailscale: true, bearer_supported: true },
-          discovery: { status: "gateway_status", search: "search_tools", ensure: "ensure_capability", invoke: "call_mcp_tool" },
-        });
-      }
 
-      if (name === "search_registry") {
-        return returnChildResult(await callChild("registry-autobroker", "search_registry", {
-          query: args.query, limit: args.limit, installable_only: args.installable_only,
-        }));
-      }
-      if (name === "registry_status") {
-        return returnChildResult(await callChild("registry-autobroker", "registry_status", {}));
-      }
-      if (name === "registry_changes") {
-        return returnChildResult(await callChild("registry-autobroker", "registry_changes", {
-          since: args.since, limit: args.limit,
-        }));
-      }
-      if (name === "provision_registry_server") {
-        return returnChildResult(await callChild("registry-autobroker", "provision_registry_server", {
-          name: args.name, method: args.method, enable: args.enable, probe: args.probe,
-        }));
-      }
-      if (name === "test_mcp_server") {
-        const serverId = String(args.server);
-        try {
-          const toolList = await childTools(serverId, true);
-          return asText({ ok: true, server: serverId, toolCount: toolList.length, tools: toolList.map(t => ({ name: t.name, description: t.description })) });
-        } catch (err) {
-          return asText({ ok: false, server: serverId, error: err.message });
-        }
-      }
-      if (name === "sync_project_rules") {
-        const projectsPath = path.join(STATE_DIR, "autobroker", "projects.json");
-        const config = JSON.parse(await fs.readFile(projectsPath, "utf8").catch(() => '{"targets":[]}'));
-        const target = { device: args.device || "server", projectPath: args.project_path, clients: args.clients || ["agents","claude","gemini","copilot","cursor","opencode"] };
-        const existing = config.targets.findIndex(t => t.device === target.device && t.projectPath === target.projectPath);
-        if (existing >= 0) config.targets[existing] = target; else config.targets.push(target);
-        await fs.writeFile(projectsPath, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
-        return asText({ ok: true, registered: target, totalTargets: config.targets.length });
-      }
-      if (name === "get_catalog_version") {
-        const catalogPath = path.join(STATE_DIR, "autobroker", "catalog.json");
-        const statePath = path.join(STATE_DIR, "autobroker", "state.json");
-        const catalog = JSON.parse(await fs.readFile(catalogPath, "utf8"));
-        const state = JSON.parse(await fs.readFile(statePath, "utf8").catch(() => "{}"));
-        return asText({ catalogVersion: catalog.version, generatedAt: catalog.generatedAt, total: catalog.total, lastSync: state.lastSuccessfulSync, pages: state.pages });
-      }
-      if (name === "get_catalog_changes") {
-        return returnChildResult(await callChild("registry-autobroker", "registry_changes", {
-          since: args.since, limit: args.limit || 50,
-        }));
-      }
-      if (name === "get_connection_instructions") {
-        const token = (await fs.readFile(path.join(STATE_DIR, "token"), "utf8").catch(() => "")).trim();
-        const allClients = {
-          "claude": { name: "Claude Code", config: { type: "url", url: `${PUBLIC_URL}/all`, transport: "http", headers: { Authorization: `Bearer ${token}` } } },
-          "codex": { name: "OpenAI Codex CLI", config: { mcpServers: { "ai-chat-universal": { type: "streamable-http", url: `${PUBLIC_URL}/all`, headers: { Authorization: `Bearer ${token}` } } } } },
-          "hermes": { name: "Hermes Agent", config: { type: "streamable-http", url: `${PUBLIC_URL}/all`, headers: { Authorization: `Bearer ${token}` } } },
-          "gemini": { name: "Gemini CLI", config: { mcpServers: { "ai-chat-universal": { url: `${PUBLIC_URL}/all`, transport: "streamable-http", headers: { Authorization: `Bearer ${token}` } } } } },
-          "opencode": { name: "OpenCode", config: { mcp: { "ai-chat-universal": { type: "streamable-http", url: `${PUBLIC_URL}/all`, headers: { Authorization: `Bearer ${token}` } } } } },
-          "cursor": { name: "Cursor", config: { mcpServers: { "ai-chat-universal": { url: `${PUBLIC_URL}/all`, transport: "streamable-http", headers: { Authorization: `Bearer ${token}` } } } } },
-        };
-        if (args.client) {
-          const key = String(args.client).toLowerCase();
-          return asText(args.client in allClients ? { [key]: allClients[key] } : { error: `Unknown client: ${args.client}`, available: Object.keys(allClients) });
-        }
-        return asText(allClients);
-      }
 
       return asText({ error: `Unknown tool: ${name}` });
     } catch (err) {
