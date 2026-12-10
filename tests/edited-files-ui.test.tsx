@@ -4,7 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ComposerEditedFiles, EditedFiles } from "../features/chat/transcript/edited-files-view";
 import { activeEditedFilesMessageId, editedFilesForMessage } from "../features/chat/transcript/edited-files";
-import type { ToolPart } from "../server/db/store";
+import type { ToolPart } from "../server/db/types";
 
 Object.assign(globalThis, { React });
 

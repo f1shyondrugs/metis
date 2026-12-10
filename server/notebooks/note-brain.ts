@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { listMemories, updateMemory } from "@/server/db/db-store";
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import { getProject, listProjects, updateProjectMemory } from "@/server/projects/projects";
-import type { Memory } from "@/server/db/store";
+import type { Memory } from "@/server/db/types";
 import { BRAIN_MARKDOWN_MAX, brainConnections, type BrainDocument, type BrainIndex, type BrainPage } from "@/shared/contracts/note-brain";
 
 export const activeBrainMemory = (memory: Memory) => memory.state !== "archived" && memory.state !== "superseded";

@@ -15,7 +15,7 @@ import {
 } from "@/server/db/db-store";
 import { getChatMessage } from "@/server/db/db-store";
 import { runAssistantMessageId } from "@/server/chats/run-assistant-id";
-import type { MessagePart } from "@/server/db/store";
+import type { MessagePart } from "@/server/db/types";
 import { extractSuggestions, stripSuggestionsFromParts, type ResponseSuggestion } from "@/server/agents/response-suggestions";
 import { canonicalizeToolPart } from "@/server/providers/tool-events";
 import {

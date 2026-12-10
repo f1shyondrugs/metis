@@ -15,7 +15,7 @@ import type {
   VoiceInputSettings,
   VoiceJobStatus,
   VoiceTranscriptionJob,
-} from "@/server/db/store";
+} from "@/server/db/types";
 
 export const SNAPSHOT_SCHEMA_VERSION = 1;
 export const MAX_VOICE_DURATION_SECONDS = 3_600;

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { getNote } from "@/server/agents/shared-context";
-import type { Chat, SharedNote } from "@/server/db/store";
+import type { Chat, SharedNote } from "@/server/db/types";
 
 export const MAX_CHAT_SHARE_NOTES = 6;
 const MAX_PIN_CANDIDATES = 24;

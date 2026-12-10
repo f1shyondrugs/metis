@@ -49,7 +49,7 @@ export async function submitChatOffThread(request:import("./chat-submit").ChatSu
  return dispatch("submit",{operation:"submit",request}) as Promise<import("./chat-submit").ChatSubmitResponse>;
 }
 export async function updateChatOffThread(id:string,ownerId:string,patch:Parameters<typeof import("../db/db-store").updateChat>[1]) {
- return dispatch(id,{operation:"patch",ownerId,patch}) as Promise<import("../db/store").Chat|null>;
+ return dispatch(id,{operation:"patch",ownerId,patch}) as Promise<import("../db/types").Chat|null>;
 }
 export async function updateNotePinsOffThread(ownerId:string,update:import("../notebooks/note-pins").PinUpdate) {
  return dispatch("note-pins",{operation:"notePins",ownerId,update}) as Promise<Record<string,unknown>|null>;

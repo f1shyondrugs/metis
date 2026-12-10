@@ -1,6 +1,6 @@
 import { materializeUploads } from "@/server/workspaces/file-upload-store";
 import { MAX_ATTACHMENTS } from "@/shared/attachments/upload-limits";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 
 export type QueuedUploadMessage = NonNullable<Chat["queuedMessages"]>[number] & { uploadIds?: string[] };
 

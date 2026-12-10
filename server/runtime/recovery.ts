@@ -1,7 +1,7 @@
 import { getDatabase } from "@/server/db/sqlite";
 import { createSnapshot, getLatestSnapshot, SNAPSHOT_SCHEMA_VERSION } from "@/server/agents/shared-context";
 import type { AgentJob } from "@/server/chats/jobs";
-import type { SessionSnapshot } from "@/server/db/store";
+import type { SessionSnapshot } from "@/server/db/types";
 
 const LIVE_JOB_STATUSES = new Set(["queued", "running", "waiting_input", "waiting_for_user"]);
 const STALE_RUNNING_MS = 90_000;

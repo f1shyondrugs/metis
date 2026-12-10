@@ -14,7 +14,7 @@ type createMessageRevisionActionsBindings = {
   queueDrainBlockedRef: React.RefObject<boolean>;
   modelId: string;
   setMessages: React.Dispatch<React.SetStateAction<import("@/shared/contracts/chat-client").Msg[]>>;
-  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/store").WorkspaceItem[]>>;
+  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/types").WorkspaceItem[]>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
   setAgentId: React.Dispatch<React.SetStateAction<string | undefined>>;
   setChatTitle: React.Dispatch<React.SetStateAction<string>>;

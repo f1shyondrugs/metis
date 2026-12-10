@@ -1,4 +1,4 @@
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import type { MetisRuntimeEvent } from "@/server/runtime/events";
 import type { ProviderContext } from "./provider-support";
 

@@ -6,7 +6,7 @@ import {randomUUID} from "node:crypto";
 import test from "node:test";
 import {withEditedFileTracking,withLocalFileEditSnapshot} from "../server/workspaces/file-edit-snapshot";
 import {acknowledgeFileEditSnapshot,storeFileEditSnapshot} from "../packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs";
-import type {ToolPart} from "../server/db/store";
+import type {ToolPart} from "../server/db/types";
 
 const scope={userId:"receipt-owner",chatId:"receipt-chat",jobId:"receipt-job"};
 const tool=(file:string,extra:Partial<ToolPart>={}):ToolPart=>({id:"native-edit",name:"write_file",kind:"edit",status:"completed",path:file,input:JSON.stringify({path:file}),...extra});

@@ -7,7 +7,7 @@ import { saveUnreadChatIds } from "@/features/chat/session/chat-navigation";
 
 
 type createShellAccountActionsBindings = {
-  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/store").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/store").WorkspaceItem, local?: import("@/server/db/store").WorkspaceItem | undefined): import("@/server/db/store").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
+  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
   resolvingApprovalsRef: React.RefObject<Set<string>>;
   setResolvingApprovals: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>;
   chatModelSettingsRef: React.RefObject<{ revision: (chatId: string) => number; pending: (chatId: string) => boolean; acceptsSnapshot: (chatId: string, readRevision: number) => boolean; dispose(): void; resolve(chatId: string, saved: import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection, readRevision?: number | undefined): import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection; save(chatId: string, next: import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection, baseline: import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection): Promise<import("@/features/chat/session/chat-model-settings").ChatModelSettingsResult>; } | null>;
@@ -35,7 +35,7 @@ type createShellAccountActionsBindings = {
   setInput: React.Dispatch<React.SetStateAction<string>>;
   setComposerSyncNonce: React.Dispatch<React.SetStateAction<number>>;
   setReferences: (next: import("@/shared/contracts/chat-client").ReferenceItem[] | ((current: import("@/shared/contracts/chat-client").ReferenceItem[]) => import("@/shared/contracts/chat-client").ReferenceItem[])) => void;
-  setChats: (value: import("@/server/db/store").ChatIndexEntry[] | ((current: import("@/server/db/store").ChatIndexEntry[]) => import("@/server/db/store").ChatIndexEntry[])) => void;
+  setChats: (value: import("@/server/db/types").ChatIndexEntry[] | ((current: import("@/server/db/types").ChatIndexEntry[]) => import("@/server/db/types").ChatIndexEntry[])) => void;
   chatCacheRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatSnapshot>>;
   setDurableContext: React.Dispatch<React.SetStateAction<{ chatId: string; revision: number; usage: import("@/shared/model-picker/chat-context-usage").ChatContextUsage; } | undefined>>;
   setUnreadChatIds: React.Dispatch<React.SetStateAction<string[]>>;

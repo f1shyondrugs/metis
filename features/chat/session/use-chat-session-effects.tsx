@@ -74,7 +74,7 @@ type UseSyncActiveSessionRefBindings = {
   modelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
   modeId: string;
   queuedMessages: import("@/shared/contracts/chat-client").QueuedMessage[];
-  workspaces: import("@/server/db/store").WorkspaceItem[];
+  workspaces: import("@/server/db/types").WorkspaceItem[];
   browserTabs: import("@/shared/contracts/chat-client").BrowserTab[];
   activeBrowserTabId: string;
   remoteTerminalCwd: string;
@@ -345,7 +345,7 @@ export function useMergeRemoteComposerSession(read: () => UseMergeRemoteComposer
 }
 
 type UseReconcileSidebarActivityBindings = {
-  chats: import("@/server/db/store").ChatIndexEntry[];
+  chats: import("@/server/db/types").ChatIndexEntry[];
   latestActivityRef: React.RefObject<Map<string, number>>;
   acknowledgedActivityRef: React.RefObject<Map<string, number>>;
   setUnreadChatIds: React.Dispatch<React.SetStateAction<string[]>>;
@@ -458,7 +458,7 @@ type UseRefreshRunningChatBindings = {
   authed: boolean | null;
   activeChatId: string | null;
   loadingChatId: string | null;
-  chats: import("@/server/db/store").ChatIndexEntry[];
+  chats: import("@/server/db/types").ChatIndexEntry[];
   projectedTranscript: import("@/features/chat/run/chat-program-events").ChatTranscriptItem<import("@/shared/contracts/chat-client").Msg>[];
   busy: boolean;
   runningChatIds: string[];
@@ -542,7 +542,7 @@ export function useCheckVisibleChatFreshness(read: () => UseCheckVisibleChatFres
 
 type UsePollActiveSidebarRunsBindings = {
   authed: boolean | null;
-  chats: import("@/server/db/store").ChatIndexEntry[];
+  chats: import("@/server/db/types").ChatIndexEntry[];
   chatSyncConnectedRef: React.RefObject<boolean>;
   loadChats: () => Promise<void>;
 };
@@ -578,7 +578,7 @@ type UseWarmChatSnapshotCacheBindings = {
   modelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
   removedIdsFor: (chatId: string) => Set<string>;
   queuedMessages: import("@/shared/contracts/chat-client").QueuedMessage[];
-  workspaces: import("@/server/db/store").WorkspaceItem[];
+  workspaces: import("@/server/db/types").WorkspaceItem[];
   browserTabs: import("@/shared/contracts/chat-client").BrowserTab[];
   activeBrowserTabId: string;
   runtimeMode: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
@@ -594,7 +594,7 @@ type UseWarmChatSnapshotCacheBindings = {
   modeId: string;
   pendingQuestion: import("@/features/chat/transcript/question-contract").PendingChatQuestion | null;
   hasEarlierMessages: boolean;
-  chats: import("@/server/db/store").ChatIndexEntry[];
+  chats: import("@/server/db/types").ChatIndexEntry[];
 };
 export function useWarmChatSnapshotCache(read: () => UseWarmChatSnapshotCacheBindings, dependencies: React.DependencyList) {
   useEffect(() => {

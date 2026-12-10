@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { SharedNote } from "../server/db/store.ts";
+import type { SharedNote } from "../server/db/types.ts";
 import {
   commitNoteDraft,
   flushScheduledNoteSaves,

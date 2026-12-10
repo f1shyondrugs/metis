@@ -1,4 +1,4 @@
-import type { MessagePart, ToolPart } from "@/server/db/store";
+import type { MessagePart, ToolPart } from "@/server/db/types";
 import { getDatabase } from "@/server/db/sqlite";
 import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
 import { unwrapToolRecord } from "@/shared/contracts/tool-call-display";

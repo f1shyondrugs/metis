@@ -1,4 +1,4 @@
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 import { equalNoteValue, type NoteConflict, type NoteDraft } from "@/features/notebooks/note-save-state";
 
 /** Keep a possible committed value until the request outcome has been acknowledged. */

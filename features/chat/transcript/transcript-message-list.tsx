@@ -20,7 +20,7 @@ type TranscriptMessageListProps = {
   state: {
     transcriptMessages: import("@/features/chat/run/chat-program-events").ChatTranscriptItem<import("@/shared/contracts/chat-client").Msg>[];
     projectChatAgents: Record<string, import("@/server/projects/project-team-types").ProjectAgent>;
-    chats: import("@/server/db/store").ChatIndexEntry[];
+    chats: import("@/server/db/types").ChatIndexEntry[];
     activeChatId: string | null;
     highlightedMessageId: string | null;
     messageProjectMembers: import("@/features/projects/project-message-authors").ProjectMessageMember[];
@@ -32,7 +32,7 @@ type TranscriptMessageListProps = {
     fullyExpandedUserMessages: Set<string>;
     researchTrackByTool: Map<string, import("@/features/chat/transcript/research-progress").ResearchProgress>;
     liveMessageMotion: { messageBirths: Map<string, number>; toolBirths: Map<string, number>; };
-    workspaces: import("@/server/db/store").WorkspaceItem[];
+    workspaces: import("@/server/db/types").WorkspaceItem[];
     remoteHostnames: Record<string, string>;
     composerEditedMessage: import("@/shared/contracts/chat-client").Msg | undefined;
     canForkCurrentChat: boolean;

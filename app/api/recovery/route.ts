@@ -3,7 +3,7 @@ import { canAccessChat } from "@/server/projects/project-access";
 import { resolveRecoverySnapshot } from "@/server/runtime/recovery";
 import { isSqliteBusyError } from "@/server/db/sqlite";
 import { createSnapshot, SNAPSHOT_SCHEMA_VERSION } from "@/server/agents/shared-context";
-import type { SessionSnapshot } from "@/server/db/store";
+import type { SessionSnapshot } from "@/server/db/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

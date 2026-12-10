@@ -1,4 +1,4 @@
-import type { ChatIndexEntry } from "@/server/db/store";
+import type { ChatIndexEntry } from "@/server/db/types";
 import type { ProjectActivityIndicators } from "@/features/chat/session/chat-activity";
 
 export const CHAT_LIST_PAGE_SIZE = 30;

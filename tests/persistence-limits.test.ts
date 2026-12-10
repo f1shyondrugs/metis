@@ -6,7 +6,7 @@ import {
   compactToolForPersistence,
   revertSnapshotFromTool,
 } from "../server/chats/tool-persistence";
-import type { MessagePart, ToolPart } from "../server/db/store";
+import type { MessagePart, ToolPart } from "../server/db/types";
 
 test("large run events stay parseable and bounded", () => {
   const huge = "x".repeat(850_000);

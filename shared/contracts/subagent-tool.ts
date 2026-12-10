@@ -1,5 +1,5 @@
 import { parseAgentTranscript } from "@/shared/contracts/agent-transcript";
-import type { Chat, ToolPart } from "@/server/db/store";
+import type { Chat, ToolPart } from "@/server/db/types";
 import { isSubagentControlName, isSubagentSpawnName, isSubchatSendName } from "@/shared/contracts/subagent-bar";
 
 type ContinuableChat = Pick<Chat, "id" | "ownerId" | "incognito" | "archived" | "runStatus">;

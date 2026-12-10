@@ -1,4 +1,4 @@
-import type { AgentRule, GlobalModelSettings } from "@/server/db/store";
+import type { AgentRule, GlobalModelSettings } from "@/server/db/types";
 
 export const MAX_AGENT_RULES = 100;
 export const MAX_AGENT_RULE_CHARS = 20_000;

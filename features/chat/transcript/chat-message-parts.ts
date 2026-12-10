@@ -1,4 +1,4 @@
-import type { ToolPart } from "../../../server/db/store";
+import type { ToolPart } from "../../../server/db/types";
 
 export function isLegacyCodexNoiseTool(tool: Pick<ToolPart,"name"|"input"|"result"|"detail"|"todos">) {
   const name=String(tool.name??"").trim().toLowerCase();

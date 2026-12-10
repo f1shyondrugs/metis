@@ -11,7 +11,7 @@ type createWorkspaceNavigationActionsBindings = {
   workspaceTab: NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>;
   setWorkspaceFullscreen: React.Dispatch<React.SetStateAction<boolean>>;
   setWorkspaceOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  workspaces: import("@/server/db/store").WorkspaceItem[];
+  workspaces: import("@/server/db/types").WorkspaceItem[];
   activeWorkspaceId: string | null;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
   setWorkspaceTab: React.Dispatch<React.SetStateAction<NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>>>;

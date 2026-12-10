@@ -68,7 +68,7 @@ type UseClearChatUnreadBindings = {
   acknowledgedActivityRef: React.RefObject<Map<string, number>>;
   setUnreadChatIds: React.Dispatch<React.SetStateAction<string[]>>;
   latestActivityRef: React.RefObject<Map<string, number>>;
-  setChats: (value: import("@/server/db/store").ChatIndexEntry[] | ((current: import("@/server/db/store").ChatIndexEntry[]) => import("@/server/db/store").ChatIndexEntry[])) => void;
+  setChats: (value: import("@/server/db/types").ChatIndexEntry[] | ((current: import("@/server/db/types").ChatIndexEntry[]) => import("@/server/db/types").ChatIndexEntry[])) => void;
 };
 export function useClearChatUnread(read: () => UseClearChatUnreadBindings, dependencies: React.DependencyList) {
   const clearUnread = useCallback((id: string, savedRevision?: number) => {

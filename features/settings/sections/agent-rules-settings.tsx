@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
-import type { AgentRule } from "@/server/db/store";
+import type { AgentRule } from "@/server/db/types";
 
 export function AgentRulesSettings({ onRuleCountChange }: { onRuleCountChange?: (count: number) => void }) {
   const [rules, setRules] = useState<AgentRule[]>([]);

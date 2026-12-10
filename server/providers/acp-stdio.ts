@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import { canonicalizeToolPart } from "@/server/providers/tool-events";
 import { providerProcessEnv } from "@/server/providers/process-env";
 import {assertNativeMcpServers,spawnNative} from "./native-sandbox";

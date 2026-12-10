@@ -19,7 +19,7 @@ import {boundedPreviewText,documentPreviewSummary} from "@/server/workspaces/doc
 import type { NoteShareLink, PublicNoteShare, PublicSharedAsset, PublicSharedNote } from "@/server/notebooks/note-share-types";
 import { getIdempotentResponse, getNote, listNotes, normalizeNoteTodos, NoteValidationError } from "@/server/agents/shared-context";
 import { getDatabase, transaction } from "@/server/db/sqlite";
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 
 type ShareRow = {
   note_id: string;

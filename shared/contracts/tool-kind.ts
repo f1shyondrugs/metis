@@ -1,4 +1,4 @@
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import { isSubagentControlName, isSubagentSpawnName } from "@/shared/contracts/subagent-bar";
 
 export type AutomationCardInfo = {

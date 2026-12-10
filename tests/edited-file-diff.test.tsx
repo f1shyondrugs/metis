@@ -4,7 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SnapshotDiff, EditedFileDiff, EditedFileEditorDiff } from "../features/chat/transcript/edited-file-diff-view";
 import { initialEditTool, loadEditSnapshot, snapshotFromDiff, snapshotHunks, toolsForEditedFile } from "../features/chat/transcript/edited-file-diff";
-import type { ToolPart } from "../server/db/store";
+import type { ToolPart } from "../server/db/types";
 
 Object.assign(globalThis, { React });
 const file = { path: "/workspace/a.ts", target: "server" };

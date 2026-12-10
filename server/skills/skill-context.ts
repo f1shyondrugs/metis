@@ -1,4 +1,4 @@
-import type { GlobalModelSettings } from "@/server/db/store";
+import type { GlobalModelSettings } from "@/server/db/types";
 import { alwaysOnSkillsPrompt, enabledSkills, skillsCatalogPrompt, readSkillMarkdown, isAlwaysOnSkill } from "@/server/skills/skills";
 import { autoSkillActivationPrompt } from "@/server/skills/skill-routing";
 

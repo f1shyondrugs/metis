@@ -1,5 +1,5 @@
 import { getDatabase } from "@/server/db/sqlite";
-import type { Chat, ChatMessage } from "@/server/db/store";
+import type { Chat, ChatMessage } from "@/server/db/types";
 import { compactMessagePartsForPersistence, persistToolsForMessage } from "@/server/chats/tool-persistence";
 
 const db = getDatabase();

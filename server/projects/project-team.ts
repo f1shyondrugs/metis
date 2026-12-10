@@ -1,7 +1,7 @@
 import { canAccessChat } from "@/server/projects/project-access";
 import { validateProjectModelSelection } from "@/server/projects/project-model-server";
 export { validateProjectModelSelection } from "@/server/projects/project-model-server";
-import type { ChatRunStatus } from "@/server/db/store";
+import type { ChatRunStatus } from "@/server/db/types";
 import { createHash, randomUUID } from "node:crypto";
 import { getDatabase, parseData, transaction } from "@/server/db/sqlite";
 import { createChat, appendMessage, getChat, getGlobalModelSettings, updateChat } from "@/server/db/db-store";

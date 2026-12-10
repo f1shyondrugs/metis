@@ -1,4 +1,4 @@
-import type { GlobalModelSettings } from "@/server/db/store";
+import type { GlobalModelSettings } from "@/server/db/types";
 import { enabledSkills, type SkillRecord } from "@/server/skills/skills";
 
 export const DESIGN_SKILL_IDS = ["ui-ux-pro-max"] as const;

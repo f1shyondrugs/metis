@@ -1,5 +1,5 @@
 import { fileChangeDetails, rebaseFileChangeRanges, type FileChangeRange, type FileLineChange } from "@/shared/attachments/file-change-ranges";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import { innerToolName, unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { parseWorkspaceFileLink, workspaceFileHref } from "@/shared/attachments/workspace-file-link";
 

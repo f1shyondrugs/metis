@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { chatProgramEventsChanged, handoffRecipientAgent, legacyHandoffActivity, projectChatTranscript } from "../features/chat/run/chat-program-events";
-import type { ChatMessage } from "../server/db/store";
+import type { ChatMessage } from "../server/db/types";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-activity-"));
 process.env.CHAT_DATA_DIR = root;

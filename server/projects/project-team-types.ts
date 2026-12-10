@@ -1,4 +1,4 @@
-import type { ChatRunStatus } from "@/server/db/store";
+import type { ChatRunStatus } from "@/server/db/types";
 
 export type ProjectMode = "chat" | "agents";
 

@@ -1,5 +1,5 @@
 import { getDatabase, parseData } from "@/server/db/sqlite";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 import { MAX_ATTACHMENTS } from "@/shared/attachments/upload-limits";
 import type { StoredAttachment } from "@/server/chats/uploads";
 

@@ -1,7 +1,7 @@
 import { createToolInputProgress } from "@/shared/contracts/tool-input-progress";
 import { classifyToolKind, todosFromToolPayload } from "@/shared/contracts/tool-call-display";
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 
 type RecordValue = Record<string, unknown>;
 function record(value: unknown): RecordValue {

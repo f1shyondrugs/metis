@@ -4,7 +4,7 @@ import { getDatabase, transaction } from "@/server/db/sqlite";
 import { decideGoalContinuation } from "@/server/chats/goal-continuation";
 import { goalChecklistScope, readGoalChecklistCheckpoint } from "@/server/chats/goal-completion";
 import { providerContinuationPrompt } from "@/server/providers/provider-continuation";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 import { isJobWaitingForUser } from "@/server/agents/user-input-resume";
 
 export const MAX_RESEARCH_REPAIRS_WITHOUT_PROGRESS = 2;

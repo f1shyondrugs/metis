@@ -1,5 +1,5 @@
 import { getDatabase, transaction } from "@/server/db/sqlite";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 import type { AccountUsage, UsageTotals, UsageDay, UsageModel, UsageModelDetails, UsageConfigurationCounts, UsageBucket } from "@/server/account/account-types";
 import { usageConfiguration } from "@/server/account/usage-configuration";
 import { apiPriceIndex, resolveApiPrice, estimateApiValue, API_PRICE_SOURCE, type PricingSnapshot } from "@/server/account/usage-cost-estimate";

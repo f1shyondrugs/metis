@@ -62,7 +62,7 @@ export type SseEvent =
       data: { suggestions: Array<string | { label: string; prompt: string }> };
     }
   | { event: "canvas"; data: { canvas: string } }
-  | { event: "workspace"; data: { workspace: import("@/server/db/store").WorkspaceItem } }
+  | { event: "workspace"; data: { workspace: import("@/server/db/types").WorkspaceItem } }
   | {
       event: "question";
       data: {

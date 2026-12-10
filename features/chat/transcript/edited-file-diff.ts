@@ -1,6 +1,6 @@
 import { structuredPatch } from "diff";
 import { editedFileFromTool, type EditedFile } from "@/features/chat/transcript/edited-files";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import type { FileChangeRange } from "@/shared/attachments/file-change-ranges";
 
 export type EditSnapshot = { before: string; after: string };

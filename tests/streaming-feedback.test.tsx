@@ -6,7 +6,7 @@ import { ToolInputStatus } from "../features/chat/transcript/tool-input-status";
 import { AgentActivity } from "../features/chat/run/agent-activity";
 import { runtimeEventFromRunEvent } from "../server/runtime/from-run-event";
 import { compactChatPageMessages } from "../server/chats/chat-page-payload";
-import type { ChatMessage } from "../server/db/store";
+import type { ChatMessage } from "../server/db/types";
 Object.assign(globalThis,{React});
 
 test("preparation shows a truthful label and exact characters, including zero",()=>{

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Chat, ChatMessage, ToolPart } from "@/server/db/store";
+import type { Chat, ChatMessage, ToolPart } from "@/server/db/types";
 import { compactChatPageMessages } from "@/server/chats/chat-page-payload";
 import { currentChatTodos } from "@/features/chat/transcript/chat-todos";
 import { syncChatSearch } from "@/server/chats/chat-search-store";

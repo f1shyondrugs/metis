@@ -2,7 +2,7 @@ import path from "node:path";
 import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
 import { unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { readFileEditSnapshot, type FileSnapshotScope } from "@/packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 
 type Receipt = { ref: string; scope: string; path: string; target: string; diff: NonNullable<ToolPart["diff"]> };
 // A symbol cannot cross native JSON IPC. Object spreads retain it inside this

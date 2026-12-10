@@ -73,7 +73,7 @@ type UseOpenChatDraftBindings = {
   setMessageOffset: React.Dispatch<React.SetStateAction<number>>;
   setHasEarlierMessages: React.Dispatch<React.SetStateAction<boolean>>;
   setQueuedState: React.Dispatch<React.SetStateAction<import("@/features/chat/queue/queue-client").ChatQueueState<import("@/shared/contracts/chat-client").QueuedMessage>>>;
-  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/store").WorkspaceItem[]>>;
+  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/types").WorkspaceItem[]>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
   setWorkspaceOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setLiveStatus: React.Dispatch<React.SetStateAction<string>>;
@@ -261,7 +261,7 @@ type UseLoadChatBindings = {
   setPendingApproval: React.Dispatch<React.SetStateAction<import("@/features/chat/approvals/approval-panel").PendingApprovalView | null>>;
   setLiveStatus: React.Dispatch<React.SetStateAction<string>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
-  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/store").WorkspaceItem[]>>;
+  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/types").WorkspaceItem[]>>;
   setChatTitle: React.Dispatch<React.SetStateAction<string>>;
   setBusySynced: (value: boolean) => void;
   runtimeRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatRuntime>>;
@@ -278,7 +278,7 @@ type UseLoadChatBindings = {
   applyChatMessageCheckpoint: (chatId: string, incoming: import("@/shared/contracts/chat-client").Msg[], isCurrent: () => boolean, replaceIdle?: boolean) => void;
   applyServerQueuedMessagesRef: React.RefObject<(chatId: string, messages: import("@/shared/contracts/chat-client").PersistedQueuedMessage[], removedIds?: string[] | undefined) => void>;
   observeQueuedVoiceCorrections: (chatId: string, messages: readonly { id: string; role: string; }[], isPrivate?: boolean | undefined) => void;
-  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/store").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/store").WorkspaceItem, local?: import("@/server/db/store").WorkspaceItem | undefined): import("@/server/db/store").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
+  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
   setChatGoal: React.Dispatch<React.SetStateAction<string>>;
   setChatGoalReferences: React.Dispatch<React.SetStateAction<import("@/shared/contracts/chat-client").ReferenceItem[]>>;
   setModeId: React.Dispatch<React.SetStateAction<string>>;

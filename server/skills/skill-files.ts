@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { config } from "@/server/runtime/config";
-import type { GlobalModelSettings } from "@/server/db/store";
+import type { GlobalModelSettings } from "@/server/db/types";
 import { listInstalledSkills } from "@/server/skills/skills";
 
 const textExtensions = new Set([".md", ".txt", ".py", ".js", ".mjs", ".ts", ".json", ".yaml", ".yml", ".toml", ".sh"]);

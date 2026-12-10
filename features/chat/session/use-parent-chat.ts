@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ChatIndexEntry } from "@/server/db/store";
+import type { ChatIndexEntry } from "@/server/db/types";
 
 export type ParentChat = { id: string; title: string };
 

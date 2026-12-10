@@ -4,12 +4,12 @@ import { toast } from "sonner";
 import { modelForSelection } from "@/shared/model-picker/model-selection";
 import type { ModelInfo, ModelParamSelection } from "@/shared/model-picker/model-types";
 import { MODEL_STORAGE_KEY, PARAMS_STORAGE_KEY } from "@/shared/model-picker/client-model-selection";
-import type { AgentMode } from "@/server/db/store";
+import type { AgentMode } from "@/server/db/types";
 import { ConfiguredModelProvider } from "@/features/chat/session/chat-preference-contract";
 import { MODE_STORAGE_KEY } from "@/features/chat/session/chat-preference-contract";
 
 type UseLoadChatModesBindings = {
-  setModes: React.Dispatch<React.SetStateAction<import("@/server/db/store").AgentMode[]>>;
+  setModes: React.Dispatch<React.SetStateAction<import("@/server/db/types").AgentMode[]>>;
   activeChatIdRef: React.RefObject<string | null>;
   setModeId: React.Dispatch<React.SetStateAction<string>>;
 };

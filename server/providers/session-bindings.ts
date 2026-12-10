@@ -1,5 +1,5 @@
 import { getChat, updateChat } from "@/server/db/db-store";
-import type { Chat, ProviderSessionBinding } from "@/server/db/store";
+import type { Chat, ProviderSessionBinding } from "@/server/db/types";
 import type { ProviderExecution } from "@/server/providers/run-kind";
 import { CONTEXT_COMPACT_RATIO } from "@/shared/model-picker/context-window";
 

@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { referenceFiles } from "./reference-files";
 import { getChatMetadata } from "../db/db-store";
 import { chatForUser } from "../projects/project-access";
-import type { Chat,ChatIndexEntry } from "../db/store";
+import type { Chat,ChatIndexEntry } from "../db/types";
 import type { ReferenceResult } from "../../shared/references/reference-search";
 import { normalizeReferenceText, referenceMatches } from "../../shared/references/reference-search";
 import { initializeChatVersionIndexes } from "../chats/chat-version-index";

@@ -1,5 +1,5 @@
 import { createClientId } from "../../shared/contracts/client-id";
-import type { NoteTodo, SharedNote } from "@/server/db/store";
+import type { NoteTodo, SharedNote } from "@/server/db/types";
 
 export type NoteDraft = Partial<Pick<SharedNote, "title" | "content" | "todos" | "position" | "size" | "color" | "archived" | "icon" | "cover">> & { projectId?: string | null };
 

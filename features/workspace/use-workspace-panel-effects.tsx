@@ -41,7 +41,7 @@ export function useMountClosingWorkspace(read: () => UseMountClosingWorkspaceBin
 }
 
 type UseClearWorkspaceDraftOwnerBindings = {
-  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/store").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/store").WorkspaceItem, local?: import("@/server/db/store").WorkspaceItem | undefined): import("@/server/db/store").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
+  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
 };
 export function useClearWorkspaceDraftOwner(read: () => UseClearWorkspaceDraftOwnerBindings, dependencies: React.DependencyList) {
   useEffect(() => {
@@ -256,7 +256,7 @@ export function useLoadDeviceHostnames(read: () => UseLoadDeviceHostnamesBinding
 
 type UseApplyWorkspaceUploadBindings = {
   activeChatIdRef: React.RefObject<string | null>;
-  applyWorkspaceSaveResult: (chatId: string, workspace: import("@/server/db/store").WorkspaceItem) => void;
+  applyWorkspaceSaveResult: (chatId: string, workspace: import("@/server/db/types").WorkspaceItem) => void;
 };
 export function useApplyWorkspaceUpload(read: () => UseApplyWorkspaceUploadBindings, dependencies: React.DependencyList) {
   useEffect(() => {

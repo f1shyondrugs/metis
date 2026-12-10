@@ -3,7 +3,7 @@ import test from "node:test";
 import { uploadNoteBanner } from "../features/notebooks/note-banner-upload";
 import { MAX_INLINE_IMAGE_BYTES } from "../shared/attachments/upload-limits";
 import { commitNoteDraft } from "../features/notebooks/note-save-state";
-import type { SharedNote } from "../server/db/store";
+import type { SharedNote } from "../server/db/types";
 
 const noteId = "note/test";
 const url = "/api/notes/note%2Ftest/attachments/00000000-0000-4000-8000-000000000001";

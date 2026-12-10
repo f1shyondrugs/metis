@@ -1,6 +1,6 @@
 "use client";
 
-import type { AgentMode } from "@/server/db/store";
+import type { AgentMode } from "@/server/db/types";
 import { DEEP_RESEARCH_MODE_ID } from "@/shared/contracts/deep-research";
 import { Telescope, ClipboardList, MessageSquare, Bot, Eye, Brain, Terminal, Globe2, SlidersHorizontal, ShieldAlert, FilePen, Unlock, Network } from "lucide-react";
 import type { RuntimeMode } from "@/shared/contracts/runtime-mode";

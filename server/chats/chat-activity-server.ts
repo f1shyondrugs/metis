@@ -1,6 +1,6 @@
 import { getDatabase } from "@/server/db/sqlite";
 import { messageActivity } from "@/features/chat/session/chat-activity";
-import type { Chat, ChatMessage } from "@/server/db/store";
+import type { Chat, ChatMessage } from "@/server/db/types";
 
 export function getChatActivity(chatId: string) {
   const row = getDatabase().prepare("SELECT revision, read_revision FROM chat_activity WHERE chat_id = ?").get(chatId) as { revision: number; read_revision: number } | undefined;

@@ -6,7 +6,7 @@ import { MODE_STORAGE_KEY } from "@/features/chat/session/chat-preference-contra
 import { RUNTIME_MODE_STORAGE_KEY } from "@/features/chat/session/chat-preference-contract";
 
 type createModeActionsBindings = {
-  modes: import("@/server/db/store").AgentMode[];
+  modes: import("@/server/db/types").AgentMode[];
   setModeId: React.Dispatch<React.SetStateAction<string>>;
   activeChatId: string | null;
   chatCacheRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatSnapshot>>;
