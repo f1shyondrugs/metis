@@ -5,10 +5,9 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactElement } fro
 import { FileEmbed } from "@/shared/attachments/file-embed";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { cn } from "@/shared/ui/utils";
-import type { StoredAttachment } from "@/server/chats/uploads";
+import type { ChatAttachment } from "@/shared/contracts/chat-attachment";
 
-export type ChatAttachment = Omit<StoredAttachment, "storedName" | "size"> &
-  Partial<Pick<StoredAttachment, "storedName" | "size">> & { previewUrl?: string };
+export type { ChatAttachment };
 
 export function chatAttachmentUrl(attachment: ChatAttachment, chatId?: string | null) {
   if (attachment.storedName && chatId) {

@@ -1,4 +1,4 @@
-import type { ToolPart } from "@/server/db/types";
+import type { ToolPart } from "@/shared/contracts/store-types";
 
 export type ToolInputPart = ToolPart & { phase?: "preparing" | "executing"; inputChars?: number };
 

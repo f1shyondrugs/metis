@@ -1,4 +1,4 @@
-import type { SharedNote } from "@/server/db/types";
+import type { SharedNote } from "@/shared/contracts/store-types";
 
 export type TreeNote = SharedNote & {
   parentId?: string | null;

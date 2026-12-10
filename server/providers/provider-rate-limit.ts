@@ -1,9 +1,5 @@
-/** Only provider evidence with both an explicit limit and a future reset is resumable. */
-export type ProviderRateLimit = {
-  resetAt: string;
-  detectedAt: string;
-  source: "provider-field" | "retry-after" | "provider-message";
-};
+import type { ProviderRateLimit } from "@/shared/contracts/provider-rate-limit";
+export type { ProviderRateLimit };
 const record = (v: unknown): Record<string, unknown> => v && typeof v === "object" ? v as Record<string, unknown> : {};
 function timestamp(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v < 1e12 ? v * 1000 : v;

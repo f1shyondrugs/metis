@@ -30,8 +30,9 @@ function visitSpecifiers(file: string, visit: (specifier: string, typeOnly: bool
           || (!clause?.name && specifiers?.length && specifiers.every(item => item.isTypeOnly)));
         visit(node.moduleSpecifier.text, typeOnly);
       }
-    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
-      visit(node.argument.literal.text, true);
+    } else if (ts.isImportTypeNode(node)) {
+      const arg = node.argument;
+      if (ts.isLiteralTypeNode(arg) && ts.isStringLiteral(arg.literal)) visit(arg.literal.text, true);
     } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
       || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
       const arg = node.arguments[0];
@@ -49,6 +50,25 @@ test("shared code has no runtime dependency on features or the server", () => {
     if (!typeOnly && target && /^(features|server)\//.test(target)) violations.push(file + " -> " + target);
   });
   assert.deepEqual(violations, []);
+});
+
+// Ratchet: shared/** (non-test) must not import features/** or server/** in any form,
+// including `import type` and `import("…")` types. The former back-edges were resolved by moving
+// the modules into shared/domain (K5) and shared/contracts (K7). The list may only shrink: stale
+// entries fail the test below.
+const sharedBackEdgeAllowlist = new Set<string>([]);
+
+test("shared code has no type-level or runtime dependency on features or the server", () => {
+  const found = new Set<string>();
+  for (const file of files("shared")) {
+    if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file) || file.includes("/__tests__/")) continue;
+    visitSpecifiers(file, specifier => {
+      const target = resolveFrom(file, specifier);
+      if (target && /^(features|server)\//.test(target)) found.add(file + " -> " + target.replace(/\.[cm]?[jt]sx?$/, ""));
+    });
+  }
+  assert.deepEqual([...found].filter(edge => !sharedBackEdgeAllowlist.has(edge)).sort(), []);
+  assert.deepEqual([...sharedBackEdgeAllowlist].filter(edge => !found.has(edge)).sort(), [], "stale allowlist entries");
 });
 
 test("features do not import server implementation at runtime", () => {

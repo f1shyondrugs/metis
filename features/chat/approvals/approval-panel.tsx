@@ -2,17 +2,11 @@
 
 import { Check, FilePen, ShieldAlert } from "lucide-react";
 
+import type { PendingApprovalView } from "@/shared/contracts/approval-view";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/utils";
 
-export type PendingApprovalView = {
-  id: string;
-  title: string;
-  onceOnly?: boolean;
-  command?: string;
-  files?: Array<{ path: string; status: string }>;
-  createdAt: string;
-};
+export type { PendingApprovalView };
 
 export type ApprovalDecisionValue = "allow" | "allow-session" | "deny";
 

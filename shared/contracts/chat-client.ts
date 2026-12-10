@@ -1,13 +1,13 @@
-import type { ChatShareNoteSetting } from "@/server/chats/chat-share-note-artifacts";
-import type { ToolPart as StoredToolPart } from "@/server/db/types";
-import type { ProviderRetryPart } from "@/server/providers/provider-retry";
-import type { ChatAttachment } from "@/features/chat/transcript/chat-attachment-previews";
-import type { ChatProgramEvent } from "@/shared/domain/chat/chat-program-events";
+import type { ChatShareNoteSetting } from "@/shared/contracts/chat-share-notes";
+import type { ToolPart as StoredToolPart } from "@/shared/contracts/store-types";
+import type { ProviderRetryPart } from "@/shared/contracts/provider-retry";
+import type { ChatAttachment } from "@/shared/contracts/chat-attachment";
+import type { ChatProgramEvent } from "@/shared/contracts/chat-program-event";
 import type { QuestionAnswerReference } from "@/shared/domain/chat/question-transcript";
 import type { UploadedFile } from "@/shared/attachments/upload-limits";
-import type { ClientQueueItem, QueuePayloadItem } from "@/features/chat/queue/queue-client";
+import type { ClientQueueItem, QueuePayloadItem } from "@/shared/contracts/queue-items";
 import type { PendingChatQuestion as PendingQuestion } from "@/shared/domain/chat/question-contract";
-import type { PendingApprovalView } from "@/features/chat/approvals/approval-panel";
+import type { PendingApprovalView } from "@/shared/contracts/approval-view";
 import type { IMPORTED_CHAT_TEXT_ENCODING } from "@/shared/domain/chat/chat-transcript";
 import type { ModelParamSelection } from "@/shared/model-picker/model-types";
 import type { RuntimeMode } from "@/shared/contracts/runtime-mode";
@@ -235,7 +235,7 @@ export type TerminalTab = {
   sessionId?: string;
 };
 
-export type WorkspaceItem = import("@/server/db/types").WorkspaceItem;
+export type WorkspaceItem = import("@/shared/contracts/store-types").WorkspaceItem;
 
 export type ReferenceKind = import("@/shared/references/reference-search").ReferenceKind;
 

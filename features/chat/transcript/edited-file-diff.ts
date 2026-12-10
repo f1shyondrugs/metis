@@ -1,11 +1,10 @@
 import { structuredPatch } from "diff";
 import { editedFileFromTool, type EditedFile } from "@/shared/domain/chat/edited-files";
 import type { ToolPart } from "@/server/db/types";
-import type { FileChangeRange } from "@/shared/attachments/file-change-ranges";
+import type { EditDiffFocus, EditedFileDiffRequest } from "@/shared/contracts/edited-file-diff-request";
 
 export type EditSnapshot = { before: string; after: string };
-export type EditDiffFocus = { toolId: string; range: FileChangeRange };
-export type EditedFileDiffRequest = { file: EditedFile; chatId?: string; messageId?: string; tools?: ToolPart[]; focus?: EditDiffFocus };
+export type { EditDiffFocus, EditedFileDiffRequest };
 
 export function snapshotFromDiff(value: unknown, savedSnapshot = false): EditSnapshot | undefined {
   if (!value || typeof value !== "object") return undefined;
