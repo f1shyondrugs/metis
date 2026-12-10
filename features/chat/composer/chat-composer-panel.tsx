@@ -53,7 +53,7 @@ type ChatComposerPanelProps = {
     modelOptionLock: string | undefined;
     modelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
     modelsLoaded: boolean;
-    modes: import("@/server/db/store").AgentMode[];
+    modes: import("@/server/db/types").AgentMode[];
     pendingFiles: import("@/shared/contracts/chat-client").PendingFile[];
     projectModelLock: string | undefined;
     providerSetupRequired: boolean;
@@ -74,7 +74,7 @@ type ChatComposerPanelProps = {
     restoredAttachments: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment[];
     runtimeMode: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
     selectedAttrs: string;
-    selectedMode: import("@/server/db/store").AgentMode;
+    selectedMode: import("@/server/db/types").AgentMode;
     selectedModel: ModelInfo | { id: string; displayName: string; providerId: string; providerName: string | undefined; connectionId: string | undefined; connectionLabel: string | undefined; };
     selectedModelLabel: string;
     selectedSlashIndex: number;
