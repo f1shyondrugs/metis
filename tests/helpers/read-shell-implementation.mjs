@@ -26,6 +26,7 @@ const featurePaths = [
   "features/app-shell/shell-chat-header.tsx",
   "features/chat/transcript/transcript-message-list.tsx",
   "features/chat/composer/chat-composer-dock.tsx",
+  "features/chat/composer/chat-composer-panel.tsx",
   "features/workspace/workspace-panel-header.tsx",
   "features/workspace/workspace-terminal-pane.tsx",
   "features/workspace/plan-workspace-pane.tsx",

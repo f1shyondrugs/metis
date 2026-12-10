@@ -6,10 +6,9 @@ import { useChatList } from "@/features/chat/session/use-chat-list";
 import { useParentChat } from "@/features/chat/session/use-parent-chat";
 import { useModelChains, useChatModelChain, notifyModelChainsChanged } from "@/features/settings/sections/use-model-chains";
 import { useReferenceSearch } from "@/shared/references/use-reference-search";
-import { ReferencePicker } from "@/shared/references/reference-picker";
 import { useProjectMessageMembers } from "@/features/projects/project-message-author";
-import { composerPickerSurfaceClass } from "@/shared/ui/picker-frame";
-import { ComposerCommandPicker, WORKSPACE_COMMAND_TABS, commandResults, commandScope, composerCommands } from "@/features/chat/composer/composer-command-picker";
+import { ChatComposerPanel } from "@/features/chat/composer/chat-composer-panel";
+import { WORKSPACE_COMMAND_TABS, commandResults, commandScope, composerCommands } from "@/features/chat/composer/composer-command-picker";
 import { DEEP_RESEARCH_MODE_ID } from "@/shared/contracts/deep-research";
 import { WorkspaceDesktopsPanel } from "@/features/workspace/desktops/workspace-desktops-panel";
 import { useNotesSpellcheck } from "@/shared/editor/spellcheck-menu";
@@ -24,19 +23,15 @@ import { useAccountNotifications } from "@/features/account/use-account-notifica
 import { useIsMobile } from "@/shared/ui/use-mobile";
 import { UpdateCompleteDialog } from "@/features/settings/sections/update-complete-dialog";
 import { SettingsDialog } from "@/features/settings/navigation/settings-dialog";
-import { composerIsComposing } from "@/shared/references/composer-references";
 import { resolveReferenceQuery } from "@/shared/references/reference-query";
-import { ComposerReferenceChips } from "@/features/chat/composer/composer-reference-chips";
 import { QuestionForm } from "@/features/chat/transcript/question-form";
 import { usePublicBaseUrl } from "@/shared/sharing/public-base-url-view";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UploadTray } from "@/features/workspace/files/upload-progress";
-import { ComposerAddMenu } from "@/features/chat/composer/composer-add-menu";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, Fullscreen, LoaderCircle, Minimize2, Reply, Square, X } from "lucide-react";
+import { LoaderCircle, Reply } from "lucide-react";
 import { toast } from "sonner";
-import { ChatAttachmentPreviews } from "@/features/chat/transcript/chat-attachment-previews";
 import { FileWorkspaceContext } from "@/shared/attachments/file-workspace-actions";
 import { InternalLinkPreviewChat } from "@/shared/references/internal-link-preview";
 import { useLiveMessageMotion } from "@/features/chat/run/use-live-message-motion";
@@ -45,10 +40,7 @@ import { latestPreparingTool } from "@/shared/contracts/tool-preparation";
 import { activeEditedFilesMessageId, editedFilesForMessage } from "@/features/chat/transcript/edited-files";
 import { SidebarQueuedCount } from "@/features/chat/queue/sidebar-queued-count";
 import { ChatFileDropZone } from "@/features/chat/composer/chat-file-drop-zone";
-import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
 import { useComposerResume } from "@/features/chat/composer/use-composer-resume";
-import { QueuedMessagesDisclosure } from "@/features/chat/queue/queued-messages-disclosure";
-import { ChatGoalBanner } from "@/features/chat/composer/chat-goal-banner";
 import { ChatGoalCommandDialog } from "@/features/chat/composer/chat-goal-command-dialog";
 import { ChatTodoBar } from "@/features/chat/transcript/chat-todo-bar";
 import { ProjectAgentActions, useProjectChatAgents } from "@/features/projects/project-agents-panel";
@@ -61,7 +53,6 @@ import type { MemoryItem } from "@/features/agents/memories-panel";
 import { WorkspaceMemoryPanel } from "@/features/workspace/workspace-memory-panel";
 import { ApprovalPanel } from "@/features/chat/approvals/approval-panel";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
-import { ProviderSetupPrompt } from "@/features/settings/providers/provider-setup-prompt";
 import { projectDefaultModel, projectModelLockMessage } from "@/features/projects/project-model";
 import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model-settings";
 import { modelForSelection, unavailableClaudeSelectionLabel } from "@/shared/model-picker/model-selection";
@@ -69,10 +60,8 @@ import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
 import { contextPressure, contextWindowForSelection, estimateContextTokens } from "@/shared/model-picker/context-window";
 import { claudeResolvedModelId, contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
-import { cancelVoiceWithUndo } from "@/shared/forms/voice-input";
 import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace, subagentWaitActivity } from "@/shared/contracts/subagent-bar";
 import { isToolRunning } from "@/shared/contracts/tool-call-display";
-import { composerLiveText } from "@/features/chat/composer/composer-send";
 import { hiddenTranscriptMessageCount, visibleTranscriptMessages } from "@/features/chat/session/chat-scroll";
 import { createWorkspaceDraftSaver } from "@/features/workspace/workspace-drafts";
 import { Button } from "@/shared/ui/button";
@@ -82,7 +71,6 @@ import { partsFromFlat } from "@/features/chat/transcript/chat-message-parts";
 import { parseModelKey } from "@/shared/model-picker/types";
 import { clampWorkspaceWidth, displayedWorkspacePanelWidth, workspaceCrowdsSidebar, workspaceWidthAfterReopeningSidebar } from "@/features/workspace/workspace-layout";
 import type { ToolPart, ReferenceItem, WorkspaceItem, PersistedQueuedMessage, ToolMsgPart } from "@/shared/contracts/chat-client";
-import { pendingFileAttachment } from "@/features/chat/composer/attachment-surfaces";
 import { SidebarResizeHandle, WorkspaceResizeHandle } from "@/features/app-shell/shell-resize-handles";
 import { deriveMessageTokens } from "@/features/chat/transcript/message-projection";
 import { modelDisplayName, contextSelectionLabel } from "@/shared/model-picker/model-display";
@@ -98,11 +86,6 @@ import { QueuedPromptList } from "@/features/chat/queue/queued-prompt-list";
 import { CalendarWorkspace, AutomationsPanel, NotesVoid, NotesWorkspace, ProjectHome, AccountPanel, AgentHub, ClientOnboarding, SetupWizard } from "@/features/app-shell/shell-route-views";
 import { WorkspaceNotesPanel, RemoteFileEditor, ServerMonitor } from "@/features/workspace/tool-panel-lazy";
 import { RUNTIME_MODE_OPTIONS } from "@/features/chat/session/chat-preference-contract";
-import { MAX_PENDING_FILES } from "@/features/chat/composer/composer-attachment-limit";
-import { ComposerPendingAttachments } from "@/features/chat/composer/pending-attachment-strip";
-import { ComposerEditorField } from "@/features/chat/composer/composer-editor-field";
-import { ComposerVoiceControls } from "@/features/chat/composer/composer-voice-controls";
-import { ComposerControlsFooter } from "@/features/chat/composer/composer-controls-footer";
 import { SidebarNavigationHeader } from "@/features/app-shell/sidebar-navigation-header";
 import { SidebarChatTree } from "@/features/app-shell/sidebar-chat-tree";
 import { ShellDocumentConversion } from "@/features/workspace/document-conversion-gate";
@@ -2057,202 +2040,151 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     ? JSON.stringify([authenticatedOwner, activeChatId]) : null;
   const rememberComposerCaret = useComposerResume(textareaRef, authenticatedOwner ?? null, resumableComposerScope);
 
-  const composerCanExpand = (composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen;
-  const activeComposerPickerClass = cn(composerPickerSurfaceClass, composerFullscreen && "bottom-3 mb-0");
-  const composer = providerSetupRequired ? (
-    <ProviderSetupPrompt onClick={() => setProviderSetupOpen(true)} />
-  ) : (
-    <div className={cn("w-full space-y-2", composerFullscreen && "flex min-h-0 flex-1 flex-col overflow-hidden")}>
-      {queuedMessages.length > 0 && <QueuedMessagesDisclosure key={activeChatId ?? "draft"} count={queuedMessages.length}>{queuedList}</QueuedMessagesDisclosure>}
-      {chatGoal ? <ChatGoalBanner goal={chatGoal} references={chatGoalReferences} /> : null}
-      {referenceText ? (
-        <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs">
-          <Reply className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">
-            Referenced to: <span className="text-foreground/80">{referenceText}</span>
-          </span>
-          <Button type="button" size="icon-xs" variant="ghost" className="size-5 shrink-0" aria-label="Remove reference" onClick={() => setReferenceText("")}>
-            <X className="size-3" />
-          </Button>
-        </div>
-      ) : null}
-      <ChatAttachmentPreviews attachments={restoredAttachments} chatId={activeChatId} label="Restored attachments" className="px-1"
-        onRemove={(id) => setRestoredAttachments((current) => current.filter((item) => item.id !== id))} />
-      <ComposerReferenceChips references={references} onRemove={removeReference} />
-      <div className={cn("composer-frame flex flex-col gap-1", composerFullscreen && "min-h-0 flex-1")}>
-      <form
-        ref={composerFormRef}
-        aria-label={composerFullscreen ? "Full-screen composer" : undefined}
-        data-composer-expanded={composerFullscreen || undefined}
-        data-composer-rail={composerFullscreen && pendingFiles.length > 0 || undefined}
-        data-composer-motion={composerMotion === (composerFullscreen ? "expand" : "collapse") ? composerMotion : undefined}
-        onAnimationEnd={event => {
-          if (event.target === event.currentTarget && (event.animationName === "composer-expand" || event.animationName === "composer-collapse"))
-            setComposerMotion(null);
-        }}
-        onKeyDown={(event) => {
-          if (!composerFullscreen || event.defaultPrevented || event.key !== "Escape" || composerIsComposing(event.nativeEvent)) return;
-          event.preventDefault();
-          event.stopPropagation();
-          toggleComposerFullscreen();
-        }}
-        onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismissSlashMenu(); }}
-        onSubmit={(e) => void send(e)}
-        className={cn(
-          "relative flex w-full flex-col justify-center gap-1.5 rounded-[1.25rem] bg-muted/20 p-1.5 ring-1 ring-inset ring-border/30 transition-[background-color,box-shadow] focus-within:bg-muted/25 focus-within:ring-border/45",
-          composerFullscreen && "min-h-0 flex-1",
-        )}
-      >
-          {composerCanExpand ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
-              title={composerFullscreen ? "Exit full-screen composer" : "Expand message composer"}
-              aria-pressed={composerFullscreen}
-              className="absolute right-2 top-2 z-20 size-11 text-muted-foreground pointer-fine:size-8"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={toggleComposerFullscreen}
-            >
-              {composerFullscreen ? <Minimize2 className="size-4" /> : <Fullscreen className="size-4" />}
-            </Button>
-          ) : null}
-        {slashMenu ? (
-          <div data-composer-picker="commands" className={activeComposerPickerClass}>
-            <ComposerCommandPicker inputRef={slashSearchInputRef} scope={slashScope} query={slashMenu.query} rows={slashRows} index={selectedSlashIndex}
-              onIndex={setSlashIndex} onSelect={selectSlashCommand}
-              onQuery={query => { setSlashIndex(0); setSlashMenu(current => current ? { ...current, query } : current); }}
-              onBack={slashMenu.path.length || slashMenu.query ? backSlashMenu : undefined}
-              onKeyDown={event => { if (handleSlashKeyDown(event)) event.stopPropagation(); else if (event.key === "Enter" && !composerIsComposing(event.nativeEvent)) event.preventDefault(); }} />
-          </div>
-        ) : null}
-        {referenceMenu ? (
-          <div id="composer-reference-popover" data-composer-picker="references" className={activeComposerPickerClass}>
-            <ReferencePicker id="composer-reference-list" optionIdPrefix="composer-reference"
-              kind={referenceSearchKind} query={referenceSearchQuery} results={referenceResults}
-              loading={referenceLoading} indexing={referenceIndexing} notice={referenceNotice} error={referenceError} retry={retryReferenceSearch}
-              index={referenceIndex} onIndex={setReferenceIndex} onCategory={selectReferenceCategory}
-              onSelect={reference=>void selectReference(reference)}
-            />
-          </div>
-        ) : null}
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            const selectedFiles = e.target.files;
-            if (!selectedFiles?.length) return;
-            if (selectedFiles.length > MAX_PENDING_FILES) {
-              toast.error(`You can select up to ${MAX_PENDING_FILES} files at once`);
-            }
-            addPendingFiles(Array.from(selectedFiles).slice(0, MAX_PENDING_FILES));
-          }}
-        />
-        {pendingFiles.length > 0 ? <div data-composer-attachment-rail className={cn("min-w-0", !composerFullscreen && composerCanExpand && "pr-11")} role="group" aria-label="Draft attachments">
-        {composerFullscreen && <p className="mb-1 px-1 text-xs font-medium text-muted-foreground">Attachments <span className="tabular-nums">· {pendingFiles.length}</span></p>}
-        <ChatAttachmentPreviews attachments={pendingFiles.filter((pending) => pending.fromQueue).map((pending) => pendingFileAttachment(pending))}
-          label="Attachments from the queue" className="px-1 pt-1" onRemove={removePendingFile} stacked={composerFullscreen} />
-        <ComposerPendingAttachments
-          pendingFiles={pendingFiles} setActiveAttachment={setActiveAttachment}
-          activeChatId={activeChatId} removePendingFile={removePendingFile}
-          composerFullscreen={composerFullscreen}
-        />
-        </div> : null}
-        <div data-composer-entry className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
-          {voiceRecording || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? (
-            <Button type="button" variant="ghost" size="icon" aria-label="Cancel voice input" className="size-11 shrink-0 self-end rounded-full sm:size-9" onClick={() => { if (!cancelVoiceWithUndo()) resetVoiceComposer(); }}>
-              <X className="size-4" />
-            </Button>
-          ) : (
-            <ComposerAddMenu onCommands={() => openSlashMenu(null)} onFiles={() => fileInputRef.current?.click()} onContext={() => {
-                  const current = composerLiveText(textareaRef.current ? composerPlainText(textareaRef.current, "Message Metis…") : "", input);
-                  const prefix = current && !/\s$/.test(current) ? `${current} ` : current;
-                  const next = `${prefix}@`;
-                  setInput(next);
-                  setComposerSyncNonce((value) => value + 1);
-                  dismissSlashMenu();
-                  setReferenceMenu({ query: "", start: prefix.length, end: next.length });
-                  setReferenceIndex(0);
-                  referenceAutocompleteDismissedRef.current = null;
-                  focusComposerAfterPicker(next.length);
-                }} />
-          )}
-          <ComposerEditorField
-          state={{
-            composerFullscreen, input, composerSyncNonce, references, activeChatId, slashMenu,
-            referenceMenu, slashRows, selectedSlashIndex, referenceIndex, referenceCategoriesVisible,
-            referenceResults, voiceRecording, voiceState, voiceLiveTranscript, composerCanExpand,
-          }}
-          refs={{
-            textareaRef, voiceInsertionRef, draftInputRef, activeChatIdRef, mobileKeyboardBaselineRef,
-            stateRef, inputCommitTimerRef, voiceWaveformRef,
-          }}
-          actions={{
-            setComposerOverflowing, handleComposerInputChange, rememberComposerCaret,
-            updateComposerReferenceMenu, onComposerPaste, setComposerFocused, setMobileKeyboardInset,
-            commitComposerParentState, handleSlashKeyDown, handleReferenceKeyDown, send,
-          }}
-        />
-          <ComposerVoiceControls
-          state={{
-            composerFullscreen, activeChatId, voiceInputEnabled, voiceMaxDurationSeconds, voiceProvider,
-            voiceModelId, voiceRealtime, voiceEndpoint, voiceConnectionId, voiceStopSignal,
-            voiceCancelSignal, input, authenticatedOwner, incognito,
-          }}
-          actions={{
-            setSettingsTab, setSettingsSectionRequest, setSettingsOpen, setVoiceRecording,
-            setVoiceState, setVoiceLiveTranscript, handleVoiceWaveformLevelChange,
-            handleComposerInputChange, setInput, setComposerSyncNonce,
-          }}
-          refs={{
-            voiceInsertionRef, activeChatIdRef, voiceDictionaryOwnerRef, textareaRef,
-            inputCommitTimerRef, draftInputRef, inputEpochRef, inputUpdatedAtRef,
-          }}
-        />
-          <Button
-            type={voiceRecording || (busy && !canSend) || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "button" : "submit"}
-            size="icon"
-            disabled={voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? true : !voiceRecording && (attachmentSendBlocked || (!canSend && !busy))}
-            aria-label={voiceRecording ? "Stop recording" : attachmentSendBlocked ? "Waiting for attachments" : voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? "Transcribing voice input" : busy && !canSend ? "Stop agent" : busy ? (/^\/btw(?:\s|$)/i.test(input.trimStart()) ? "Send into current run" : "Queue message") : "Send"}
-            title={attachmentSendBlocked ? "Finish uploading or remove the unfinished attachment before sending" : undefined}
-            className={cn("size-11 shrink-0 self-end rounded-full sm:size-9", composerFullscreen && "col-start-4 row-start-2")}
-            onClick={
-              voiceRecording
-                ? () => setVoiceStopSignal((current) => current + 1)
-                : busy && !canSend
-                  ? () => void stopAgent()
-                  : undefined
-            }
-          >
-            {voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : voiceRecording || (busy && !canSend) ? (
-              <Square className="size-3.5 fill-current" />
-            ) : (
-              <ArrowUp className="size-4" />
-            )}
-          </Button>
-        </div>
-      </form>
-      <ComposerControlsFooter
-          state={{
-            modelsLoaded, selectedMode, modes, runtimeMode, projectModelLock, selectedModelLabel,
-            selectedModel, selectedAttrs, modelMenuOpen, modelId, modelParams, modelOptionLock, activeChatId,
-            contextReady, contextUsed, contextBudget, contextEstimated, latestUsage,
-            contextSelection, contextCompacting, selectedUsage, selectedUsageProviderName,
-          }}
-          actions={{
-            selectMode, selectRuntimeMode, setModelMenuOpen, setModelSearch, setModelSearchOpen,
-            setModelProviderFilter, renderModelDropdownContent, applyModelParams,
-          }}
-        />
-      </div>
-    </div>
+  const composer = (
+    <ChatComposerPanel
+      state={{
+        activeChatId,
+        attachmentSendBlocked,
+        authenticatedOwner,
+        busy,
+        canSend,
+        chatGoal,
+        chatGoalReferences,
+        composerFullscreen,
+        composerMotion,
+        composerOverflowing,
+        composerSyncNonce,
+        contextBudget,
+        contextCompacting,
+        contextEstimated,
+        contextReady,
+        contextSelection,
+        contextUsed,
+        incognito,
+        input,
+        latestUsage,
+        modelId,
+        modelMenuOpen,
+        modelOptionLock,
+        modelParams,
+        modelsLoaded,
+        modes,
+        pendingFiles,
+        projectModelLock,
+        providerSetupRequired,
+        queuedList,
+        queuedMessages,
+        referenceCategoriesVisible,
+        referenceError,
+        referenceIndex,
+        referenceIndexing,
+        referenceLoading,
+        referenceMenu,
+        referenceNotice,
+        referenceResults,
+        referenceSearchKind,
+        referenceSearchQuery,
+        referenceText,
+        references,
+        restoredAttachments,
+        runtimeMode,
+        selectedAttrs,
+        selectedMode,
+        selectedModel,
+        selectedModelLabel,
+        selectedSlashIndex,
+        selectedUsage,
+        selectedUsageProviderName,
+        slashMenu,
+        slashRows,
+        slashScope,
+        voiceCancelSignal,
+        voiceConnectionId,
+        voiceEndpoint,
+        voiceInputEnabled,
+        voiceLiveTranscript,
+        voiceMaxDurationSeconds,
+        voiceModelId,
+        voiceProvider,
+        voiceRealtime,
+        voiceRecording,
+        voiceState,
+        voiceStopSignal,
+        workspaceFullscreen,
+      }}
+      actions={{
+        addPendingFiles,
+        applyModelParams,
+        backSlashMenu,
+        commitComposerParentState,
+        dismissSlashMenu,
+        focusComposerAfterPicker,
+        handleComposerInputChange,
+        handleReferenceKeyDown,
+        handleSlashKeyDown,
+        handleVoiceWaveformLevelChange,
+        onComposerPaste,
+        openSlashMenu,
+        rememberComposerCaret,
+        removePendingFile,
+        removeReference,
+        renderModelDropdownContent,
+        resetVoiceComposer,
+        retryReferenceSearch,
+        selectMode,
+        selectReference,
+        selectReferenceCategory,
+        selectRuntimeMode,
+        selectSlashCommand,
+        send,
+        setActiveAttachment,
+        setComposerFocused,
+        setComposerMotion,
+        setComposerOverflowing,
+        setComposerSyncNonce,
+        setInput,
+        setMobileKeyboardInset,
+        setModelMenuOpen,
+        setModelProviderFilter,
+        setModelSearch,
+        setModelSearchOpen,
+        setProviderSetupOpen,
+        setReferenceIndex,
+        setReferenceMenu,
+        setReferenceText,
+        setRestoredAttachments,
+        setSettingsOpen,
+        setSettingsSectionRequest,
+        setSettingsTab,
+        setSlashIndex,
+        setSlashMenu,
+        setVoiceLiveTranscript,
+        setVoiceRecording,
+        setVoiceState,
+        setVoiceStopSignal,
+        stopAgent,
+        toggleComposerFullscreen,
+        updateComposerReferenceMenu,
+      }}
+      refs={{
+        activeChatIdRef,
+        composerFormRef,
+        draftInputRef,
+        fileInputRef,
+        inputCommitTimerRef,
+        inputEpochRef,
+        inputUpdatedAtRef,
+        mobileKeyboardBaselineRef,
+        referenceAutocompleteDismissedRef,
+        slashSearchInputRef,
+        stateRef,
+        textareaRef,
+        voiceDictionaryOwnerRef,
+        voiceInsertionRef,
+        voiceWaveformRef,
+      }}
+    />
   );
-
 
  function queuedCountForChat(chatId: string) {
   return activeChatId === chatId && queuedState.chatId === chatId
