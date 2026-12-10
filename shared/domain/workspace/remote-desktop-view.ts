@@ -1,4 +1,10 @@
-import type { RemoteClient } from "@/server/devices/remote-clients";
+/** Structural subset of the server's `RemoteClient` that the desktop view needs. */
+type DesktopViewClient = {
+  id: string;
+  status: string;
+  capabilities: string[];
+  policy: { permissions: string[] };
+};
 
 export type DesktopMonitor = {
   id: string;
@@ -40,7 +46,7 @@ export function desktopMonitorLabel(monitor: DesktopMonitor) {
   return monitor.name + " · " + monitor.width + " × " + monitor.height + (monitor.primary ? " · Primary" : "");
 }
 
-export function desktopUnavailableReason(client: RemoteClient): string | null {
+export function desktopUnavailableReason(client: DesktopViewClient): string | null {
   if (client.status !== "online") return client.status === "revoked" ? "This device has been revoked." : "This device is offline. Start its Remote Client to view the desktop.";
   if (!client.capabilities.includes("desktop_gui")) return "No interactive desktop is available on this device.";
   if (!client.policy.permissions.includes("computer_use")) return "Desktop access is disabled for this device. Enable Computer Use in Remote Devices.";
@@ -48,6 +54,6 @@ export function desktopUnavailableReason(client: RemoteClient): string | null {
 }
 
 /** A desktop is opened only after an explicit device selection. */
-export function chooseDesktopClient(clients: RemoteClient[], selectedId: string | null) {
+export function chooseDesktopClient<T extends DesktopViewClient>(clients: T[], selectedId: string | null) {
   return clients.find(client => client.id === selectedId) ?? null;
 }

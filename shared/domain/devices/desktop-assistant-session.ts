@@ -1,4 +1,4 @@
-import type { Chat } from "@/server/db/types";
+import type { Chat } from "@/shared/contracts/store-types";
 
 export type AssistantQueuedMessage = NonNullable<Chat["queuedMessages"]>[number];
 export type AssistantDraft = Pick<AssistantQueuedMessage,"text"|"referenceText"|"references"|"attachments"|"assistantDeviceId">;
