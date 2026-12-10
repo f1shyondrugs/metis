@@ -3,7 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ProviderModelDefinition } from "@/shared/model-picker/types";
 import { getUserAgentCwd } from "@/server/runtime/mcp";
-import { inheritedEnv } from "../adapters/provider-support";
+import { inheritedEnv } from "../adapters/helpers";
 import { loadManagedProviderSdk } from "../managed-cli";
 import { nativeSdkEnvironment, nativeTemporaryHome, spawnNative, withNativeRuntime } from "../native-sandbox";
 import { claudeModelRowsFromInitialize } from "./model-discovery";
