@@ -1,6 +1,6 @@
 import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -198,8 +198,20 @@ test("automation gateway forwards the active run lease", () => {
   assert.match(automationGateway, /\.\.\.internalLeaseHeaders\(context\)/);
 });
 
+function gatewaySourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return gatewaySourceFiles(full);
+    return entry.name.endsWith(".mjs") ? [full] : [];
+  }).sort();
+}
+
 test("job-scoped internal gateway fetches forward the active run lease", () => {
-  const source = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
+  const gatewaySrc = path.join(import.meta.dirname, "../packages/mcp-gateway/src");
+  const source = ["dispatch", "policy", "registry", "tools"]
+    .flatMap((dir) => gatewaySourceFiles(path.join(gatewaySrc, dir)))
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   const missing: string[] = [];
   let searchFrom = 0;
   while (searchFrom < source.length) {
