@@ -35,3 +35,6 @@ node scripts/list-unwired-tests.mjs --json   # machine-readable result
 
 Green, previously unwired tests run via `pnpm run test:unwired-green`
 (groups `:1` to `:4` plus `:py`). Use `pnpm run test` for the full chain.
+
+After adding, moving or deleting test files, run `node scripts/list-unwired-tests.mjs`.
+It must report no unaccounted files; otherwise wire the test or fix its manifest entry.
