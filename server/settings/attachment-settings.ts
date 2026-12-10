@@ -1,4 +1,4 @@
-import { getGlobalModelSettings } from "@/server/db/db-store";
+import { getGlobalModelSettings } from "@/server/db/global-settings";
 import { DEFAULT_ATTACHMENT_MAX_BYTES, normalizeAttachmentMaxBytes, validateAttachmentSize } from "@/shared/attachments/upload-limits";
 
 export function getAttachmentMaxBytes(ownerId?: string): number {

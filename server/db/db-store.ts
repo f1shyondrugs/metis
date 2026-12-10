@@ -15,6 +15,7 @@ import { createChatShareAccess, validChatShareAccess } from "@/server/chats/chat
 import { chatShareAssets } from "@/server/chats/chat-share-assets";
 import { parseSharePreview, type SharePreview } from "@/shared/sharing/share-preview-metadata";
 import { getDatabase, parseData, transaction } from "@/server/db/sqlite";
+import { getGlobalModelSettings, saveGlobalModelSettings } from "@/server/db/global-settings";
 import { config } from "@/server/runtime/config";
 import { recordChatTitleChange } from "@/server/chats/chat-title-revert";
 import {ensureSafeDirectory,copySafeFile} from "@/server/workspaces/safe-file-read";
@@ -1397,18 +1398,6 @@ export function saveMemories(memories: Memory[], ownerId?: string) {
   });
 }
 
-export function getGlobalModelSettings(ownerId?: string): GlobalModelSettings {
-  const row = getDatabase().prepare("SELECT data FROM settings WHERE key = ?").get(ownerId ? `global:${ownerId}` : "global");
-  return { ...(parseData<GlobalModelSettings>({ data: (row as { data?: string } | undefined)?.data }) || {}), skillOwnerId: ownerId };
-}
-
-export function saveGlobalModelSettings(settings: GlobalModelSettings, ownerId?: string) {
-  getDatabase()
-    .prepare("INSERT OR REPLACE INTO settings (key, owner_id, data) VALUES (?, ?, ?)")
-    .run(ownerId ? `global:${ownerId}` : "global", ownerId ?? null, JSON.stringify(settings));
-  return settings;
-}
-
 export function createMemory(
   content: string,
   tags?: string[],
@@ -1457,4 +1446,5 @@ export function getDataPaths() {
   return { DATA_DIR: config.dataDir, databasePath: config.databasePath };
 }
 
+export { getGlobalModelSettings, saveGlobalModelSettings };
 export type { BrowserContext, Chat, ChatIndexEntry, ChatMessage, GlobalModelSettings, Memory, PendingChatQuestion, ToolPart, WorkspaceItem };
