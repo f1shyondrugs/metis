@@ -1,18 +1,6 @@
-export type QueuePayloadItem<Reference, Attachment> = {
-  id: string;
-  text: string;
-  assistantDeviceId?: string;
-  uploadIds?: string[];
-  referenceText?: string;
-  references?: Reference[];
-  attachments?: Attachment[];
-};
+import type { ClientQueueItem, QueuePayloadItem } from "@/shared/contracts/queue-items";
 
-export type ClientQueueItem<Reference, Attachment, LocalFile> =
-  Omit<QueuePayloadItem<Reference, Attachment>, "attachments"> & {
-    storedAttachments?: Attachment[];
-    files: LocalFile[];
-  };
+export type { ClientQueueItem, QueuePayloadItem };
 
 /** Snapshots omit device origin; the dedicated autosave preserves it. Neither writes local files. */
 export function serializeQueuedFollowUps<Reference, Attachment>(

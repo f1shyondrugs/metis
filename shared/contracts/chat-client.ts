@@ -1,13 +1,13 @@
 import type { ChatShareNoteSetting } from "@/shared/contracts/chat-share-notes";
 import type { ToolPart as StoredToolPart } from "@/shared/contracts/store-types";
 import type { ProviderRetryPart } from "@/shared/contracts/provider-retry";
-import type { ChatAttachment } from "@/features/chat/transcript/chat-attachment-previews";
-import type { ChatProgramEvent } from "@/features/chat/run/chat-program-events";
+import type { ChatAttachment } from "@/shared/contracts/chat-attachment";
+import type { ChatProgramEvent } from "@/shared/contracts/chat-program-event";
 import type { QuestionAnswerReference } from "@/features/chat/transcript/question-transcript";
 import type { UploadedFile } from "@/shared/attachments/upload-limits";
-import type { ClientQueueItem, QueuePayloadItem } from "@/features/chat/queue/queue-client";
+import type { ClientQueueItem, QueuePayloadItem } from "@/shared/contracts/queue-items";
 import type { PendingChatQuestion as PendingQuestion } from "@/features/chat/transcript/question-contract";
-import type { PendingApprovalView } from "@/features/chat/approvals/approval-panel";
+import type { PendingApprovalView } from "@/shared/contracts/approval-view";
 import type { IMPORTED_CHAT_TEXT_ENCODING } from "@/features/chat/session/chat-transcript";
 import type { ModelParamSelection } from "@/shared/model-picker/model-types";
 import type { RuntimeMode } from "@/shared/contracts/runtime-mode";

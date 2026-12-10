@@ -1,3 +1,4 @@
+import type { StoredAttachment } from "@/shared/contracts/stored-attachment";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -28,14 +29,7 @@ export type IncomingAttachment = {
   data: string;
 };
 
-export type StoredAttachment = {
-  id: string;
-  name: string;
-  mimeType: string;
-  kind: "image" | "file";
-  storedName: string;
-  size: number;
-};
+export type { StoredAttachment };
 
 import { chatAssetOwnerId } from "@/server/projects/project-access";
 

@@ -60,7 +60,7 @@ export type ChatMessage = {
   historyPosition?: number;
   contentUrl?: string;
   /** UI-only program activity; the agent still receives the original transcript. */
-  programEvent?: import("../../features/chat/run/chat-program-events").ChatProgramEvent;
+  programEvent?: import("./chat-program-event").ChatProgramEvent;
   questionAnswer?: import("../../features/chat/transcript/question-transcript").QuestionAnswerReference;
   id: string;
   role: "user" | "assistant" | "system";

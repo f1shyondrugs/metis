@@ -1,19 +1,7 @@
-export type HandoffState = "queued" | "running" | "completed" | "error" | "cancelled";
-export type HandoffActivity = {
-  id: string;
-  sender: string;
-  recipient: string;
-  status: HandoffState;
-  task: string;
-  context?: string;
-  projectId?: string;
-  recipientAgentId?: string;
-  recipientChatId?: string;
-  prompt?: string;
-  result?: string;
-  error?: string;
-  detailsUrl?: string;
-};
+import type { ChatProgramEvent, HandoffActivity, HandoffState } from "@/shared/contracts/chat-program-event";
+
+export type { ChatProgramEvent, HandoffActivity, HandoffState };
+
 /** Durable identity wins over display names; ambiguous legacy names cannot select a chat. */
 export function handoffRecipientAgent<T extends { id: string; projectId: string; name: string; chatId: string }>(activity: HandoffActivity, agents: T[]): T | undefined {
   const scoped = activity.projectId ? agents.filter(agent => agent.projectId === activity.projectId) : agents;
@@ -22,10 +10,6 @@ export function handoffRecipientAgent<T extends { id: string; projectId: string;
   const matches = scoped.filter(agent => agent.name === activity.recipient);
   return matches.length === 1 ? matches[0] : undefined;
 }
-
-export type ChatProgramEvent =
-  | { type: "handoff"; activity: HandoffActivity }
-  | { type: "team-review"; status: string };
 
 type ActivityMessage = { id: string; role: string; content: string; programEvent?: ChatProgramEvent };
 export type ChatTranscriptItem<T> =
