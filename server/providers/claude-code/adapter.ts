@@ -45,6 +45,7 @@ import {
   type ProviderAdapterShape,
   type ProviderResult,
 } from "../adapters/contract";
+import { claudeTurnCostUsd, claudeTurnProcessedTokens } from "./run-usage";
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -54,15 +55,11 @@ function claudeModelUsageMetadata(value: unknown) {
   const models = asRecord(value);
   let contextWindow: number | undefined;
   let maxOutputTokens: number | undefined;
-  let totalProcessedTokens = 0;
+  // modelUsage is the session's running total (restored on resume); only its
+  // limits and running cost are read here, never as this turn's tokens.
   let costUsd = 0;
   for (const raw of Object.values(models)) {
     const entry = asRecord(raw);
-    const input = finiteNumber(entry.inputTokens) || 0;
-    const output = finiteNumber(entry.outputTokens) || 0;
-    const cacheRead = finiteNumber(entry.cacheReadInputTokens) || 0;
-    const cacheCreate = finiteNumber(entry.cacheCreationInputTokens) || 0;
-    totalProcessedTokens += input + output + cacheRead + cacheCreate;
     const window = finiteNumber(entry.contextWindow);
     const outputMax = finiteNumber(entry.maxOutputTokens);
     const cost = finiteNumber(entry.costUSD);
@@ -73,8 +70,7 @@ function claudeModelUsageMetadata(value: unknown) {
   return {
     ...(contextWindow ? { contextWindow } : {}),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
-    ...(totalProcessedTokens > 0 ? { totalProcessedTokens } : {}),
-    ...(costUsd > 0 ? { costUsd } : {}),
+    ...(costUsd > 0 ? { sessionCostUsd: costUsd } : {}),
   };
 }
 
@@ -386,6 +382,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
   const onClaudeToolMessage = createClaudeToolEvents(context.onTool);
   const runSignals = createClaudeRunSignals(context);
   let usage: ProviderResult["usage"] | undefined;
+  let sessionCostUsd: number | undefined;
   let lastCallContextTokens: number | undefined;
   const prompt = previousId ? providerCurrentTurnPrompt(context) : nativeRecoveryPrompt(context);
   const fastGate = wantsFast ? claudeFastPromptGate(prompt) : null;
@@ -447,7 +444,15 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
         const outputTokens = finiteNumber(recordUsage.output_tokens);
         const cachedInputTokens = finiteNumber(recordUsage.cache_read_input_tokens);
         const cacheWriteInputTokens = finiteNumber(recordUsage.cache_creation_input_tokens);
+        const totalProcessedTokens = claudeTurnProcessedTokens(recordUsage);
+        sessionCostUsd = modelUsage.sessionCostUsd ?? finiteNumber(record.total_cost_usd);
+        const costUsd = claudeTurnCostUsd({
+          sessionCostUsd, resumedSessionId: previousId, sessionId: sessionId || asString(record.session_id),
+          baseline: sessionBinding ? { sessionId: sessionBinding.lastKnownGoodCursor, costUsd: sessionBinding.lastSessionCostUsd } : undefined,
+        });
         usage = {
+          // result.usage is this turn only; mark it so totals are never taken as session sums.
+          tokenUsageScope: "turn" as const,
           ...(inputTokens !== undefined ? { inputTokens } : {}),
           ...(outputTokens !== undefined ? { outputTokens } : {}),
           ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
@@ -456,8 +461,8 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
           ...(lastCallContextTokens ? { usedTokens: lastCallContextTokens } : {}),
           ...(modelUsage.contextWindow ? { maxTokens: modelUsage.contextWindow } : {}),
           ...(modelUsage.maxOutputTokens ? { maxOutputTokens: modelUsage.maxOutputTokens } : {}),
-          ...(modelUsage.totalProcessedTokens ? { totalProcessedTokens: modelUsage.totalProcessedTokens } : {}),
-          ...(modelUsage.costUsd ? { costUsd: modelUsage.costUsd } : finiteNumber(record.total_cost_usd) ? { costUsd: finiteNumber(record.total_cost_usd) } : {}),
+          ...(totalProcessedTokens !== undefined ? { totalProcessedTokens } : {}),
+          ...(costUsd !== undefined ? { costUsd } : {}),
         };
       }
     }
@@ -495,6 +500,7 @@ async function runClaude(context: ProviderContext): Promise<ProviderResult> {
       // inputTokens is turn-wide, never a context size.
       ...(usage?.usedTokens !== undefined ? { lastContextTokens: usage.usedTokens } : {}),
       ...(usage?.maxTokens !== undefined ? { lastContextWindow: usage.maxTokens } : {}),
+      ...(sessionCostUsd !== undefined ? { lastSessionCostUsd: sessionCostUsd } : {}),
     });
   }
   return {

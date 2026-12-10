@@ -48,6 +48,7 @@ export function updateProviderSessionBinding(input: {
   promoteCursor?: boolean;
   modelId?: string;
   lastUsageTotals?: ProviderSessionBinding["lastUsageTotals"];
+  lastSessionCostUsd?: number;
   lastContextTokens?: number;
   lastContextWindow?: number;
   lastCompactionAt?: string;
@@ -75,6 +76,12 @@ export function updateProviderSessionBinding(input: {
       ? { lastUsageTotals: input.lastUsageTotals }
       : previous?.lastUsageTotals && candidateCursor === previous.lastKnownGoodCursor
         ? { lastUsageTotals: previous.lastUsageTotals }
+        : {}),
+    // A running session total only stays valid for the same session.
+    ...(input.lastSessionCostUsd !== undefined
+      ? { lastSessionCostUsd: input.lastSessionCostUsd }
+      : previous?.lastSessionCostUsd !== undefined && candidateCursor === previous.lastKnownGoodCursor
+        ? { lastSessionCostUsd: previous.lastSessionCostUsd }
         : {}),
     ...(input.lastContextTokens !== undefined
       ? { lastContextTokens: input.lastContextTokens }

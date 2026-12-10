@@ -8,14 +8,24 @@ import { splitUsageInput, usageConsumptionTokens } from "@/features/account/usag
 const DAY = 86_400_000;
 const measured = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
+/** A Claude Code run from before per-turn usage was recorded (no "turn" scope). */
+export function claudeSessionTotals(meta: Pick<NonNullable<ChatMessage["runMetadata"]>, "providerId" | "tokenUsageScope">) {
+  return meta.providerId === "claude-code" && meta.tokenUsageScope !== "turn";
+}
+
 export function recordAccountUsage(ownerId: string | undefined, message: Pick<ChatMessage, "id" | "role" | "runMetadata">) {
   const meta = message.runMetadata;
   if (!ownerId || message.role !== "assistant" || !meta || !Number.isFinite(Date.parse(meta.completedAt))) return;
   const input = meta.inputTokensEstimated ? null : measured(meta.inputTokens);
   const output = measured(meta.outputTokens);
+  // Older Claude Code runs stored the session's running totals (tokens and
+  // cost) as if they were this turn's. Their per-turn parts are exact, so the
+  // total is rebuilt from them and the running cost is dropped.
+  const sessionTotals = claudeSessionTotals(meta);
   // Provider input can include cache (Codex/AI SDK) or exclude it (Claude Code).
   const tokens = usageConsumptionTokens({ input, output, cached: measured(meta.cachedInputTokens),
-    cacheWrite: measured(meta.cacheWriteInputTokens), total: measured(meta.totalTokens), processed: measured(meta.totalProcessedTokens) },
+    cacheWrite: measured(meta.cacheWriteInputTokens), total: sessionTotals ? null : measured(meta.totalTokens),
+    processed: sessionTotals ? null : measured(meta.totalProcessedTokens) },
     getProviderDefinition(meta.providerId || "")?.apiPricing?.inputIncludesCache);
   getDatabase().prepare(`INSERT INTO account_usage
     (owner_id,message_id,model_id,provider_id,completed_at,input_tokens,output_tokens,total_tokens,cost_usd,context_window,reasoning_effort,speed_mode,cached_input_tokens,cache_write_input_tokens)
@@ -29,7 +39,7 @@ export function recordAccountUsage(ownerId: string | undefined, message: Pick<Ch
     reasoning_effort=COALESCE(excluded.reasoning_effort,account_usage.reasoning_effort),
     speed_mode=COALESCE(excluded.speed_mode,account_usage.speed_mode)`)
     .run(ownerId, message.id, meta.modelId || "Unknown model", meta.providerId || "Unknown provider",
-      new Date(meta.completedAt).toISOString(), input, output, tokens, measured(meta.costUsd),
+      new Date(meta.completedAt).toISOString(), input, output, tokens, sessionTotals ? null : measured(meta.costUsd),
       measured(meta.configuredContextWindow) || (meta.contextWindowSource !== "inferred" && meta.contextWindowSource !== "estimate" ? measured(meta.contextWindow) : null) || null,
       typeof meta.reasoningEffort === "string" ? meta.reasoningEffort.slice(0,64) : null,
       typeof meta.speedMode === "string" ? meta.speedMode.slice(0,64) : null,
@@ -42,7 +52,7 @@ export function syncAccountUsage(ownerId: string) {
     const db = getDatabase();
     const rows = db.prepare(`SELECT c.id,c.created_at,c.updated_at FROM chats c
       LEFT JOIN account_usage_sync s ON s.owner_id=c.owner_id AND s.chat_id=c.id
-      WHERE c.owner_id=? AND (s.revision IS NULL OR s.revision<>('cache-split-v3:'||c.updated_at))`).all(ownerId) as Array<{id:string;created_at:string;updated_at:string}>;
+      WHERE c.owner_id=? AND (s.revision IS NULL OR s.revision<>('claude-turn-v4:'||c.updated_at))`).all(ownerId) as Array<{id:string;created_at:string;updated_at:string}>;
     for (const row of rows) {
       const messages = db.prepare(`SELECT json_extract(m.value,'$.id') AS id,
         json_extract(m.value,'$.runMetadata') AS metadata,
@@ -61,7 +71,7 @@ export function syncAccountUsage(ownerId: string) {
           ...metadata,
         } });
       }
-      db.prepare("INSERT INTO account_usage_sync(owner_id,chat_id,revision) VALUES(?,?,?) ON CONFLICT(owner_id,chat_id) DO UPDATE SET revision=excluded.revision").run(ownerId,row.id,"cache-split-v3:"+row.updated_at);
+      db.prepare("INSERT INTO account_usage_sync(owner_id,chat_id,revision) VALUES(?,?,?) ON CONFLICT(owner_id,chat_id) DO UPDATE SET revision=excluded.revision").run(ownerId,row.id,"claude-turn-v4:"+row.updated_at);
     }
   });
 }

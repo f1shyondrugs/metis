@@ -409,6 +409,8 @@ export type ProviderSessionBinding = {
   modelId?: string;
   /** Native cumulative usage at the last completed turn, scoped to this cursor. */
   lastUsageTotals?: { inputTokens: number; outputTokens: number; cachedInputTokens?: number; cacheWriteInputTokens?: number };
+  /** Claude Code's running session cost after the last turn, to derive the next turn's cost. */
+  lastSessionCostUsd?: number;
   lastContextTokens?: number;
   lastContextWindow?: number;
   lastCompactionAt?: string;
