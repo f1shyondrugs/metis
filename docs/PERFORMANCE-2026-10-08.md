@@ -1,5 +1,7 @@
 # Performance-Untersuchung – 8. Oktober 2026
 
+> **Status:** Historischer Snapshot vom 08.10.2026; Pfade können veraltet sein, siehe [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 Vier gezielte Produktänderungen reduzieren wiederholte SQLite-Arbeit, Scheduler-Speicherbindung und unnötiges SSE-Polling. Keine Änderung an Deployment-Ressourcen, Provider-Vorgaben oder Produktionsdiensten; kein Deployment, Commit oder Push.
 
 ## Architektur und Auswahl

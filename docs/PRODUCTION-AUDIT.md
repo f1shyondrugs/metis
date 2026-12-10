@@ -1,5 +1,7 @@
 # Production audit — 11 Sep 2026
 
+> **Status:** Historical snapshot dated 11 Sep 2026; paths may be outdated; see [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 **Live now:** Slot `.next-b` (`BUILD_ID` `jthGBW0h4La8Nws78x3Yv`), units restarted 11 Sep 2026 16:33 CEST. App/worker/MCP `active`. Git HEAD is still `f92d372`; the rest-audit code is in the working tree **and** in the live `.next-b` build (not committed).
 
 **Shipped live:** P0-1, P0-2, P0-3, P1-1, P1-2, P1-3, P1-4, P1-5, P1-6, P2-1, P2-2, P2-3, P2-4, BUG-C3, SEC-10, SEC-13.

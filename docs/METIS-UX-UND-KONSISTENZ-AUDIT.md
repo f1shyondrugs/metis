@@ -1,5 +1,7 @@
 # Metis: Produktweiter UX- und Konsistenz-Audit
 
+> **Status:** Historischer Snapshot vom 18.11.2026; Pfade können veraltet sein, siehe [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 **Datum des Web-Referenzstands:** 18. November 2026 · **Web-Referenz:** `c714ef4a15cd722a0b84a4e592294e8d636b92b0` · **Status:** Analyse, keine Umsetzung
 
 ## Kurzfassung: fünf wichtigste Befunde

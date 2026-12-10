@@ -1,5 +1,7 @@
 # Security-Audit — Nachprüfung am 8. Oktober 2026
 
+> **Status:** Historischer Snapshot vom 08.10.2026; Pfade können veraltet sein, siehe [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 > Diese Nachprüfung gilt für den unten gepinnten Stand vor den Fixes. Die Umsetzung und Verifikation stehen in [SECURITY-FIXES-2026-10-09.md](./SECURITY-FIXES-2026-10-09.md).
 
 Diese Nachprüfung präzisiert den [ursprünglichen Bericht](./SECURITY-AUDIT-2026-10-08.md). Für die aktuelle Revision gelten die Status- und Reichweitenangaben hier; historische Beobachtungen des Erstberichts bleiben historische Belege.

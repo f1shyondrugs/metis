@@ -1,5 +1,7 @@
 # Metis UI/UX consistency audit — 9 November 2026
 
+> **Status:** Historical snapshot dated 9 Nov 2026; paths may be outdated; see [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 Baseline: `d877427`. Scope: the web application, not the native Remote Client or the public website. This audit preserves the existing theme system, English product text and user-authored Markdown. No deployment is part of this change.
 
 ## Findings and implemented corrections

@@ -2,6 +2,10 @@
 
 > **Status:** Snapshot **21 Aug 2026**. Keine Live-Bugliste. Offene Punkte und Fixes danach: [PRODUCTION-AUDIT.md](./PRODUCTION-AUDIT.md) und [BUG_PRIORITY.md](./BUG_PRIORITY.md).
 
+> **Hinweis:** Historischer Snapshot vom 21.08.2026. Die genannten Pfade beziehen sich auf das alte Layout.
+> Zuordnung: `components/` → `features/<area>` + `shared/ui`; `lib/` → `server/<area>` + `shared/{contracts,domain,utils}`.
+> Aktuelle Struktur: [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 **Stand:** 2026-08-21  
 **Repository:** `/home/samuel/metis-ai`  
 **Branch / Commit:** `stable/overall` / `5380da79244247a033dde1cc95585ab2ff735189`  
