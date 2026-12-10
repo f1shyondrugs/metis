@@ -1,5 +1,5 @@
 import { getDatabase } from "@/server/db/sqlite";
-import { assistantOriginId } from "@/features/devices/desktop-assistant";
+import { assistantOriginId } from "@/shared/domain/devices/desktop-assistant";
 const initialized = new WeakSet<object>();
 
 /** Message-scoped handoff survives supervisors which predate assistantDeviceId. */

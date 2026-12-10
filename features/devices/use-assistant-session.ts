@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {createAssistantSessionWriter,type AssistantSession,type AssistantSessionPatch} from "@/features/devices/desktop-assistant-session";
+import {createAssistantSessionWriter,type AssistantSession,type AssistantSessionPatch} from "@/shared/domain/devices/desktop-assistant-session";
 async function read(response:Response){
  const body=await response.json();if(!response.ok)throw new Error(body.error||"Could not save the assistant.");
  return body.session as AssistantSession;

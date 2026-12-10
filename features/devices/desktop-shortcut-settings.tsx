@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Button} from "@/shared/ui/button";
 import {desktopBridge} from "@/features/devices/desktop-bridge";
-import type {DesktopShortcuts} from "@/features/devices/desktop-assistant";
+import type {DesktopShortcuts} from "@/shared/domain/devices/desktop-assistant";
 import {desktopShortcutFromEvent,desktopShortcutLabel} from "@/features/devices/desktop-shortcuts";
 
 const rows:Array<{key:keyof DesktopShortcuts;label:string;hint:string}>=[

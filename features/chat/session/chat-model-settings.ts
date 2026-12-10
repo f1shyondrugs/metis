@@ -1,4 +1,4 @@
-import type { ProjectModelSelection } from "../../projects/project-model";
+import type { ProjectModelSelection } from "../../../shared/domain/projects/project-model";
 
 export type ChatModelSettingsSelection = ProjectModelSelection & { modelChainId?: string | null };
 export type ChatModelSettingsResult = {

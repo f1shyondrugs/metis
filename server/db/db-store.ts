@@ -37,7 +37,7 @@ import type {
 import { chatUploadDir, resolveUploadPath } from "@/server/chats/uploads";
 import { retainDraftAttachmentPreviews } from "@/server/chats/chat-attachment-preview-store";
 import { rememberAssistantOrigin } from "@/server/chats/assistant-origin-store";
-import { assistantOriginId } from "@/features/devices/desktop-assistant";
+import { assistantOriginId } from "@/shared/domain/devices/desktop-assistant";
 import { BoundedSnapshotCache } from "@/shared/contracts/snapshot-cache";
 import { readChatVersion } from "@/server/chats/chat-version-index";
 import { RUNTIME_MODES } from "@/shared/contracts/runtime-mode";

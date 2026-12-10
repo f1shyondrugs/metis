@@ -1,7 +1,7 @@
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import { getChatMetadata, getChat, removeQueuedMessage } from "@/server/db/db-store";
 import { getRemoteClient } from "@/server/devices/remote-clients";
-import { EMPTY_ASSISTANT_SESSION, assistantPanelSize, type AssistantSession, type AssistantSessionPatch } from "../../features/devices/desktop-assistant-session";
+import { EMPTY_ASSISTANT_SESSION, assistantPanelSize, type AssistantSession, type AssistantSessionPatch } from "../../shared/domain/devices/desktop-assistant-session";
 const initialized=new WeakSet<object>();
 function database(){
  const db=getDatabase();

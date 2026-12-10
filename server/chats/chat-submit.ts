@@ -1,7 +1,7 @@
 import { recordNormalSubchatUserTurn } from "@/server/db/db-subchat-inbox";
 import { clientAssistantMessageId } from "@/server/chats/run-assistant-id";
 import { rememberAssistantOrigin } from "@/server/chats/assistant-origin-store";
-import { assistantOriginId } from "@/features/devices/desktop-assistant";
+import { assistantOriginId } from "@/shared/domain/devices/desktop-assistant";
 import { materializeUploads } from "@/server/workspaces/file-upload-store";
 import { getAuthenticatedUser, isAuthenticated } from "@/server/auth/auth";
 import { captureApiError } from "@/server/runtime/error-logs";

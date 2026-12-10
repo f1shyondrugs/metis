@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { MAX_ATTACHMENTS } from "@/shared/attachments/upload-limits";
 import { Button } from "@/shared/ui/button";
 import { notifyClientError } from "@/features/app-shell/client-error-notifications";
-import { chooseDesktopClient, desktopUnavailableReason, desktopMonitorLabel, desktopMonitorLayout } from "@/features/workspace/desktops/remote-desktop-view";
+import { chooseDesktopClient, desktopUnavailableReason, desktopMonitorLabel, desktopMonitorLayout } from "@/shared/domain/workspace/remote-desktop-view";
 import { useDesktopMonitors } from "@/features/workspace/desktops/use-desktop-monitors";
 import type { RemoteClient } from "@/server/devices/remote-clients";
 

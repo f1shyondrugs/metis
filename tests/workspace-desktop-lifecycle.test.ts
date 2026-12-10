@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { chooseDesktopClient, desktopUnavailableReason } from "../features/workspace/desktops/remote-desktop-view";
+import { chooseDesktopClient, desktopUnavailableReason } from "../shared/domain/workspace/remote-desktop-view";
 import type { RemoteClient } from "../server/devices/remote-clients";
 
 // Execute the real effect callbacks and their real dependency arrays. The fake

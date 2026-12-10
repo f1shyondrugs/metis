@@ -51,7 +51,7 @@ import type { MemoryItem } from "@/features/agents/memories-panel";
 import { WorkspaceMemoryPanel } from "@/features/workspace/workspace-memory-panel";
 import { ApprovalPanel } from "@/features/chat/approvals/approval-panel";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
-import { projectDefaultModel, projectModelLockMessage } from "@/features/projects/project-model";
+import { projectDefaultModel, projectModelLockMessage } from "@/shared/domain/projects/project-model";
 import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model-settings";
 import { hiddenTranscriptMessageCount, visibleTranscriptMessages } from "@/features/chat/session/chat-scroll";
 import { createWorkspaceDraftSaver } from "@/features/workspace/workspace-drafts";

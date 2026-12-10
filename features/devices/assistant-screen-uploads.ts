@@ -1,5 +1,5 @@
 import {startUpload,waitForUpload,cancelUpload,getUploadStatus} from "@/shared/attachments/background-uploads";
-import type {DesktopCapture} from "@/features/devices/desktop-assistant";
+import type {DesktopCapture} from "@/shared/domain/devices/desktop-assistant";
 
 /** Enqueue together; the canonical upload pump owns bounded concurrency.
  * Promise.all preserves monitor order, not completion order. Drain every task

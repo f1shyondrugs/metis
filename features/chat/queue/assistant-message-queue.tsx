@@ -2,7 +2,7 @@
 import {ArrowDown,ArrowUp,GripVertical,Pencil,X,Send} from "lucide-react";
 import {Button} from "@/shared/ui/button";
 import {QueuedPromptPreview} from "@/features/chat/queue/queued-prompt-preview";
-import type {AssistantQueuedMessage} from "@/features/devices/desktop-assistant-session";
+import type {AssistantQueuedMessage} from "@/shared/domain/devices/desktop-assistant-session";
 export function AssistantMessageQueue({messages,disabled,canEdit,onEdit,onRemove,onMove,onSend}:{messages:AssistantQueuedMessage[];disabled:boolean;canEdit:boolean;onEdit:(message:AssistantQueuedMessage)=>void;onRemove:(message:AssistantQueuedMessage)=>void;onMove:(id:string,offset:number)=>void;onSend:(message:AssistantQueuedMessage)=>void}){
  if(!messages.length)return null;
  return <section className="assistant-queue" aria-label="Queued messages">

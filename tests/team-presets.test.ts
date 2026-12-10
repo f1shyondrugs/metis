@@ -13,7 +13,7 @@ delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 
 test("team preset persistence, review/import boundary and queued AI generation", async t => {
  const [auth, presets, types, team, projects, jobs, store, { getDatabase }] = await Promise.all([
-  import("../server/auth/auth"), import("../server/projects/team-presets"), import("../features/projects/team-preset-types"), import("../server/projects/project-team"), import("../server/projects/projects"), import("../server/db/db-jobs"), import("../server/db/db-store"), import("../server/db/sqlite"),
+  import("../server/auth/auth"), import("../server/projects/team-presets"), import("../shared/domain/projects/team-preset-types"), import("../server/projects/project-team"), import("../server/projects/projects"), import("../server/db/db-jobs"), import("../server/db/db-store"), import("../server/db/sqlite"),
  ]);
  after(() => rmSync(dataDir, { recursive: true, force: true }));
  const owner = auth.createUser("preset-owner", "test-only-password").id;

@@ -3,7 +3,7 @@ import {useCallback,useLayoutEffect,useRef,useState,type ReactNode,type PointerE
 import {SlidersHorizontal,MoveDiagonal2,GripHorizontal} from "lucide-react";
 import {Button} from "@/shared/ui/button";
 import {Popover,PopoverContent,PopoverTrigger} from "@/shared/ui/popover";
-import {assistantPanelSize,DEFAULT_ASSISTANT_PANEL,type AssistantPanelSize} from "@/features/devices/desktop-assistant-session";
+import {assistantPanelSize,DEFAULT_ASSISTANT_PANEL,type AssistantPanelSize} from "@/shared/domain/devices/desktop-assistant-session";
 type Position={right:number;top:number};
 type Drag={x:number;y:number;width:number;height:number;id:number;mode:"move"|"resize";position:Position};
 export function AssistantConversationPanel({size,onChange,onMenuOpen,actions,children,messageKey=""}:{size:AssistantPanelSize;onChange:(size:AssistantPanelSize,commit:boolean)=>void;onMenuOpen:(open:boolean)=>void;actions:ReactNode;children:ReactNode;messageKey?:string}){

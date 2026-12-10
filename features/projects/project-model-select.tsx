@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shar
 import { defaultParamsForModel } from "@/shared/model-picker/model-params";
 import { cn } from "@/shared/ui/utils";
 import type { ModelInfo } from "@/shared/model-picker/model-types";
-import type { ProjectModelSettings } from "@/features/projects/project-model";
+import type { ProjectModelSettings } from "@/shared/domain/projects/project-model";
 
 export function ProjectModelSelect({ id, value, onChange, disabled }: {
   id: string; value: ProjectModelSettings; onChange: (value: ProjectModelSettings) => void | Promise<void>; disabled?: boolean;

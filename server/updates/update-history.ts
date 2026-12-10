@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { boundInstallerLogLines, readBoundedUpdateJson } from "./installer-update-log";
 import path from "node:path";
 import { config } from "@/server/runtime/config";
-import { formatUpdateInstalledLabel, shortGitSha } from "@/features/settings/sections/update-display";
+import { formatUpdateInstalledLabel, shortGitSha } from "@/shared/domain/settings/update-display";
 
 export const UPDATE_HISTORY_FILE = "metis-update-history.json";
 export const UPDATE_HISTORY_LIMIT = 20;

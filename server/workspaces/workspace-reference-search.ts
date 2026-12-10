@@ -2,7 +2,7 @@ import path from "node:path";
 import { escape } from "minimatch";
 import { isInsideWorkspace } from "@/server/auth/user-isolation";
 import { fileNameSearchPattern } from "@/server/workspaces/file-editor-search";
-import { workspaceSearchResult, type WorkspaceSearchResult } from "@/features/workspace/files/workspace-search-result";
+import { workspaceSearchResult, type WorkspaceSearchResult } from "@/shared/domain/workspace/workspace-search-result";
 import { referenceMatches, type ReferenceResult } from "@/shared/references/reference-search";
 
 const LIMIT = 30;

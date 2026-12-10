@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GitBranch, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { formatUpdateInstalledLabel } from "@/features/settings/sections/update-display";
+import { formatUpdateInstalledLabel } from "@/shared/domain/settings/update-display";
 import { UpdateLogsDialog } from "@/features/settings/sections/update-logs-dialog";
 import { UpdateVersionDialog } from "@/features/settings/sections/update-version-dialog";
 import { UpdateInstallConfirmation } from "@/features/settings/sections/update-install-confirmation";

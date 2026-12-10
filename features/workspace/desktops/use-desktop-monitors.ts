@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { chooseDesktopMonitor, type DesktopMonitor } from "@/features/workspace/desktops/remote-desktop-view";
+import { chooseDesktopMonitor, type DesktopMonitor } from "@/shared/domain/workspace/remote-desktop-view";
 
 type Inventory = { deviceId: string | null; monitors: DesktopMonitor[]; selectionSupported: boolean; reason?: string; error: string; loaded: boolean };
 const empty: Inventory = { deviceId: null, monitors: [], selectionSupported: false, error: "", loaded: false };

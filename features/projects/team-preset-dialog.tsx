@@ -10,7 +10,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { ModelPicker } from "@/shared/model-picker/model-picker";
 import { TeamAgentAvatar } from "@/features/projects/team-agent-avatar";
 import type { ModelInfo } from "@/shared/model-picker/model-types";
-import { TEAM_DRAFT_LIMIT, validateTeamDraft, type TeamDraft, type TeamDraftAgent, type TeamGeneration, type TeamPreset } from "@/features/projects/team-preset-types";
+import { TEAM_DRAFT_LIMIT, validateTeamDraft, type TeamDraft, type TeamDraftAgent, type TeamGeneration, type TeamPreset } from "@/shared/domain/projects/team-preset-types";
 
 const GENERATION_KEY = "metis-team-preset-generation";
 async function request(url: string, init?: RequestInit) {

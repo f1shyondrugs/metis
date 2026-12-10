@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { RunStatus } from "./run-status";
 import { MemoryWaitControl } from "../../agents/memory-wait-control";
-import { MEMORY_WAIT_MESSAGE } from "@/features/agents/memory-queue";
+import { MEMORY_WAIT_MESSAGE } from "@/shared/domain/agents/memory-queue";
 import { ToolPreparationDetails } from "../transcript/tool-input-status";
 import type { PreparingTool } from "@/shared/contracts/tool-preparation";
 

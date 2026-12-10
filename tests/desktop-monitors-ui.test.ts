@@ -3,7 +3,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import {chooseDesktopMonitor,desktopMonitorLabel,desktopMonitorLayout,type DesktopMonitor} from "../features/workspace/desktops/remote-desktop-view";
+import {chooseDesktopMonitor,desktopMonitorLabel,desktopMonitorLayout,type DesktopMonitor} from "../shared/domain/workspace/remote-desktop-view";
 const source=readFileSync("features/workspace/desktops/use-desktop-monitors.ts","utf8");
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 const primary:DesktopMonitor={id:"p",name:"Main display",x:0,y:0,width:2560,height:1440,primary:true};

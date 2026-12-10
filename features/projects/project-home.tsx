@@ -9,7 +9,7 @@ import { ProjectMemoryManager } from "@/features/projects/project-memory-manager
 import { ProjectRulesManager } from "@/features/projects/project-rules-manager";
 import { ProjectSkillsManager } from "@/features/projects/project-skills-manager";
 import { ProjectModelSelect } from "@/features/projects/project-model-select";
-import type { ProjectModelSettings } from "@/features/projects/project-model";
+import type { ProjectModelSettings } from "@/shared/domain/projects/project-model";
 import { ProjectAgentsPanel } from "@/features/projects/project-agents-panel";
 import { Button } from "@/shared/ui/button";
 import {

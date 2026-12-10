@@ -6,10 +6,10 @@ import { ChatActivityIndicator } from "@/features/chat/session/chat-activity-ind
 import { FolderPlus, Plus, Sparkles } from "lucide-react";
 import { ProjectColorPicker, ProjectIconPicker } from "@/features/projects/project-appearance-picker";
 import { ProjectModelSelect } from "@/features/projects/project-model-select";
-import type { ProjectModelSettings } from "@/features/projects/project-model";
+import type { ProjectModelSettings } from "@/shared/domain/projects/project-model";
 import { ProjectAvatar } from "@/shared/references/project-avatar";
 import { TeamPresetDialog } from "@/features/projects/team-preset-dialog";
-import type { TeamDraft, TeamPreset } from "@/features/projects/team-preset-types";
+import type { TeamDraft, TeamPreset } from "@/shared/domain/projects/team-preset-types";
 import { ProjectAgentNav } from "@/features/projects/project-agents-panel";
 import type { ProjectAgent } from "@/server/projects/project-team-types";
 import { Button } from "@/shared/ui/button";

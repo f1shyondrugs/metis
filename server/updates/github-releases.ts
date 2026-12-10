@@ -15,15 +15,15 @@ import {
   type UpdateCommitItem,
   type UpdateReleaseItem,
   type UpdateVersionList,
-} from "@/features/settings/sections/update-display";
+} from "@/shared/domain/settings/update-display";
 
 export {
   commitChannelUpdateAvailable,
   formatUpdateInstalledLabel,
   sameGitSha,
   shortGitSha,
-} from "@/features/settings/sections/update-display";
-export type { UpdateCommitItem, UpdateReleaseItem, UpdateVersionList } from "@/features/settings/sections/update-display";
+} from "@/shared/domain/settings/update-display";
+export type { UpdateCommitItem, UpdateReleaseItem, UpdateVersionList } from "@/shared/domain/settings/update-display";
 
 const execFileAsync = promisify(execFile);
 

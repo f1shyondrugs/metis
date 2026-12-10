@@ -10,7 +10,7 @@ import { ModelPicker } from "@/shared/model-picker/model-picker";
 import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { desktopShortcutLabel } from "@/features/devices/desktop-shortcuts";
 import { createClientId } from "@/shared/contracts/client-id";
-import { assistantBridge, desktopCaptureContext, type DesktopShortcuts } from "@/features/devices/desktop-assistant";
+import { assistantBridge, desktopCaptureContext, type DesktopShortcuts } from "@/shared/domain/devices/desktop-assistant";
 import { latestClientModelSelection, rememberClientModelSelection, MODEL_STORAGE_KEY, type ClientModelPreferences } from "@/shared/model-picker/client-model-selection";
 import { modelForSelection } from "@/shared/model-picker/model-selection";
 import { defaultParamsForModel, sanitizeModelParams, type ModelParamSelection } from "@/shared/model-picker/model-params";
@@ -21,7 +21,7 @@ import {RichComposerInput} from "@/features/chat/composer/rich-composer-input";
 import {AssistantConversationPanel} from "@/features/devices/assistant-conversation-panel";
 import {AssistantMessageQueue} from "@/features/chat/queue/assistant-message-queue";
 import {useAssistantSession} from "@/features/devices/use-assistant-session";
-import {DEFAULT_ASSISTANT_PANEL,type AssistantDraft,type AssistantQueuedMessage,type AssistantPanelSize} from "@/features/devices/desktop-assistant-session";
+import {DEFAULT_ASSISTANT_PANEL,type AssistantDraft,type AssistantQueuedMessage,type AssistantPanelSize} from "@/shared/domain/devices/desktop-assistant-session";
 import {saveQueuedFollowUps,removeQueuedFollowUp} from "@/features/chat/queue/queue-client";
 import "./desktop-assistant.css";
 

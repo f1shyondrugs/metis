@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { MemoryStick } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { MEMORY_WAIT_MESSAGE, MEMORY_OVERRIDE_MESSAGE } from "@/features/agents/memory-queue";
+import { MEMORY_WAIT_MESSAGE, MEMORY_OVERRIDE_MESSAGE } from "@/shared/domain/agents/memory-queue";
 
 export function MemoryWaitControl({ chatId }: { chatId: string }) {
   const [jobId, setJobId] = useState<string | null>(null);

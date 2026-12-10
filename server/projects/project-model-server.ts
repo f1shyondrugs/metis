@@ -6,7 +6,7 @@ import { parseModelKey } from "@/shared/model-picker/types";
 import { providerModelIdsMatch } from "@/server/providers/model-aliases";
 import { isModelAllowed } from "@/server/providers/model-access";
 import { defaultParamsForModel, sanitizeModelParams, type ModelParamSelection } from "@/shared/model-picker/model-params";
-import { projectDefaultModel, type ProjectModelSettings } from "@/features/projects/project-model";
+import { projectDefaultModel, type ProjectModelSettings } from "@/shared/domain/projects/project-model";
 
 export function discoveredProjectModel(ownerId: string, modelId: string) {
   const selected = parseModelKey(modelId);

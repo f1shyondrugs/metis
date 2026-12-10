@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
-import {assistantOriginId} from "../features/devices/desktop-assistant";
+import {assistantOriginId} from "../shared/domain/devices/desktop-assistant";
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-assistant-origin-context-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd(),CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root});
 let db:ReturnType<(typeof import("../server/db/sqlite"))["getDatabase"]>;

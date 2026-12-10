@@ -13,7 +13,7 @@ import {
 } from "@/shared/contracts/project-constants";
 import { getDatabase, parseData, transaction } from "@/server/db/sqlite";
 import { validateProjectModelSettings } from "@/server/projects/project-model-server";
-import { projectDefaultModel } from "@/features/projects/project-model";
+import { projectDefaultModel } from "@/shared/domain/projects/project-model";
 import { listChatsForUser, updateChat } from "@/server/db/db-store";
 import { requestJobCancel, requestJobModelSwitch } from "@/server/db/db-jobs";
 import type { ChatIndexEntry, Memory, Project, ProjectFile, SharedNote } from "@/server/db/types";

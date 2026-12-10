@@ -2,7 +2,7 @@ import { chatModelChain, snapshotModelChain, resolveChainStep } from "@/server/p
 import { modelParamsEqual } from "@/shared/model-picker/model-params";
 import { providerRetryDetail } from "@/server/providers/provider-retry";
 import type { ModelSwitchPart, ProviderWaitPart } from "@/shared/domain/chat/run-control-event";
-import { MEMORY_WAIT_MESSAGE, MEMORY_OVERRIDE_MESSAGE, WORKER_QUEUE_MESSAGE } from "@/features/agents/memory-queue";
+import { MEMORY_WAIT_MESSAGE, MEMORY_OVERRIDE_MESSAGE, WORKER_QUEUE_MESSAGE } from "@/shared/domain/agents/memory-queue";
 import { projectRole } from "@/server/projects/project-access";
 import { projectModelOverride, validateProjectModelSelection } from "@/server/projects/project-model-server";
 import { modeById } from "@/shared/contracts/modes";

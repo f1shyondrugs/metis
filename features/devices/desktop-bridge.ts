@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { DesktopShortcuts } from "@/features/devices/desktop-assistant";
+import type { DesktopShortcuts } from "@/shared/domain/devices/desktop-assistant";
 
 export const DESKTOP_APP_DOWNLOAD_URL = "https://github.com/f1shyondrugs/Metis-Apps/releases/latest";
 

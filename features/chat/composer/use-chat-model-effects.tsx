@@ -10,7 +10,7 @@ import type { ReferenceItem } from "@/shared/contracts/chat-client";
 
 
 type UseEnforceProjectModelBindings = {
-  projectModel: import("@/features/projects/project-model").ProjectModelSelection | null;
+  projectModel: import("@/shared/domain/projects/project-model").ProjectModelSelection | null;
   setModelId: React.Dispatch<React.SetStateAction<string>>;
   setModelParams: React.Dispatch<React.SetStateAction<import("@/shared/model-picker/model-types").ModelParamSelection[]>>;
 };

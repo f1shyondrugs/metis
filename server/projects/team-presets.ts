@@ -4,7 +4,7 @@ import { createChat, appendMessage, getChat, updateChat } from "@/server/db/db-s
 import { enqueueJob, getJob, requestJobCancel, updateJob } from "@/server/db/db-jobs";
 import { getProject } from "@/server/projects/projects";
 import { AGENT_PRESETS, createProjectAgent, listProjectAgents, TEAM_LIMITS, updateProjectAgent, validateProjectModelSelection } from "@/server/projects/project-team";
-import { validateTeamDraft, parseTeamDraftResponse, type TeamDraft, type TeamPreset, type TeamGeneration } from "@/features/projects/team-preset-types";
+import { validateTeamDraft, parseTeamDraftResponse, type TeamDraft, type TeamPreset, type TeamGeneration } from "@/shared/domain/projects/team-preset-types";
 
 const ownerRequired = (ownerId?: string) => { if (!ownerId) throw new Error("Authenticated account required"); return ownerId; };
 const timestamp = () => new Date().toISOString();

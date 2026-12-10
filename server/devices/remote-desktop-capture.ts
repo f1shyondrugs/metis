@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { windowsDesktopMonitorsCommand, windowsDesktopPreviewCommand } from "@/remote-client/desktop-preview-command.mjs";
 import { authorizeRemoteAction, getRemoteClient, type RemoteClient } from "@/server/devices/remote-clients";
 import { requestRemoteClient } from "@/server/devices/remote-client-gateway";
-import type { DesktopMonitor } from "@/features/workspace/desktops/remote-desktop-view";
+import type { DesktopMonitor } from "@/shared/domain/workspace/remote-desktop-view";
 
 type CaptureRequest = typeof requestRemoteClient;
 type Frame = { data: Uint8Array; capturedAt: number; width: number; height: number; monitorId?: string };

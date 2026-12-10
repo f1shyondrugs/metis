@@ -1,6 +1,6 @@
 "use client";
-import type { WorkspaceSearchResult } from "@/features/workspace/files/workspace-search-result";
-import { workspaceSearchCount } from "@/features/workspace/files/workspace-search-result";
+import type { WorkspaceSearchResult } from "@/shared/domain/workspace/workspace-search-result";
+import { workspaceSearchCount } from "@/shared/domain/workspace/workspace-search-result";
 import { workspaceFileHref } from "@/shared/attachments/workspace-file-link";
 export function WorkspaceSearchResults({ result }: { result: WorkspaceSearchResult }) {
   return <section aria-label="Search results" className="min-w-0 space-y-2">

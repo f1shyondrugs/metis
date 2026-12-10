@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type {DesktopCapture} from "../features/devices/desktop-assistant";
+import type {DesktopCapture} from "../shared/domain/devices/desktop-assistant";
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 test("screen uploads use canonical parallel pump and preserve monitor ordering",async()=>{
  const {uploadAssistantScreens}=await import("../features/devices/assistant-screen-uploads");

@@ -21,7 +21,7 @@ type createChatModelActionsBindings = {
   chatModelSettingsRef: React.RefObject<{ revision: (chatId: string) => number; pending: (chatId: string) => boolean; acceptsSnapshot: (chatId: string, readRevision: number) => boolean; dispose(): void; resolve(chatId: string, saved: import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection, readRevision?: number | undefined): import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection; save(chatId: string, next: import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection, baseline: import("@/features/chat/session/chat-model-settings").ChatModelSettingsSelection): Promise<import("@/features/chat/session/chat-model-settings").ChatModelSettingsResult>; } | null>;
   setAgentId: React.Dispatch<React.SetStateAction<string | undefined>>;
   refreshActiveChatFromServer: (chatId: string) => Promise<void>;
-  projectModel: import("@/features/projects/project-model").ProjectModelSelection | null;
+  projectModel: import("@/shared/domain/projects/project-model").ProjectModelSelection | null;
   chatModelChain: { chain: import("@/server/providers/model-chain-types").ModelChain | null; error: string; refresh: () => void; };
   loadingChatId: string | null;
   modelId: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { WorkspaceSearchResults } from "@/features/workspace/files/workspace-search-results";
-import { workspaceSearchResult, workspaceSearchCount } from "@/features/workspace/files/workspace-search-result";
+import { workspaceSearchResult, workspaceSearchCount } from "@/shared/domain/workspace/workspace-search-result";
 import { RunStatus } from "@/features/chat/run/run-status";
 import { ArrivalFade } from "@/shared/ui/arrival-fade";
 import { toolMotionKey } from "@/features/chat/run/live-message-motion";

@@ -1,6 +1,6 @@
 import { storedAssistantOrigin } from "@/server/chats/assistant-origin-store";
 import { getRemoteClient } from "@/server/devices/remote-clients";
-import { assistantOriginId } from "@/features/devices/desktop-assistant";
+import { assistantOriginId } from "@/shared/domain/devices/desktop-assistant";
 
 /** A routing hint, never a device credential or permission grant. Resolve again per turn. */
 export function assistantOriginPrompt(ownerId: string | undefined, value: unknown, message?: {chatId:string;messageId?:string}): string {

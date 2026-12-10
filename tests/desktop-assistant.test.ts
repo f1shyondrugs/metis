@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { desktopShortcutFromEvent, desktopShortcutLabel } from "../features/devices/desktop-shortcuts";
 import { searchSettings, settingsSearchEntries, visibleSettingsTabs } from "../features/settings/navigation/settings-navigation";
-import { desktopCaptureContext, type DesktopCapture } from "../features/devices/desktop-assistant";
+import { desktopCaptureContext, type DesktopCapture } from "../shared/domain/devices/desktop-assistant";
 import { partsFromFlat } from "../features/chat/transcript/chat-message-parts";
 test("shared chat fallback retains canonical tool identity, deferred payload links and actual status",()=>{
   const parts=partsFromFlat({content:"Answer",thinking:"Reasoning",tools:[

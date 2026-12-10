@@ -5,7 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import { parseModelKey as parseAccountModelKey } from "../shared/model-picker/types";
 import { modelForSelection } from "../shared/model-picker/model-selection";
-import type { ProjectModelSelection } from "../features/projects/project-model";
+import type { ProjectModelSelection } from "../shared/domain/projects/project-model";
 import { modelParametersForModel, sanitizeModelParams } from "../shared/model-picker/model-params";
 import { createChatModelSettingsQueue } from "../features/chat/session/chat-model-settings";
 

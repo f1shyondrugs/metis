@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { File, LoaderCircle, Search, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { workspaceSearchResult, type WorkspaceSearchEntry, type WorkspaceSearchResult } from "@/features/workspace/files/workspace-search-result";
+import { workspaceSearchResult, type WorkspaceSearchEntry, type WorkspaceSearchResult } from "@/shared/domain/workspace/workspace-search-result";
 import type { WorkspaceFileLocation } from "@/shared/attachments/workspace-file-link";
 import { subscribeVisiblePolling } from "@/shared/ui/visible-polling";
 

@@ -15,7 +15,7 @@ import {
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import type { UpdateCommitItem, UpdateReleaseItem, UpdateVersionList } from "@/features/settings/sections/update-display";
+import type { UpdateCommitItem, UpdateReleaseItem, UpdateVersionList } from "@/shared/domain/settings/update-display";
 import { cn } from "@/shared/ui/utils";
 
 type Tab = "releases" | "commits";

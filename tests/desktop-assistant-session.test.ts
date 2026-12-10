@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
-import {assistantPanelSize,createAssistantSessionWriter,EMPTY_ASSISTANT_SESSION} from "../features/devices/desktop-assistant-session";
+import {assistantPanelSize,createAssistantSessionWriter,EMPTY_ASSISTANT_SESSION} from "../shared/domain/devices/desktop-assistant-session";
 test("panel sizes are finite, bounded and do not rewrite persisted preference for a small screen",()=>{
  assert.deepEqual(assistantPanelSize({width:9999,height:1}),{width:1200,height:160});
  assert.throws(()=>assistantPanelSize({width:NaN,height:200}));

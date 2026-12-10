@@ -20,7 +20,7 @@ test("passive desktop API, compatible clients and live activity preserve account
   const api = await import("../app/api/remote-clients/[id]/desktop/route");
   const live = await import("../app/api/remote-clients/live/route");
   const internal = await import("../app/api/internal/remote-client/route");
-  const { chooseDesktopClient, desktopUnavailableReason } = await import("../features/workspace/desktops/remote-desktop-view");
+  const { chooseDesktopClient, desktopUnavailableReason } = await import("../shared/domain/workspace/remote-desktop-view");
   const db = (await import("../server/db/sqlite")).getDatabase();
   const owner = auth.createUser("desktop-owner", "test-password"), other = auth.createUser("desktop-other", "test-password");
   const session = auth.authenticateUser("desktop-owner", "test-password")!;
