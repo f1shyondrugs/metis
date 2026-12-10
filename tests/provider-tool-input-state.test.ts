@@ -13,8 +13,8 @@ function fixture(){
  const walk=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==="onTool")callback=node;ts.forEachChild(node,walk)};walk(source);assert.ok(callback);
  const javascript=ts.transpileModule("const "+callback.getText(source)+";\nglobalThis.handle=onTool;",{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const tools:ToolPart[]=[],parts:MessagePart[]=[],events:Record<string,unknown>[]=[],checkpoints:boolean[]=[];
- const context={tools,parts,job:{id:"isolated-run"},agentCwd:"/isolated",canonicalizeToolPart,upsertToolMessagePart,
-  markProviderProgress(){},withLocalFileEditSnapshot:(tool:ToolPart)=>tool,
+ const context={tools,parts,job:{id:"isolated-run",userId:"u",chatId:"c"},chat:{incognito:false},agentCwd:"/isolated",canonicalizeToolPart,upsertToolMessagePart,
+  markProviderProgress(){},withLocalFileEditSnapshot:(tool:ToolPart)=>tool,withEditedFileTracking:(tool:ToolPart)=>tool,
   checkpoint:(force:boolean)=>checkpoints.push(force),
   emit:(_type:string,event:Record<string,unknown>)=>events.push(event),handle:undefined as unknown as (tool:ToolPart)=>void};
  vm.runInNewContext(javascript,context);

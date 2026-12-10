@@ -14,7 +14,9 @@ test("actual Cursor partial input reports preparation without exposing input or 
  const js=ts.transpileModule("const "+callback.getText(source)+";\nglobalThis.handle=ingestTool;",{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const tools:ToolPart[]=[],parts:MessagePart[]=[],events:Record<string,unknown>[]=[],checkpoints:boolean[]=[];
  let editSnapshots=0,subagentSnapshots=0;
- const context={tools,parts,job:{id:"cursor-run"},agentCwd:"/isolated",canonicalizeToolPart,classifyToolKind,innerToolName,todosFromToolPayload,
+ const context={tools,parts,job:{id:"cursor-run",userId:"u",chatId:"c"},chat:{incognito:false},agentCwd:"/isolated",
+  // Receipt tracking reads gateway snapshots; the native lifecycle path must not need them here.
+  withEditedFileTracking:(tool:ToolPart)=>tool,canonicalizeToolPart,classifyToolKind,innerToolName,todosFromToolPayload,
   normalizedToolDelta:(event:Record<string,unknown>)=>event,normalizeToolId:(id:string)=>id,resolveMcpToolName:(name:string)=>name,
   isActiveToolStatus:(status:string)=>status==="running",isFinishedToolStatus:(status:string)=>["completed","error"].includes(status),
   toolDetailFromArgs:()=>undefined,extractSubagent:()=>{subagentSnapshots++;return undefined},
