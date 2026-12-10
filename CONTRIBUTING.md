@@ -63,8 +63,8 @@ Please include:
 - Screenshots or a short recording for meaningful UI changes.
 - Notes about configuration, migrations or security implications.
 
-Branch from an up-to-date `development` and target it with your pull request;
-see the Git workflow section in [`AGENTS.md`](./AGENTS.md).
+Base your change on an up-to-date `master`; see the Git workflow section in
+[`AGENTS.md`](./AGENTS.md).
 
 Keep the pull request small enough to review. Resolve review comments with
 follow-up commits; maintainers may squash the final history when merging.

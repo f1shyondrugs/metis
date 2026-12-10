@@ -115,19 +115,14 @@ opening files.
 
 ### Git workflow
 
-- Long-lived branches: `master` (release), `pre-release` (release candidates),
-  `development` (nightly integration; everything lands here first).
-- Every change gets a short-lived branch from an up-to-date `development`, named
-  `feature/<name>`, `fix/<name>`, `refactor/<name>` or `docs/<name>`. Use one
-  git worktree per branch for parallel work.
+- `master` is the only branch. No feature branches and no pull requests.
+- Parallel agent work happens in detached git worktrees
+  (`git worktree add --detach <path> master`); integrate with `git rebase master`
+  followed by `git merge --ff-only <sha>` in the canonical checkout, then remove
+  the worktree.
 - Make small commits with imperative English messages.
-- Before merging, run typecheck, `pnpm test:architecture`,
+- Before every integration run typecheck, `pnpm test:architecture`,
   `node scripts/list-unwired-tests.mjs` and the focused tests.
-- Merge into `development` (fast-forward when possible), then delete the branch
-  locally and on the remote and remove its worktree, so no feature branches linger.
-- Promote `development` → `pre-release` → `master` fast-forward only, and only on
-  the owner's explicit instruction.
-- Cut releases and tags from `master` (stable) or `pre-release` (prerelease tags).
-- Never push, deploy or force-push without explicit instruction.
-- Protected branches: `master`, `pre-release`, `development`, `backup/*`,
-  `stable/*`, `release/*`.
+- Push and deploy only on explicit instruction.
+- Releases are production and are cut only from a green `master`; staging runs
+  through prerelease tags (`vX.Y.Z-rc.N`), not branches.
