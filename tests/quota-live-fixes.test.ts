@@ -2,6 +2,8 @@ import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { contextSample, selectContextSample } from "../shared/model-picker/chat-context-usage";
+import type { ChatMessage } from "../shared/contracts/store-types";
 
 const planUsage = [
   "../server/providers/plan-usage.ts",
@@ -36,10 +38,25 @@ test("host-level plan credentials stay with the machine owner", () => {
 test("context reading survives a provider switch and plan usage refreshes with it", () => {
   // Stored runs carry no connection id, so demanding one hid the measurement
   // as soon as the picker re-added the connection segment to the model key.
-  assert.match(appShell, /run\.connectionId && selection\.connectionId && run\.connectionId !== selection\.connectionId/);
-  assert.match(appShell, /const latestUsage = selectedRunUsage \|\| measuredRuns\[0\]/);
-  assert.match(appShell, /usageSelectionKey/);
-  assert.match(appShell, /void refreshPlanUsage\(true\)/);
+  // The guard moved from the app shell into shared/model-picker/chat-context-usage.ts
+  // (contextSample binds a missing run connection to the selected key).
+  const message = {
+    id: "m1", role: "assistant", content: "ok", createdAt: "2026-01-01T00:00:00.000Z",
+    runMetadata: { modelId: "codex:gpt-test", contextUsedTokens: 1234, completedAt: "2026-01-01T00:00:01.000Z" },
+  } as unknown as ChatMessage;
+  const sample = contextSample(message);
+  assert.ok(sample);
+  assert.equal(sample.connectionId, undefined);
+  const usage = { estimatedTokens: 1, samples: [sample] };
+  const withConnection = selectContextSample(usage, { providerKey: "codex", modelId: "gpt-test", connectionId: undefined });
+  assert.equal(withConnection?.used, 1234);
+  const stamped = contextSample({ ...message, runMetadata: { ...message.runMetadata, connectionId: "conn-a" } } as unknown as ChatMessage);
+  assert.equal(selectContextSample({ estimatedTokens: 1, samples: [stamped!] },
+    { providerKey: "codex", modelId: "gpt-test", connectionId: "conn-b" }), undefined);
+  const effects = readFileSync(new URL("../features/chat/composer/use-chat-model-effects.tsx", import.meta.url), "utf8");
+  const selected = readFileSync(new URL("../features/chat/session/use-selected-model-context.ts", import.meta.url), "utf8");
+  assert.match(selected, /usageSelectionKey/);
+  assert.match(effects, /void refreshPlanUsage\(true\)/);
 });
 
 test("quota warnings fire from official remaining-percent thresholds", () => {
