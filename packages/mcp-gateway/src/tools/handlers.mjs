@@ -10,6 +10,12 @@ import { userInteractionHandlers } from "./user-interaction.mjs";
 import { subagentsHandlers } from "./subagents.mjs";
 import { codebaseSearchHandlers } from "./codebase-search.mjs";
 import { webToolsHandlers } from "./web-tools.mjs";
+import { attachmentsHandlers } from "./attachments.mjs";
+import { browserControlHandlers } from "./browser-control.mjs";
+import { hostSystemHandlers } from "./host-system.mjs";
+import { fileToolsHandlers } from "./file-tools.mjs";
+import { windowsToolsHandlers } from "./windows-tools.mjs";
+import { workflowsHandlers } from "./workflows.mjs";
 
 export const TOOL_HANDLERS = Object.freeze(mergeHandlers(
   workspacesHandlers,
@@ -22,4 +28,10 @@ export const TOOL_HANDLERS = Object.freeze(mergeHandlers(
   subagentsHandlers,
   codebaseSearchHandlers,
   webToolsHandlers,
+  attachmentsHandlers,
+  browserControlHandlers,
+  hostSystemHandlers,
+  fileToolsHandlers,
+  windowsToolsHandlers,
+  workflowsHandlers,
 ));

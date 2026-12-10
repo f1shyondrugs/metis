@@ -1,6 +1,6 @@
 import { startGatewayHttp } from "../transport/http-server.mjs";
 import { createToolCatalog } from "./tool-catalog.mjs";
-import { buildFileEditProgram, buildFileWriteProgram, normalizeFileEdit, FILE_EDIT_DESCRIPTION, FILE_EDIT_PROPERTIES } from "../../../../remote-client/file-edit.mjs";
+import { FILE_EDIT_DESCRIPTION, FILE_EDIT_PROPERTIES } from "../../../../remote-client/file-edit.mjs";
 import { storeFileEditSnapshot } from "../tools/files/file-edit-snapshots.mjs";
 import { requiresProtectedCredentials, CREDENTIAL_QUESTION_ERROR } from "../policy/credential-question-policy.mjs";
 import { MEMORY_SCOPES } from "../../../../shared/contracts/memory-scopes.mjs";
@@ -12,31 +12,26 @@ import { awaitUserQuestionGate, withUserQuestionBarrier } from "../policy/user-q
 import { hostRuleForTool, HOST_TOOL_GROUPS } from "../policy/host-tool-policy.mjs";
 import { ASK_USER_INPUT_SCHEMA, ASK_USER_DESCRIPTION } from "../tools/conversation/question-schema.mjs";
 import { RUNTIME_PERMISSION_TOOL, RUNTIME_PERMISSION_PROMPT } from "../policy/runtime-permissions.mjs";
-import { runWorkflow } from "./workflow-store.mjs";
 import { WORKSPACE_SEARCH_TOOLS } from "../tools/files/workspace-search.mjs";
 import { DEVICE_ROUTING_PROMPT, DEVICE_TOOL_DESCRIPTIONS } from "../tools/devices/device-routing.mjs";
 import { DESKTOP_OVERLAY_INPUT_SCHEMA, normalizeDesktopOverlay, summarizeDesktopOverlay } from "../tools/devices/desktop-overlay.mjs";
-import { selectWindowsClient, windowsClientCommand, windowsClientJobResult, windowsScreenshotScript } from "../tools/devices/windows-client-bridge.mjs";
-import fs from "node:fs/promises";
-import path from "node:path";
-import os from "node:os";
+import { selectWindowsClient, windowsClientCommand, windowsClientJobResult } from "../tools/devices/windows-client-bridge.mjs";
 import { isDirectExecution } from "../transport/entrypoint.mjs";
 import { RESEARCH_TOOLS, createResearchTools } from "../tools/research/research-tools.mjs";
 import { RESEARCH_WORKFLOW_TOOLS, createResearchWorkflow } from "../tools/research/research-workflow.mjs";
 import { researchCanvasArtifact } from "../tools/research/research-canvas-artifact.mjs";
 import { MEMORY_SCOPE_GUIDANCE } from "../tools/conversation/memory-instructions.mjs";
 import { researchSearchResults, researchFetchResults } from "../tools/research/research-web-results.mjs";
-import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
 import { usesMappedLinuxFileAccess } from "../../../../shared/contracts/os-file-access.mjs";
-import { STATE_DIR, ROOT, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, requestSignal, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
-import { writeWorkspace, isHostAdminContext, executionContext, resolveExecutionIdentity, assertExplicitRootOutput, targetInfo, currentIdentity, currentWorkspace, isInsideWorkspace, readInternalJson, provideFile, screenshotArtifact, psq, q, clampTimeout, psEncoded } from "./execution-context.mjs";
+import { STATE_DIR, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, requestSignal, env, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
+import { writeWorkspace, executionContext, resolveExecutionIdentity, assertExplicitRootOutput, targetInfo, currentIdentity, currentWorkspace, isInsideWorkspace } from "./execution-context.mjs";
 import { StreamableHTTPServerTransport, isInitializeRequest, Server, StdioServerTransport, ListToolsRequestSchema, CallToolRequestSchema } from "./mcp-sdk.mjs";
-import { capabilityAllowsTool, assertToolPolicy, assertSharedBrowserCommand, childCacheKey } from "../policy/capability-policy.mjs";
+import { capabilityAllowsTool, assertToolPolicy, childCacheKey } from "../policy/capability-policy.mjs";
 import { asText, audit } from "./result-helpers.mjs";
-import { runWindowsJob, runShell, runSpawn, runWindowsPowerShell } from "../tools/command/shell-runner.mjs";
+import { runWindowsJob } from "../tools/command/shell-runner.mjs";
 import { canonicalToolName, modeToolCategory, runtimeModeRequiresApproval, shouldAutoApprove } from "../policy/tool-categories.mjs";
 import { ensureRuntimeApproval } from "../policy/runtime-approval.mjs";
-import { loadRegistry, childResultText, ensureState } from "../registry/child-registry.mjs";
+import { loadRegistry, ensureState } from "../registry/child-registry.mjs";
 import { TOOL_HANDLERS } from "../tools/handlers.mjs";
 export { removeMcpServer, listMcpCredentialTargets, getMcpEnvironment, updateMcpEnvironment } from "../registry/child-registry.mjs";
 export { readableErrorBody } from "./runtime-config.mjs";
@@ -194,8 +189,6 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           throw new Error("Path must be inside the agent workspace.");
         }
       }
-      const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : null;
-      if (handler) return await handler(args, { name, options, context, auditCall, gate, policy, approved, dispatchGatewayTool, researchWorkflow, dispatchResearch, tools, runWindowsJobForContext });
       if (name === "desktop_overlay") {
         if (!context.userId) throw new Error("desktop_overlay requires an authenticated account");
         const params = normalizeDesktopOverlay(args, { tool: true });
@@ -271,20 +264,8 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         return asText(["write_file", "edit_file"].includes(name)
           ? storeFileEditSnapshot(result, context, args.target) : result);
       }
-      if (name === "research_plan") return asText(await researchWorkflow.plan(args, context, options));
-      if (name === "research_report") return asText(await researchWorkflow.report(args, context));
-      if (name === "research_progress") return asText(await researchWorkflow.progress(args, context));
-      if (name === "inspect_image") {
-        if(!context.userId||!context.chatId||!context.jobId)throw Error("Image inspection requires an authenticated chat run.");
-        const response=await fetch(INTERNAL_FILE_URL,{method:"POST",headers:{
-          "Content-Type":"application/json",Authorization:`Bearer ${String(process.env.MCP_BEARER_TOKEN||"").trim()}`,
-          "X-AI-Chat-Id":context.chatId,"X-AI-Chat-User-Id":context.userId,"X-AI-Chat-Job-Id":context.jobId,...internalLeaseHeaders(context)
-        },body:JSON.stringify({action:"inspect_image",attachment_id:args.attachment_id,...(args.crop!==undefined?{crop:args.crop}:{})}),signal:AbortSignal.timeout(30_000)});
-        return await readInternalJson(response,"Image inspection");
-      }
-      if (name === "provide_file") {
-        return asText(await provideFile(args, context));
-      }
+      const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : null;
+      if (handler) return await handler(args, { name, options, context, auditCall, gate, policy, approved, dispatchGatewayTool, researchWorkflow, dispatchResearch, tools, runWindowsJobForContext });
       if (Object.hasOwn(CALENDAR_ACTIONS, name)) {
         if(!context.userId||!context.chatId||!context.jobId)throw Error("Calendar tools require an account-bound active chat run.");
         const response=await fetch(INTERNAL_CALENDAR_URL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${String(process.env.MCP_BEARER_TOKEN||"").trim()}`,"X-AI-Chat-Id":context.chatId,"X-AI-Chat-User-Id":context.userId,"X-AI-Chat-Job-Id":context.jobId,...internalLeaseHeaders(context),"X-AI-Chat-Incognito":context.incognito?"1":"0"},body:JSON.stringify({...args,action:CALENDAR_ACTIONS[name]}),signal:AbortSignal.timeout(30000)});
@@ -316,329 +297,7 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         const result = await dispatchResearch(name, args, context);
         return asText({ ...result, research: await researchWorkflow.snapshot(context) });
       }
-      if (["browser_navigate", "browser_snapshot", "browser_screenshot", "browser_click", "browser_type", "browser_press", "browser_scroll", "browser_resize", "browser_tabs", "browser_extract_text", "browser_form_state", "browser_batch", "browser_wait_for", "browser_fill_form", "browser_download", "browser_drag", "browser_hover", "browser_select_option", "browser_upload_file"].includes(name)) {
-        const chatId = String(context.chatId || "").trim();
-        const userId = String(context.userId || "").trim();
-        if (!chatId || !userId) throw new Error(`${name} requires a chat session context`);
-        const actionMap = {
-          browser_navigate: "navigate", browser_snapshot: "snapshot", browser_screenshot: "screenshot", browser_extract_text: "extract_text", browser_form_state: "form_state",
-          browser_batch: "batch", browser_wait_for: "wait_for",
-          browser_click: "click", browser_type: "type", browser_press: "press", browser_scroll: "scroll", browser_resize: "resize",
-          browser_fill_form: "type", browser_download: "download",
-          browser_drag: "drag", browser_hover: "hover", browser_select_option: "select_option", browser_upload_file: "upload_file",
-        };
-        let action = actionMap[name];
-        if (name === "browser_tabs") action = args.action === "new" ? "new_tab" : args.action === "close" ? "close_tab" : "select_tab";
-        const batchSteps = Array.isArray(args.steps)
-          ? args.steps.slice(0, 100).map((step) => ({
-              action: step.action,
-              selector: step.selector,
-              text: step.text,
-              key: step.key,
-              value: step.value,
-              deltaY: step.delta_y,
-              exact: step.exact,
-              timeoutMs: step.timeout_ms,
-              frame: step.frame,
-            }))
-          : undefined;
-        const payload = {
-          action,
-          tabId: args.tab_id,
-          url: args.url,
-          selector: args.selector,
-          text: args.text,
-          key: args.key,
-          value: args.value,
-          targetSelector: args.target_selector,
-          filePath: args.file_path,
-          exact: args.exact,
-          timeoutMs: args.timeout_ms,
-          includeSnapshot: Boolean(args.include_snapshot),
-          frame: args.frame,
-          // Programmatic agent actions do not need a JPEG on every mutation.
-          // browser_screenshot remains the explicit visual-inspection path.
-          includeScreenshot: name === "browser_screenshot",
-          steps: batchSteps,
-          x: args.x,
-          y: args.y,
-          deltaY: args.delta_y,
-          width: args.width,
-          height: args.height,
-          ...(action === "download" ? {downloadWorkspaceHint: currentWorkspace() || ROOT} : {}),
-          ...(action === "upload_file" && args.download_id ? {downloadId:args.download_id} : {}),
-        };
-        const response = await fetch(INTERNAL_BROWSER_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Internal": "1",
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": userId,
-            "X-AI-Chat-Job-Id": String(context.jobId || ""),
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify(payload),
-          // Bounded wait: a hung browser engine must fail fast instead of
-          // blocking the tool call (and everything queued behind it) forever.
-          signal: AbortSignal.timeout(Number(env("MCP_BROWSER_FETCH_TIMEOUT_MS", "180000"))),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Browser action failed (${response.status})`);
-        if (data.screenshot) {
-          const { screenshot, ...metadata } = data;
-          Object.assign(metadata, await screenshotArtifact(screenshot, "image/jpeg", args, context));
-          return { content: [{ type: "text", text: JSON.stringify(metadata, null, 2) }, { type: "image", data: screenshot, mimeType: "image/jpeg" }] };
-        }
-        return asText(data);
-      }
-      if (name === "system_info") {
-        if (args.target === "pc") {
-          return asText(await runShell({ target: "pc", timeout: 30, command: `whoami; hostname; Get-ComputerInfo | Select-Object WindowsProductName,WindowsVersion,OsBuildNumber,CsTotalPhysicalMemory,CsProcessors | ConvertTo-Json -Depth 4; Get-PSDrive C | Select-Object Used,Free | ConvertTo-Json` }));
-        }
-        return asText(await runShell({ target: args.target, timeout: 30, command: `echo '---IDENTITY---'; hostname; whoami; echo '---OS---'; . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME" || uname -a; echo '---UPTIME---'; uptime; echo '---MEMORY---'; free -h; echo '---DISK---'; df -h /; echo '---CPU---'; nproc; grep -m1 'model name' /proc/cpuinfo || true` }));
-      }
-      if (name === "execute_command") {
-        await assertSharedBrowserCommand(args, context);
-        return asText(await runShell(args));
-      }
-      if (name === "verify_work") {
-        const { claims, errors } = normalizeClaims(args.claims);
-        if (errors.length) throw new Error("Invalid claims: " + errors.join("; "));
-        if (!claims.length) throw new Error("verify_work requires at least one claim");
-        const results = [];
-        for (const claim of claims) {
-          let result;
-          try {
-            result = await runShell({
-              target: claim.target,
-              command: claim.command,
-              timeout: claim.timeout,
-              cwd: undefined,
-            });
-          } catch (error) {
-            result = { ok: false, exitCode: null, stdout: "", stderr: String(error?.message || error) };
-          }
-          results.push(evaluateClaim(claim, result));
-        }
-        recordVerified(undefined, context, results);
-        return asText({ ...compactReport(results), results });
-      }
-      if (name === "ledger_review") {
-        return asText(ledgerSummary(context));
-      }
-      if (name === "audio_fingerprint") {
-        const action = String(args.action || "").trim();
-        const script = path.join(ROOT, "scripts", "audio-fingerprint.py");
-        if (!["match", "ingest", "stats"].includes(action)) {
-          throw new Error("action must be match, ingest, or stats");
-        }
-        let audio = typeof args.audio === "string" ? args.audio.trim() : "";
-        if (action !== "stats" && !audio) throw new Error("audio is required for match/ingest");
-        let audioArg = audio;
-        let cleanupUrl = null;
-        if (/^https?:\/\//i.test(audio)) {
-          const stamp = Date.now();
-          const tempPath = path.join(os.tmpdir(), `metis-fp-${stamp}-${path.basename(new URL(audio).pathname) || "audio"}`);
-          const response = await fetch(audio, { signal: AbortSignal.timeout(60_000) });
-          if (!response.ok) throw new Error(`Failed to download audio (${response.status})`);
-          const bytes = Buffer.from(await response.arrayBuffer());
-          if (bytes.length > 50 * 1024 * 1024) throw new Error("Audio exceeds 50MB limit");
-          await fs.writeFile(tempPath, bytes);
-          audioArg = tempPath;
-          cleanupUrl = tempPath;
-        }
-        try {
-          const commandParts = ["python3", JSON.stringify(script)];
-          commandParts.push(action);
-          if (audioArg) commandParts.push(JSON.stringify(audioArg));
-          if (action === "ingest") {
-            if (!args.title) throw new Error("title is required for ingest");
-            commandParts.push("--title", JSON.stringify(String(args.title).slice(0, 200)));
-            if (args.artist) commandParts.push("--artist", JSON.stringify(String(args.artist).slice(0, 200)));
-            if (args.source) commandParts.push("--source", JSON.stringify(String(args.source).slice(0, 500)));
-          }
-          const shellResult = await runShell({
-            target: "server",
-            command: commandParts.join(" "),
-            timeout: 240,
-          });
-          // runShell returns text; the script emits one JSON line per outcome
-          const textOut = `${shellResult.stdout || ""}\n${shellResult.stderr || ""}`.trim();
-          let payload = null;
-          for (const line of textOut.split("\n").reverse()) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith("{")) continue;
-            try { payload = JSON.parse(trimmed); break; } catch { /* keep scanning */ }
-          }
-          if (!payload) throw new Error(`fingerprint script failed: ${textOut.slice(0, 400)}`);
-          if (payload.ok === false) throw new Error(payload.error || "fingerprint operation failed");
-          return asText(payload);
-        } finally {
-          if (cleanupUrl) await fs.rm(cleanupUrl, { force: true }).catch(() => {});
-        }
-      }
-      if (name === "list_directory") {
-        if (args.target === "pc") return asText(await runShell({ target: "pc", timeout: 60, command: `Get-ChildItem -Force -LiteralPath ${psq(args.path)} | Select-Object Mode,Length,LastWriteTime,Name,FullName | ConvertTo-Json -Depth 3` }));
-        return asText(await runShell({ target: args.target, timeout: 60, command: `ls -la --time-style=long-iso -- ${q(args.path)}` }));
-      }
-      if (name === "read_file") {
-        const offset = Math.max(1, Number(args.offset || 1));
-        const limit = Math.max(1, Math.min(Number(args.limit || 200), 5000));
-        if (args.target === "pc") return asText(await runShell({ target: "pc", timeout: 60, command: `$lines=Get-Content -LiteralPath ${psq(args.path)}; $start=${offset - 1}; $end=[Math]::Min($lines.Count-1,$start+${limit - 1}); if($start -lt $lines.Count){for($i=$start;$i -le $end;$i++){('{0,6}|{1}' -f ($i+1),$lines[$i])}}` }));
-        return asText(await runShell({ target: args.target, timeout: 60, command: `set -o pipefail; nl -ba -- ${q(args.path)} | sed -n ${q(`${offset},${offset + limit - 1}p`)}` }));
-      }
-      if (name === "write_file" && ["server", "local"].includes(String(args.target || "server"))) {
-        if (context.userId && !currentIdentity() &&
-            !(process.platform === "win32" && isHostAdminContext(context))) {
-          throw new Error("Local file writes require a valid OS user mapping.");
-        }
-        if (typeof args.path !== "string" || !args.path.trim()) throw new Error("Path is required");
-        const resolved = path.resolve(currentWorkspace() || ROOT, args.path);
-        const result = await runSpawn(process.execPath, ["-"], 60,
-          buildFileWriteProgram({ path: resolved, content: args.content }, !context.incognito),
-          currentWorkspace() || ROOT, undefined, 16_000_000);
-        if (result.exit_code !== 0) throw new Error(result.stderr || "File write failed under the mapped OS identity.");
-        return asText(storeFileEditSnapshot(JSON.parse(result.stdout), context));
-      }
-      if (name === "write_file") {
-        const b64 = Buffer.from(String(args.content || ""), "utf8").toString("base64");
-        if (args.target === "pc") return asText(await runShell({ target: "pc", timeout: 60, command: `[IO.File]::WriteAllBytes(${psq(args.path)},[Convert]::FromBase64String(${psq(b64)})); 'WROTE ${args.path}'` }));
-        return asText(await runShell({ target: args.target, timeout: 60, command: `printf %s ${q(b64)} | base64 -d > ${q(args.path)} && echo WROTE:${q(args.path)}` }));
-      }
-      if (name === "edit_file") {
-        const request = normalizeFileEdit(args);
-        const filePath = request.path;
-        const oldText = String(args.oldText ?? "");
-        const newText = String(args.newText ?? "");
-        const target = String(args.target || "server");
-        if (target === "server" || target === "local") {
-          const resolved = path.isAbsolute(filePath)
-            ? filePath
-            : path.join(currentWorkspace() || ROOT, filePath);
-          if (context.userId && !currentIdentity() &&
-              !(process.platform === "win32" && isHostAdminContext(context))) {
-            throw new Error("Local file edits require a valid OS user mapping.");
-          }
-          const result = await runSpawn(process.execPath, ["-"],
-          60, buildFileEditProgram({ ...request, path: resolved }, !context.incognito), currentWorkspace() || ROOT, undefined, 16_000_000);
-          if (result.exit_code !== 0) throw new Error(result.stderr || "File edit failed under the mapped OS identity.");
-          return asText(storeFileEditSnapshot(JSON.parse(result.stdout), context));
-        }
-        if (Array.isArray(args.edits) || args.dryRun || args.replaceAll || args.expectedOccurrences != null) {
-          throw new Error("Batch edits and dry runs require target server or client:<remote-client-id>.");
-        }
-        const oldB64 = Buffer.from(oldText, "utf8").toString("base64");
-        const newB64 = Buffer.from(newText, "utf8").toString("base64");
-        if (target === "pc") {
-          return asText(await runShell({
-            target: "pc",
-            timeout: 60,
-            command: `$p=${psq(filePath)};$c=[IO.File]::ReadAllText($p);$o=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(${psq(oldB64)}));$n=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(${psq(newB64)}));$i=$c.IndexOf($o);if($i -lt 0){throw 'oldText was not found'};if($c.IndexOf($o,$i+$o.Length) -ge 0){throw 'oldText is not unique'};[IO.File]::WriteAllText($p,$c.Substring(0,$i)+$n+$c.Substring($i+$o.Length));'EDITED '+$p`,
-          }));
-        }
-        return asText(await runShell({
-          target,
-          timeout: 60,
-          command: `python3 -c "import pathlib,base64;p=pathlib.Path(${JSON.stringify(filePath)});c=p.read_text();o=base64.b64decode(${JSON.stringify(oldB64)}).decode();n=base64.b64decode(${JSON.stringify(newB64)}).decode();i=c.find(o);assert i>=0,'oldText was not found';assert c.find(o,i+len(o))<0,'oldText is not unique';p.write_text(c[:i]+n+c[i+len(o):]);print('EDITED',p)"`,
-        }));
-      }
-      if (name === "docker_ps") return asText(await runShell({ target: args.target, timeout: 30, command: `docker ps ${args.all === false ? "" : "-a"}` }));
-      if (name === "service_control") {
-        if (args.target === "pc") throw new Error("service_control is for Linux systemd devices");
-        const prefix = args.user_service ? "systemctl --user" : "sudo -n systemctl";
-        const readPrefix = args.user_service ? "systemctl --user" : "systemctl";
-        let command;
-        if (args.action === "status") command = `${readPrefix} status ${q(args.service)} --no-pager -l`;
-        else if (args.action === "logs") command = `journalctl ${args.user_service ? "--user " : ""}-u ${q(args.service)} -n ${Math.max(10, Math.min(Number(args.lines || 150), 2000))} --no-pager`;
-        else command = `${prefix} ${args.action} ${q(args.service)} && ${readPrefix} status ${q(args.service)} --no-pager -l`;
-        return asText(await runShell({ target: args.target, timeout: 120, command }));
-      }
-      if (name === "windows_ui") {
-        const command = ["winapp", "ui", String(args.action)];
-        if (args.selector !== undefined) command.push(String(args.selector));
-        if (args.second !== undefined) command.push(String(args.second));
-        if (args.app) command.push("-a", String(args.app));
-        if (args.window) command.push("-w", String(args.window));
-        command.push(...(args.extra_args || []).map(String));
-        if (!command.includes("--json") && !["invoke", "click", "set-value", "send-keys", "focus", "hover", "drag", "touch", "pen", "scroll", "scroll-into-view"].includes(args.action)) command.push("--json");
-        return asText(await runWindowsJobForContext({ action: "run", command, timeout: clampTimeout(args.timeout || 120, 3600), cwd: HOSTS.pc?.home }, context, args.client_id, args.approval_id));
-      }
-      if (name === "windows_screenshot") {
-        const command = ["winapp", "ui", "screenshot", String(args.selector || "window")];
-        if (args.app) command.push("-a", String(args.app));
-        if (args.window) command.push("-w", String(args.window));
-        if (args.capture_screen) command.push("--capture-screen");
-        command.push("--json");
-        if (!HOSTS.pc || args.client_id) {
-          const script = windowsScreenshotScript(command);
-          const result = await runWindowsJobForContext({
-            action: "run",
-            command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", psEncoded(script)],
-            timeout: 120,
-          }, context, args.client_id, args.approval_id);
-          if (result.exit_code !== 0) return asText(result);
-          let screenshot;
-          try { screenshot = JSON.parse(result.stdout); } catch { throw new Error("Windows screenshot returned invalid JSON"); }
-          if (!screenshot.image_base64 || !screenshot.screenshot) throw new Error("Windows screenshot returned no PNG data");
-          const artifact = await screenshotArtifact(screenshot.image_base64, "image/png", args, context);
-          return { content: [
-            { type: "text", text: JSON.stringify({ screenshot: screenshot.screenshot, command_result: screenshot.command_result, ...artifact }, null, 2) },
-            { type: "image", data: screenshot.image_base64, mimeType: "image/png" },
-          ] };
-        }
-        const result = await runWindowsJob({ action: "run", command, timeout: 120, cwd: HOSTS.pc.home });
-        let parsed;
-        try { parsed = JSON.parse(result.stdout); } catch { parsed = result.stdout; }
-        const serialized = JSON.stringify(parsed);
-        const match = serialized.match(/[A-Za-z]:\\\\[^\"']+?\.png/);
-        if (!match) return asText({ result, warning: "Screenshot completed but no PNG path was found." });
-        const winPath = match[0].replaceAll("\\\\", "\\");
-        const imageRead = await runWindowsPowerShell(`[Convert]::ToBase64String([IO.File]::ReadAllBytes(${psq(winPath)}))`, 60);
-        if (imageRead.exit_code !== 0) return asText({ result, warning: imageRead.stderr });
-        const artifact = await screenshotArtifact(imageRead.stdout.trim(), "image/png", args, context);
-        return { content: [{ type: "text", text: JSON.stringify({ screenshot: winPath, command_result: result, ...artifact }, null, 2) }, { type: "image", data: imageRead.stdout.trim(), mimeType: "image/png" }] };
-      }
-      if (name === "electron_test") {
-        const project = String(args.project_path);
-        const timeout = clampTimeout(args.timeout || 1800, 3600);
-        if (args.action === "launch") {
-          const command = args.command ? String(args.command) : "npm start";
-          return asText(await runWindowsJobForContext({ action: "spawn", command, cwd: project, timeout: 60 }, context, args.client_id, args.approval_id));
-        }
-        if (args.command) return asText(await runWindowsJobForContext({ action: "run", command: String(args.command), cwd: project, timeout }, context, args.client_id, args.approval_id));
-        const script = `$ErrorActionPreference='Continue'; $pkg=Get-Content -Raw package.json | ConvertFrom-Json; function Has([string]$n){return $null -ne $pkg.scripts.$n}; function RunStep([string]$n,[scriptblock]$b){Write-Output ('===== '+$n+' ====='); & $b; Write-Output ('EXIT='+$LASTEXITCODE)}; switch(${psq(args.action)}) { 'analyze' { [pscustomobject]@{name=$pkg.name;version=$pkg.version;main=$pkg.main;scripts=$pkg.scripts;dependencies=$pkg.dependencies;devDependencies=$pkg.devDependencies;node=(node --version);npm=(npm --version);git=(git status --short)} | ConvertTo-Json -Depth 8 } 'install' { if(Test-Path package-lock.json){npm ci}else{npm install} } 'audit' { npm audit --audit-level=moderate } 'lint' { if(Has 'lint'){npm run lint}else{Write-Output 'NO_LINT_SCRIPT'} } 'typecheck' { if(Has 'typecheck'){npm run typecheck}elseif(Has 'check'){npm run check}else{npx tsc --noEmit} } 'unit' { if(Has 'test:unit'){npm run test:unit}elseif(Has 'test'){npm test}else{Write-Output 'NO_UNIT_TEST_SCRIPT'} } 'e2e' { if(Has 'test:e2e'){npm run test:e2e}elseif(Has 'e2e'){npm run e2e}else{npx playwright test} } 'build' { if(Has 'build'){npm run build}elseif(Has 'compile'){npm run compile}else{Write-Output 'NO_BUILD_SCRIPT'} } 'package' { if(Has 'make'){npm run make}elseif(Has 'package'){npm run package}elseif(Has 'dist'){npm run dist}else{Write-Output 'NO_PACKAGE_SCRIPT'} } 'full' { if(Test-Path package-lock.json){RunStep 'INSTALL' {npm ci}}else{RunStep 'INSTALL' {npm install}}; RunStep 'AUDIT' {npm audit --audit-level=moderate}; if(Has 'lint'){RunStep 'LINT' {npm run lint}}; if(Has 'typecheck'){RunStep 'TYPECHECK' {npm run typecheck}}elseif(Has 'check'){RunStep 'CHECK' {npm run check}}; if(Has 'test:unit'){RunStep 'UNIT' {npm run test:unit}}elseif(Has 'test'){RunStep 'UNIT' {npm test}}; if(Has 'test:e2e'){RunStep 'E2E' {npm run test:e2e}}elseif(Has 'e2e'){RunStep 'E2E' {npm run e2e}}; if(Has 'build'){RunStep 'BUILD' {npm run build}}; if(Has 'make'){RunStep 'PACKAGE' {npm run make}}elseif(Has 'package'){RunStep 'PACKAGE' {npm run package}}elseif(Has 'dist'){RunStep 'PACKAGE' {npm run dist}} } }`;
-        return asText(await runWindowsJobForContext({ action: "run", command: ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], cwd: project, timeout }, context, args.client_id, args.approval_id));
-      }
-      if (name === "windows_desktop_job") return asText(await runWindowsJobForContext({ action: args.action || "run", command: args.command, cwd: args.cwd || HOSTS.pc?.home, timeout: clampTimeout(args.timeout || 600, 3600), env: args.env || {} }, context, args.client_id, args.approval_id));
 
-      // ─── Registry / Bootstrap passthrough tools ───
-
-      if (name === "workflow_save") return asText({ ok: true, workflow: await workflowStore.save(args, Boolean(args.overwrite)) });
-      if (name === "workflow_list") return asText({ workflows: await workflowStore.list() });
-      if (name === "workflow_get") return asText(await workflowStore.get(args.name));
-      if (name === "workflow_delete") return asText(await workflowStore.delete(args.name));
-      if (name === "workflow_run") {
-        const workflow = await workflowStore.get(args.name);
-        return asText(await runWorkflow(workflow, {
-          dryRun: Boolean(args.dry_run),
-          execute: async (tool, toolArgs) => {
-            const result = await dispatchGatewayTool(tool, toolArgs, { context });
-            const text = childResultText(result);
-            if (result?.isError) throw new Error(text || `Tool ${tool} failed`);
-            try {
-              const parsed = JSON.parse(text);
-              if (parsed?.exit_code !== undefined && parsed.exit_code !== 0) throw new Error(`Tool ${tool} exited with code ${parsed.exit_code}`);
-              if (parsed?.ok === false) throw new Error(parsed.error || `Tool ${tool} reported failure`);
-            } catch (error) {
-              if (error instanceof SyntaxError) { /* Non-JSON output can still be successful. */ }
-              else throw error;
-            }
-            return text;
-          },
-        }));
-      }
 
 
 
