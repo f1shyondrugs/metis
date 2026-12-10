@@ -33,7 +33,7 @@ test("interactive MCP waits propagate cancellation and preserve durable pause st
     "utf8",
   );
   const questionRoute = readFileSync(
-    path.join(root, "app", "api", "internal", "mcp-question", "route.ts"),
+    path.join(root, "server", "questions", "mcp-question.ts"),
     "utf8",
   );
   const providerRunner = readFileSync(

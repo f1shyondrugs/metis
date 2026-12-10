@@ -84,7 +84,8 @@ test("completed runs hand the durable queue back to the server scheduler", () =>
   const cursorWorker = readFileSync(path.join(root, "server", "runtime", "worker-runner.ts"), "utf8");
   const worker = readFileSync(path.join(root, "worker.ts"), "utf8");
   const provider = readFileSync(path.join(root, "server", "providers", "runner.ts"), "utf8");
-  const chatRoute = readFileSync(path.join(root, "app", "api", "chats", "[id]", "route.ts"), "utf8");
+  const chatRoute = readFileSync(path.join(root, "app", "api", "chats", "[id]", "route.ts"), "utf8")
+    + readFileSync(path.join(root, "server", "chats", "chat-update.ts"), "utf8");
   const store = readFileSync(path.join(root, "server", "db", "db-store.ts"), "utf8");
   const shell = readShellSource();
   assert.match(jobs, /export function drainNextQueuedMessage/);

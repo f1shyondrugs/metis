@@ -9,24 +9,12 @@ import {
   updateAutomation,
   modelParamsPatchFromBody,
   extendedModelParamsPatchFromBody,
-  type AutomationSchedule,
 } from "@/server/automations/automations";
+import { scheduleFromBody } from "@/server/automations/schedule-body";
 import { bearerTokenMatches } from "@/server/auth/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function scheduleFromBody(body: Record<string, unknown>): AutomationSchedule | undefined {
-  if (!("schedule" in body)) return undefined;
-  const schedule = body.schedule;
-  if (!schedule || typeof schedule !== "object") throw new Error("Invalid schedule.");
-  const value = schedule as Record<string, unknown>;
-  if (value.kind === "once" && typeof value.at === "string") return { kind: "once", at: value.at };
-  if (value.kind === "interval") return { kind: "interval", everyMinutes: Number(value.everyMinutes) };
-  if (value.kind === "days") return { kind: "days", everyDays: Number(value.everyDays) };
-  if (value.kind === "monthly") return { kind: "monthly", dayOfMonth: Number(value.dayOfMonth) };
-  throw new Error("Unsupported schedule.");
-}
 
 function withAutomationLink(automation: { id: string } | null) {
   if (!automation) return { automation: null };
