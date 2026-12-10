@@ -9,7 +9,6 @@ const editor = readFileSync(new URL("../shared/editor/editable-markdown.tsx", im
 const sourceEditor = readFileSync(new URL("../shared/editor/markdown-source-editor.tsx", import.meta.url), "utf8");
 const blockEditor = readFileSync(new URL("../shared/editor/block-editor.tsx", import.meta.url), "utf8");
 const shell = readShellSource();
-const subagentView = readFileSync(new URL("../features/chat/transcript/subagent-chat-view.tsx", import.meta.url), "utf8");
 
 test("user messages render markdown links instead of visible brackets", () => {
   assert.match(userText, /parseRichUserText/);
@@ -56,12 +55,6 @@ test("new chat from shared notes does not reopen the notes route", () => {
   assert.match(shell, /suppressNotesRouteRef/);
   assert.match(shell, /setFocusedNoteId\(null\)/);
   assert.match(shell, /if \(suppressNotesRouteRef\.current\) return;/);
-});
-
-test("subagent chat shows the loading chat state until the first fetch", () => {
-  assert.match(subagentView, /aria-label="Loading chat"/);
-  assert.match(subagentView, /Loading chat…/);
-  assert.match(subagentView, /setReady\(false\)/);
 });
 
 test("text deltas yield to the UI thread", () => {

@@ -5,7 +5,7 @@ import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-sess
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { AttachmentViewer } from "@/features/chat/composer/attachment-surfaces";
 import { DiffViewer } from "@/features/chat/transcript/transcript-surfaces";
-import { SubagentChatView } from "@/features/chat/transcript/active-tool-state";
+import { resolveSubagentChatId } from "@/features/chat/transcript/subagent-chat-target";
 
 type TranscriptDetailDialogsProps = {
   state: {
@@ -38,7 +38,7 @@ type TranscriptDetailDialogsProps = {
 export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDetailDialogsProps) {
   const {
     activeDiff, activeRawTool, activeAttachment, selectedSubagent, authed, incognito,
-    activeChatId, activeChatIncognito, desktopSidebarOpen, sidebarWidth,
+    activeChatId, activeChatIncognito,
   } = state;
   const {
     setActiveDiff, setActiveRawTool, setActiveAttachment, setActiveSubagent, loadChat,
@@ -46,15 +46,22 @@ export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDeta
   const {
     stateRef,
   } = refs;
-  const targetChatId = selectedSubagent?.subagent?.chatId;
   useEffect(() => {
-    if (!targetChatId) return;
-    // A managed Sub-chat is the real chat, not a second composer or transcript.
+    if (!selectedSubagent) return;
+    // A sub-agent always opens as its real chat, exactly like the sidebar entry.
+    // There is no separate sub-agent screen.
+    const tool = selectedSubagent;
     setActiveSubagent(null);
-    if (!authed || incognito || activeChatIncognito || stateRef.current.incognito || targetChatId === activeChatId) return;
-    void loadChat(targetChatId).then(ok => { if (!ok) toast.error("Could not open this chat."); })
-      .catch(() => toast.error("Could not open this chat."));
-  }, [targetChatId, authed, incognito, activeChatIncognito, activeChatId, stateRef, loadChat, setActiveSubagent]);
+    if (!authed || incognito || activeChatIncognito || stateRef.current.incognito) return;
+    void resolveSubagentChatId(tool).then(chatId => {
+      if (!chatId) {
+        toast.info("This agent ran inside the provider and has no separate chat. Its result is in the tool call.");
+        return;
+      }
+      if (chatId === activeChatId) return;
+      return loadChat(chatId).then(ok => { if (!ok) toast.error("Could not open this chat."); });
+    }).catch(() => toast.error("Could not open this chat."));
+  }, [selectedSubagent, authed, incognito, activeChatIncognito, activeChatId, stateRef, loadChat, setActiveSubagent]);
 
   return (
     <>
@@ -82,14 +89,6 @@ export function TranscriptDetailDialogs({ state, actions, refs }: TranscriptDeta
 
       <AttachmentViewer active={activeAttachment} onOpenChange={(open) => !open && setActiveAttachment(null)} />
 
-      {selectedSubagent && !targetChatId ? (
-        <SubagentChatView
-          key={selectedSubagent.subagent?.chatId || selectedSubagent.id}
-          tool={selectedSubagent}
-          onBack={() => setActiveSubagent(null)}
-          sidebarWidth={desktopSidebarOpen ? sidebarWidth : 0}
-        />
-      ) : null}
     </>
   );
 }
