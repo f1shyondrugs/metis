@@ -7,7 +7,7 @@ import * as Y from "yjs";
 import type WebSocket from "ws";
 import { getRequestAuthenticatedUser } from "../auth/auth";
 import { authorizeNoteCollaboration, commitNoteCollaborationUpdate } from "./note-collaboration-store";
-import { MAX_NOTE_COLLAB_BYTES } from "../../features/notebooks/note-collaboration-document";
+import { MAX_NOTE_COLLAB_BYTES } from "../../shared/domain/notebooks/note-collaboration-document";
 
 function webRequest(request:HttpRequest) {
   const headers=new Headers();for(const[key,value]of Object.entries(request.headers))if(typeof value==="string")headers.set(key,value);

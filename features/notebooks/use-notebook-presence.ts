@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type RefObject} from "react";
 import {NotebookPresenceConnection} from "@/features/notebooks/notebook-presence-connection";
-import {notebookScrollPosition,NotebookFollowNavigation,uniqueNotebookPeers,type NotebookPeer,type NotebookPerson,type NotebookSnapshot,type NotebookView} from "@/features/notebooks/notebook-presence";
+import {notebookScrollPosition,NotebookFollowNavigation,uniqueNotebookPeers,type NotebookPeer,type NotebookPerson,type NotebookSnapshot,type NotebookView} from "@/shared/domain/notebooks/notebook-presence";
 
 type Options={ownerId:string;noteId:string|null;active:boolean;root:RefObject<HTMLDivElement|null>;openNote:(id:string,blockId?:string,canNavigate?:()=>boolean)=>Promise<boolean>};
 export function useNotebookPresence(options:Options){

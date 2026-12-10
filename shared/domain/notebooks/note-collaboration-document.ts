@@ -1,9 +1,9 @@
 import * as Y from "yjs";
 import { getSchema } from "@tiptap/core";
 import { prosemirrorJSONToYDoc, prosemirrorJSONToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap";
-import { notesEditorExtensions } from "../../shared/editor/notes-editor-extensions";
-import { parseNotesMarkdown, createNotesMarkdownSerializer, notesNodeSignature } from "../../shared/editor/notes-editor-markdown";
-import { normalizeNotesLinkAttributes, validNotesRichNode } from "../../shared/editor/notes-editor-format";
+import { notesEditorExtensions } from "../../editor/notes-editor-extensions";
+import { parseNotesMarkdown, createNotesMarkdownSerializer, notesNodeSignature } from "../../editor/notes-editor-markdown";
+import { normalizeNotesLinkAttributes, validNotesRichNode } from "../../editor/notes-editor-format";
 
 export const MAX_NOTE_COLLAB_BYTES = 2*1024*1024;
 const schema=getSchema(notesEditorExtensions());

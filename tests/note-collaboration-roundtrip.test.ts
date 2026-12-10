@@ -5,7 +5,7 @@ import {getSchema} from "@tiptap/core";
 import {prosemirrorJSONToYXmlFragment} from "@tiptap/y-tiptap";
 import {notesEditorExtensions} from "../shared/editor/notes-editor-extensions";
 import {parseNotesMarkdown,serializeNotesMarkdown,notesNodeSignature,type EditorNode} from "../shared/editor/notes-editor-markdown";
-import {createNoteCollaborationDocument,noteCollaborationCandidate,noteCollaborationMarkdown} from "../features/notebooks/note-collaboration-document";
+import {createNoteCollaborationDocument,noteCollaborationCandidate,noteCollaborationMarkdown} from "../shared/domain/notebooks/note-collaboration-document";
 
 const schema=getSchema(notesEditorExtensions());
 const text=(value:string):EditorNode=>({type:"text",text:value});

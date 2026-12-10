@@ -1,6 +1,6 @@
 import test from "node:test";
 import * as Y from "yjs";
-import {applyNoteCollaborationSource,createNoteCollaborationDocument,noteCollaborationMarkdown} from "../features/notebooks/note-collaboration-document";
+import {applyNoteCollaborationSource,createNoteCollaborationDocument,noteCollaborationMarkdown} from "../shared/domain/notebooks/note-collaboration-document";
 import assert from "node:assert/strict";
 import { getSchema } from "@tiptap/core";
 import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";

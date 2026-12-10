@@ -7,7 +7,7 @@ import http from "node:http";
 import WebSocket,{WebSocketServer} from "ws";
 import sharp from "sharp";
 import {NotebookPresenceConnection} from "../features/notebooks/notebook-presence-connection";
-import {NotebookFollowNavigation,notebookScrollPosition,notebookView,uniqueNotebookPeers,type NotebookSnapshot,type NotebookPeer} from "../features/notebooks/notebook-presence";
+import {NotebookFollowNavigation,notebookScrollPosition,notebookView,uniqueNotebookPeers,type NotebookSnapshot,type NotebookPeer} from "../shared/domain/notebooks/notebook-presence";
 test("pending follow navigation rejects rapid A-B-A responses, Stop and participant changes",async()=>{
  const navigation=new NotebookFollowNavigation();
  navigation.move("amy","alpha");

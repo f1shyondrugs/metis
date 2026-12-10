@@ -3,8 +3,8 @@ import * as Y from "yjs";
 import { getDatabase, transaction } from "../db/sqlite";
 import { getNote, updateNote, MAX_NOTE_CONTENT_LENGTH } from "../agents/shared-context";
 import { noteParticipantIdentity } from "./note-participant";
-import { createNoteCollaborationDocument, noteCollaborationCandidate, MAX_NOTE_COLLAB_BYTES } from "../../features/notebooks/note-collaboration-document";
-import { noteCollaborationName, parseNoteCollaborationName, type NoteCollaborationSession } from "../../features/notebooks/note-collaboration";
+import { createNoteCollaborationDocument, noteCollaborationCandidate, MAX_NOTE_COLLAB_BYTES } from "../../shared/domain/notebooks/note-collaboration-document";
+import { noteCollaborationName, parseNoteCollaborationName, type NoteCollaborationSession } from "../../shared/domain/notebooks/note-collaboration";
 import type { SharedNote } from "../db/types";
 
 type Row={note_id:string;generation:string;state:Uint8Array;content:string};

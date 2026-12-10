@@ -47,7 +47,7 @@ export function initialQuestionAnswers(questions: AgentQuestion[]) {
 export function normalizeAskUserInput(input: unknown): AskUserInput {
   const parsed = inputValidator.safeParse(input);
   if (!parsed.success) {
-    throw new QuestionValidationError(parsed.error.issues.map(issue => `${issue.path.join("../../../features/chat/transcript") || "form"}: ${issue.message}`).slice(0, 5).join("; "));
+    throw new QuestionValidationError(parsed.error.issues.map(issue => `${issue.path.join(".") || "form"}: ${issue.message}`).slice(0, 5).join("; "));
   }
   const data = parsed.data as AskUserInput;
   const seen = new Set<string>();

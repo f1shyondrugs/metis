@@ -8,7 +8,7 @@ import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import { notesEditorExtensions } from "../shared/editor/notes-editor-extensions";
 import { parseNotesMarkdown, serializeNotesMarkdown, notesNodeSignature } from "../shared/editor/notes-editor-markdown";
-import { createNoteCollaborationDocument, noteCollaborationMarkdown } from "../features/notebooks/note-collaboration-document";
+import { createNoteCollaborationDocument, noteCollaborationMarkdown } from "../shared/domain/notebooks/note-collaboration-document";
 
 const table = "| Option | Suitable for | Advantages | Effort | Recommendation |\n|---|---|---|---|---|\n| **`sample-updater` retained** | Desktop | Existing integration | Test restart | Keep |";
 const fixtures = [

@@ -4,7 +4,7 @@ import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {NotebookPresenceBar} from "../features/notebooks/notebook-presence-bar";
 import {NotebookProjectIcon} from "../shared/references/notebook-project-icon";
-import {notebookDocumentPeers,uniqueNotebookPeers,type NotebookPeer,type NotebookPerson} from "../features/notebooks/notebook-presence";
+import {notebookDocumentPeers,uniqueNotebookPeers,type NotebookPeer,type NotebookPerson} from "../shared/domain/notebooks/notebook-presence";
 Object.assign(globalThis,{React});
 const self:NotebookPerson={id:"self",username:"preview",name:"Preview",avatar:null,color:"#556677"};
 const peer=(id:string,noteId="alpha",sessionId=id):NotebookPeer=>({sessionId,user:{...self,id,username:id,name:id},note:{id:noteId,title:"Note "+noteId}});

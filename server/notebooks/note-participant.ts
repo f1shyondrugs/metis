@@ -6,7 +6,7 @@ import {avatarId,ownsAvatar,profileAvatarResponse} from "../account/profile-avat
 import {canViewProjectMemberProfile} from "../projects/project-access";
 import {config} from "../runtime/config";
 import {parseImageFraming,withImageFraming} from "../../shared/attachments/image-framing";
-import type {NotebookPerson} from "../../features/notebooks/notebook-presence";
+import type {NotebookPerson} from "../../shared/domain/notebooks/notebook-presence";
 
 type User={id:string;username:string};
 const colors=["#2563eb","#dc2626","#16a34a","#9333ea","#c2410c","#0891b2"];

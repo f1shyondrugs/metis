@@ -1,4 +1,4 @@
-import {NOTEBOOK_PRESENCE_URL} from "./notebook-presence";
+import {NOTEBOOK_PRESENCE_URL} from "../../shared/domain/notebooks/notebook-presence";
 
 type Options = {
   ownerId: string;

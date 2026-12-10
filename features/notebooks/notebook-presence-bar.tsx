@@ -4,7 +4,7 @@ import {Eye,Users,X} from "lucide-react";
 import {ProfileAvatar} from "@/features/account/profile-avatar";
 import {Button} from "@/shared/ui/button";
 import {Popover,PopoverContent,PopoverTrigger} from "@/shared/ui/popover";
-import {notebookDocumentPeers,type NotebookPeer,type NotebookPerson} from "@/features/notebooks/notebook-presence";
+import {notebookDocumentPeers,type NotebookPeer,type NotebookPerson} from "@/shared/domain/notebooks/notebook-presence";
 
 type Controls={following:NotebookPeer|null;onFollow:(peer:NotebookPeer)=>void;onStop:()=>void};
 export function ParticipantButton({peer,following,onFollow,onStop,small=false}:Controls&{peer:NotebookPeer;small?:boolean}){

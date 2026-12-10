@@ -11,8 +11,8 @@ import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { Download, RefreshCw, Users } from "lucide-react";
 import { NotesBlockEditor, type NotesBlockEditorProps } from "../../shared/editor/block-editor";
-import { NOTE_COLLABORATION_PATH, type NoteCollaborationSession, type NoteCollaborationUser } from "@/features/notebooks/note-collaboration";
-import { applyNoteCollaborationSource, NOTE_SOURCE_ORIGIN } from "@/features/notebooks/note-collaboration-document";
+import { NOTE_COLLABORATION_PATH, type NoteCollaborationSession, type NoteCollaborationUser } from "@/shared/domain/notebooks/note-collaboration";
+import { applyNoteCollaborationSource, NOTE_SOURCE_ORIGIN } from "@/shared/domain/notebooks/note-collaboration-document";
 import type { TreeNote } from "@/shared/references/notes-tree";
 
 type Props=NotesBlockEditorProps & {noteId:string;ownerId:string;onSaved:(note:TreeNote)=>void;registerFlush:(flush:(()=>Promise<boolean>)|null)=>void;onPending:(pending:boolean)=>void;registerApplySource:(apply:((source:string)=>void)|null)=>void};

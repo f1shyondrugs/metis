@@ -6,7 +6,7 @@ import {browserStreamOriginAllowed} from "../auth/request-network";
 import {getDatabase} from "../db/sqlite";
 import {canAccessProjectResource} from "../projects/project-access";
 import {noteParticipant,noteParticipantIdentity} from "./note-participant";
-import {notebookView,type NotebookPerson,type NotebookPeer,type NotebookView} from "../../features/notebooks/notebook-presence";
+import {notebookView,type NotebookPerson,type NotebookPeer,type NotebookView} from "../../shared/domain/notebooks/notebook-presence";
 
 type User={id:string;username:string};
 type Meta={ownerId:string;projectId?:string;title:string;kind?:string;archived:number};

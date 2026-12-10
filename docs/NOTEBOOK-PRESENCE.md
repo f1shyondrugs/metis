@@ -26,7 +26,7 @@ Older clients need a fresh browser load to announce notebook-wide presence. Foll
 
 ## Implementation owners
 
-`features/notebooks/notebook-presence.ts` defines the wire contract. `notebook-presence-server.ts` owns authentication and visibility. `note-participant.ts` owns profile projection and bounded/cached color sampling. `features/notebooks/use-notebook-presence.ts` owns cancellation and synchronization; the presence bar/context keep draft persistence independent.
+`shared/domain/notebooks/notebook-presence.ts` defines the wire contract. `notebook-presence-server.ts` owns authentication and visibility. `note-participant.ts` owns profile projection and bounded/cached color sampling. `features/notebooks/use-notebook-presence.ts` owns cancellation and synchronization; the presence bar/context keep draft persistence independent.
 
 ## Verification
 
