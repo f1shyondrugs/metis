@@ -26,7 +26,8 @@ test("runner dispatches native providers through dedicated MCP-aware adapters", 
   const claude = readFileSync(new URL("../server/providers/claude-code/adapter.ts", import.meta.url), "utf8");
   const antigravity = readFileSync(new URL("../server/providers/antigravity/adapter.ts", import.meta.url), "utf8");
 
-  assert.match(runner, /providerAdapterForExecution\(providerExecution\(providerKey\)\)\.runTurn/);
+  assert.match(runner, /const adapter = providerAdapterForExecution\(providerExecution\(providerKey\)\);/);
+  assert.match(runner, /adapter\.runTurn\(context\)/);
   assert.match(index, /"codex-sdk": codexAdapter/);
   assert.match(index, /"claude-agent": claudeAdapter/);
   assert.match(index, /"antigravity-cli": antigravityAdapter/);
