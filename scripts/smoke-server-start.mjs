@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Platform smoke: start the production server against an EMPTY temporary data
-// directory on a free port and probe GET /api/status (unauthenticated JSON).
+// directory on a free port and probe GET /api/system/version (unauthenticated JSON, the same probe the
+// installers use). /api/status is NOT used: it reports 503 without a running
+// worker and probes fixed local gateway ports, so it is not hermetic.
 // Requires a finished `pnpm build`. Works on Linux, macOS and Windows.
 //
 //   node scripts/smoke-server-start.mjs [--timeout <seconds>] [--dev]
@@ -82,14 +84,15 @@ async function main() {
   const deadline = Date.now() + args.timeout * 1000;
   let healthy = false;
   let lastError = "no response yet";
+  let earlyExit = null;
   while (Date.now() < deadline && !exited) {
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/api/status`, { signal: AbortSignal.timeout(5000) });
+      const response = await fetch(`http://127.0.0.1:${port}/api/system/version`, { signal: AbortSignal.timeout(5000) });
       if (response.status === 200) {
         const body = await response.json();
         healthy = typeof body === "object" && body !== null;
         if (healthy) break;
-        lastError = "status body was not a JSON object";
+        lastError = "version body was not a JSON object";
       } else {
         lastError = `HTTP ${response.status}`;
       }
@@ -99,6 +102,7 @@ async function main() {
     await sleep(1000);
   }
 
+  earlyExit = exited; // an exit seen before we stop the child is a real crash
   if (!exited) child.kill();
   await sleep(500);
   if (process.platform === "win32" && !exited) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
@@ -108,7 +112,7 @@ async function main() {
     console.log(`smoke: ok (platform=${process.platform} arch=${process.arch} node=${process.version} port=${port})`);
     return 0;
   }
-  console.error(`smoke: FAILED (${exited ? `server exited ${JSON.stringify(exited)}` : lastError})`);
+  console.error(`smoke: FAILED (${earlyExit ? `server exited early ${JSON.stringify(earlyExit)}` : lastError})`);
   console.error(output.join("").split("\n").slice(-40).join("\n"));
   return 1;
 }

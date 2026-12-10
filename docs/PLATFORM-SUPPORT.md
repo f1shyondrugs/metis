@@ -94,7 +94,7 @@ sysctl kernel.unprivileged_userns_clone kernel.apparmor_restrict_unprivileged_us
 systemctl status <service>.service <service>-worker.service
 journalctl -u <service>.service -u <service>-worker.service --since "1 hour ago" --no-pager
 curl -fsS http://127.0.0.1:<port>/api/system/version
-curl -fsS http://127.0.0.1:<port>/api/status
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:<port>/api/status   # 503 is expected while the worker is not running
 ```
 
 Also include: the installer command line with all flags, the installer's last 50 lines of output, the Metis version/commit, the install type (stable package or source), the provider and login method in use, and the updater error code (`INTEGRITY_CHECK_FAILED`, `HEALTH_CHECK_FAILED`, `DISK_FULL`, `ASSET_UNAVAILABLE`, `EACCES`/`EPERM`/`ENOSPC`/`ENOENT`, `BUBBLEWRAP_PREFLIGHT_FAILED`, `ROLLBACK_RECOVERY_REQUIRED`, `UPDATE_FAILED`) when an update failed. Logs of the Metis Logs page for the affected job or chat help for runtime issues.
@@ -106,7 +106,7 @@ Goal: prove "fresh machine → installer → start → health → update → rol
 ### What the CI covers
 `.github/workflows/ci.yml` runs on every push to `master` (and manually):
 - **verify** (ubuntu-22.04, ubuntu-24.04): typecheck, architecture test, wiring check, stable test subset, release contract, `bash -n` of the installers, build, and a final non-blocking stage "full" that runs every test group via `scripts/run-tests.mjs`.
-- **platform-smoke** (macos-latest, windows-latest, non-blocking): installer `--help`/`--dry-run`, path and quoting tests, build, and `scripts/smoke-server-start.mjs` (start the server against an empty temporary data directory on a free port and poll `/api/status`).
+- **platform-smoke** (macos-latest, windows-latest, non-blocking): installer `--help`/`--dry-run`, path and quoting tests, build, and `scripts/smoke-server-start.mjs` (start the server against an empty temporary data directory on a free port and poll `/api/system/version`).
 
 CI does **not** run the real installer, systemd, launchd, the Windows service layer, A/B updates or provider logins. These need a real machine or VM.
 
