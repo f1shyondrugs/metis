@@ -193,7 +193,11 @@ export class SavedBrowserLogins {
       const browser = launched = await chromium.launch({ headless:true, chromiumSandbox:true,
         proxy:{server:this.testProxy || this.proxy!.url, bypass:"<-loopback>"},
         args:["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] })
-        .catch(() => { throw new ProtectedLoginError("protected_service_unavailable"); });
+        .catch((error:unknown) => {
+          // Keep the reason traceable: a launch failure (missing browser binary, unusable sandbox) must not look like a silent outage.
+          console.error(`[browser-login] chromium launch failed: ${String((error as Error)?.message||error).split("\n").slice(0,4).join(" | ").slice(0,600)}`);
+          throw new ProtectedLoginError("protected_service_unavailable");
+        });
       const context = await browser.newContext({serviceWorkers:"block",acceptDownloads:false,ignoreHTTPSErrors:Boolean(this.testProxy)});
       await installSinglePageNavigation(context);
       const page = await context.newPage();
