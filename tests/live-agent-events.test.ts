@@ -21,7 +21,9 @@ test("cursor worker forwards live tool and thinking updates from onDelta", () =>
 });
 
 test("cursor tool updates accept flat and nested SDK payload shapes", () => {
-  const source = readFileSync(path.join(root, "server", "runtime", "worker-runner.ts"), "utf8");
+  const source =
+    readFileSync(path.join(root, "server", "runtime", "worker-runner.ts"), "utf8") +
+    readFileSync(path.join(root, "server", "runtime", "tool-events.ts"), "utf8");
   assert.match(source, /normalizedToolDelta/);
   assert.match(source, /toolCallId/);
   assert.match(source, /tool_input/);
