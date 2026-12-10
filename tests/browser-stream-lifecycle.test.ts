@@ -109,7 +109,7 @@ function backendHarness(capture: (attempt: number) => Promise<StreamFrame | null
   },async()=>{throw Error("No ordinary tab is needed for this fixture");});
   let nextTimer = 0;
   const context = {
-    protectedBrowserRouting,
+    protectedBrowserRouting, nativeLogin: false,
     captureBrowserFrame: (...args: unknown[]) => { captures.push(args); return capture(captures.length); },
     performSharedBrowserAction: (...args: unknown[]) => { actions.push(args); return action(); },
     setBrowserViewport: async () => {}, browserStreamSubscribers: subscribers,
@@ -173,7 +173,7 @@ test("vault preparation and actions refresh only their own stream without screen
  const subscribers=new Map([["owner:chat",new Set([(event:unknown)=>received.push(event)])],["other:chat",new Set([()=>{throw Error("Wrong account");}])]]);
  let active=false;
  const router={has:()=>active,prepare:async()=>{active=true;return {status:"input_required"};},action:async()=>({tabId:"protected"})};
- const context={browserStreamSubscribers:subscribers,protectedBrowserRouting:router,performBrowserAction:()=>{throw Error("Must not use stale ordinary page");},persistBrowserContext:()=>{},lastBrowserCleanupAt:Date.now()};
+ const context={nativeLogin:false,browserStreamSubscribers:subscribers,protectedBrowserRouting:router,performBrowserAction:()=>{throw Error("Must not use stale ordinary page");},persistBrowserContext:()=>{},lastBrowserCleanupAt:Date.now()};
  const source=findDeclaration("notifyProtectedBrowserStreams").getText(serverTree)+"\n"+findDeclaration("performSharedBrowserAction").getText(serverTree);
  const perform=new Function(...Object.keys(context),source+";return performSharedBrowserAction;")(...Object.values(context));
  await perform("owner","chat",{action:"secure_input_prepare"});await settleStream();
