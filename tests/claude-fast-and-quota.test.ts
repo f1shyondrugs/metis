@@ -1,10 +1,26 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { claudeFastPromptGate, waitForClaudeFastReady } from "../server/providers/claude-code/fast-mode";
-import { claudeQuotaWindowFromEvent, recentClaudeQuotaWindows, recordClaudeQuotaWindow } from "../server/providers/claude-code/quota-window-events";
-import { getDatabase } from "../server/db/sqlite";
-import { updateProviderConnection, upsertProviderConnection } from "../server/providers/provider-connections";
+
+// The quota test writes to the SQLite database. Point every data location at a fresh temp root
+// BEFORE any database-backed module is evaluated, so the test is hermetic and can never touch a real install.
+const root = mkdtempSync(path.join(os.tmpdir(), "metis-claude-fast."));
+Object.assign(process.env, {
+  AI_CHAT_ROOT: root, AI_CHAT_INSTALL_DIR: root, CHAT_DATA_DIR: root,
+  CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root,
+  AI_CHAT_SECRETS_KEY: "ab".repeat(32), CHAT_PASSWORD: "",
+  METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
+});
+const databaseModules = Promise.all([
+  import("../server/providers/claude-code/quota-window-events"),
+  import("../server/db/sqlite"),
+  import("../server/providers/provider-connections"),
+]);
+after(() => { try { rmSync(root, { recursive: true, force: true }); } catch { /* temp dir cleanup is best effort */ } });
 
 test("Fast prompt stays unread until the real CLI confirms Fast Mode", async () => {
   const gate = claudeFastPromptGate("synthetic message");
@@ -32,8 +48,10 @@ test("unsupported, cooldown and explicitly blocked Fast never release the prompt
   await assert.rejects(waiting, /abort/i);
 });
 
-test("Claude stream records only genuine, unexpired reset windows for the exact CLI account", () => {
-  assert(process.env.CHAT_DATA_DIR?.includes("metis-claude-fast."), "Run only with the isolated release test data root");
+test("Claude stream records only genuine, unexpired reset windows for the exact CLI account", async () => {
+  const [{ claudeQuotaWindowFromEvent, recentClaudeQuotaWindows, recordClaudeQuotaWindow }, { getDatabase },
+    { updateProviderConnection, upsertProviderConnection }] = await databaseModules;
+  assert(process.env.CHAT_DATA_DIR?.includes("metis-claude-fast."), "Run only with the isolated test data root");
   const owner = randomUUID();
   const other = randomUUID();
   const now = new Date();
@@ -53,7 +71,9 @@ test("Claude stream records only genuine, unexpired reset windows for the exact 
   recordClaudeQuotaWindow(owner,oauth.id,info);
   assert.deepEqual(recentClaudeQuotaWindows(owner,local.id), [expected]);
   assert.deepEqual(recentClaudeQuotaWindows(other,local.id), []);
-  assert.deepEqual(recentClaudeQuotaWindows(owner,oauth.id), []);
+  // Since 2faf0ed5 OAuth connections record rate-limit reset events like the official CLI account.
+  assert.deepEqual(recentClaudeQuotaWindows(owner,oauth.id), [expected]);
+  assert.deepEqual(recentClaudeQuotaWindows(other,oauth.id), []);
   assert.deepEqual(recentClaudeQuotaWindows(owner,local.id,when*1000), []);
   updateProviderConnection(local.id, owner, { enabled:false });
   assert.deepEqual(recentClaudeQuotaWindows(owner,local.id), []);

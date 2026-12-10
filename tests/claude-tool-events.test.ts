@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { claudeMessageContent, createClaudeToolEvents } from "../server/providers/claude-code/tool-events";
+import { claudeServedModel, claudeTurnCostUsd, claudeTurnProcessedTokens } from "../server/providers/claude-code/run-usage";
+import { claudeAutoCompactWindow, createClaudeRunSignals } from "../server/providers/claude-code/run-signals";
+import { selectedReasoning } from "../shared/model-picker/model-params";
 import { upsertToolMessagePart } from "../shared/domain/chat/message-parts";
 import type { ToolInputPart } from "../shared/contracts/tool-input-progress";
 import type { MessagePart, ToolPart } from "../server/db/types";
@@ -176,10 +179,14 @@ test("the actual Claude run loop forwards SDK tool lifecycle into UI parts witho
     chat: { id: "isolated-chat", approvedPatterns: [] }, job: { id: "isolated-job", userId: "isolated-owner" },
     connection: { id: "isolated-connection", secret: "" }, modelId: "fixture-model",
     signal: new AbortController().signal, onTool: (_tool: ToolPart) => {}, onText: (t: string) => text.push(t),
+    // Progress sinks consumed by createClaudeRunSignals; heartbeats must not need a live provider.
+    onThinking: () => {}, onCompaction: () => {}, onStream: () => {},
   };
   const tools: ToolPart[] = [];
   context.onTool = tool => { tools.push(tool); upsertToolMessagePart(f.parts, tool); };
   const result = await vm.runInNewContext(js, {
+    // The extracted source is CommonJS-transpiled; exported declarations assign onto `exports`.
+    exports: {}, module: { exports: {} },
     loadManagedProviderSdk: async (id: string) => {
       assert.equal(id, "claude");
       return { query: () => conversation };
@@ -190,6 +197,10 @@ test("the actual Claude run loop forwards SDK tool lifecycle into UI parts witho
     asRecord: (v: unknown) => v && typeof v === "object" && !Array.isArray(v) ? v : {},
     asString: (v: unknown) => typeof v === "string" ? v : "",
     claudeMessageContent, createClaudeToolEvents,
+    // Pure helpers are used for real; discovery and sandbox-backed helpers are faked so no CLI or runtime is touched.
+    claudeServedModel, claudeTurnCostUsd, claudeTurnProcessedTokens, claudeAutoCompactWindow, createClaudeRunSignals, selectedReasoning,
+    providerModelsForConnection: () => [], claudeModelEffort: () => undefined, claudeOAuthEnv: () => ({}),
+    resolvedContextWindow: () => undefined, providerCurrentTurnPrompt: () => "fixture",
     getProviderSessionBinding: () => undefined, updateProviderSessionBinding: () => {},
     getUserAgentCwd: () => "/isolated", runtimeModeForChat: () => "full-access",
     claudePermissionPolicy: () => ({ permissionMode: "bypassPermissions", canUseToolRequired: false }),

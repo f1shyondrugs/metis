@@ -8,14 +8,6 @@
       "reason": "red",
       "note": "Asserts app-shell source structure (false == true); fails at the integration base."
     },
-    "tests/claude-fast-and-quota.test.ts": {
-      "reason": "env",
-      "note": "Needs CHAT_DATA_DIR pointing at an isolated metis-claude-fast.* test data root."
-    },
-    "tests/claude-tool-events.test.ts": {
-      "reason": "red",
-      "note": "ReferenceError 'exports is not defined' in the test module under tsx."
-    },
     "tests/cursor-tool-input-state.test.ts": {
       "reason": "red",
       "note": "ReferenceError 'withEditedFileTracking is not defined' at the integration base."
