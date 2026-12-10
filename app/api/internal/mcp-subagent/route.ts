@@ -6,11 +6,11 @@ import { cancelAgentJob, getJob } from "@/server/db/db-jobs";
 import { agentRuntimeDeadline } from "@/shared/contracts/agent-runtime-policy.mjs";
 import { bearerTokenMatches } from "@/server/auth/security";
 import { startSubagentAction, SUBAGENT_ACTIVE_STATUSES } from "@/server/agents/subagent-start";
+import { sleep } from "@/shared/utils/sleep";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ACTIVE = SUBAGENT_ACTIVE_STATUSES;
 
 export async function GET(req: Request) {

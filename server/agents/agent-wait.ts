@@ -1,11 +1,11 @@
 import { appendRunEvent, getJob, touchJob, updateJob } from "@/server/db/db-jobs";
 import { updateChat } from "@/server/db/db-store";
+import { sleep } from "@/shared/utils/sleep";
 
 const HEARTBEAT_MS = 10_000;
 const ACTIVE_JOB_STATUSES = new Set(["queued", "running", "switching", "waiting_input", "waiting_for_user"]);
 const TERMINAL_JOB_STATUSES = new Set(["cancelled", "interrupted", "error", "completed"]);
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function runAgentTimedWait(options: {
   jobId: string;

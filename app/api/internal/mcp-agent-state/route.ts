@@ -6,13 +6,13 @@ import { goalCompletionToken } from "@/server/chats/goal-completion";
 import { transaction } from "@/server/db/sqlite";
 import { getChat, getChatMetadata } from "@/server/db/db-store";
 import { bearerTokenMatches } from "@/server/auth/security";
+import { sleep } from "@/shared/utils/sleep";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 960;
 
 const MAX_WAIT_MS = 5 * 60_000;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function GET(req: Request) {
   if (!bearerTokenMatches(req, process.env.MCP_BEARER_TOKEN)) {
