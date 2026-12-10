@@ -1,0 +1,154 @@
+# Platform support
+
+This page states what is supported where, what each install type needs, and what to collect when something fails. It is derived from the installer scripts, `README.md`, `docs/NATIVE-UPDATER.md`, `docs/NATIVE-RUNTIME-ISOLATION.md`, `docs/CLAUDE-CODE-CLI.md` and the code. Anything that has not been confirmed on a real machine is marked **unverified**.
+
+## 1. Supported platforms
+
+| Platform | Architectures | Install type | Service manager | Status |
+| --- | --- | --- | --- | --- |
+| Linux (glibc, systemd) | x64, arm64 | prebuilt native package | systemd (`<service>.service` + `<service>-worker.service`) | Primary target. Linux x64 packages are built on Ubuntu 22.04, arm64 on Ubuntu 24.04. |
+| macOS | arm64, x64 | prebuilt native package | launchd (app under `~/Applications`) | Supported by the installer; end-to-end coverage on real hardware is **unverified** here. |
+| Windows | x64 | prebuilt native package | native background host, Start menu / Installed Apps entry "Metis AI" | Supported by the installer; end-to-end coverage on real hardware is **unverified** here. |
+| Other (BSD, musl/Alpine, armv7, 32-bit, non-systemd Linux) | – | none | – | Not supported. The installer stops with "No prebuilt Metis package for <arch>" or "unsupported OS"; no local build is started. |
+
+Version requirements:
+
+- **Node.js**: `>=22` (`engines` in `package.json`). Native packages ship their own Node (default 22.16.0, `METIS_NODE_VERSION`); only a source checkout uses the system Node.
+- **pnpm**: 9.x (`packageManager` pins 9.15.4; CI uses the same). Needed only for source checkouts and development.
+- **Older libc / OS**: an older libc than the build host can fail the native preflight. The updater then stops without touching running services.
+- **Docker**: there is **no supported Docker installation** (`install/linux.sh --docker` exits with "Docker installation is no longer available"; the repository has no Dockerfile or compose file). Containers are only useful as a disposable test environment (see section 6) and are not migrated automatically.
+
+## 2. Prerequisites per install type
+
+### Linux (systemd), stable
+- Run the installer as a file, not through `curl | bash`.
+- Bootstrap (`install.sh`) needs `curl`, `sha256sum` or `shasum`, and `/bin/bash`. It resolves the release through the GitHub API, downloads `SHA256SUMS`, and verifies the platform package before extraction. No Git, pnpm, compiler or JS dependency install on the host.
+- systemd with permission to create system units (root or sudo).
+- `bubblewrap` at `/usr/bin/bwrap`: the installer tries to install it through apt, dnf, yum or pacman when it is missing (`server-requirements.json` lists `bubblewrap` and `claude-code` for Linux).
+- Unprivileged user namespaces must be allowed for provider sandboxing (see section 4). Ubuntu 24.04 restricts them by default via AppArmor.
+- `/usr/bin/python3` for Claude staging and the credential/console services.
+- Free ports: web 3100, MCP 8787 (configurable via `--port`, `--mcp-port`).
+- Useful flags: `--install-dir`, `--data-dir`, `--agent-cwd`, `--port`, `--host`, `--mcp-port`, `--service-name`, `--public-url`, `--version TAG`, `--non-interactive`, `--allow-root-agents` / `--deny-root-agents`, `--dry-run`. Run with `--dry-run` first.
+- Last-resort fallback: if no home directory can be determined, `install/linux.sh` falls back to `HOME=/tmp`. Set `HOME` or `--install-dir` explicitly on minimal hosts.
+
+### macOS
+- Bootstrap needs `curl`, `shasum`, `/bin/bash`. The installer dispatches to `install/macos.sh`.
+- Architecture arm64 or x64; Node 22+ is required where the installer does not bundle it (**exact conditions unverified**; the stable package is documented as self-contained).
+- Installs under `~/Applications`; background host via launchd (`deploy/launchd/metis-ai.plist.template`).
+- Root agents default on; `--deny-root-agents` available.
+
+### Windows
+- PowerShell bootstrap without `param()` (safe for `iex`); it saves `windows.ps1` and runs it with `-File` and `-NonInteractive`.
+- Parameters include `-InstallDir`, `-DataDir`, `-AgentCwd`, `-Port` (3100), `-McpPort` (8787), `-ServiceName` (`MetisAI`), `-Version` or `-Commit` (mutually exclusive), `-DryRun`, `-Help`; uninstall with `-Command uninstall -Yes [-KeepData] [-RemoveData]`.
+- The installer checks that the ports are free (`Assert-AvailablePorts`) and writes `HKCU` keys (no machine-wide registry changes).
+- The Windows Remote Client lives in a separate repository and is not part of this install.
+
+### Source checkout (developers)
+- Node 22+, pnpm 9+, Git. `pnpm install`, `pnpm build`, `pnpm start` (`tsx server.mjs`).
+- `AI_CHAT_SECRETS_KEY` is required (64 hex characters or 32 bytes base64).
+- Data directory via `CHAT_DATA_DIR` (database `CHAT_DB_PATH`); listen address via `PORT` (default 3100) and `AI_CHAT_HOST` (default 127.0.0.1).
+- The source/commit install is an explicit developer option of the installers; it is not the stable path.
+
+### Docker
+Not supported as an install type; see section 1.
+
+## 3. Providers per platform
+
+| Provider | Linux | macOS | Windows | Notes |
+| --- | --- | --- | --- | --- |
+| API-key providers (OpenAI, Anthropic, Gemini, xAI/Grok, OpenRouter, OpenAI-compatible, Ollama/local) | works | works (**unverified** on hardware) | works (**unverified** on hardware) | Plain HTTPS/HTTP clients; no OS-specific component. Vertex/ADC additionally needs a GCP project. |
+| Claude Code CLI (official CLI subscription login, default) | works; runs inside Bubblewrap | **unverified** | **unverified** | Needs user namespaces and `/usr/bin/bwrap` on Linux. The OAuth (experimental) alternative is separate. See `docs/CLAUDE-CODE-CLI.md`. |
+| Codex | works | **unverified** | works in principle (`server/providers/codex/account.ts` handles Windows npm shims); **unverified** | Needs the Codex CLI installed. |
+| Cursor | works; isolated through Bubblewrap | not supported | not supported | `server/providers/cursor/runtime.ts` throws "Native isolation requires Linux" on other platforms. |
+| Antigravity | works with Python 3 and `pip install google-antigravity` (`requirements-antigravity.txt`: `>=0.1.14`); isolated on Linux | **unverified** | **unverified** | Needs `python3`. |
+
+Native-runtime isolation (Cursor, ACP, Antigravity, the Claude CLI) is Linux-only and fails closed: without unprivileged user namespaces or `/usr/bin/bwrap` the runtime does not start. There is no OS-level boundary on macOS or Windows. Operating as root additionally needs `METIS_PROTECTED_LOGIN_MODE=trusted-root` for protected logins. Do not loosen the sandbox to make a provider "work"; see `docs/NATIVE-RUNTIME-ISOLATION.md`.
+
+## 4. Known limitations
+
+1. **Ubuntu 24.04 / AppArmor**: `kernel.apparmor_restrict_unprivileged_userns=1` blocks unprivileged user namespaces. Bubblewrap-based providers then fail closed with `BUBBLEWRAP_PREFLIGHT_FAILED`. Fix by allowing the namespaces for `/usr/bin/bwrap` according to the distribution documentation, not by disabling Metis's sandbox.
+2. **No shell-less hosts**: several update and device paths call `/bin/bash` directly (`scripts/package-update-runner.mjs`, `scripts/claude-native-update.mjs`, `server/updates/installer-update.ts`, `server/devices/remote-actions.ts`, the MCP gateway shell runner). On Windows the corresponding features are not expected to work; **unverified**.
+3. **Linux-only helpers** with fixed paths: the ordinary native browser (`/opt/metis-ordinary-browser`), the native-sandbox service, the Claude native runtime. They are intentionally Linux-only.
+4. **Office preview** shells out to `unzip`. If `unzip` is missing the preview is silently empty rather than showing an error.
+5. **Platform account checks**: `server/auth/user-access.ts` uses `sudo -n -l -U`, which is Linux-only.
+6. **OAuth device label**: `server/providers/oauth.ts` reports `WINDOWS` on win32 and `MACOS` on every other platform (including Linux). Effect on providers **unverified**.
+7. **Voice transcription** needs `ffmpeg`; a missing binary is reported as an error.
+8. **armv7 / 32-bit / Raspberry Pi OS 32-bit**: no prebuilt package. arm64 Raspberry Pi OS is covered by the linux-arm64 package; RAM limits on small boards are **unverified**.
+9. **Updates**: A/B slots with rollback. A failed rollback ends in `ROLLBACK_RECOVERY_REQUIRED` and needs manual recovery. `.env` and data live outside the slots.
+10. **Release drafts**: releases stay drafts until all platform packages and slot launches are verified, so a platform can lag behind a release.
+
+## 5. Diagnostic information for support
+
+Collect and attach (never include secrets, `.env` content, tokens or the secrets key):
+
+```bash
+uname -a; uname -m
+cat /etc/os-release                 # Linux
+sw_vers                             # macOS
+systeminfo | findstr /B /C:"OS"     # Windows
+node --version; pnpm --version      # source installs
+ldd --version | head -1             # glibc version (Linux)
+free -h; df -h <install-dir> <data-dir>
+command -v bwrap python3 curl tar unzip ffmpeg git systemctl
+sysctl kernel.unprivileged_userns_clone kernel.apparmor_restrict_unprivileged_userns   # Linux, may not exist
+systemctl status <service>.service <service>-worker.service
+journalctl -u <service>.service -u <service>-worker.service --since "1 hour ago" --no-pager
+curl -fsS http://127.0.0.1:<port>/api/system/version
+curl -fsS http://127.0.0.1:<port>/api/status
+```
+
+Also include: the installer command line with all flags, the installer's last 50 lines of output, the Metis version/commit, the install type (stable package or source), the provider and login method in use, and the updater error code (`INTEGRITY_CHECK_FAILED`, `HEALTH_CHECK_FAILED`, `DISK_FULL`, `ASSET_UNAVAILABLE`, `EACCES`/`EPERM`/`ENOSPC`/`ENOENT`, `BUBBLEWRAP_PREFLIGHT_FAILED`, `ROLLBACK_RECOVERY_REQUIRED`, `UPDATE_FAILED`) when an update failed. Logs of the Metis Logs page for the affected job or chat help for runtime issues.
+
+## 6. Clean-room verification
+
+Goal: prove "fresh machine → installer → start → health → update → rollback" on an environment that has nothing from a previous install.
+
+### What the CI covers
+`.github/workflows/ci.yml` runs on every push to `master` (and manually):
+- **verify** (ubuntu-22.04, ubuntu-24.04): typecheck, architecture test, wiring check, stable test subset, release contract, `bash -n` of the installers, build, and a final non-blocking stage "full" that runs every test group via `scripts/run-tests.mjs`.
+- **platform-smoke** (macos-latest, windows-latest, non-blocking): installer `--help`/`--dry-run`, path and quoting tests, build, and `scripts/smoke-server-start.mjs` (start the server against an empty temporary data directory on a free port and poll `/api/status`).
+
+CI does **not** run the real installer, systemd, launchd, the Windows service layer, A/B updates or provider logins. These need a real machine or VM.
+
+### Procedure (any disposable Linux target with systemd)
+1. Provision a fresh target: a VM, an `systemd-nspawn` rootfs, or a container that runs systemd as PID 1. Use a distribution you want to certify (for example Ubuntu 22.04, Ubuntu 24.04, Debian 12, Fedora, Arch).
+2. Run `scripts/verify-clean-install.sh` (see `--help`). It performs, with a log per step:
+   1. preflight (tools, installer syntax)
+   2. install with the installer, non-interactive, non-default service name and port
+   3. start and wait for the services
+   4. health through `/api/system/version`
+   5. write a sentinel into the data directory
+   6. update (`--update-cmd`)
+   7. health after update
+   8. rollback (`--rollback-cmd`)
+   9. health after rollback
+   10. verify the sentinel is intact
+3. Update and rollback are skipped, and reported as skipped, unless you pass the commands: the exact trigger depends on the release under test and is not assumed by the script.
+4. Always use a separate service name and port; never run against a production host.
+
+Examples:
+
+```bash
+# See what would run, and which runner is available (no changes)
+bash scripts/verify-clean-install.sh --dry-run
+
+# Docker container with systemd (image must already exist locally; the script never pulls)
+bash scripts/verify-clean-install.sh --runner docker --image <local-systemd-image> --allow-privileged
+
+# Disposable VM over SSH
+bash scripts/verify-clean-install.sh --runner ssh --ssh-target <user@vm>
+```
+
+Exit codes: `0` all steps passed, `1` a step failed, `2` usage error, `3` no runnable target on this host.
+
+### Host findings (read-only check on the development host, 2026-12-10)
+- Present: `docker` (daemon reachable), `ssh`, `curl`, `bash`, `bwrap`, `python3`, `git`, `tar`. The `lxc` snap is installed but unusable (snap AppArmor error).
+- Absent: `podman`, `systemd-nspawn`, `machinectl`, `debootstrap`, `qemu-system-x86_64`, `multipass`, `shellcheck`, `pwsh`.
+- No local image with a systemd base distribution exists, and pulling images was out of scope. A real fresh-distro run was therefore **not executed** on this host. The script's `--dry-run` and the procedure above are the delivered result.
+- A container is also not a faithful substitute for a VM for Bubblewrap/user-namespace behaviour; certify provider sandboxing on a VM.
+
+### Only verifiable on real machines
+- macOS (arm64 and x64): launchd host, `~/Applications` install, update and rollback, Claude/Codex CLI paths.
+- Windows 11 x64: PowerShell bootstrap, per-user registry entries, service host, uninstall scope, port checks, Codex shims.
+- Ubuntu 24.04 with default AppArmor restrictions, Debian, Fedora and Arch for the package-manager branch that installs `bubblewrap`.
+- linux-arm64 (including a Raspberry Pi) for the arm64 package and memory behaviour.
