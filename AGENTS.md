@@ -112,3 +112,22 @@ opening files.
 - Do not commit generated output, `node_modules` or symlinks to it.
 - Never log secrets; everything with effect (jobs, waits, aborts, settings
   changes) must be traceable in logs.
+
+### Git workflow
+
+- Long-lived branches: `master` (release), `pre-release` (release candidates),
+  `development` (nightly integration; everything lands here first).
+- Every change gets a short-lived branch from an up-to-date `development`, named
+  `feature/<name>`, `fix/<name>`, `refactor/<name>` or `docs/<name>`. Use one
+  git worktree per branch for parallel work.
+- Make small commits with imperative English messages.
+- Before merging, run typecheck, `pnpm test:architecture`,
+  `node scripts/list-unwired-tests.mjs` and the focused tests.
+- Merge into `development` (fast-forward when possible), then delete the branch
+  locally and on the remote and remove its worktree, so no feature branches linger.
+- Promote `development` → `pre-release` → `master` fast-forward only, and only on
+  the owner's explicit instruction.
+- Cut releases and tags from `master` (stable) or `pre-release` (prerelease tags).
+- Never push, deploy or force-push without explicit instruction.
+- Protected branches: `master`, `pre-release`, `development`, `backup/*`,
+  `stable/*`, `release/*`.
