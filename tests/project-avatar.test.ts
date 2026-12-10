@@ -16,7 +16,7 @@ test("logo avatars expose a non-empty alt when a label is passed", () => {
 test("glyph avatars become named images instead of hidden decoration", () => {
   assert.match(avatarSource, /role: "img" as const, "aria-label": accessibleName/);
   assert.match(avatarSource, /"aria-hidden": true/);
-  assert.match(avatarSource, /<Icon className=\{className\} aria-hidden="true" \/>/);
+  assert.match(avatarSource, /<Glyph className=\{className\} aria-hidden="true" \/>/);
 });
 
 test("chat rows pass the project name into the avatar", () => {
