@@ -1,6 +1,6 @@
 import { startGatewayHttp } from "../transport/http-server.mjs";
 import { createToolCatalog } from "./tool-catalog.mjs";
-import {resolveMcpEnv, preservedMcpEnv, encryptMcpEnv,validEnvName} from "../registry/env-credentials.mjs";
+import { preservedMcpEnv, encryptMcpEnv } from "../registry/env-credentials.mjs";
 import {mutateRegistry} from "../registry/registry-store.mjs";
 import { buildFileEditProgram, buildFileWriteProgram, normalizeFileEdit, FILE_EDIT_DESCRIPTION, FILE_EDIT_PROPERTIES } from "../../../../remote-client/file-edit.mjs";
 import { storeFileEditSnapshot } from "../tools/files/file-edit-snapshots.mjs";
@@ -8,7 +8,7 @@ import { requiresProtectedCredentials, CREDENTIAL_QUESTION_ERROR } from "../poli
 import { MEMORY_SCOPES } from "../../../../shared/contracts/memory-scopes.mjs";
 import { ISSUE_ACTIONS, ISSUE_TOOLS } from "../tools/notebooks/issue-tools.mjs";
 import { CALENDAR_ACTIONS, CALENDAR_TOOLS } from "../tools/calendar/calendar-tools.mjs";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { AGENT_RUNTIME_SCHEMA, normalizeAgentRuntimeMs } from "../../../../shared/contracts/agent-runtime-policy.mjs";
 import { awaitUserQuestionGate, withUserQuestionBarrier } from "../policy/user-question-gate.mjs";
 import { hostRuleForTool, HOST_TOOL_GROUPS } from "../policy/host-tool-policy.mjs";
@@ -16,24 +16,10 @@ import { ASK_USER_INPUT_SCHEMA, ASK_USER_DESCRIPTION } from "../tools/conversati
 import { RUNTIME_MODES, RUNTIME_PERMISSION_TOOL, RUNTIME_PERMISSION_PROMPT } from "../policy/runtime-permissions.mjs";
 import { assertOrdinaryQuestionSafe } from "../policy/credential-question-policy.mjs";
 import { runWorkflow } from "./workflow-store.mjs";
-import { toolExecutionEnv } from "./execution-env.mjs";
 import { WORKSPACE_SEARCH_TOOLS, normalizeWorkspaceSearch, buildWorkspaceSearchProgram } from "../tools/files/workspace-search.mjs";
 import { DEVICE_ROUTING_PROMPT, DEVICE_TOOL_DESCRIPTIONS } from "../tools/devices/device-routing.mjs";
 import { DESKTOP_OVERLAY_INPUT_SCHEMA, normalizeDesktopOverlay, summarizeDesktopOverlay } from "../tools/devices/desktop-overlay.mjs";
 import { selectWindowsClient, windowsClientCommand, windowsClientJobResult, windowsScreenshotScript } from "../tools/devices/windows-client-bridge.mjs";
-import {
-  CHILD_CONNECT_TIMEOUT_MS,
-  SEARCH_OVERALL_TIMEOUT_MS,
-  SEARCH_REMOTE_CONCURRENCY,
-  SEARCH_STDIO_CONCURRENCY,
-  compactToolMatch,
-  mapWithConcurrency,
-  rankToolMatches,
-  scoreToolHaystack,
-  toolSearchHaystack,
-  withOverallBudget,
-  withTimeout as withChildTimeout,
-} from "./tool-search.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -49,9 +35,9 @@ import { researchSearchResults, researchFetchResults } from "../tools/research/r
 import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
 import { localServiceUrl } from "../../../../shared/contracts/local-service-ports.mjs";
 import { usesMappedLinuxFileAccess } from "../../../../shared/contracts/os-file-access.mjs";
-import { STATE_DIR, ROOT, ENABLE_REMOTE_MCP, ENABLE_OPTIONAL_MCP, ARTIFACT_DIR, REGISTRY_PATH, HOST_ONLY_MCP_IDS, CHILD_IDLE_MS, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_AUTOMATION_URL, INTERNAL_WORKSPACE_URL, INTERNAL_CHAT_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, INTERNAL_NOTES_URL, INTERNAL_MEMORY_URL, PUBLIC_URL, INTERNAL_SUBAGENT_URL, requestSignal, readableErrorBody, INTERNAL_PROJECT_HANDOFF_URL, INTERNAL_AGENT_STATE_URL, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
+import { STATE_DIR, ROOT, REGISTRY_PATH, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_AUTOMATION_URL, INTERNAL_WORKSPACE_URL, INTERNAL_CHAT_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, INTERNAL_NOTES_URL, INTERNAL_MEMORY_URL, PUBLIC_URL, INTERNAL_SUBAGENT_URL, requestSignal, readableErrorBody, INTERNAL_PROJECT_HANDOFF_URL, INTERNAL_AGENT_STATE_URL, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
 import { writeWorkspace, isHostAdminContext, executionContext, resolveExecutionIdentity, assertExplicitRootOutput, targetInfo, currentIdentity, currentWorkspace, isInsideWorkspace, readInternalJson, provideFile, screenshotArtifact, psq, q, clampTimeout, psEncoded } from "./execution-context.mjs";
-import { Client, StreamableHTTPClientTransport, StdioClientTransport, StreamableHTTPServerTransport, isInitializeRequest, Server, StdioServerTransport, ListToolsRequestSchema, CallToolRequestSchema } from "./mcp-sdk.mjs";
+import { StreamableHTTPServerTransport, isInitializeRequest, Server, StdioServerTransport, ListToolsRequestSchema, CallToolRequestSchema } from "./mcp-sdk.mjs";
 import { childMcpAllows, assertChildMcpGrant, capabilityAllowsTool, assertToolPolicy, assertModePolicy, assertSharedBrowserCommand, childCacheKey } from "../policy/capability-policy.mjs";
 import { asText, audit } from "./result-helpers.mjs";
 import { runWindowsJob, runShell, runSpawn, runWindowsPowerShell } from "../tools/command/shell-runner.mjs";
@@ -59,6 +45,8 @@ import { canonicalToolName, modeToolCategory, runtimeModeRequiresApproval, shoul
 import { ensureRuntimeApproval } from "../policy/runtime-approval.mjs";
 import { contextHubUnreachable, noteBrainGlobalFallback } from "./context-hub-fallback.mjs";
 import { errorLogDb } from "./error-log-db.mjs";
+import { visibleRegistry, loadRegistry, childCache, searchEnabledChildTools, childTools, returnChildResult, callChild, childResultText, childResultJson, closeChild, ensureState } from "../registry/child-registry.mjs";
+export { removeMcpServer, listMcpCredentialTargets, getMcpEnvironment, updateMcpEnvironment } from "../registry/child-registry.mjs";
 export { readableErrorBody } from "./runtime-config.mjs";
 export { contextHubUnreachable, noteBrainFallbackRequest, boundedMemoryAnswer } from "./context-hub-fallback.mjs";
 
@@ -85,427 +73,6 @@ const researchWorkflow = createResearchWorkflow({
   },
   evidence: context => dispatchResearch("research_sources", {}, context),
 });
-
-const DEFAULT_REGISTRY = [
-  {
-    id: "registry-autobroker",
-    name: "Official MCP Registry Autobroker",
-    kind: "stdio",
-    command: "node",
-    args: [path.join(ROOT, "packages", "mcp-gateway", "src", "registry", "registry-manager.mjs")],
-    enabled: true,
-    tags: ["core", "registry", "provisioning"],
-  },
-  {
-    id: "context7",
-    name: "Context7 current library documentation",
-    kind: "remote",
-    url: "https://mcp.context7.com/mcp",
-    enabled: ENABLE_REMOTE_MCP,
-    tags: ["core", "coding", "docs"],
-  },
-  {
-    id: "exa",
-    name: "Exa web search and fetch",
-    kind: "remote",
-    url: "https://mcp.exa.ai/mcp",
-    enabled: ENABLE_REMOTE_MCP,
-    tags: ["core", "web", "research"],
-  },
-  {
-    id: "mcp-docs",
-    name: "Official Model Context Protocol documentation",
-    kind: "remote",
-    url: "https://modelcontextprotocol.io/mcp",
-    enabled: ENABLE_REMOTE_MCP,
-    tags: ["docs", "mcp"],
-  },
-  {
-    id: "github",
-    name: "Official GitHub MCP server",
-    kind: "stdio",
-    command: "bash",
-    args: [
-      "-lc",
-      "token=$(gh auth token 2>/dev/null); exec env GITHUB_PERSONAL_ACCESS_TOKEN=\"$token\" GITHUB_DYNAMIC_TOOLSETS=1 GITHUB_TOOLSETS=\"context,repos,issues,pull_requests,actions,code_security,dependabot,secret_protection\" docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_DYNAMIC_TOOLSETS -e GITHUB_TOOLSETS ghcr.io/github/github-mcp-server",
-    ],
-    enabled: ENABLE_OPTIONAL_MCP,
-    tags: ["core", "git", "github", "ci"],
-  },
-  {
-    id: "playwright",
-    name: "Microsoft Playwright browser automation",
-    kind: "stdio",
-    command: "npx",
-    args: [
-      "-y",
-      "@playwright/mcp@latest",
-      "--headless",
-      "--browser",
-      "chromium",
-      "--isolated",
-      "--output-dir",
-      path.join(ARTIFACT_DIR, "playwright"),
-    ],
-    env: {
-      PLAYWRIGHT_BROWSERS_PATH: path.join(os.homedir(), ".cache", "ms-playwright"),
-      TMPDIR: path.join(os.homedir(), ".cache", "mcp-tmp"),
-    },
-    enabled: ENABLE_OPTIONAL_MCP,
-    tags: ["browser", "testing", "web", "e2e"],
-  },
-  {
-    id: "chrome-devtools",
-    name: "Google Chrome DevTools MCP",
-    kind: "stdio",
-    command: "npx",
-    args: ["-y", "chrome-devtools-mcp@latest", "--headless", "--isolated", "--no-performance-crux", "--no-usage-statistics"],
-    enabled: ENABLE_OPTIONAL_MCP,
-    tags: ["browser", "debugging", "performance", "lighthouse"],
-  },
-  {
-    id: "filesystem",
-    name: "Official sandboxed filesystem server",
-    kind: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-filesystem@latest", "${MCP_AGENT_CWD}"],
-    enabled: ENABLE_OPTIONAL_MCP,
-    tags: ["files", "server"],
-  },
-  {
-    id: "memory",
-    name: "Official persistent knowledge graph memory",
-    kind: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-memory@latest"],
-    env: { MEMORY_FILE_PATH: path.join(STATE_DIR, "memory.jsonl") },
-    enabled: ENABLE_OPTIONAL_MCP,
-    tags: ["memory", "knowledge"],
-  },
-  {
-    id: "sequential-thinking",
-    name: "Official structured planning server",
-    kind: "stdio",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-sequential-thinking@latest"],
-    enabled: ENABLE_OPTIONAL_MCP,
-    tags: ["planning", "reasoning"],
-  },
-  {
-    id: "sentry",
-    name: "Sentry debugging and observability",
-    kind: "remote",
-    url: "https://mcp.sentry.dev/mcp",
-    enabled: false,
-    tags: ["errors", "observability"],
-    note: "Enable after Sentry OAuth or token setup.",
-  },
-  {
-    id: "cloudflare",
-    name: "Cloudflare API MCP",
-    kind: "remote",
-    url: "https://mcp.cloudflare.com/mcp",
-    enabled: false,
-    tags: ["dns", "workers", "cloud"],
-    note: "Enable after Cloudflare authorization is configured.",
-  },
-  {
-    id: "figma",
-    name: "Figma design MCP",
-    kind: "remote",
-    url: "https://mcp.figma.com/mcp",
-    enabled: false,
-    tags: ["design", "ui"],
-    note: "Figma restricts remote clients and requires OAuth.",
-  },
-  {
-    id: "vercel",
-    name: "Vercel projects and deployments",
-    kind: "remote",
-    url: "https://mcp.vercel.com/mcp",
-    enabled: false,
-    tags: ["deploy", "web"],
-    note: "Enable after Vercel authorization is configured.",
-  },
-];
-
-const childCache = new Map();
-const connectingChildren = new Map();
-let registryCache = null;
-let registryMtime = 0;
-
-async function ensureState() {
-  await fs.mkdir(STATE_DIR, { recursive: true });
-  await fs.mkdir(ARTIFACT_DIR, { recursive: true });
-  try {
-    await fs.access(REGISTRY_PATH);
-  } catch {
-    await fs.writeFile(REGISTRY_PATH, JSON.stringify({ version: 1, servers: DEFAULT_REGISTRY }, null, 2) + "\n", { mode: 0o600 });
-    return;
-  }
-  const parsed = JSON.parse(await fs.readFile(REGISTRY_PATH, "utf8"));
-  const servers = Array.isArray(parsed) ? parsed : parsed.servers || [];
-  const existingIds = new Set(servers.map((server) => server.id));
-  const missingDefaults = DEFAULT_REGISTRY.filter((server) => !existingIds.has(server.id));
-  if (missingDefaults.length) {
-    await fs.writeFile(
-      REGISTRY_PATH,
-      JSON.stringify({ version: 1, servers: [...servers, ...missingDefaults] }, null, 2) + "\n",
-      { mode: 0o600 },
-    );
-  }
-}
-
-async function loadRegistry(force = false) {
-  await ensureState();
-  const stat = await fs.stat(REGISTRY_PATH);
-  if (!force && registryCache && stat.mtimeMs === registryMtime) return registryCache;
-  const parsed = JSON.parse(await fs.readFile(REGISTRY_PATH, "utf8"));
-  registryCache = Array.isArray(parsed) ? parsed : parsed.servers || [];
-  registryMtime = stat.mtimeMs;
-  return registryCache;
-}
-
-function visibleRegistry(registry, context = {}) {
-  let servers = context.userId
-    ? registry.filter((entry) => !entry.ownerId || entry.ownerId === context.userId)
-    : registry;
-  if (context.userId && !isHostAdminContext(context)) {
-    servers = servers.filter((entry) => !HOST_ONLY_MCP_IDS.has(entry.id) || entry.ownerId === context.userId);
-  }
-  return servers;
-}
-
-async function saveRegistry(servers) {
-  await fs.writeFile(REGISTRY_PATH, JSON.stringify({ version: 1, servers }, null, 2) + "\n", { mode: 0o600 });
-  registryCache = servers;
-  registryMtime = (await fs.stat(REGISTRY_PATH)).mtimeMs;
-}
-
-export async function removeMcpServer(id, context = {}) {
-  await loadRegistry();
-  const removed=mutateRegistry(REGISTRY_PATH,registry=>{
-    const index=registry.findIndex(entry=>entry.id===id&&(!context.userId||entry.ownerId===context.userId));
-    if(index<0)return false;
-    registry.splice(index,1);return true;
-  });
-  if(removed)await closeChild(id);
-  await loadRegistry(true);
-  return removed;
-}
-
-export async function listMcpCredentialTargets(owner) {
-  if(!owner)throw Error("An authenticated account is required.");
-  return (await loadRegistry(true)).filter(entry=>entry.ownerId===owner && Object.keys(entry.env||{}).length).map(entry=>({kind:"mcp",origin:entry.id,server:entry.id,fields:Object.keys(entry.env),usage:"mcp_request_credentials"}));
-}
-
-export async function getMcpEnvironment(id, context = {}) {
-  if(!context.userId)throw Error("An authenticated account is required.");
-  const entry = (await loadRegistry(true)).find(item => item.id === id && item.ownerId === context.userId);
-  if (!entry || entry.kind !== "stdio") throw Error("Account-owned stdio MCP connection not found.");
-  return {server:entry.id, name:entry.name, keys:Object.keys(entry.env||{}),
-    revision:createHash("sha256").update(JSON.stringify(entry)).digest("hex")};
-}
-
-export async function updateMcpEnvironment(id, {set = {}, remove = [], revision}, context = {}) {
-  if(!context.userId)throw Error("An authenticated account is required.");
-  if (!Array.isArray(remove) || remove.some(name=>!validEnvName(name)) || !set || typeof set!=="object" || Array.isArray(set)) throw Error("Invalid MCP environment changes.");
-  await loadRegistry(true);
-  const result=mutateRegistry(REGISTRY_PATH,registry=>{
-    const index = registry.findIndex(item => item.id === id && item.ownerId === context.userId);
-    if (index < 0 || registry[index].kind !== "stdio") throw Error("Account-owned stdio MCP connection not found.");
-    const entry = registry[index];
-    const current = createHash("sha256").update(JSON.stringify(entry)).digest("hex");
-    if (!revision || revision !== current) throw Error("The connection changed. Reload its settings before saving.");
-    const env = preservedMcpEnv(entry);
-    for (const name of remove) delete env[name];
-    const next = {...entry,env:encryptMcpEnv(entry,{...env,...set})};
-    registry[index] = next;
-    return {server:id,keys:Object.keys(next.env),revision:createHash("sha256").update(JSON.stringify(next)).digest("hex")};
-  });
-  await loadRegistry(true);
-  return result;
-}
-
-function expandEnv(value) {
-  if (typeof value !== "string") return value;
-  return value.replace(/\$\{([A-Z0-9_]+)\}/g, (_, key) => process.env[key] || "");
-}
-
-function resolvedEnv(entry) {
-  const env = toolExecutionEnv(process.env,{home:process.env.HOME},false);
-  for (const [key, value] of Object.entries(resolveMcpEnv(entry))) env[key] = String(entry.env[key]).startsWith("metis-mcp-env:v1:") ? value : expandEnv(String(value));
-  return env;
-}
-
-async function closeChild(id) {
-  const keys = [...childCache.keys()].filter((key) => key.endsWith(`:${id}`));
-  await Promise.all(keys.map(async (key) => {
-    const cached = childCache.get(key);
-    if (!cached) return;
-    childCache.delete(key);
-    try { await cached.client.close(); } catch {}
-    try { await cached.transport.close(); } catch {}
-  }));
-}
-
-async function connectChild(entry, serverId, cacheKey) {
-  if (process.env.METIS_VAULT_ADMIN_SOCKET || process.env.METIS_VAULT_RUNTIME_SOCKET) {
-    throw new Error("External MCP processes require a separately verified isolation boundary in a Vault deployment");
-  }
-  const client = new Client({ name: "mcp-gateway", version: "4.0.0" }, { capabilities: {} });
-  let transport;
-  try {
-    if (entry.kind === "remote") {
-      const headers = {};
-      for (const [key, value] of Object.entries(entry.headers || {})) headers[key] = expandEnv(String(value));
-      transport = new StreamableHTTPClientTransport(new URL(entry.url), { requestInit: { headers } });
-    } else if (entry.kind === "stdio") {
-      transport = new StdioClientTransport({
-        command: entry.command,
-        args: (entry.args || []).map(expandEnv),
-        env: resolvedEnv(entry),
-        cwd: entry.cwd || ROOT,
-        stderr: "pipe",
-      });
-      // Child stderr may echo passwords or tokens. Never retain raw child output.
-      if (transport.stderr) transport.stderr.on("data", () => {});
-    } else {
-      throw new Error(`Unsupported child MCP kind: ${entry.kind}`);
-    }
-    await withChildTimeout(
-      client.connect(transport),
-      CHILD_CONNECT_TIMEOUT_MS,
-      `Timed out connecting to MCP server ${serverId}`,
-    );
-    const item = { entry, client, transport, active: 0, lastUsed: Date.now(), tools: null, toolsAt: 0 };
-    childCache.set(cacheKey, item);
-    return item;
-  } catch (error) {
-    try { await client.close(); } catch {}
-    try { if (transport) await transport.close(); } catch {}
-    throw error;
-  }
-}
-
-async function getChild(serverId, context = {}) {
-  if (!childMcpAllows(serverId, "*", context)) {
-    throw new Error(`Child MCP server ${serverId} is not granted by the run capability manifest.`);
-  }
-  const registry = visibleRegistry(await loadRegistry(), context);
-  const entry = registry.find((s) => s.id === serverId);
-  if (!entry) throw new Error(`Unknown MCP server: ${serverId}`);
-  if (!entry.enabled) throw new Error(`MCP server ${serverId} is disabled. ${entry.note || ""}`.trim());
-  if (entry.kind === "stdio" && context.userId && !isHostAdminContext(context)) {
-    throw new Error("Shared stdio MCP servers require a Host-Admin; per-user process isolation is not available.");
-  }
-  // New configuration gets a new child; in-flight calls keep their original transport.
-  const cacheKey = `${createHash("sha256").update(JSON.stringify(entry)).digest("hex")}:${childCacheKey(serverId, context)}`;
-  const cached = childCache.get(cacheKey);
-  if (cached) {
-    cached.lastUsed = Date.now();
-    return cached;
-  }
-  const inflight = connectingChildren.get(cacheKey);
-  if (inflight) return inflight;
-  const pending = connectChild(entry, serverId, cacheKey).finally(() => connectingChildren.delete(cacheKey));
-  connectingChildren.set(cacheKey, pending);
-  return pending;
-}
-
-async function childTools(serverId, force = false, context = {}) {
-  const child = await getChild(serverId, context);
-  if (!force && child.tools && Date.now() - child.toolsAt < 5 * 60 * 1000) return child.tools;
-  const response = await withChildTimeout(
-    child.client.listTools(),
-    CHILD_CONNECT_TIMEOUT_MS,
-    `Timed out listing tools from MCP server ${serverId}`,
-  );
-  child.tools = response.tools || [];
-  child.toolsAt = Date.now();
-  return child.tools.filter((tool) => childMcpAllows(serverId, tool.name, context));
-}
-
-async function collectServerToolMatches(entry, query, context) {
-  const serverTools = await childTools(entry.id, false, context);
-  const matches = [];
-  for (const tool of serverTools) {
-    const score = scoreToolHaystack(query, toolSearchHaystack(entry, tool));
-    if (score > 0) matches.push(compactToolMatch(entry, tool, score));
-  }
-  return matches;
-}
-
-async function searchEnabledChildTools(registry, query, limit, context) {
-  const remotes = registry.filter((entry) => entry.kind === "remote");
-  const stdio = registry.filter((entry) => entry.kind !== "remote");
-  const found = [];
-  const errors = [];
-  const scan = async (entries, concurrency) => {
-    const rows = await mapWithConcurrency(entries, concurrency, async (entry) => {
-      try {
-        return { matches: await collectServerToolMatches(entry, query, context), error: null };
-      } catch (err) {
-        return { matches: [], error: { server: entry.id, error: err.message } };
-      }
-    });
-    for (const row of rows) {
-      found.push(...row.matches);
-      if (row.error) errors.push(row.error);
-    }
-  };
-  await withOverallBudget(
-    (async () => {
-      await scan(remotes, SEARCH_REMOTE_CONCURRENCY);
-      await scan(stdio, SEARCH_STDIO_CONCURRENCY);
-      return true;
-    })(),
-    SEARCH_OVERALL_TIMEOUT_MS,
-    () => {
-      errors.push({ server: "*", error: "search_budget_exceeded" });
-      return false;
-    },
-  );
-  return { tools: rankToolMatches(found, limit), errors };
-}
-
-async function callChild(serverId, toolName, args = {}, context = {}) {
-  if (process.env.METIS_VAULT_ADMIN_SOCKET || process.env.METIS_VAULT_RUNTIME_SOCKET) {
-    throw new Error("External MCP tools are unavailable in this Vault deployment");
-  }
-  assertChildMcpGrant(serverId, toolName, context);
-  const child = await getChild(serverId, context);
-  child.lastUsed = Date.now();
-  child.active++;
-  try { return await child.client.callTool({ name: toolName, arguments: args || {} }); }
-  finally { child.active--; child.lastUsed = Date.now(); }
-}
-
-setInterval(async () => {
-  const now = Date.now();
-  for (const [id, child] of childCache.entries()) {
-    if (!child.active && now - child.lastUsed > CHILD_IDLE_MS) {
-      childCache.delete(id);
-      try { await child.client.close(); } catch {}
-      try { await child.transport.close(); } catch {}
-    }
-  }
-}, 60_000).unref();
-
-function returnChildResult(result) {
-  if (!result || !Array.isArray(result.content)) return asText(result);
-  return result;
-}
-
-function childResultText(result) {
-  return (result?.content || []).filter((item) => item.type === "text").map((item) => item.text).join("\n");
-}
-
-function childResultJson(result) {
-  const text = childResultText(result);
-  try { return JSON.parse(text); }
-  catch { throw new Error(`Child MCP did not return JSON: ${text.slice(0, 1000)}`); }
-}
 
 const tools = createToolCatalog(HOSTS);
 
