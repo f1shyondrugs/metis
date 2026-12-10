@@ -1,7 +1,6 @@
 import type { UsageTotals } from "../../server/account/account-types";
+import { measuredOrNull as measured } from "@/shared/utils/number";
 
-const measured = (value: unknown): number | null =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 export type TokenInput = { input: number | null; cached: number | null; cacheWrite: number | null };
 /** Cache reads and writes are disjoint; the provider contract decides input membership. */

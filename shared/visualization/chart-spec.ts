@@ -1,3 +1,4 @@
+import { asRecordOrNull as asRecord } from "@/shared/utils/record";
 export const CHART_LANGUAGES = new Set(["chart", "charts"]);
 
 export type ChartType = "bar" | "line" | "area" | "pie" | "donut" | "scatter";
@@ -29,12 +30,6 @@ export type ChartDocument = {
 const CHART_TYPES = new Set<ChartType>(["bar", "line", "area", "pie", "donut", "scatter"]);
 
 type RecordValue = Record<string, unknown>;
-
-function asRecord(value: unknown): RecordValue | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as RecordValue
-    : null;
-}
 
 function asFiniteNumber(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;

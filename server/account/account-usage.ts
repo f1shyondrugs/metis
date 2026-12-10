@@ -6,8 +6,8 @@ import { apiPriceIndex, resolveApiPrice, estimateApiValue, API_PRICE_SOURCE, typ
 import { getProviderDefinition } from "@/server/providers/registry";
 import { splitUsageInput, usageConsumptionTokens } from "@/features/account/usage-token-split";
 import { claudeModelFromCatalogLabel, claudeServedModel } from "@/server/providers/claude-code/run-usage";
+import { measuredOrNull as measured } from "@/shared/utils/number";
 const DAY = 86_400_000;
-const measured = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 /**
  * The model to account a run to. Claude Code runs can be stored under an alias

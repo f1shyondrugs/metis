@@ -1,6 +1,7 @@
 import { parseAgentTranscript } from "@/shared/contracts/agent-transcript";
 import type { Chat, ToolPart } from "@/server/db/types";
 import { isSubagentControlName, isSubagentSpawnName, isSubchatSendName } from "@/shared/contracts/subagent-bar";
+import { asRecord as record } from "@/shared/utils/record";
 
 type ContinuableChat = Pick<Chat, "id" | "ownerId" | "incognito" | "archived" | "runStatus">;
 
@@ -8,12 +9,6 @@ type ContinuableChat = Pick<Chat, "id" | "ownerId" | "incognito" | "archived" | 
 export function subagentContinuationId(expectedId?: string, viewerId?: string, chat?: ContinuableChat, options?: { allowArchived?: boolean }) {
   if (!expectedId || !viewerId || !chat || chat.id !== expectedId || chat.ownerId !== viewerId || chat.incognito || (chat.archived && !options?.allowArchived)) return null;
   return ["idle", "completed", "cancelled", "failed", "interrupted", "error"].includes(chat.runStatus ?? "") ? chat.id : null;
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
 }
 
 function parsed(value: unknown): unknown {
