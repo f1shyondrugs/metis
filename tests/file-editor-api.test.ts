@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { usesMappedLinuxFileAccess } from "../shared/contracts/os-file-access.mjs";
 
 test("file editor API creates exclusively, reports conflicts, renames, saves and enforces workspace access", async () => {
-  const root = mkdtempSync("/root/metis-file-editor-test-");
+  const root = mkdtempSync(path.join(userInfo().uid === 0 ? userInfo().homedir : tmpdir(), "metis-file-editor-test-")); // root is only accepted inside its own home
   Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, AI_CHAT_ALLOW_ROOT_AGENTS: "true", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
   const { createUser, authenticateUser } = await import("../server/auth/auth");
   const { getDatabase } = await import("../server/db/sqlite");
@@ -12,8 +14,9 @@ test("file editor API creates exclusively, reports conflicts, renames, saves and
   const owner = createUser("file-editor-owner", "test-password");
   const other = createUser("file-editor-other", "test-password");
   const db = getDatabase();
-  db.prepare("UPDATE users SET is_admin=1 WHERE id=?").run(owner.id);
-  db.prepare("INSERT OR REPLACE INTO user_workspace_access(user_id,workspace_root,os_username,uid,gid,created_at,updated_at) VALUES(?,?,?,?,?,'test','test')").run(owner.id, root, "root", 0, 0);
+  db.prepare("UPDATE users SET is_admin=1, privileged_mapping=1 WHERE id=?").run(owner.id);
+  const identity = userInfo();
+  db.prepare("INSERT OR REPLACE INTO user_workspace_access(user_id,workspace_root,os_username,uid,gid,created_at,updated_at) VALUES(?,?,?,?,?,'test','test')").run(owner.id, root, identity.username, identity.uid, identity.gid);
   const token = authenticateUser("file-editor-owner", "test-password")!.token;
   const otherToken = authenticateUser("file-editor-other", "test-password")!.token;
   const call = (body: unknown, auth = token) => POST(new Request("http://localhost/api/remote", { method:"POST", headers: { "Content-Type":"application/json", ...(auth ? { cookie:"ai_chat_auth="+auth } : {}) }, body:JSON.stringify(body) }));
@@ -21,7 +24,10 @@ test("file editor API creates exclusively, reports conflicts, renames, saves and
   try {
     assert.equal((await call({ action:"create", path:file, cwd:root }, "")).status, 401);
     assert.equal((await call({ action:"create", path:file, cwd:root }, otherToken)).status, 403);
-    assert.equal((await call({ action:"create", path:"/etc/escape", cwd:root })).status, 400);
+    // Mapped Linux identities are governed by OS permissions (f3c8da88); every other scope is fenced to the workspace.
+    const outside = path.join(path.dirname(root), path.basename(root) + "-outside");
+    const mapped = usesMappedLinuxFileAccess(identity);
+    try { assert.equal((await call({ action:"create", path:outside, cwd:root })).status, mapped ? 200 : 400); } finally { rmSync(outside, { force:true }); }
     const nested = path.join(root, "plugins", "example");
     mkdirSync(nested, { recursive: true });
     writeFileSync(path.join(nested, "Config.yml"), "title: Example\nenabled: true\nEnabled: false\n");
@@ -61,7 +67,8 @@ test("file editor API creates exclusively, reports conflicts, renames, saves and
     const regex = await search("^enabled: true$", "content", { regex: true });
     assert.equal((await regex.json()).search.matches.length, 1);
     for (const [query, searchMode, extra] of [["", "files", {}], ["x".repeat(501), "files", {}], ["[", "content", {regex:true}], ["x", "other", {}], ["x", "content", {caseSensitive:"yes"}]] as const) assert.equal((await search(query, searchMode, extra)).status, 400);
-    assert.equal((await call({ action:"search", path:"/etc", cwd:root, query:"secret", searchMode:"content" })).status, 400);
+    mkdirSync(outside, { recursive:true });
+    try { assert.equal((await call({ action:"search", path:outside, cwd:root, query:"secret", searchMode:"content" })).status, mapped ? 200 : 400); } finally { rmSync(outside, { recursive:true, force:true }); }
     assert.equal((await call({ action:"search", path:root, cwd:root, query:"enabled", searchMode:"content" }, otherToken)).status, 403);
     const glob = await search("*.yml");
     assert((await glob.json()).search.files.length >= 2);
