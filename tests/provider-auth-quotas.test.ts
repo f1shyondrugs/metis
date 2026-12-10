@@ -120,6 +120,7 @@ test("Codex quota windows preserve five-hour and weekly reset data", () => {
     label: "5h",
     usedPercent: 42,
     resetsAt: new Date(1_900_000_000 * 1_000).toISOString(),
+    durationMinutes: 300,
   });
 });
 

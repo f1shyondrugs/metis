@@ -20,10 +20,10 @@ test("only real finite Claude quota windows and bounded model labels are display
       { display_name: "Overflow", utilization: 101 },
     ],
   }), [
-    { label: "5h", usedPercent: 0, resetsAt: "2027-01-02T03:04:05.000Z" },
-    { label: "weekly", usedPercent: 100, resetsAt: null },
-    { label: "weekly · Opus", usedPercent: null, resetsAt: "2027-01-03T03:04:05.000Z" },
-    { label: "weekly · Synthetic", usedPercent: 8.5, resetsAt: null },
+    { label: "5h", usedPercent: 0, resetsAt: "2027-01-02T03:04:05.000Z", durationMinutes: 300 },
+    { label: "weekly", usedPercent: 100, resetsAt: null, durationMinutes: 10080 },
+    { label: "weekly · Opus", usedPercent: null, resetsAt: "2027-01-03T03:04:05.000Z", durationMinutes: 10080 },
+    { label: "weekly · Synthetic", usedPercent: 8.5, resetsAt: null, durationMinutes: 10080 },
   ]);
   assert.deepEqual(claudePlanWindows(null), []);
   assert.deepEqual(claudePlanWindows({}), []);

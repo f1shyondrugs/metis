@@ -148,6 +148,7 @@ export function normalizeCodexWindow(w: CodexWindow): UsageWindow | null {
     label: Number.isFinite(duration) && duration > 0 ? codexWindowLabel(duration) : "quota",
     usedPercent: Math.round(Math.min(100, Math.max(0, usedPercent))),
     resetsAt: epochMsToIso(resetValue),
+    ...(Number.isFinite(duration) && duration > 0 ? { durationMinutes: Math.round(duration) } : {}),
   };
 }
 
@@ -237,6 +238,7 @@ async function fetchZaiUsage(ownerId?: string): Promise<UsageProvider> {
             label: `${hours}h`,
             usedPercent: typeof limit.percentage === "number" ? Math.round(limit.percentage) : null,
             resetsAt: epochMsToIso(limit.nextResetTime),
+            durationMinutes: hours * 60,
           });
         } else if (limit.type === "TIME_LIMIT") {
           windows.push({

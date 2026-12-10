@@ -8,6 +8,8 @@ import { UsageResetsEntry } from "@/features/account/usage-resets-shortcut";
 import { UsageResetsDialog, UsageResetsShortcut, UsageResetExpiryDot, usageResetExpiryLabel } from "@/features/account/usage-resets-shortcut";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/shared/ui/tooltip";
 import { OptionSwitcher } from "@/shared/ui/option-switcher";
+import { selectUsagePace } from "@/features/account/usage-pace";
+import { UsagePaceCard } from "@/features/chat/composer/usage-pace-card";
 import { useUsageDisplayPreferences } from "@/features/account/usage-display-preferences";
 import {
   formatResetAt,
@@ -203,6 +205,7 @@ function UsageDetails({ provider, preferredLabel }: { provider: UsageProvider; p
     window.usedPercent === null && formatResetAt(window.resetsAt)) : [];
   const primary = selectDisplayedUsageWindow(usable, preferredLabel);
   const left = primary ? percentLeft(primary.usedPercent) : null;
+  const pace = selectUsagePace(usable);
   const statusLabel = status === "stale"
     ? "Stale"
     : status === "error"
@@ -218,6 +221,7 @@ function UsageDetails({ provider, preferredLabel }: { provider: UsageProvider; p
         <div className="min-w-0"><p className="truncate font-medium">{provider.name}</p><p className="text-[10px] text-muted-foreground">Quota · {statusLabel}{provider.planLabel ? ` · ${provider.planLabel}` : ""}</p></div>
         {left !== null ? <span className={cn("shrink-0 font-medium tabular-nums", status === "stale" ? "text-muted-foreground" : thresholdColor(left))}>{left.toFixed(0)}% left</span> : <span className="shrink-0 text-[10px] text-muted-foreground">—</span>}
       </div>
+      {pace ? <UsagePaceCard pace={pace} /> : null}
       {usable.map((window) => {
         const remaining = percentLeft(window.usedPercent);
         const reset = formatResetAt(window.resetsAt);

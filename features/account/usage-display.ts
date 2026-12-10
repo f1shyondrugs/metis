@@ -2,6 +2,8 @@ export type UsageWindow = {
   label: string;
   usedPercent: number | null;
   resetsAt: string | null;
+  /** Length of the rolling window when the provider states it; enables a pace estimate. */
+  durationMinutes?: number;
 };
 
 export type UsageProvider = {
