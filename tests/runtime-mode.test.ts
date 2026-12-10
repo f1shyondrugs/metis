@@ -330,6 +330,9 @@ function claudeAdapterOptions(mode: (typeof RUNTIME_MODES)[number], uid: number 
   const options = vm.runInNewContext(js, {
     agentCwd: "/isolated-workspace", modelParams: [], previousId: undefined,
     nativeMcp:{[gatewayName]:{}},nativeEnv:{},cli:undefined,
+    // Free identifiers the adapter's options expression reads before the SDK call:
+    // standard speed, no model-reported effort and no compaction window.
+    wantsFast: false, effort: undefined, autoCompactWindow: undefined,
     claudePermissionPolicy, runtimeMode: mode, process: { geteuid: () => uid, getuid: () => uid }, abortController: new AbortController(),
     context: { modelId: "test-model", job: { userId: "test-owner" }, chat: { approvedPatterns: [] }, connection: { secret: "" } },
     resolveClaudeAgentModelId: () => "test-model", inheritedEnv: () => ({}), claudeOAuthEnv: () => ({}),
