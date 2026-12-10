@@ -69,6 +69,7 @@ import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
 import { contextPressure, contextWindowForSelection, estimateContextTokens } from "@/shared/model-picker/context-window";
 import { claudeResolvedModelId, contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
+import { cancelVoiceWithUndo } from "@/shared/forms/voice-input";
 import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace, subagentWaitActivity } from "@/shared/contracts/subagent-bar";
 import { isToolRunning } from "@/shared/contracts/tool-call-display";
 import { composerLiveText } from "@/features/chat/composer/composer-send";
@@ -2162,7 +2163,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         </div> : null}
         <div data-composer-entry className={cn("flex w-full items-end gap-1", composerFullscreen && "grid min-h-0 flex-1 grid-cols-[auto_1fr_auto_auto] grid-rows-[minmax(0,1fr)_auto]")}>
           {voiceRecording || voiceState === "permission" || voiceState === "uploading" || voiceState === "transcribing" ? (
-            <Button type="button" variant="ghost" size="icon" aria-label="Cancel voice input" className="size-11 shrink-0 self-end rounded-full sm:size-9" onClick={resetVoiceComposer}>
+            <Button type="button" variant="ghost" size="icon" aria-label="Cancel voice input" className="size-11 shrink-0 self-end rounded-full sm:size-9" onClick={() => { if (!cancelVoiceWithUndo()) resetVoiceComposer(); }}>
               <X className="size-4" />
             </Button>
           ) : (

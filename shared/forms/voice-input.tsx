@@ -1,16 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Check, LoaderCircle, Mic, RotateCcw, Square, X } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { VoiceTranscriptPreview } from "@/shared/forms/voice-transcript-preview";
 import { openSelectedMicrophone } from "@/shared/forms/local-microphone";
 import { transcribeRecording } from "@/shared/forms/voice-upload";
 import { connectRealtimeVoice, type RealtimeVoiceSession } from "@/shared/forms/voice-realtime";
+import { createVoiceUndo, VOICE_UNDO_MS, VOICE_UNDO_TOAST_ID } from "@/shared/forms/voice-undo";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/ui/popover";
 
 let cancelActiveVoice: (() => void) | null = null;
+/** The active recording's user-initiated cancel, which can be undone from a toast. */
+let undoableCancelActiveVoice: (() => boolean) | null = null;
+
+/**
+ * Cancel the active voice input the way the user's Cancel button does: the
+ * recording is paused, not lost, and a toast offers Restore for a few seconds.
+ * Returns false when no voice input is active.
+ */
+export function cancelVoiceWithUndo(): boolean {
+  return undoableCancelActiveVoice ? undoableCancelActiveVoice() : false;
+}
 
 type VoiceInputProps = {
   variant?: "composer" | "field";
@@ -107,6 +120,26 @@ export function VoiceInput({
   const startedAtRef = useRef(0);
   const lastStopSignalRef = useRef(stopSignal);
   const lastCancelSignalRef = useRef(cancelSignal);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const lastRecordingRef = useRef(lastRecording);
+  lastRecordingRef.current = lastRecording;
+  const undoableRef = useRef<() => boolean>(() => false);
+  const undoableEntry = useMemo(() => () => undoableRef.current(), []);
+  const undoHostRef = useRef<Parameters<typeof createVoiceUndo>[0] | null>(null);
+  const undo = useMemo(() => createVoiceUndo({
+    state: () => undoHostRef.current!.state(),
+    lastRecording: () => undoHostRef.current!.lastRecording(),
+    pauseCapture: () => undoHostRef.current!.pauseCapture(),
+    resumeCapture: (ms) => undoHostRef.current!.resumeCapture(ms),
+    invalidateTranscription: () => undoHostRef.current!.invalidateTranscription(),
+    hide: () => undoHostRef.current!.hide(),
+    discard: () => undoHostRef.current!.discard(),
+    transcribe: (blob, duration) => undoHostRef.current!.transcribe(blob, duration),
+    commitText: (text) => undoHostRef.current!.commitText(text),
+    notify: (actions) => undoHostRef.current!.notify(actions),
+    dismissNotice: () => undoHostRef.current!.dismissNotice(),
+  }), []);
   const setRecording = useCallback((recording: boolean) => {
     onRecordingChange?.(recording);
   }, [onRecordingChange]);
@@ -284,8 +317,10 @@ export function VoiceInput({
 
   const start = async () => {
     if (!enabled) return;
+    if (undo.suspended()) discard();
     if (cancelActiveVoice && cancelActiveVoice !== discard) cancelActiveVoice();
     cancelActiveVoice = discard;
+    undoableCancelActiveVoice = undoableEntry;
     const epoch = ++captureEpoch.current;
     discardingRef.current = false;
     onStart?.();
@@ -325,12 +360,14 @@ export function VoiceInput({
         let text = "";
         for (let index = 0; index < event.results.length; index += 1) text += `${event.results[index][0].transcript} `;
         livePreviewRef.current = text.trim();
-        setLivePreview(livePreviewRef.current);
+        // While a cancel can still be undone, keep the text but do not show it.
+        if (!undo.suspended()) setLivePreview(livePreviewRef.current);
       };
       recognition.onerror = (event) => {
         if (captureEpoch.current !== epoch) return;
         speechRecognitionRef.current = null;
         cleanup();
+        if (undo.captureEnded(livePreviewRef.current)) return;
         if (discardingRef.current) {
           discardingRef.current = false;
           return;
@@ -343,6 +380,9 @@ export function VoiceInput({
         if (captureEpoch.current !== epoch) return;
         speechRecognitionRef.current = null;
         cleanup();
+        // Browser recognition cannot pause; if it ends during the undo window,
+        // keep what it heard so Restore can still insert it.
+        if (undo.captureEnded(livePreviewRef.current)) return;
         if (discardingRef.current) {
           discardingRef.current = false;
           return;
@@ -397,10 +437,11 @@ export function VoiceInput({
             }
             if (realtimeStartRef.current !== controller) return;
             livePreviewRef.current = text;
-            setLivePreview(text);
+            if (!undo.suspended()) setLivePreview(text);
           },
           onError: (cause) => {
             if (realtimeStartRef.current !== controller) return;
+            if (undo.suspended()) { undo.clear(); cleanup(); return; }
             cleanup();
             setRecording(false);
             setLevel(0);
@@ -472,8 +513,11 @@ export function VoiceInput({
   const discard = useCallback(() => {
     captureEpoch.current++;
     if (cancelActiveVoice === discard) cancelActiveVoice = null;
+    if (undoableCancelActiveVoice === undoableEntry) undoableCancelActiveVoice = null;
+    undo.clear();
     const hasSpeechRecognition = Boolean(speechRecognitionRef.current);
-    const hasRecorder = recorderRef.current?.state === "recording";
+    // A recording paused for undo is still live and must be stopped as well.
+    const hasRecorder = Boolean(recorderRef.current) && recorderRef.current?.state !== "inactive";
     discardingRef.current = hasSpeechRecognition || hasRecorder;
     speechRecognitionRef.current?.stop();
     speechRecognitionRef.current = null;
@@ -489,7 +533,57 @@ export function VoiceInput({
     setState("idle");
     setRecording(false);
     if (!hasSpeechRecognition && !hasRecorder) discardingRef.current = false;
-  }, [cleanup, onWaveformLevelChange, setRecording]);
+  }, [cleanup, onWaveformLevelChange, setRecording, undo, undoableEntry]);
+
+  // The component only supplies the microphone, UI and notice; the undo rules live in voice-undo.ts.
+  undoHostRef.current = {
+    state: () => stateRef.current,
+    lastRecording: () => lastRecordingRef.current,
+    pauseCapture: () => {
+      const recorder = recorderRef.current;
+      if (recorder?.state === "recording") recorder.pause();
+      if (realtimeSessionRef.current) streamRef.current?.getAudioTracks().forEach((track) => { track.enabled = false; });
+      if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    },
+    resumeCapture: (pausedMs) => {
+      const recorder = recorderRef.current;
+      if (recorder?.state === "paused") recorder.resume();
+      streamRef.current?.getAudioTracks().forEach((track) => { track.enabled = true; });
+      startedAtRef.current += pausedMs;
+      if (streamRef.current) {
+        void audioContextRef.current?.close();
+        audioContextRef.current = null;
+        analyserRef.current = null;
+        startVisualizer(streamRef.current);
+      }
+      setLivePreview(livePreviewRef.current);
+      setState("recording");
+      setRecording(true);
+    },
+    invalidateTranscription: () => { captureEpoch.current++; },
+    hide: () => {
+      setLevel(0);
+      onWaveformLevelChange?.(0);
+      setLivePreview("");
+      setError("");
+      setRecording(false);
+      setState("idle");
+    },
+    discard,
+    transcribe: (blob, duration) => { void transcribe(blob, duration); },
+    commitText: (text) => { commitTranscript(text); finalizedCallbackRef.current?.(text); },
+    notify: ({ restore, expire }) => toast("Voice message discarded", {
+      id: VOICE_UNDO_TOAST_ID,
+      duration: VOICE_UNDO_MS,
+      action: { label: "Restore", onClick: restore },
+      onDismiss: expire,
+      onAutoClose: expire,
+    }),
+    dismissNotice: () => toast.dismiss(VOICE_UNDO_TOAST_ID),
+  };
+  const cancelWithUndo = undo.cancel;
+  undoableRef.current = cancelWithUndo;
 
   useEffect(() => {
     if (enabled) return;
@@ -505,15 +599,17 @@ export function VoiceInput({
   useEffect(() => () => {
     captureEpoch.current++;
     if (cancelActiveVoice === discard) cancelActiveVoice = null;
+    if (undoableCancelActiveVoice === undoableEntry) undoableCancelActiveVoice = null;
+    undo.clear();
     discardingRef.current = true;
     speechRecognitionRef.current?.stop();
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
     cleanup();
     setRecording(false);
     onStateChange?.("idle");
     onWaveformLevelChange?.(0);
     onPreviewChange?.("");
-  }, [cleanup, discard, onStateChange, onWaveformLevelChange, onPreviewChange, setRecording]);
+  }, [cleanup, discard, onStateChange, onWaveformLevelChange, onPreviewChange, setRecording, undo, undoableEntry]);
 
   const startCaptureRef = useRef(start);
   startCaptureRef.current = start;
@@ -552,7 +648,7 @@ export function VoiceInput({
             <span className="text-xs text-muted-foreground">{recording ? "Recording" : state === "permission" ? "Starting microphone…" : "Transcribing…"}</span>
             <div className="flex shrink-0 items-center gap-2">
               {recording ? <span className="text-xs tabular-nums text-muted-foreground">{formatDuration(elapsed)}</span> : null}
-              {recording || busy ? <Button type="button" size="xs" variant="ghost" className="h-9 px-2 sm:h-7 pointer-coarse:min-h-11" aria-label="Cancel voice input" onClick={discard}>Cancel</Button> : null}
+              {recording || busy ? <Button type="button" size="xs" variant="ghost" className="h-9 px-2 sm:h-7 pointer-coarse:min-h-11" aria-label="Cancel voice input" onClick={() => cancelWithUndo()}>Cancel</Button> : null}
             </div>
           </div>
           {liveTranscription && (recording || livePreview) ? <VoiceTranscriptPreview text={livePreview || "Listening…"} className="px-0 py-2" />
