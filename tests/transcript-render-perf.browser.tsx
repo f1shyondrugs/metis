@@ -5,7 +5,7 @@ import React, { createRef, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { TranscriptMessageList } from "../features/chat/transcript/transcript-message-list";
-import { projectChatTranscript } from "../features/chat/run/chat-program-events";
+import { projectChatTranscript } from "../shared/domain/chat/chat-program-events";
 import { projectQuestionTranscript } from "../shared/domain/chat/question-transcript";
 import { researchTracks } from "../shared/domain/chat/research-progress";
 import { useLiveMessageMotion } from "../features/chat/run/use-live-message-motion";

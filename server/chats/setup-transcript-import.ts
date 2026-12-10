@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { PortableChatTranscript } from "@/features/chat/session/chat-transcript";
+import type { PortableChatTranscript } from "@/shared/domain/chat/chat-transcript";
 import { savePrivateTranscript } from "@/server/chats/chat-transcript-store";
 import { getSetupTranscriptOwnerId, SETUP_IMPORT_CODE_KEY } from "@/server/auth/setup";
 import { getDatabase, transaction } from "@/server/db/sqlite";

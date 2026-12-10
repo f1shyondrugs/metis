@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { localChatTranscriptMaxBytes, parseLocalChatTranscript, type PortableChatTranscript } from "@/features/chat/session/chat-transcript";
+import { localChatTranscriptMaxBytes, parseLocalChatTranscript, type PortableChatTranscript } from "@/shared/domain/chat/chat-transcript";
 
 export function ChatTranscriptImport({ onImported, renderTrigger }: { onImported: (chatId: string) => void; renderTrigger: (open: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);

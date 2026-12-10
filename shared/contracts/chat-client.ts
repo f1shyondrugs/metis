@@ -2,13 +2,13 @@ import type { ChatShareNoteSetting } from "@/server/chats/chat-share-note-artifa
 import type { ToolPart as StoredToolPart } from "@/server/db/types";
 import type { ProviderRetryPart } from "@/server/providers/provider-retry";
 import type { ChatAttachment } from "@/features/chat/transcript/chat-attachment-previews";
-import type { ChatProgramEvent } from "@/features/chat/run/chat-program-events";
+import type { ChatProgramEvent } from "@/shared/domain/chat/chat-program-events";
 import type { QuestionAnswerReference } from "@/shared/domain/chat/question-transcript";
 import type { UploadedFile } from "@/shared/attachments/upload-limits";
 import type { ClientQueueItem, QueuePayloadItem } from "@/features/chat/queue/queue-client";
 import type { PendingChatQuestion as PendingQuestion } from "@/shared/domain/chat/question-contract";
 import type { PendingApprovalView } from "@/features/chat/approvals/approval-panel";
-import type { IMPORTED_CHAT_TEXT_ENCODING } from "@/features/chat/session/chat-transcript";
+import type { IMPORTED_CHAT_TEXT_ENCODING } from "@/shared/domain/chat/chat-transcript";
 import type { ModelParamSelection } from "@/shared/model-picker/model-types";
 import type { RuntimeMode } from "@/shared/contracts/runtime-mode";
 import type { ChatContextUsage } from "@/shared/model-picker/chat-context-usage";
@@ -44,7 +44,7 @@ export type ToolPart = StoredToolPart & {
 };
 
 export type MsgPart =
-  | import("@/features/chat/run/run-control-event").RunControlPart
+  | import("@/shared/domain/chat/run-control-event").RunControlPart
   | ProviderRetryPart
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
   | {

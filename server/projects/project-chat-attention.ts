@@ -1,4 +1,4 @@
-import type { ActivityIndicator, ProjectActivityIndicators } from "@/features/chat/session/chat-activity";
+import type { ActivityIndicator, ProjectActivityIndicators } from "@/shared/domain/chat/chat-activity";
 import { getDatabase } from "@/server/db/sqlite";
 
 const priorities = [null, "unread", "running", "error", "question"] as const satisfies readonly ActivityIndicator[];

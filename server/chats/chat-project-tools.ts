@@ -1,4 +1,4 @@
-import { CHAT_LIST_MAX_PAGE_SIZE, CHAT_LIST_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/features/chat/session/chat-list-pagination";
+import { CHAT_LIST_MAX_PAGE_SIZE, CHAT_LIST_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/shared/domain/chat/chat-list-pagination";
 import { ChatProjectError, chatProjectChoices, moveChatToProject, validateChatProjectMove } from "@/server/chats/chat-projects";
 import { getActiveJob, getJob } from "@/server/db/db-jobs";
 import { getChatMetadata, listChatsForUser } from "@/server/db/db-store";

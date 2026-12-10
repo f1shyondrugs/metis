@@ -5,7 +5,7 @@ import { readChatPage } from "@/features/chat/session/chat-page-reader";
 import { normalizeComposerDraftReferences } from "@/shared/references/composer-references";
 import { restoreQuestionDraft } from "@/shared/domain/chat/question-contract";
 import { useCallback } from "react";
-import { chatProgramEventsChanged } from "@/features/chat/run/chat-program-events";
+import { chatProgramEventsChanged } from "@/shared/domain/chat/chat-program-events";
 import { mergeQueuedFollowUps, shouldAcceptRemoteComposerInput } from "@/features/chat/composer/composer-send";
 import { hydrateQueuedFollowUp, serializeQueuedFollowUps } from "@/features/chat/queue/queue-client";
 import { normalizeRuntimeMode } from "@/shared/contracts/runtime-mode";

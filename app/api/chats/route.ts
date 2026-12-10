@@ -1,4 +1,4 @@
-import { CHAT_LIST_PAGE_SIZE, CHAT_LIST_MAX_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/features/chat/session/chat-list-pagination";
+import { CHAT_LIST_PAGE_SIZE, CHAT_LIST_MAX_PAGE_SIZE, decodeChatListCursor, encodeChatListCursor } from "@/shared/domain/chat/chat-list-pagination";
 import { getProject } from "@/server/projects/projects";
 import { listProjectChatAttention } from "@/server/projects/project-chat-attention";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";

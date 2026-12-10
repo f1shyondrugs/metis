@@ -3,7 +3,7 @@
 import { ChevronRight, Clock, Repeat2, ArrowRightLeft } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import type { ProviderRetryPart } from "@/server/providers/provider-retry";
-import type { ModelSwitchPart, RunControlPart } from "@/features/chat/run/run-control-event";
+import type { ModelSwitchPart, RunControlPart } from "@/shared/domain/chat/run-control-event";
 import { activityRowClass } from "@/shared/ui/activity-display";
 import { parseModelKey } from "@/shared/model-picker/types";
 import { cn } from "@/shared/ui/utils";

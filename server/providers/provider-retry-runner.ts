@@ -6,7 +6,7 @@ import { MAX_PROVIDER_RETRIES, providerRetryDetail, type ProviderRetryPart } fro
 import { transaction } from "@/server/db/sqlite";
 import { appendMessage } from "@/server/db/db-store";
 import { commitPendingModelSwitch } from "@/server/providers/model-switch";
-import type { ModelSwitchPart } from "@/features/chat/run/run-control-event";
+import type { ModelSwitchPart } from "@/shared/domain/chat/run-control-event";
 import { modelChainFailure } from "@/server/providers/model-chain-failure";
 import { requestModelChainFallback } from "@/server/providers/model-chain-runtime";
 import { providerContinuationPrompt } from "@/server/providers/provider-continuation";

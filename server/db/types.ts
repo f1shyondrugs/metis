@@ -59,7 +59,7 @@ export type ChatMessage = {
   historyPosition?: number;
   contentUrl?: string;
   /** UI-only program activity; the agent still receives the original transcript. */
-  programEvent?: import("../../features/chat/run/chat-program-events").ChatProgramEvent;
+  programEvent?: import("../../shared/domain/chat/chat-program-events").ChatProgramEvent;
   questionAnswer?: import("../../shared/domain/chat/question-transcript").QuestionAnswerReference;
   id: string;
   role: "user" | "assistant" | "system";
@@ -118,7 +118,7 @@ export type ChatMessage = {
 
 export type MessagePart =
  | import("../providers/provider-retry").ProviderRetryPart
-  | import("../../features/chat/run/run-control-event").RunControlPart
+  | import("../../shared/domain/chat/run-control-event").RunControlPart
  | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
  | ({ type: "tool" } & ToolPart)
  | {

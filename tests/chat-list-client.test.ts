@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ChatListClient } from "../features/chat/session/chat-list-client";
 import type { ChatIndexEntry } from "../server/db/types";
-import { isNearChatListEnd } from "../features/chat/session/chat-list-pagination";
+import { isNearChatListEnd } from "../shared/domain/chat/chat-list-pagination";
 
 const chat = (id: string): ChatIndexEntry => ({id,title:id,createdAt:"2026-01-01",updatedAt:"2026-01-01"});
 const page = (ids: string[], nextCursor: string | null) => Response.json({chats:ids.map(chat),nextCursor});

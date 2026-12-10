@@ -7,7 +7,7 @@ import { inheritedProject } from "@/server/db/subchat-edges";
 import { hasMetisSubchatOriginSql } from "@/server/db/subchat-provenance";
 import { isChatWaitingForUser } from "@/server/agents/user-input-resume";
 import { randomUUID } from "node:crypto";
-import { CHAT_LIST_MAX_PAGE_SIZE, type ChatListCursor } from "@/features/chat/session/chat-list-pagination";
+import { CHAT_LIST_MAX_PAGE_SIZE, type ChatListCursor } from "@/shared/domain/chat/chat-list-pagination";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { hashSharePassword, verifySharePassword } from "@/server/auth/share-password";

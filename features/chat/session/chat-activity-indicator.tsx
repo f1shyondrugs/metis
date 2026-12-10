@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import type { ActivityIndicator } from "@/features/chat/session/chat-activity";
+import type { ActivityIndicator } from "@/shared/domain/chat/chat-activity";
 import { cn } from "@/shared/ui/utils";
 export function ChatActivityIndicator({ indicator }: { indicator: ActivityIndicator }) {
   if (!indicator) return null;

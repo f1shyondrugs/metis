@@ -2,7 +2,7 @@ import type { Msg, MsgAttachment, MsgPart, ThinkingPart, ToolMsgPart, ToolPart, 
 import { classifyToolKind, todosFromToolPayload } from "@/shared/contracts/tool-call-display";
 import { partsFromFlat } from "@/features/chat/transcript/chat-message-parts";
 import { withSyncedFlat } from "@/features/chat/transcript/message-projection";
-import type { RunControlPart } from "./run-control-event";
+import type { RunControlPart } from "../../../shared/domain/chat/run-control-event";
 import type { ProviderRetryPart } from "@/server/providers/provider-retry";
 
 export function updateAssistantMessage(messages: Msg[], id: string, update: (message: Msg) => Msg): Msg[] {

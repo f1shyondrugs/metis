@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { sidebarProjectIndicator, chatActivityIndicator, type ChatAttention, type ProjectActivityIndicators } from "@/features/chat/session/chat-activity";
+import { sidebarProjectIndicator, chatActivityIndicator, type ChatAttention, type ProjectActivityIndicators } from "@/shared/domain/chat/chat-activity";
 import { ChatActivityIndicator } from "@/features/chat/session/chat-activity-indicator";
 import { FolderPlus, Plus, Sparkles } from "lucide-react";
 import { ProjectColorPicker, ProjectIconPicker } from "@/features/projects/project-appearance-picker";

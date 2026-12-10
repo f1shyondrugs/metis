@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { encodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING, MAX_TRANSCRIPT_JSON_BYTES, type PortableChatTranscript } from "@/features/chat/session/chat-transcript";
+import { encodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING, MAX_TRANSCRIPT_JSON_BYTES, type PortableChatTranscript } from "@/shared/domain/chat/chat-transcript";
 import { createChat, saveChat } from "@/server/db/db-store";
 
 export async function readTranscriptJson(req: Request): Promise<unknown> {

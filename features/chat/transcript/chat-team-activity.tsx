@@ -8,7 +8,7 @@ import { Markdown } from "@/shared/editor/markdown";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { handoffRecipientAgent, type HandoffActivity } from "@/features/chat/run/chat-program-events";
+import { handoffRecipientAgent, type HandoffActivity } from "@/shared/domain/chat/chat-program-events";
 import type { ProjectAgent } from "@/server/projects/project-team-types";
 import { cn } from "@/shared/ui/utils";
 

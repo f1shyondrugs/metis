@@ -3,7 +3,7 @@ import type { ChatSessionSnapshotState } from "@/features/chat/session/chat-sess
 import { normalizeComposerDraftReferences } from "@/shared/references/composer-references";
 import { useEffect, useRef } from "react";
 import { scheduleUiBackgroundTask } from "@/shared/ui/ui-work-scheduling";
-import { chatActivityIndicator } from "@/features/chat/session/chat-activity";
+import { chatActivityIndicator } from "@/shared/domain/chat/chat-activity";
 import { shouldPersistComposerSession } from "@/features/chat/composer/composer-send";
 import { serializeQueuedFollowUps } from "@/features/chat/queue/queue-client";
 import { pruneMemoryChatCache, shouldPersistClientChatSnapshot, writeClientChatSnapshot } from "@/features/chat/session/client-chat-cache";
@@ -459,7 +459,7 @@ type UseRefreshRunningChatBindings = {
   activeChatId: string | null;
   loadingChatId: string | null;
   chats: import("@/server/db/types").ChatIndexEntry[];
-  projectedTranscript: import("@/features/chat/run/chat-program-events").ChatTranscriptItem<import("@/shared/contracts/chat-client").Msg>[];
+  projectedTranscript: import("@/shared/domain/chat/chat-program-events").ChatTranscriptItem<import("@/shared/contracts/chat-client").Msg>[];
   busy: boolean;
   runningChatIds: string[];
   chatSyncConnectedRef: React.RefObject<boolean>;

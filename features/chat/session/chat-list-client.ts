@@ -1,4 +1,4 @@
-import { type ChatListPage } from "@/features/chat/session/chat-list-pagination";
+import { type ChatListPage } from "@/shared/domain/chat/chat-list-pagination";
 import type { ChatIndexEntry } from "@/server/db/types";
 
 export type ChatListState = ChatListPage & { childCursors: Record<string, string | null>; loaded: boolean; loading: boolean; loadingMore: boolean; error: string };

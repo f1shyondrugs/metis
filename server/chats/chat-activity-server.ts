@@ -1,5 +1,5 @@
 import { getDatabase } from "@/server/db/sqlite";
-import { messageActivity } from "@/features/chat/session/chat-activity";
+import { messageActivity } from "@/shared/domain/chat/chat-activity";
 import type { Chat, ChatMessage } from "@/server/db/types";
 
 export function getChatActivity(chatId: string) {

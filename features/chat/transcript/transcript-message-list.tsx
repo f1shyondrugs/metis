@@ -5,7 +5,7 @@ import { UserMessageBody } from "@/features/chat/transcript/user-message-body";
 import { MessageHistoryControl } from "@/features/chat/transcript/message-history-control";
 import { MessageSources } from "@/features/chat/transcript/message-sources";
 import { extractMessageSources } from "@/shared/references/message-sources";
-import { decodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING } from "@/features/chat/session/chat-transcript";
+import { decodeImportedChatText, IMPORTED_CHAT_TEXT_ENCODING } from "@/shared/domain/chat/chat-transcript";
 import { Copy, GitFork, Pencil, Plus, RotateCcw, Reply, CornerUpLeft } from "lucide-react";
 import { ChatTeamActivity, ChatTeamReview } from "@/features/chat/transcript/chat-team-activity";
 import { Button } from "@/shared/ui/button";
@@ -18,7 +18,7 @@ const messageActionButtonClassName = "h-9 gap-1 rounded-lg px-2 text-[11px] text
 
 type TranscriptMessageListProps = {
   state: {
-    transcriptMessages: import("@/features/chat/run/chat-program-events").ChatTranscriptItem<import("@/shared/contracts/chat-client").Msg>[];
+    transcriptMessages: import("@/shared/domain/chat/chat-program-events").ChatTranscriptItem<import("@/shared/contracts/chat-client").Msg>[];
     projectChatAgents: Record<string, import("@/server/projects/project-team-types").ProjectAgent>;
     chats: import("@/server/db/types").ChatIndexEntry[];
     activeChatId: string | null;

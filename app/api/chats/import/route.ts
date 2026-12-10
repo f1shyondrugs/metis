@@ -1,6 +1,6 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { browserLoginSameOrigin } from "@/server/workspaces/browser-login-client";
-import { chatTranscriptSchema, MAX_TRANSCRIPT_JSON_BYTES } from "@/features/chat/session/chat-transcript";
+import { chatTranscriptSchema, MAX_TRANSCRIPT_JSON_BYTES } from "@/shared/domain/chat/chat-transcript";
 import { readTranscriptJson, savePrivateTranscript } from "@/server/chats/chat-transcript-store";
 import { transaction } from "@/server/db/sqlite";
 

@@ -3,7 +3,7 @@ import { ChatListLoadMore } from "@/features/chat/session/chat-list-load-more";
 import { RunStatus } from "@/features/chat/run/run-status";
 import { Fragment } from "react";
 import { CalendarClock, Archive, FileClock, FolderInput, FolderX, LoaderCircle, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
-import { chatActivityIndicator } from "@/features/chat/session/chat-activity";
+import { chatActivityIndicator } from "@/shared/domain/chat/chat-activity";
 import { ChatActivityIndicator } from "@/features/chat/session/chat-activity-indicator";
 import { SidebarQueuedCount } from "@/features/chat/queue/sidebar-queued-count";
 import { TeamAgentAvatar } from "@/features/projects/team-agent-avatar";
@@ -18,7 +18,7 @@ import { cn } from "@/shared/ui/utils";
 type SidebarChatTreeProps = {
   state: {
     chatsLoaded: boolean;
-    projectActivity: import("@/features/chat/session/chat-activity").ProjectActivityIndicators | undefined;
+    projectActivity: import("@/shared/domain/chat/chat-activity").ProjectActivityIndicators | undefined;
     chats: import("@/server/db/types").ChatIndexEntry[];
     unreadChatIds: string[];
     activeChatId: string | null;

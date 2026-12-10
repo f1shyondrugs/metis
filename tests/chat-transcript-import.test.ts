@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { chatTranscriptSchema, decodeImportedChatText, encodeImportedChatText, localChatTranscriptMaxBytes, parseLocalChatTranscript } from "../features/chat/session/chat-transcript";
+import { chatTranscriptSchema, decodeImportedChatText, encodeImportedChatText, localChatTranscriptMaxBytes, parseLocalChatTranscript } from "../shared/domain/chat/chat-transcript";
 
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-transcript-import-"));
 Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AI_CHAT_ROOT:root,AGENT_CWD:root,

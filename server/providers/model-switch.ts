@@ -5,7 +5,7 @@ import { parseModelKey } from "@/shared/model-picker/types";
 import { providerContinuationPrompt } from "@/server/providers/provider-continuation";
 import { modelParamsEqual, selectedContext, selectedReasoning } from "@/shared/model-picker/model-params";
 import type { AgentJob } from "@/server/chats/jobs";
-import type { ModelSwitchPart } from "@/features/chat/run/run-control-event";
+import type { ModelSwitchPart } from "@/shared/domain/chat/run-control-event";
 
 /** A parameter-only selection needs the same handoff as a different model. */
 export function hasPendingModelSwitch(

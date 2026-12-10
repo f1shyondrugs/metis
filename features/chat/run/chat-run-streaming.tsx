@@ -10,7 +10,7 @@ import { FormEvent, KeyboardEvent, startTransition } from "react";
 import { startUpload, waitForUpload } from "@/shared/attachments/background-uploads";
 import { toast } from "sonner";
 import { composerPlainText } from "@/features/chat/composer/rich-composer-input";
-import { parseRunControlEvent } from "@/features/chat/run/run-control-event";
+import { parseRunControlEvent } from "@/shared/domain/chat/run-control-event";
 import type { ProviderRetryPart } from "@/server/providers/provider-retry";
 import { composerLiveText } from "@/features/chat/composer/composer-send";
 import { getMetisDeviceId } from "@/features/devices/metis-device";

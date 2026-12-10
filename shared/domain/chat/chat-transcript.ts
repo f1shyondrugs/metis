@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { projectClaudeSessionTranscript } from "@/shared/contracts/claude-session-transcript";
 import { projectCursorCliTranscript } from "@/shared/contracts/cursor-cli-transcript";
-import { CODEX_JSONL_MAX_BYTES, convertCodexChatText, PORTABLE_CHAT_TRANSCRIPT_FORMAT } from "../../../shared/contracts/codex-chat-transcript.mjs";
+import { CODEX_JSONL_MAX_BYTES, convertCodexChatText, PORTABLE_CHAT_TRANSCRIPT_FORMAT } from "../../contracts/codex-chat-transcript.mjs";
 
 export const MAX_TRANSCRIPT_JSON_BYTES = 4 * 1024 * 1024;
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;

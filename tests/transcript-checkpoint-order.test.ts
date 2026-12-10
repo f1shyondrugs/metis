@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mergeChatMessages } from "../shared/contracts/tool-call-display";
 import { appendRunText, finishRunMessage } from "../features/chat/run/run-transcript";
-import { projectChatTranscript } from "../features/chat/run/chat-program-events";
+import { projectChatTranscript } from "../shared/domain/chat/chat-program-events";
 import type { Msg } from "../shared/contracts/chat-client";
 
 test("the previous answer stays above the new prompt through live checkpoints", () => {

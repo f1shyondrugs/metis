@@ -39,7 +39,7 @@ export type ContextCompactionBlock = {
 
 export type AssistantViewBlock<TTool> =
   | import("../../server/providers/provider-retry").ProviderRetryPart
-  | import("../../features/chat/run/run-control-event").RunControlPart
+  | import("../domain/chat/run-control-event").RunControlPart
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
   | ContextCompactionBlock
   | { type: "text"; content: string }
@@ -51,7 +51,7 @@ export type AssistantViewBlock<TTool> =
 
 type LayoutPart<TTool> =
   | import("../../server/providers/provider-retry").ProviderRetryPart
-  | import("../../features/chat/run/run-control-event").RunControlPart
+  | import("../domain/chat/run-control-event").RunControlPart
   | { type: "thinking"; content: string; done?: boolean; durationMs?: number }
   | ContextCompactionBlock
   | { type: "text"; content: string }

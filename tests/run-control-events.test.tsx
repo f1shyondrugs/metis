@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import { ModelSwitchDetails, RunEventDivider } from "../features/chat/run/run-event-divider";
-import { parseRunControlEvent } from "../features/chat/run/run-control-event";
+import { parseRunControlEvent } from "../shared/domain/chat/run-control-event";
 import { layoutAssistantParts } from "../shared/contracts/tool-call-display";
 import { reconcileMessageParts } from "../shared/domain/chat/message-parts";
 import type { MessagePart, ToolPart } from "../server/db/types";

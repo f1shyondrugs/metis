@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { isNearChatListEnd } from "@/features/chat/session/chat-list-pagination";
+import { isNearChatListEnd } from "@/shared/domain/chat/chat-list-pagination";
 
 export function ChatListLoadMore({ hasMore, loading, busy, error, onLoadMore, onRetry }: {
   hasMore: boolean;

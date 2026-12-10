@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chatTranscriptSchema, MAX_TRANSCRIPT_JSON_BYTES } from "@/features/chat/session/chat-transcript";
+import { chatTranscriptSchema, MAX_TRANSCRIPT_JSON_BYTES } from "@/shared/domain/chat/chat-transcript";
 import { readTranscriptJson } from "@/server/chats/chat-transcript-store";
 import { eligibleSetupTranscriptOwner, redeemSetupTranscriptCode } from "@/server/chats/setup-transcript-import";
 import { consumeRateLimit } from "@/server/auth/rate-limit";

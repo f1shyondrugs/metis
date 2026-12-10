@@ -7,7 +7,7 @@ import { chatModelChain, snapshotModelChain, ModelChainError, resolveChainStep }
 import { modelChainFailure } from "@/server/providers/model-chain-failure";
 import { MAX_PROVIDER_RETRIES } from "@/server/providers/provider-retry";
 import { commitPendingModelSwitch } from "@/server/providers/model-switch";
-import type { ModelSwitchPart } from "@/features/chat/run/run-control-event";
+import type { ModelSwitchPart } from "@/shared/domain/chat/run-control-event";
 
 /** Fresh job processes also cover queued messages created by an older supervisor. */
 export function initializeJobModelChain(job:AgentJob):AgentJob|null {

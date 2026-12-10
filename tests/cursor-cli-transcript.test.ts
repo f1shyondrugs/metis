@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseLocalChatTranscript } from "../features/chat/session/chat-transcript";
+import { parseLocalChatTranscript } from "../shared/domain/chat/chat-transcript";
 
 const session_id = "c6b62c6f-7ead-4fd6-9922-e952131177ff";
 const line = (event: object) => ({ session_id, ...event });
