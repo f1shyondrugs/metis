@@ -1,6 +1,14 @@
-import type { UsageTotals } from "../../server/account/account-types";
 import { measuredOrNull as measured } from "@/shared/utils/number";
 
+/** Structural subset of the server's UsageTotals that the token split reads; server totals satisfy it. */
+export type UsageTotals = {
+  requests: number; inputTokens: number; outputTokens: number; tokens: number;
+  tokenReports?: number; outputReports?: number;
+  uncachedInputTokens?: number; uncachedInputReports?: number;
+  cachedInputTokens?: number; cachedInputReports?: number;
+  cacheWriteInputTokens?: number; cacheWriteInputReports?: number;
+  unclassifiedInputTokens?: number; unclassifiedInputReports?: number;
+};
 
 export type TokenInput = { input: number | null; cached: number | null; cacheWrite: number | null };
 /** Cache reads and writes are disjoint; the provider contract decides input membership. */

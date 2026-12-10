@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getRemoteClient } from "@/server/devices/remote-clients";
 import { getNotificationPrefs, notificationForDisplay, type NotificationRecord } from "@/server/account/notification-store";
-import { remoteNotificationAllowed } from "@/features/account/notification-preferences";
+import { remoteNotificationAllowed } from "@/shared/domain/account/notification-preferences";
 type Socket = { readyState: number; send(data: string): void; on(event: "message" | "close", callback: (raw?: unknown) => void): void };
 export type ReadyNotificationSession = { clientId: string; ownerId: string; sessionId: string };
 type Session = { id: string; socket: Socket; ownerId: string; native: boolean; pending: Map<string, { id: string; resolve(value: boolean): void; timer: ReturnType<typeof setTimeout> }> };

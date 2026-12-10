@@ -2,7 +2,7 @@ import { canAccessChat } from "@/server/projects/project-access";
 import { notificationDatabase, createNotification, getNotificationPrefs, isAgentFinishedNotification, type NotificationRecord } from "@/server/account/notification-store";
 import { readyNotificationSessions, sendQueuedNotification, type ReadyNotificationSession } from "@/server/account/notification-remote";
 import { transaction } from "@/server/db/sqlite";
-import { remoteNotificationAllowed } from "@/features/account/notification-preferences";
+import { remoteNotificationAllowed } from "@/shared/domain/account/notification-preferences";
 
 // A durable cursor and source keys make replay/restart idempotent across processes.
 export function observeNotificationEvents() {

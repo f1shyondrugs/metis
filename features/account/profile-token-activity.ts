@@ -1,5 +1,5 @@
 import type { UsageDay } from "../../server/account/account-types";
-import { usageTokenOptions, usageTokenReports, usageTokenValue } from "./usage-token-split";
+import { usageTokenOptions, usageTokenReports, usageTokenValue } from "../../shared/domain/account/usage-token-split";
 export type TokenActivityDay = Pick<UsageDay,"date"|"tokens">;
 const fullDate = new Intl.DateTimeFormat("en",{weekday:"long",year:"numeric",month:"short",day:"numeric",timeZone:"UTC"});
 export function tokenActivityDate(date:string) {

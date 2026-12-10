@@ -64,7 +64,7 @@ import { PlanUsagePanel } from "@/features/chat/composer/quota-gauges";
 import { UpdateSettingsPanel, UpdateStatusProbe } from "@/features/settings/sections/update-channel-nav";
 import { CliVersionsPanel } from "@/features/settings/sections/cli-versions-panel";
 import { BrowserSettingsControls } from "@/features/settings/sections/browser-settings-controls";
-import type { UsageSnapshot } from "@/features/account/usage-display";
+import type { UsageSnapshot } from "@/shared/domain/account/usage-display";
 import {SettingsSearch} from "@/features/settings/navigation/settings-search";
 import { visibleSettingsTabs, settingsOverviewSections, type SettingsSearchEntry } from "@/features/settings/navigation/settings-navigation";
 import type { ModelInfo, ModelParamSelection } from "@/shared/model-picker/model-types";

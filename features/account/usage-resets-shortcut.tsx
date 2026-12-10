@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { UsageResetsPanel } from "@/features/account/usage-resets-panel";
-import { usageResetExpiry, type UsageProvider } from "@/features/account/usage-display";
+import { usageResetExpiry, type UsageProvider } from "@/shared/domain/account/usage-display";
 import { cn } from "@/shared/ui/utils";
 
 export function usageResetExpiryLabel(expiry: ReturnType<typeof usageResetExpiry>) {

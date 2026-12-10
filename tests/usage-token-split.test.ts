@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { splitUsageInput, usageConsumptionTokens, usageTokenValue } from "../features/account/usage-token-split";
+import { splitUsageInput, usageConsumptionTokens, usageTokenValue } from "../shared/domain/account/usage-token-split";
 import { createAiUsageAccumulator } from "../server/providers/ai-usage-accumulator";
 import type { LanguageModelUsage } from "ai";
 

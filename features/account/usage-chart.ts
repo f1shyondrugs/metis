@@ -1,7 +1,7 @@
 import type { UsageDay } from "../../server/account/account-types";
 import { usageMetricValue, type UsageMetric } from "./usage-model-contributions";
 import { usageCostLabel, type UsageCostMode } from "./usage-cost-view";
-import { usageTokenLabel } from "./usage-token-split";
+import { usageTokenLabel } from "../../shared/domain/account/usage-token-split";
 
 /** Chart-only presentation; reported totals, exports and unknown run costs stay unchanged. */
 export function usageChart(days: UsageDay[], metric: UsageMetric, mode: UsageCostMode) {

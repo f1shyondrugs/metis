@@ -78,7 +78,7 @@ type ChatComposerPanelProps = {
     selectedModel: ModelInfo | { id: string; displayName: string; providerId: string; providerName: string | undefined; connectionId: string | undefined; connectionLabel: string | undefined; };
     selectedModelLabel: string;
     selectedSlashIndex: number;
-    selectedUsage: import("@/features/account/usage-display").UsageProvider | null;
+    selectedUsage: import("@/shared/domain/account/usage-display").UsageProvider | null;
     selectedUsageProviderName: string;
     slashMenu: { trigger: import("@/features/chat/composer/slash-commands").SlashTrigger | null; path: string[]; query: string; } | null;
     slashRows: import("@/features/chat/composer/composer-command-picker").ComposerCommand[];

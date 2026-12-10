@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { NotificationDeliverySettings } from "../features/account/notification-delivery-settings";
 import { useNotificationSettings } from "../features/account/use-notification-settings";
-import { normalizeNotificationPrefs } from "../features/account/notification-preferences";
+import { normalizeNotificationPrefs } from "../shared/domain/account/notification-preferences";
 
 const report = window.fetch.bind(window);
 let prefs = normalizeNotificationPrefs(undefined);

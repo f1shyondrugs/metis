@@ -3,7 +3,7 @@ import type { UsageDay, UsageModel } from "@/server/account/account-types";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
 import { usageModelContributions, type UsageMetric } from "@/features/account/usage-model-contributions";
 import { usageCostLabel, type UsageCostMode } from "@/features/account/usage-cost-view";
-import { usageTokenLabel } from "@/features/account/usage-token-split";
+import { usageTokenLabel } from "@/shared/domain/account/usage-token-split";
 const number=new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});
 const money=new Intl.NumberFormat("en",{style:"currency",currency:"USD",maximumFractionDigits:4});
 const percent=new Intl.NumberFormat("en",{maximumFractionDigits:1});

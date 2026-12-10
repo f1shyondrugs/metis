@@ -16,7 +16,7 @@ import { useUsageProviderFilter } from "./use-usage-provider-filter";
 import { UsageProviderFilter } from "./usage-provider-filter";
 import { UsageResetsEntry } from "@/features/account/usage-resets-shortcut";
 import { usageMetricValue, type UsageMetric } from "@/features/account/usage-model-contributions";
-import { usageTokenOptions, usageTokenLabel, usageTokenValue, usageTokenReports, type UsageTokenMetric } from "@/features/account/usage-token-split";
+import { usageTokenOptions, usageTokenLabel, usageTokenValue, usageTokenReports, type UsageTokenMetric } from "@/shared/domain/account/usage-token-split";
 const compact=new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});
 
 // Match the actual visible table columns, including inside narrow embedded views.

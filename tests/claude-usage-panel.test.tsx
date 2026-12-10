@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlanUsagePanel } from "../features/chat/composer/quota-gauges";
-import type { UsageProvider } from "../features/account/usage-display";
+import type { UsageProvider } from "../shared/domain/account/usage-display";
 
 // The test loader uses classic JSX for imported Next components.
 Object.assign(globalThis, {React});

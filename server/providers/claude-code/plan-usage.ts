@@ -1,4 +1,4 @@
-import type { UsageProvider, UsageWindow } from "@/features/account/usage-display";
+import type { UsageProvider, UsageWindow } from "@/shared/domain/account/usage-display";
 import type { ProviderConnection } from "@/shared/model-picker/types";
 import { assertClaudeCliSubscription, isClaudeCliConnection, selectedClaudeCliProfile } from "./cli-login";
 import { readClaudeMetadataOutput } from "./model-discovery";

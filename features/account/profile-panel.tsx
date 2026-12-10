@@ -16,7 +16,7 @@ import { Switch } from "@/shared/ui/switch";
 import { ProfileAvatar } from "@/features/account/profile-avatar";
 import { TokenHeatmap } from "@/features/account/token-heatmap";
 import type { AccountProfile, AccountUsage } from "@/server/account/account-types";
-import { MAX_PROFILE_GIF_BYTES } from "@/features/account/profile-avatar-limits";
+import { MAX_PROFILE_GIF_BYTES } from "@/shared/domain/account/profile-avatar-limits";
 
 async function avatarData(file:File) {
   if(file.type === "image/gif" || /\.gif$/i.test(file.name)) {

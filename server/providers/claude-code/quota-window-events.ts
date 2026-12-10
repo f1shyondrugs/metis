@@ -1,5 +1,5 @@
 import { getDatabase } from "@/server/db/sqlite";
-import type { UsageWindow } from "@/features/account/usage-display";
+import type { UsageWindow } from "@/shared/domain/account/usage-display";
 
 const labels: Readonly<Record<string, string>> = {
   five_hour: "5h",

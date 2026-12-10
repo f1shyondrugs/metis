@@ -1,4 +1,4 @@
-import type { UsageWindow } from "./usage-display";
+import type { UsageWindow } from "../../shared/domain/account/usage-display";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { claudePlanWindows, claudeQuotaExplanation, forgetClaudePlanUsage, readClaudePlanUsage,
   CLAUDE_USAGE_MIN_INTERVAL_MS, CLAUDE_USAGE_RETRY_AFTER_EMPTY_MS } from "../server/providers/claude-code/plan-usage";
-import type { UsageProvider } from "../features/account/usage-display";
-import { matchUsageProvider } from "../features/account/usage-display";
+import type { UsageProvider } from "../shared/domain/account/usage-display";
+import { matchUsageProvider } from "../shared/domain/account/usage-display";
 import type { ProviderConnection } from "../shared/model-picker/types";
 
 test("only real finite Claude quota windows and bounded model labels are displayed", () => {

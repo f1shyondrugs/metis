@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { getProviderConnectionSecret, listProviderConnections, updateProviderConnection } from "@/server/providers/provider-connections";
-import type { UsageProvider, UsageWindow } from "@/features/account/usage-display";
+import type { UsageProvider, UsageWindow } from "@/shared/domain/account/usage-display";
 import { HOME, mayUseHostCredentials } from "@/server/providers/plan-usage-shared";
 
 /* ---------------- Antigravity ---------------- */

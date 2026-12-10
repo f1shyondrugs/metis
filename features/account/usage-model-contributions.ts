@@ -1,6 +1,6 @@
 import type { UsageDay, UsageModel, UsageTotals } from "../../server/account/account-types";
 import { usageCost, usageCostReports, type UsageCostMode } from "./usage-cost-view";
-import { usageTokenValue, usageTokenReports, type UsageTokenMetric } from "./usage-token-split";
+import { usageTokenValue, usageTokenReports, type UsageTokenMetric } from "../../shared/domain/account/usage-token-split";
 export type UsageMetric = UsageTokenMetric | "requests" | "costUsd";
 export function usageMetricValue(value: UsageTotals, metric: UsageMetric, mode: UsageCostMode): number|null {
   return metric==="costUsd" ? usageCost(value,mode) : metric==="requests" ? value.requests : usageTokenValue(value,metric);

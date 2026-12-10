@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { getProviderConnectionSecret, listProviderConnections } from "@/server/providers/provider-connections";
-import { parseCursorUsageBody, type UsageProvider, type UsageWindow } from "@/features/account/usage-display";
+import { parseCursorUsageBody, type UsageProvider, type UsageWindow } from "@/shared/domain/account/usage-display";
 import { mayUseHostCredentials } from "@/server/providers/plan-usage-shared";
 
 /* ---------------- Cursor ---------------- */

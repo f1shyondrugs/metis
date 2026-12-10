@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatedNumber } from "@/shared/ui/animated-number";
-import { usageTokenOptions, usageTokenLabel, usageTokenValue, usageTokenReports, type UsageTokenMetric } from "@/features/account/usage-token-split";
+import { usageTokenOptions, usageTokenLabel, usageTokenValue, usageTokenReports, type UsageTokenMetric } from "@/shared/domain/account/usage-token-split";
 import { ChartBoundary } from "@/shared/visualization/chart-boundary";
 import { useChartMotion } from "@/shared/visualization/use-chart-motion";
 import { useEffect, useId, useMemo, useState } from "react";

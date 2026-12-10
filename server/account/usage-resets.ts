@@ -3,7 +3,7 @@ import { getDatabase, transaction } from "@/server/db/sqlite";
 import { getProviderConnection, listProviderConnections } from "@/server/providers/provider-connections";
 import { PROVIDERS, getProviderDefinition } from "@/server/providers/registry";
 import { requestCodexAccount } from "@/server/providers/codex/account";
-import { parseResetCredits, resetCreditUsable, type UsageResetCredit, type UsageResetConfirmation, type UsageResetHistory, type UsageResetSnapshot } from "@/features/account/usage-reset-types";
+import { parseResetCredits, resetCreditUsable, type UsageResetCredit, type UsageResetConfirmation, type UsageResetHistory, type UsageResetSnapshot } from "@/shared/domain/account/usage-reset-types";
 
 export class UsageResetError extends Error { constructor(message: string, public status = 400) { super(message); } }
 type Action = {

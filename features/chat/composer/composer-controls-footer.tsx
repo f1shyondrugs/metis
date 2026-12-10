@@ -34,7 +34,7 @@ type ComposerControlsFooterProps = {
     latestUsage: import("@/shared/model-picker/chat-context-usage").ContextSample | undefined;
     contextSelection: string | undefined;
     contextCompacting: boolean;
-    selectedUsage: import("@/features/account/usage-display").UsageProvider | null;
+    selectedUsage: import("@/shared/domain/account/usage-display").UsageProvider | null;
     selectedUsageProviderName: string;
   };
   actions: {

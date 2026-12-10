@@ -1,4 +1,4 @@
-import { formatResetAt } from "@/features/account/usage-display";
+import { formatResetAt } from "@/shared/domain/account/usage-display";
 import type { UsagePace, UsagePaceStatus } from "@/features/account/usage-pace";
 import { cn } from "@/shared/ui/utils";
 

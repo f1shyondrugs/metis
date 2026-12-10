@@ -23,7 +23,7 @@ import {
   type UsageProvider,
   type UsageSelection,
   type UsageSnapshot,
-} from "@/features/account/usage-display";
+} from "@/shared/domain/account/usage-display";
 import { CONTEXT_COMPACT_RATIO, CONTEXT_CRITICAL_RATIO, contextPressure, formatContextWindow } from "@/shared/model-picker/context-window";
 import type { ContextDisplayBudget } from "@/shared/model-picker/chat-context-usage";
 

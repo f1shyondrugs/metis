@@ -1,5 +1,5 @@
 import { getProviderConnectionSecret, listProviderConnections } from "@/server/providers/provider-connections";
-import type { UsageProvider, UsageWindow } from "@/features/account/usage-display";
+import type { UsageProvider, UsageWindow } from "@/shared/domain/account/usage-display";
 import { epochMsToIso, mayUseHostCredentials, readWrapperEnvKey } from "@/server/providers/plan-usage-shared";
 
 /* ---------------- z.ai Coding Plan ---------------- */

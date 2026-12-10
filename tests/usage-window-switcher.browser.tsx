@@ -2,7 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { PlanUsageGauge } from "../features/chat/composer/quota-gauges";
 import { applyAppearanceTheme, createDefaultAppearanceState, getSelectedTheme } from "../shared/ui/appearance-storage";
-import type { UsageProvider } from "../features/account/usage-display";
+import type { UsageProvider } from "../shared/domain/account/usage-display";
 
 // In-page stand-in for /api/usage-display-preferences so the harness exercises
 // the real client store: optimistic update, save, and re-read after reload.

@@ -4,8 +4,8 @@ import { getDatabase, transaction } from "@/server/db/sqlite";
 import { getRemoteClient } from "@/server/devices/remote-clients";
 import { config } from "@/server/runtime/config";
 import { z } from "zod";
-import { normalizeNotificationPrefs, remoteNotificationAllowed, type NotificationPrefs } from "@/features/account/notification-preferences";
-export type { NotificationPrefs } from "@/features/account/notification-preferences";
+import { normalizeNotificationPrefs, remoteNotificationAllowed, type NotificationPrefs } from "@/shared/domain/account/notification-preferences";
+export type { NotificationPrefs } from "@/shared/domain/account/notification-preferences";
 
 const MAX_NOTIFICATION_BODY_LENGTH = 2000;
 

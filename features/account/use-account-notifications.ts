@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { normalizeNotificationPrefs } from "@/features/account/notification-preferences";
+import { normalizeNotificationPrefs } from "@/shared/domain/account/notification-preferences";
 import type { NotificationPrefs, NotificationRecord } from "@/server/account/notification-store";
 
 /** Serial polling avoids overlap. A new account starts at the current feed tail. */

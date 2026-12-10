@@ -152,7 +152,7 @@ test("reset availability, confirmations, owner boundaries, replay protection and
 });
 
 test("reset parsing distinguishes count-only, unavailable, partial details and invalid expiry", async () => {
-  const { parseResetCredits, resetCreditUsable } = await import("../features/account/usage-reset-types");
+  const { parseResetCredits, resetCreditUsable } = await import("../shared/domain/account/usage-reset-types");
   assert.equal(parseResetCredits(undefined), null);
   assert.deepEqual(parseResetCredits({ availableCount: 3, credits: null }), { availableCount: 3, credits: [], detailsAvailable: false });
   const parsed = parseResetCredits({ availableCount: 3, credits: [

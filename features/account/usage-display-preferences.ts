@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { USAGE_WINDOW_AUTO } from "@/features/account/usage-display";
+import { USAGE_WINDOW_AUTO } from "@/shared/domain/account/usage-display";
 
 /**
  * Which quota window the footer shows per provider, kept on the server per

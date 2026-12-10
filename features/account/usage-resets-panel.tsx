@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { resetCreditUsable, resetOutcomeLabel, type UsageResetConfirmation, type UsageResetSnapshot, type UsageResetHistory } from "@/features/account/usage-reset-types";
+import { resetCreditUsable, resetOutcomeLabel, type UsageResetConfirmation, type UsageResetSnapshot, type UsageResetHistory } from "@/shared/domain/account/usage-reset-types";
 
 type Catalog = {
   providers: { key: string; name: string; status: string; reason: string; documentationUrl?: string }[];

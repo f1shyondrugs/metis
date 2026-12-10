@@ -76,7 +76,7 @@ test("invalid choices and cross-site writes are rejected without saving anything
 });
 
 test("a saved window wins while it reports data; otherwise the most constrained window is shown", async () => {
-  const { selectDisplayedUsageWindow, selectPrimaryUsageWindow } = await import("../features/account/usage-display");
+  const { selectDisplayedUsageWindow, selectPrimaryUsageWindow } = await import("../shared/domain/account/usage-display");
   const windows = [
     { label: "5h", usedPercent: 80, resetsAt: null },
     { label: "weekly", usedPercent: 20, resetsAt: null },

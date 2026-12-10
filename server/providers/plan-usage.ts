@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { config } from "@/server/runtime/config";
 import { getDatabase } from "@/server/db/sqlite";
 import { getProviderConnectionSecret, listProviderConnections } from "@/server/providers/provider-connections";
-import type { UsageProvider, UsageSnapshot, UsageWindow } from "@/features/account/usage-display";
+import type { UsageProvider, UsageSnapshot, UsageWindow } from "@/shared/domain/account/usage-display";
 import { isClaudeQuotaConnection, readClaudePlanUsage } from "./claude-code/plan-usage";
 import { fetchCodexUsage } from "./codex/plan-usage";
 import { fetchZaiUsage } from "./zai/plan-usage";

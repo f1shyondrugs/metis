@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { config } from "@/server/runtime/config";
 import { getDatabase } from "@/server/db/sqlite";
 import { canViewProjectMemberProfile } from "@/server/projects/project-access";
-import { MAX_PROFILE_GIF_BYTES } from "@/features/account/profile-avatar-limits";
+import { MAX_PROFILE_GIF_BYTES } from "@/shared/domain/account/profile-avatar-limits";
 import { parseImageFraming } from "@/shared/attachments/image-framing";
 
 const root = path.join(config.dataDir, "profile-avatars");

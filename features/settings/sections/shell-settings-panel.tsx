@@ -30,7 +30,7 @@ type ShellSettingsPanelProps = {
     subagentModelId: string;
     subagentModelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
     finishSound: import("@/features/settings/sections/finish-sound-types").FinishSound | null;
-    planUsageSnapshot: import("@/features/account/usage-display").UsageSnapshot | null;
+    planUsageSnapshot: import("@/shared/domain/account/usage-display").UsageSnapshot | null;
     status: import("@/features/account/account-shell-contract").StatusPayload | null;
   };
   actions: {

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeNotificationPrefs, type NotificationPrefs } from "@/features/account/notification-preferences";
+import { normalizeNotificationPrefs, type NotificationPrefs } from "@/shared/domain/account/notification-preferences";
 export type NotificationClient = { id: string; name: string; status: string; nativeNotifications: boolean | null };
 type Patch = Partial<NotificationPrefs> & {remoteClient?:{id:string;enabled:boolean}};
 export function useNotificationSettings(active = true) {

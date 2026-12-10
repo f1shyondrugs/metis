@@ -9,7 +9,7 @@ import {
   selectPrimaryUsageWindow,
  usageKeyForSelection,
   type UsageProvider,
-} from "../features/account/usage-display";
+} from "../shared/domain/account/usage-display";
 
 const providers: UsageProvider[] = [
   { key: "zai", name: "z.ai Coding Plan", status: "live", windows: [{ label: "5h", usedPercent: 12, resetsAt: null }] },

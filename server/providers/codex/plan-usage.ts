@@ -1,7 +1,7 @@
 import { findActiveConnection } from "@/server/providers/provider-connections";
 import { requestCodexAccount } from "@/server/providers/codex/account";
-import type { UsageProvider, UsageWindow } from "@/features/account/usage-display";
-import { nextResetCreditExpiry, parseResetCredits } from "@/features/account/usage-reset-types";
+import type { UsageProvider, UsageWindow } from "@/shared/domain/account/usage-display";
+import { nextResetCreditExpiry, parseResetCredits } from "@/shared/domain/account/usage-reset-types";
 import { epochMsToIso } from "@/server/providers/plan-usage-shared";
 
 /* ---------------- Codex (ChatGPT plan) ---------------- */
