@@ -1,6 +1,6 @@
 # Metis AI – priorisierter Modernisierungsplan
 
-> **Status:** Snapshot **21 Aug 2026**. Reihenfolge weiter nützlich; Live-P0/P1 stehen in [PRODUCTION-AUDIT.md](./PRODUCTION-AUDIT.md).
+> **Status:** Snapshot **21 Aug 2026**. Reihenfolge weiter nützlich; Live-P0/P1 stehen in [PRODUCTION-AUDIT.md](./PRODUCTION-AUDIT.md). Pfade/paths: [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
 
 **Stand:** 2026-08-21  
 **Basis:** [METIS_ARCHITECTURE_AUDIT.md](./METIS_ARCHITECTURE_AUDIT.md)  

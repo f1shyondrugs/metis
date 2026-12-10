@@ -1,6 +1,6 @@
 # Metis AI Final Stability Report
 
-> **Status:** Snapshot **20 Aug 2026** (what that wave shipped). Current open issues: [PRODUCTION-AUDIT.md](./PRODUCTION-AUDIT.md).
+> **Status:** Snapshot **20 Aug 2026** (what that wave shipped). Current open issues: [PRODUCTION-AUDIT.md](./PRODUCTION-AUDIT.md). Pfade/paths: [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
 
 Date: August 20, 2026
 

@@ -1,5 +1,7 @@
 # Metis AI — Security-Audit (Code, Konfiguration, dynamisches Pentesting)
 
+> **Status:** Historischer Snapshot vom 08.10.2026; Pfade können veraltet sein, siehe [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 - **Datum:** 2026-10-08
 - **Auditierte Revision:** `b97e22889505f342d647806bef5cecca8d097b5c` (package.json `version` 1.0.12)
 - **Repository:** https://github.com/f1shyondrugs/metis.git (`/root/metis-ai`)

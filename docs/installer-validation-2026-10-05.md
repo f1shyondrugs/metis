@@ -1,5 +1,7 @@
 # Installer validation — 2026-10-05
 
+> **Status:** Historical snapshot dated 2026-10-05; paths may be outdated; see [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 Real isolated host installations were exercised on Windows 10.0.26200 x64, macOS 26.7.1 arm64, and Ubuntu 24.04.5 x64. Test services, application registrations, folders, databases, and ports used separate e2e names. Existing hosts and remote clients were preserved.
 
 ## Findings and changes

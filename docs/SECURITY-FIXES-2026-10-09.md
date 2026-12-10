@@ -1,5 +1,7 @@
 # Security-Audit: Umsetzung und Regressionen
 
+> **Status:** Historischer Snapshot vom 09.10.2026; Pfade können veraltet sein, siehe [MODULE-ARCHITECTURE.md](./MODULE-ARCHITECTURE.md).
+
 Dieser Nachtrag behebt die Findings des [Audits](SECURITY-AUDIT-2026-10-08.md) und der [Nachprüfung](SECURITY-AUDIT-2026-10-08-RECHECK.md). Die historischen Berichte und ihre auf den alten Commit gepinnten Reproduktionen bleiben erhalten.
 
 | Finding | Verhalten nach dem Fix | Nachweis |
