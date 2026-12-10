@@ -9,10 +9,11 @@ import net from "node:net";
 import {execFileSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {createRequire} from "node:module";
+import {browserTest} from "./helpers/sandboxed-chromium";
 import {SavedBrowserLogins} from "../services/browser-login/core";
 import {requireProtectedInput} from "../server/auth/protected-login-contract";
 
-test("actual React sign-in: protected preparation, JSON POST login and private screenshots without weakening target checks",async t=>{
+browserTest("actual React sign-in: protected preparation, JSON POST login and private screenshots without weakening target checks",async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-signin-protected-"));
  let script:string;
  if(process.env.METIS_SIGNIN_FIXTURE)script=fs.readFileSync(process.env.METIS_SIGNIN_FIXTURE,"utf8");

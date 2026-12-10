@@ -4,8 +4,9 @@ import http from 'node:http';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {chromium} from 'playwright';
+import {browserTest} from './helpers/sandboxed-chromium.ts';
 
-test('secure password input uses the normal chat question UI; only separate secure endpoint receives password',async t=>{
+browserTest('secure password input uses the normal chat question UI; only separate secure endpoint receives password',async t=>{
   let bundle='',secretRequest,answer;
   const server=http.createServer(async(req,res)=>{
     if(req.url==='/bundle.js'){res.setHeader('Content-Type','application/javascript');return res.end(bundle);}

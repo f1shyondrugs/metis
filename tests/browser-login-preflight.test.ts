@@ -13,6 +13,7 @@ import net from "node:net";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
+import { browserTest } from "./helpers/sandboxed-chromium";
 import { SavedBrowserLogins } from "../services/browser-login/core";
 
 const origin = "https://portal.test";
@@ -100,7 +101,7 @@ async function fixture(t: TestContext, operatorReturns: Record<string, string[]>
   return { call, inputEvents: () => credentialInputEvents, credentialLeaks: () => credentialLeaks, credentialPosts };
 }
 
-test("protected login preflight keeps school selection and credentials in the private context", async t => {
+browserTest("protected login preflight keeps school selection and credentials in the private context", async t => {
   const { call } = await fixture(t);
   const chooser = await call("prepare", { url: `${origin}/choose`, ...selectors });
   assert.equal(chooser.status, "protected_browser_ready");
@@ -152,7 +153,7 @@ test("protected login preflight keeps school selection and credentials in the pr
   assert.equal(retry.status, "input_required");
 });
 
-test("vault screenshots show the page through preflight, filled credentials, login and reflected values",async t=>{
+browserTest("vault screenshots show the page through preflight, filled credentials, login and reflected values",async t=>{
   const {call}=await fixture(t);
   const prepared=await call("prepare",{url:origin+"/images",fields:["username","password"],usernameSelector:"#image-user",selector:"#image-pass"});
   const before=await call("action",{action:"screenshot"});
@@ -175,14 +176,14 @@ test("vault screenshots show the page through preflight, filled credentials, log
   assert.ok((await call("action",{action:"screenshot"})).screenshot,"reflected values do not block private images");
 });
 
-test("protected login waits for dynamically displayed credential fields", async t => {
+browserTest("protected login waits for dynamically displayed credential fields", async t => {
   const { call } = await fixture(t);
   const prepared = await call("prepare", { url: `${origin}/delayed`, ...selectors });
   assert.equal(prepared.status, "input_required");
   assert.deepEqual(requireProtectedInput(prepared).fields, fields);
 });
 
-test("private school selection can also be corrected through explicit same-origin navigation", async t => {
+browserTest("private school selection can also be corrected through explicit same-origin navigation", async t => {
   const { call } = await fixture(t);
   assert.equal((await call("prepare", { url: `${origin}/choose`, ...selectors })).status, "protected_browser_ready");
   await call("action", { action: "navigate", url: `${origin}/login?campus=campus-b` });
@@ -196,7 +197,7 @@ test("private school selection can also be corrected through explicit same-origi
   await assert.rejects(call("action", { action: "navigate", url: "https://other.test/login" }));
 });
 
-test("hidden credential fields never trigger saved-credential reuse before school selection", async t => {
+browserTest("hidden credential fields never trigger saved-credential reuse before school selection", async t => {
   const { call, inputEvents } = await fixture(t);
   const identity = { username: "TEST-SAVED-PREFLIGHT-USER", password: "TEST-SAVED-PREFLIGHT-PASSWORD" };
   const initial = await call("prepare", { url: `${origin}/login`, ...selectors });
@@ -222,7 +223,7 @@ test("hidden credential fields never trigger saved-credential reuse before schoo
   for (const secret of Object.values(identity)) assert(!JSON.stringify(prepared).includes(secret));
 });
 
-test("ambiguous and unsafe fields remain errors rather than preceding-step readiness", async t => {
+browserTest("ambiguous and unsafe fields remain errors rather than preceding-step readiness", async t => {
   const { call } = await fixture(t);
   await assert.rejects(
     call("prepare", { url: `${origin}/ambiguous`, fields, selector: "#password", usernameSelector: 'input[autocomplete="username"]' }),
@@ -238,7 +239,7 @@ test("ambiguous and unsafe fields remain errors rather than preceding-step readi
 });
 
 
-test("operator return grants allow fresh task assets without granting credentials or mutable trust", async t => {
+browserTest("operator return grants allow fresh task assets without granting credentials or mutable trust", async t => {
   const operatorReturns={"https://portal.test":["https://other.test"]};
   const {call,credentialLeaks}=await fixture(t,operatorReturns);
   operatorReturns[origin].push("https://later.test"); // mutation cannot change this service snapshot
@@ -266,14 +267,14 @@ test("operator return grants allow fresh task assets without granting credential
   assert.equal(returned.status,"input_required","a navigation grant cannot reuse another origin's credentials");
 });
 
-test("MCP input and a public redirect cannot grant another credential origin's configured returns",async t=>{
+browserTest("MCP input and a public redirect cannot grant another credential origin's configured returns",async t=>{
   const {call}=await fixture(t,{[origin]:["https://task.test"]});
   const prepared=await call("prepare",{url:`${origin}/public-redirect`,...selectors,operatorReturnOrigins:{"https://other.test":["https://task.test"]},navigationOrigins:["https://task.test"]});
   assert.equal(requireProtectedInput(prepared).origin,"https://other.test");
   await assert.rejects(call("action",{action:"navigate",url:"https://task.test/"}));
 });
 
-test("unconfigured task origins remain unavailable after protected fill",async t=>{
+browserTest("unconfigured task origins remain unavailable after protected fill",async t=>{
   const {call}=await fixture(t);
   const prepared=await call("prepare",{url:`${origin}/login`,...selectors,returnOrigins:["https://other.test"]});
   await call("fill",{requestId:requireProtectedInput(prepared).requestId,username:"SYNTHETIC-DENIED-USER",password:"SYNTHETIC-DENIED-PASSWORD"},true);
@@ -281,7 +282,7 @@ test("unconfigured task origins remain unavailable after protected fill",async t
 });
 
 
-test("a public redirect binds actual credential origin and that origin's configured task return",async t=>{
+browserTest("a public redirect binds actual credential origin and that origin's configured task return",async t=>{
   const {call,credentialPosts}=await fixture(t,{"https://other.test":["https://task.test"]});
   const prepared=await call("prepare",{url:`${origin}/public-redirect`,...selectors});
   assert.equal(requireProtectedInput(prepared).origin,"https://other.test");

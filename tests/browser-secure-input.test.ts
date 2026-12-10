@@ -9,11 +9,12 @@ import https from "node:https";
 import net from "node:net";
 import {execFileSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
+import {browserTest} from "./helpers/sandboxed-chromium";
 import {SavedBrowserLogins} from "../services/browser-login/core";
 import {signBrowserUserAction,verifyBrowserUserAction} from "../server/workspaces/browser-user-capability";
 import {browserLoginSameOrigin} from "../server/workspaces/browser-login-client";
 
-test("real HTTPS browser: secure input, encrypted save, automatic per-owner/per-origin reuse, update/delete and no model secret",async t=>{
+browserTest("real HTTPS browser: secure input, encrypted save, automatic per-owner/per-origin reuse, update/delete and no model secret",async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-saved-login-test-"));
   const cert=path.join(dir,"cert.pem"),keyFile=path.join(dir,"cert.key");
   execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",keyFile,"-out",cert,"-days","1","-subj","/CN=portal.test"],{stdio:"ignore"});

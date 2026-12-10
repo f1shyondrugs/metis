@@ -10,6 +10,7 @@ import net from "node:net";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chromium, type Page } from "playwright";
+import { browserTest } from "./helpers/sandboxed-chromium";
 import { SavedBrowserLogins } from "../services/browser-login/core";
 
 const origin = "https://portal.test";
@@ -127,7 +128,7 @@ async function fixture(t: TestContext, enteredPassword = secret) {
 }
 
 for (const destination of ["return302", "return303"]) {
-  test("credential POST and native " + destination + " SSO preserve cookies, origin and fresh task assets", async t => {
+  browserTest("credential POST and native " + destination + " SSO preserve cookies, origin and fresh task assets", async t => {
     const { arrivals, submit, call, page } = await fixture(t);
     const state = await submit(destination);
     assert.equal(state.url, "https://return.test/final");
@@ -145,7 +146,7 @@ for (const destination of ["return302", "return303"]) {
   });
 }
 
-test("protected text actions use the same guarded page and reject unrelated links", async t=>{
+browserTest("protected text actions use the same guarded page and reject unrelated links", async t=>{
   const {submit,call,page,arrivals}=await fixture(t);
   await submit("return302");
   const initialPage=page();
@@ -159,7 +160,7 @@ test("protected text actions use the same guarded page and reject unrelated link
 });
 
 for(const selector of ["#course-link","#script-link","#empty-window","#course-submit","#native-submit","#base-link"]){
- test("protected SSO "+selector+" stays in the guarded page with authenticated cookies",async t=>{
+ browserTest("protected SSO "+selector+" stays in the guarded page with authenticated cookies",async t=>{
   const {submit,call,page,arrivals}=await fixture(t);
   await submit("return302");
   if(selector==="#base-link")await page().evaluate(()=>{const base=document.createElement("base");base.target="_blank";document.head.append(base);});
@@ -179,7 +180,7 @@ for(const selector of ["#course-link","#script-link","#empty-window","#course-su
   }
  });
 }
-test("a login form targeting a new window still posts once and safely follows SSO",async t=>{
+browserTest("a login form targeting a new window still posts once and safely follows SSO",async t=>{
  const {prepare,call,page,arrivals}=await fixture(t);
  await prepare("return302");
  await page().locator("form").evaluate(form=>(form as HTMLFormElement).target="_blank");
@@ -189,7 +190,7 @@ test("a login form targeting a new window still posts once and safely follows SS
  assert.equal(arrivals.filter(request=>request.method==="POST").length,1);
  assert.equal((await call("action",{action:"form_state"})).url,"https://return.test/final");
 });
-test("popup links cannot expand return origins or carry the password to another origin",async t=>{
+browserTest("popup links cannot expand return origins or carry the password to another origin",async t=>{
  const {submit,call,arrivals}=await fixture(t);
  await submit("return302");
  for(const selector of ["#foreign-link","#secret-link"]){
@@ -198,7 +199,7 @@ test("popup links cannot expand return origins or carry the password to another 
  assert.equal(arrivals.filter(request=>request.host==="foreign.test"||request.path==="/course").length,0);
  assert.equal((await call("action",{action:"form_state"})).url,"https://return.test/final");
 });
-test("a popup-target credential POST cannot bypass the 307 password guard",async t=>{
+browserTest("a popup-target credential POST cannot bypass the 307 password guard",async t=>{
  const {prepare,call,page,arrivals}=await fixture(t);
  await prepare("return307");
  await page().locator("form").evaluate(form=>(form as HTMLFormElement).target="_blank");
@@ -207,7 +208,7 @@ test("a popup-target credential POST cannot bypass the 307 password guard",async
  assert.equal(arrivals.filter(request=>request.path==="/final").length,0);
 });
 for (const destination of ["foreign302", "chain302", "query302", "return307", "return308", "url-307", "base64-307", "hex-307", "form-base64-307"]) {
-  test("redirect policy blocks " + destination + " before destination egress", async t => {
+  browserTest("redirect policy blocks " + destination + " before destination egress", async t => {
     const { arrivals, submit } = await fixture(t);
     await submit(destination).catch(() => {});
     assert.equal(arrivals.filter(request => request.method === "POST").length, 1);
@@ -218,7 +219,7 @@ for (const destination of ["foreign302", "chain302", "query302", "return307", "r
 }
 
 for (const child of ["frame"]) {
-  test("a protected " + child + " cannot forward a password through a 307 redirect", async t => {
+  browserTest("a protected " + child + " cannot forward a password through a 307 redirect", async t => {
     const launch=chromium.launch.bind(chromium);
     if(child==="frame")t.mock.method(chromium,"launch",(options:Parameters<typeof chromium.launch>[0])=>launch({...options,args:[...(options?.args||[]),"--site-per-process"]}));
     const { arrivals, prepare, call, page } = await fixture(t);
@@ -240,7 +241,7 @@ for (const child of ["frame"]) {
 
 
 
-test("unsupported worker fails closed before execution and releases the owner/chat session",async t=>{
+browserTest("unsupported worker fails closed before execution and releases the owner/chat session",async t=>{
   const {arrivals,prepare,call,page,hasSession}=await fixture(t);
   await prepare("return302");
   const protectedPage=page(),browser=protectedPage.context().browser()!;
@@ -255,7 +256,7 @@ test("unsupported worker fails closed before execution and releases the owner/ch
   assert.equal(fresh.status,"filled_saved","chat-scoped credential reuse remains available in the fresh context");
 });
 
-test("multipart file bytes cannot bypass redirect password checks",async t=>{
+browserTest("multipart file bytes cannot bypass redirect password checks",async t=>{
   const {arrivals,prepare,call}=await fixture(t);
   await prepare("return302");
   await call("action",{action:"click",selector:"#spawn-blob"});
@@ -265,7 +266,7 @@ test("multipart file bytes cannot bypass redirect password checks",async t=>{
 });
 
 
-test("standard HTML form encoding cannot conceal a password in a preserved redirect body",async t=>{
+browserTest("standard HTML form encoding cannot conceal a password in a preserved redirect body",async t=>{
   const {arrivals,submit}=await fixture(t,"two words!");
   await submit("form307").catch(()=>{});
   assert.equal(arrivals.find(request=>request.method==="POST")?.body,"password=two+words%21");
@@ -273,7 +274,7 @@ test("standard HTML form encoding cannot conceal a password in a preserved redir
 });
 
 
-for(const status of [307,308])test("a password-free SSO assertion may retain POST through "+status,async t=>{
+for(const status of [307,308])browserTest("a password-free SSO assertion may retain POST through "+status,async t=>{
   const {arrivals,submit}=await fixture(t);
   const state=await submit("assertion-"+status);
   assert.equal(state.url,"https://return.test/final");
@@ -284,7 +285,7 @@ for(const status of [307,308])test("a password-free SSO assertion may retain POS
   assert(!returned?.body.includes(secret));
 });
 
-test("same-credential-origin 307 may retain the password before a safe 303 SSO return",async t=>{
+browserTest("same-credential-origin 307 may retain the password before a safe 303 SSO return",async t=>{
   const {arrivals,submit}=await fixture(t);
   const state=await submit("same307");
   assert.equal(state.url,"https://return.test/final");
@@ -295,7 +296,7 @@ test("same-credential-origin 307 may retain the password before a safe 303 SSO r
 });
 
 
-test("model-visible state and text redact the same encoded secrets as outbound checks",async t=>{
+browserTest("model-visible state and text redact the same encoded secrets as outbound checks",async t=>{
   const password="two words!";
   const {prepare,call}=await fixture(t,password);
   await prepare("return302");
