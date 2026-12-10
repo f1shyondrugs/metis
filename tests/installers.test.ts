@@ -599,7 +599,9 @@ test("linux and macos installers start when HOME is unset", () => {
 });
 
 test("MCP gateway listens on MCP_HOST and defaults to 0.0.0.0 in Docker", () => {
-  const gateway = readFileSync(path.join(root, "packages", "mcp-gateway", "src", "dispatch", "gateway-core.mjs"), "utf8");
+  const gateway = ["gateway-core.mjs", "runtime-config.mjs"]
+    .map((file) => readFileSync(path.join(root, "packages", "mcp-gateway", "src", "dispatch", file), "utf8"))
+    .join("\n");
   assert.match(gateway, /LISTEN_HOST = env\("MCP_HOST"/);
   assert.match(gateway, /isDockerEnv\(\) \? "0\.0\.0\.0" : "127\.0\.0\.1"/);
   const http = readFileSync(path.join(root, "packages/mcp-gateway/src/transport/http-server.mjs"), "utf8");

@@ -1,6 +1,6 @@
 import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -189,17 +189,24 @@ test("production mutating internal routes require the active run lease", async (
 });
 
 test("automation gateway forwards the active run lease", () => {
-  const source = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
-  const automationStart = source.indexOf('"create_automation", "list_automations"');
-  const workspaceStart = source.indexOf('if (name === "list_workspaces"', automationStart);
-  assert.notEqual(automationStart, -1);
-  assert.notEqual(workspaceStart, -1);
-  const automationGateway = source.slice(automationStart, workspaceStart);
+  const automationGateway = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/tools/automations.mjs"), "utf8");
   assert.match(automationGateway, /\.\.\.internalLeaseHeaders\(context\)/);
 });
 
+function gatewaySourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return gatewaySourceFiles(full);
+    return entry.name.endsWith(".mjs") ? [full] : [];
+  }).sort();
+}
+
 test("job-scoped internal gateway fetches forward the active run lease", () => {
-  const source = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
+  const gatewaySrc = path.join(import.meta.dirname, "../packages/mcp-gateway/src");
+  const source = ["dispatch", "policy", "registry", "tools"]
+    .flatMap((dir) => gatewaySourceFiles(path.join(gatewaySrc, dir)))
+    .map((file) => readFileSync(file, "utf8"))
+    .join("\n");
   const missing: string[] = [];
   let searchFrom = 0;
   while (searchFrom < source.length) {
