@@ -32,7 +32,7 @@ test("buildMcpContext keeps a string modePolicy and defaults missing toolOverrid
 });
 
 test("alternative providers prefer the live HTTP MCP gateway over a cold stdio spawn", () => {
-  const source = readFileSync(new URL("../server/providers/adapters/provider-support.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../server/providers/adapters/mcp-tools.ts", import.meta.url), "utf8");
   const bridge = readFileSync(new URL("../server/runtime/mcp-bridge.ts", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../worker.ts", import.meta.url), "utf8");
   assert.match(source, /mcpBridgeHttpTools/);

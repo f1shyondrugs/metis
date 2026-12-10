@@ -23,7 +23,8 @@ test("unknown and empty usage selections do not invent quota keys", () => {
 });
 
 test("plan usage paths use the runtime home directory", () => {
- const source = readFileSync(new URL("../server/providers/plan-usage.ts", import.meta.url), "utf8");
+ const source = ["../server/providers/plan-usage.ts", "../server/providers/plan-usage-shared.ts"]
+  .map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
  assert.equal(source.includes("/home/samuel"), false);
  assert.equal(source.includes(".npm-global/bin/codex"), false);
  assert.match(source, /homedir\(\)/);

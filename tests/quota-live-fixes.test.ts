@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const planUsage = readFileSync(new URL("../server/providers/plan-usage.ts", import.meta.url), "utf8");
+const planUsage = [
+  "../server/providers/plan-usage.ts",
+  "../server/providers/plan-usage-shared.ts",
+  "../server/providers/cursor/plan-usage.ts",
+  "../server/providers/antigravity/plan-usage.ts",
+].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 const appShell = readShellSource();
 
 test("Cursor quota reads a dashboard session, not only the editor state database", () => {

@@ -19,7 +19,7 @@ test("identity prompt names Metis and the harness", () => {
 test("cursor and provider runtimes inject the shared identity through their canonical prompt builders", () => {
   const worker = readFileSync(path.join(root, "server", "runtime", "worker-runner.ts"), "utf8");
   const promptContext = readFileSync(path.join(root, "server", "providers", "prompt-context.ts"), "utf8");
-  const providerSupport = readFileSync(path.join(root, "server", "providers", "adapters", "provider-support.ts"), "utf8");
+  const providerSupport = readFileSync(path.join(root, "server", "providers", "adapters", "prompt.ts"), "utf8");
   const modes = readFileSync(path.join(root, "shared", "contracts", "modes.ts"), "utf8");
   assert.match(worker, /import \{ metisAgentIdentity \} from "@\/server\/agents\/agent-identity"/);
   assert.match(worker, /metisAgentIdentity\(\),/);

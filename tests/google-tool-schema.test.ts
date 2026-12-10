@@ -98,7 +98,7 @@ test("the shared ask_user schema is compatible with native Gemini clients and ke
 });
 
 test("Google and Vertex routing apply the same wrapper while other providers keep their schemas", () => {
-  const source = ts.createSourceFile("provider-support.ts", readFileSync("server/providers/adapters/provider-support.ts", "utf8"), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile("options.ts", readFileSync("server/providers/adapters/options.ts", "utf8"), ts.ScriptTarget.Latest, true);
   let declaration = "";
   function visit(node: ts.Node) {
     if (ts.isFunctionDeclaration(node) && node.name?.text === "aiModel") declaration = node.getText(source);
