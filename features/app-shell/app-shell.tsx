@@ -12,7 +12,6 @@ import { WORKSPACE_COMMAND_TABS, commandResults, commandScope, composerCommands 
 import { DEEP_RESEARCH_MODE_ID } from "@/shared/contracts/deep-research";
 import { WorkspaceDesktopsPanel } from "@/features/workspace/desktops/workspace-desktops-panel";
 import { useNotesSpellcheck } from "@/shared/editor/spellcheck-menu";
-import { modelAccountGroups, modelAccountKey, modelAccountLabel } from "@/shared/model-picker/model-account-groups";
 import { notifyClientError } from "@/features/app-shell/client-error-notifications";
 import { useNotificationInbox } from "@/features/account/use-notification-inbox";
 import { DesktopFileDrop } from "@/features/devices/desktop-file-drop";
@@ -36,7 +35,6 @@ import { FileWorkspaceContext } from "@/shared/attachments/file-workspace-action
 import { InternalLinkPreviewChat } from "@/shared/references/internal-link-preview";
 import { useLiveMessageMotion } from "@/features/chat/run/use-live-message-motion";
 import { AgentActivity } from "@/features/chat/run/agent-activity";
-import { latestPreparingTool } from "@/shared/contracts/tool-preparation";
 import { activeEditedFilesMessageId, editedFilesForMessage } from "@/features/chat/transcript/edited-files";
 import { SidebarQueuedCount } from "@/features/chat/queue/sidebar-queued-count";
 import { ChatFileDropZone } from "@/features/chat/composer/chat-file-drop-zone";
@@ -55,25 +53,13 @@ import { ApprovalPanel } from "@/features/chat/approvals/approval-panel";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
 import { projectDefaultModel, projectModelLockMessage } from "@/features/projects/project-model";
 import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model-settings";
-import { modelForSelection, unavailableClaudeSelectionLabel } from "@/shared/model-picker/model-selection";
-import type { ModelInfo } from "@/shared/model-picker/model-types";
-import { usePlanUsageSnapshot, usageForSelectedProvider } from "@/features/chat/composer/quota-gauges";
-import { contextPressure, contextWindowForSelection, estimateContextTokens } from "@/shared/model-picker/context-window";
-import { claudeResolvedModelId, contextDisplayBudget, selectContextSample } from "@/shared/model-picker/chat-context-usage";
-import { dedupeChatBarSubagents, isBarSubagentLive, isChatBarSubagent, isSidebarSubagentTrace, subagentWaitActivity } from "@/shared/contracts/subagent-bar";
-import { isToolRunning } from "@/shared/contracts/tool-call-display";
 import { hiddenTranscriptMessageCount, visibleTranscriptMessages } from "@/features/chat/session/chat-scroll";
 import { createWorkspaceDraftSaver } from "@/features/workspace/workspace-drafts";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/utils";
-import { modelAttrSummary } from "@/shared/model-picker/model-label";
-import { partsFromFlat } from "@/features/chat/transcript/chat-message-parts";
-import { parseModelKey } from "@/shared/model-picker/types";
 import { clampWorkspaceWidth, displayedWorkspacePanelWidth, workspaceCrowdsSidebar, workspaceWidthAfterReopeningSidebar } from "@/features/workspace/workspace-layout";
-import type { ToolPart, ReferenceItem, WorkspaceItem, PersistedQueuedMessage, ToolMsgPart } from "@/shared/contracts/chat-client";
+import type { ReferenceItem, WorkspaceItem, PersistedQueuedMessage } from "@/shared/contracts/chat-client";
 import { SidebarResizeHandle, WorkspaceResizeHandle } from "@/features/app-shell/shell-resize-handles";
-import { deriveMessageTokens } from "@/features/chat/transcript/message-projection";
-import { modelDisplayName, contextSelectionLabel } from "@/shared/model-picker/model-display";
 import { ModeIcon, RuntimeModeIcon } from "@/features/chat/composer/mode-icons";
 import { ChatLoadingSkeleton } from "@/features/chat/transcript/transcript-surfaces";
 import { WorkspaceLoadingSkeleton } from "@/features/workspace/workspace-shell-surfaces";
@@ -157,7 +143,9 @@ import { useRestoreChatUnreadIds, useClearVisibleChatUnread, useChatDocumentVisi
 import { useReplyModifier, useAbortOldTranscriptPage, useFocusMessageEdit, useCaptureTranscriptSelection, useObserveTranscriptStart, useResetTranscriptScroll, usePinInitialTranscript, useTrackTranscriptScroll, useFollowTranscriptWhilePinned, useRevealHighlightedMessage, useClearTranscriptQuoteHighlight, useTranscriptFindMatches } from "@/features/chat/transcript/use-transcript-effects";
 import { useReadShellPlatform, useReadShellViewport, useCloseDrawerAfterResize, useAutoCollapseSidebar, useMountClosingSidebar, usePersistSidebarWidth, useResolveChatRoute, useHandleLinkedViews, useShellShortcuts, useLoadSidebarProjects } from "@/features/app-shell/use-shell-navigation-effects";
 import { useTrackWorkspaceDismissal, useMountClosingWorkspace, useClearWorkspaceDraftOwner, usePersistWorkspaceWidth, useMirrorBrowserViewRefs, useRevealBrowserWhenUsed, useTrackDesktopToolActivity, useSyncOpenBrowserTab, useLoadDeviceHostnames, useApplyWorkspaceUpload } from "@/features/workspace/use-workspace-panel-effects";
-import { useEnforceProjectModel, useRememberProviderSelection, useHydrateChatPreferences, usePersistNewDraftInput, useFocusModelMenu, useRefreshSelectedPlanUsage } from "@/features/chat/composer/use-chat-model-effects";
+import { useEnforceProjectModel, useRememberProviderSelection, useHydrateChatPreferences, usePersistNewDraftInput, useFocusModelMenu } from "@/features/chat/composer/use-chat-model-effects";
+import { useTranscriptSubagents } from "@/features/chat/transcript/use-transcript-subagents";
+import { useSelectedModelContext } from "@/features/chat/session/use-selected-model-context";
 import { useClearOldSubagentView, useReadInterruptedRun, usePollSubagentRuns, useOpenLinkedSubagent } from "@/features/chat/run/use-chat-run-effects";
 import { usePersistCurrentQueue, useSaveFollowUpQueue } from "@/features/chat/queue/use-queue-persistence";
 
@@ -830,67 +818,15 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       ? workspaces.find((item) => item.id === activeWorkspaceId && item.type === workspaceTab) ??
         workspaces.find((item) => item.type === workspaceTab)
       : workspaces.find((item) => item.id === activeWorkspaceId)) ?? null;
-  const toolOutputs = useMemo(() => messages.flatMap((message) =>
-    (message.parts ?? partsFromFlat(message))
-      .filter((part): part is ToolMsgPart => part.type === "tool")
-      .filter((part) => part.kind === "shell" || part.kind === "read" || part.kind === "edit"),
-  ), [messages]);
-  const latestAssistantMessage = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant"), [messages]);
+  const {
+    latestAssistantMessage, subagentOutputs, runningSubagents, latestAssistantPreparingTool,
+    latestAssistantSubagentWait, latestAssistantHasRunningTool, chatBarSubagents, selectedSubagent, childChatIds,
+  } = useTranscriptSubagents({ messages, activeSubagent, childRunByChatId });
   const composerEditedMessage = useMemo(() => {
     const id = activeEditedFilesMessageId(messages, { running: activeChatIsRunning, loading: Boolean(loadingChatId) });
     return id ? messages.find(message => message.id === id) : undefined;
   }, [messages, activeChatIsRunning, loadingChatId]);
   const composerEditedFiles = useMemo(() => composerEditedMessage ? editedFilesForMessage(composerEditedMessage) : [], [composerEditedMessage]);
-  const subagentOutputs = useMemo(() => dedupeChatBarSubagents(
-    messages.flatMap((message) =>
-      (message.parts ?? partsFromFlat(message))
-        .filter((part): part is ToolMsgPart => part.type === "tool")
-        .filter((part) => isChatBarSubagent(part))
-        .map((part) => ({
-          ...part,
-          sourceMessageCreatedAt: message.createdAt,
-          sourceMessageIsLatestAssistant: message.id === latestAssistantMessage?.id,
-        })),
-    ),
-  ), [messages, latestAssistantMessage?.id]);
-  const isStaleHistoricalSubagent = (tool: Pick<ToolPart, "sourceMessageCreatedAt" | "sourceMessageIsLatestAssistant">) => {
-    const createdAt = Date.parse(tool.sourceMessageCreatedAt || "");
-    return !tool.sourceMessageIsLatestAssistant && Number.isFinite(createdAt) && Date.now() - createdAt > 15 * 60_000;
-  };
-  const isLiveTool = (tool: Pick<ToolPart, "status" | "result" | "sourceMessageCreatedAt" | "sourceMessageIsLatestAssistant">) =>
-    isToolRunning(tool.status) && tool.result === undefined && !isStaleHistoricalSubagent(tool);
-  const runningSubagents = subagentOutputs.filter((tool) =>
-    isBarSubagentLive(tool, childRunByChatId[tool.subagent?.chatId || ""], isToolRunning),
-  );
-  const latestAssistantPreparingTool = useMemo(() => latestPreparingTool(
-    (latestAssistantMessage?.parts ?? (latestAssistantMessage ? partsFromFlat(latestAssistantMessage) : []))
-      .filter((part): part is ToolMsgPart => part.type === "tool"),
-  ), [latestAssistantMessage]);
-  // The parent agent can sit in a blocking wait for its sub-chats; say so
-  // instead of showing an anonymous running tool that looks stuck.
-  const latestAssistantSubagentWait = useMemo(() => subagentWaitActivity(
-    (latestAssistantMessage?.parts ?? (latestAssistantMessage ? partsFromFlat(latestAssistantMessage) : []))
-      .filter((part): part is ToolMsgPart => part.type === "tool"),
-    subagentOutputs,
-    isToolRunning,
-  ), [latestAssistantMessage, subagentOutputs]);
-  const latestAssistantHasRunningTool = Boolean(
-    latestAssistantMessage &&
-      (latestAssistantMessage.parts ?? partsFromFlat(latestAssistantMessage))
-        .some((part) => part.type === "tool" && isLiveTool(part)),
-  );
-  const chatBarSubagents = subagentOutputs.filter((tool) => {
-    if (!isSidebarSubagentTrace(tool)) return false;
-    if (isBarSubagentLive(tool, undefined, isToolRunning)) return true;
-    const status = String(tool.status || "").toLowerCase();
-    return status === "completed" || status === "complete" || status === "success" || status === "failed" || status === "error" || status === "cancelled";
-  });
-  const selectedSubagent = activeSubagent
-    ? subagentOutputs.find((tool) => tool.id === activeSubagent.id ||
-        (activeSubagent.subagent?.chatId && tool.subagent?.chatId === activeSubagent.subagent.chatId)) ?? activeSubagent
-    : null;
-  const childChatIds = [...new Set(subagentOutputs.map((tool) => tool.subagent?.chatId).filter((id): id is string => Boolean(id)))].join(",");
-
   usePollSubagentRuns(() => ({
     childChatIds, setChildRunByChatId,
   }), [childChatIds]);
@@ -1770,73 +1706,14 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     referencesRef, persistQueuedFollowUps,
   }), [persistActiveSnapshot, saveNewChatDraft]);
 
-  const availableProviders = modelAccountGroups(models, configuredModelProviders);
-  const selectedKey = parseModelKey(modelId);
-  const selectedProvider = availableProviders.find((provider) => provider.value === modelAccountKey({ id: modelId }));
-  const selectedConnection = selectedKey.connectionId
-    ? configuredModelProviders.find((provider) => provider.id === selectedKey.connectionId)
-    : undefined;
-  const listedSelection = modelForSelection(models, modelId);
-  const unavailableLabel = unavailableClaudeSelectionLabel({
-    loaded: modelsLoaded, running: busy, locked: Boolean(projectModel || chatModelChain.chain),
-    listed: Boolean(listedSelection), connection: selectedConnection,
+  const {
+    availableProviders, selectedModel, selectedModelLabel, latestUsage, contextReady, contextUsed, contextBudget,
+    contextEstimated, contextSelection, contextCompacting, planUsageSnapshot, refreshPlanUsage, selectedUsage,
+    selectedUsageProviderName, selectedAttrs,
+  } = useSelectedModelContext({
+    authed, busy, activeChatId, messages, models, configuredModelProviders, modelsLoaded, modelId, modelParams,
+    projectModel, chatModelChain, durableContext,
   });
-  const selectedModel =
-    listedSelection ||
-    (() => {
-      const displayName = selectedKey.modelId || modelId || "Select a model";
-      return {
-        id: modelId,
-        displayName,
-        providerId: selectedKey.providerKey,
-        providerName: selectedProvider?.label,
-        connectionId: selectedKey.connectionId,
-        connectionLabel: selectedConnection?.label,
-      } satisfies ModelInfo;
-    })();
-  const selectedAccountLabel = modelAccountLabel(selectedModel, availableProviders);
-  const selectedModelLabel = unavailableLabel ?? ((!projectModel && chatModelChain.chain ? chatModelChain.chain.name + " · " : "") + modelDisplayName(selectedModel) + (selectedAccountLabel ? " · " + selectedAccountLabel : ""));
-  const selectedContextWindow = contextWindowForSelection(selectedModel, modelParams);
-  const contextUsage = durableContext?.chatId === activeChatId ? durableContext.usage : undefined;
-  const latestUsage = selectContextSample(contextUsage, {
-    ...selectedKey,
-    connectionId: selectedKey.connectionId ?? selectedModel.connectionId,
-    contextWindow: selectedContextWindow,
-    resolvedModelId: claudeResolvedModelId(selectedModel.displayName),
-  });
-  const draftContextTokens = useMemo(() => activeChatId ? 0 : messages.reduce(
-    (total, message) => total + deriveMessageTokens(message, [message.role, message.content, message.tools], () =>
-      estimateContextTokens({ role: message.role, content: message.content, tools: message.tools || [] })),
-    0,
-  ), [activeChatId, messages]);
-  // A Claude Code session keeps its own context; a whole-transcript estimate
-  // is not what Claude holds. Show no count until Claude reports one.
-  const nativeContextUnknown = Boolean(activeChatId) && !latestUsage
-    && (selectedModel.providerId ?? selectedKey.providerKey) === "claude-code";
-  const contextReady = (!activeChatId || contextUsage !== undefined) && !nativeContextUnknown;
-  const contextUsed = latestUsage?.used ?? contextUsage?.estimatedTokens ?? draftContextTokens;
-  const contextBudget = contextDisplayBudget(selectedModel, modelParams, latestUsage);
-  const contextEstimated = latestUsage?.estimated ?? true;
-  const contextSelection = contextSelectionLabel(selectedModel, modelParams);
-  const contextCompacting = busy && contextPressure(contextUsed, contextBudget.total).compactRecommended;
-  const { snapshot: planUsageSnapshot, refresh: refreshPlanUsage } = usePlanUsageSnapshot(Boolean(authed));
-  const selectedUsage = usageForSelectedProvider(planUsageSnapshot, {
-    providerId: selectedModel.providerId,
-    providerName: selectedModel.providerName,
-    connectionLabel: selectedModel.connectionLabel,
-    connectionId: selectedKey.connectionId || selectedModel.connectionId,
-    modelId: selectedKey.modelId || selectedModel.id,
-  });
-  const usageSelectionKey = `${selectedModel.providerId || ""}|${selectedKey.connectionId || ""}|${selectedKey.modelId || ""}`;
-  useRefreshSelectedPlanUsage(() => ({
-    authed, refreshPlanUsage,
-  }), [authed, usageSelectionKey, busy, refreshPlanUsage]);
-  const selectedUsageProviderName =
-    selectedModel.connectionLabel ||
-    selectedModel.providerName ||
-    selectedProvider?.label ||
-    selectedKey.providerKey;
-  const selectedAttrs = unavailableLabel ? "" : modelAttrSummary(selectedModel, modelParams, contextBudget);
   const selectedMode = modes.find((mode) => mode.id === modeId) || modes.find(mode => mode.id === "agent") || modes[0];
   const projectModelLock = projectModel ? projectModelLockMessage(modeProject?.name || "this project") : undefined;
  const activeProjectId = projectHomeId || chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId || null;
