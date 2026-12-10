@@ -12,7 +12,7 @@ const warned = new Set<string>();
  * used when it actually contains the entrypoint; a stale or foreign install root falls back to the working
  * directory and the decision is logged once with its cause.
  */
-export function resolveServerSourcePath(relativePath: string, env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): string {
+export function resolveServerSourcePath(relativePath: string, env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): string {
   const pinned = env.AI_CHAT_SERVER_SOURCE_DIR?.trim();
   if (pinned) return path.join(pinned, relativePath);
   const installDir = env.AI_CHAT_INSTALL_DIR?.trim();
