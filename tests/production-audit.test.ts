@@ -189,12 +189,7 @@ test("production mutating internal routes require the active run lease", async (
 });
 
 test("automation gateway forwards the active run lease", () => {
-  const source = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/dispatch/gateway-core.mjs"), "utf8");
-  const automationStart = source.indexOf('"create_automation", "list_automations"');
-  const workspaceStart = source.indexOf('if (name === "list_workspaces"', automationStart);
-  assert.notEqual(automationStart, -1);
-  assert.notEqual(workspaceStart, -1);
-  const automationGateway = source.slice(automationStart, workspaceStart);
+  const automationGateway = readFileSync(path.join(import.meta.dirname, "../packages/mcp-gateway/src/tools/automations.mjs"), "utf8");
   assert.match(automationGateway, /\.\.\.internalLeaseHeaders\(context\)/);
 });
 

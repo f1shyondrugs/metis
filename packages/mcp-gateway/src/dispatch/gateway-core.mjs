@@ -33,9 +33,8 @@ import { researchCanvasArtifact } from "../tools/research/research-canvas-artifa
 import { MEMORY_SCOPE_GUIDANCE } from "../tools/conversation/memory-instructions.mjs";
 import { researchSearchResults, researchFetchResults } from "../tools/research/research-web-results.mjs";
 import { normalizeClaims, evaluateClaim, recordVerified, ledgerSummary, compactReport } from "./work-ledger.mjs";
-import { localServiceUrl } from "../../../../shared/contracts/local-service-ports.mjs";
 import { usesMappedLinuxFileAccess } from "../../../../shared/contracts/os-file-access.mjs";
-import { STATE_DIR, ROOT, REGISTRY_PATH, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_AUTOMATION_URL, INTERNAL_WORKSPACE_URL, INTERNAL_CHAT_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, INTERNAL_NOTES_URL, INTERNAL_MEMORY_URL, PUBLIC_URL, INTERNAL_SUBAGENT_URL, requestSignal, readableErrorBody, INTERNAL_PROJECT_HANDOFF_URL, INTERNAL_AGENT_STATE_URL, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
+import { STATE_DIR, ROOT, REGISTRY_PATH, HOSTS, APP_NAME, INTERNAL_REMOTE_CLIENT_URL, internalLeaseHeaders, INTERNAL_URL, agentRuntimeDispatcher, LOCAL_FILE_TOOLS, INTERNAL_FILE_URL, INTERNAL_CALENDAR_URL, INTERNAL_ISSUES_URL, PUBLIC_URL, INTERNAL_SUBAGENT_URL, requestSignal, readableErrorBody, INTERNAL_PROJECT_HANDOFF_URL, INTERNAL_AGENT_STATE_URL, INTERNAL_BROWSER_URL, env, workflowStore, INTERNAL_ORIGIN, PORT, LISTEN_HOST } from "./runtime-config.mjs";
 import { writeWorkspace, isHostAdminContext, executionContext, resolveExecutionIdentity, assertExplicitRootOutput, targetInfo, currentIdentity, currentWorkspace, isInsideWorkspace, readInternalJson, provideFile, screenshotArtifact, psq, q, clampTimeout, psEncoded } from "./execution-context.mjs";
 import { StreamableHTTPServerTransport, isInitializeRequest, Server, StdioServerTransport, ListToolsRequestSchema, CallToolRequestSchema } from "./mcp-sdk.mjs";
 import { childMcpAllows, assertChildMcpGrant, capabilityAllowsTool, assertToolPolicy, assertModePolicy, assertSharedBrowserCommand, childCacheKey } from "../policy/capability-policy.mjs";
@@ -43,9 +42,9 @@ import { asText, audit } from "./result-helpers.mjs";
 import { runWindowsJob, runShell, runSpawn, runWindowsPowerShell } from "../tools/command/shell-runner.mjs";
 import { canonicalToolName, modeToolCategory, runtimeModeRequiresApproval, shouldAutoApprove } from "../policy/tool-categories.mjs";
 import { ensureRuntimeApproval } from "../policy/runtime-approval.mjs";
-import { contextHubUnreachable, noteBrainGlobalFallback } from "./context-hub-fallback.mjs";
-import { errorLogDb } from "./error-log-db.mjs";
-import { visibleRegistry, loadRegistry, childCache, searchEnabledChildTools, childTools, returnChildResult, callChild, childResultText, childResultJson, closeChild, ensureState } from "../registry/child-registry.mjs";
+import { visibleRegistry, loadRegistry, searchEnabledChildTools, childTools, returnChildResult, callChild, childResultText, childResultJson, closeChild, ensureState } from "../registry/child-registry.mjs";
+import { SHARED_BROWSER_TOOLS, sharedBrowserArgs } from "../tools/browser/shared-browser-tools.mjs";
+import { TOOL_HANDLERS } from "../tools/handlers.mjs";
 export { removeMcpServer, listMcpCredentialTargets, getMcpEnvironment, updateMcpEnvironment } from "../registry/child-registry.mjs";
 export { readableErrorBody } from "./runtime-config.mjs";
 export { contextHubUnreachable, noteBrainFallbackRequest, boundedMemoryAnswer } from "./context-hub-fallback.mjs";
@@ -94,53 +93,6 @@ function createServerForSession(context = {}) {
       }),
   );
   return server;
-}
-
-const SHARED_BROWSER_TOOLS = new Set([
-  "browser_navigate",
-  "browser_snapshot",
-  "browser_take_screenshot",
-  "browser_click",
-  "browser_type",
-  "browser_press_key",
-  "browser_wait_for",
-  "browser_resize",
-  "browser_tabs",
-]);
-
-function sharedBrowserArgs(tool, args = {}) {
-  if (tool === "browser_navigate") return { url: args.url, tab_id: args.tab_id };
-  if (tool === "browser_snapshot") return { tab_id: args.tab_id };
-  if (tool === "browser_take_screenshot") return { tab_id: args.tab_id };
-  if (tool === "browser_click") return {
-    selector: args.target || args.selector,
-    x: args.x,
-    y: args.y,
-    tab_id: args.tab_id,
-  };
-  if (tool === "browser_type") return {
-    text: args.text,
-    selector: args.target || args.selector,
-    tab_id: args.tab_id,
-  };
-  if (tool === "browser_press_key") return { key: args.key, tab_id: args.tab_id };
-  if (tool === "browser_wait_for") return {
-    selector: args.selector || args.target,
-    text: args.text,
-    exact: args.exact,
-    timeout_ms: args.time ? Math.round(Number(args.time) * 1000) : args.timeout_ms,
-    tab_id: args.tab_id,
-  };
-  if (tool === "browser_resize") return {
-    width: args.width,
-    height: args.height,
-    tab_id: args.tab_id,
-  };
-  if (tool === "browser_tabs") return {
-    action: args.action,
-    tab_id: args.index !== undefined ? args.index : args.tab_id,
-  };
-  return args;
 }
 
 async function callRemoteClientFromGateway(clientId, action, params, context, options = {}) {
@@ -249,6 +201,8 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
           throw new Error("Path must be inside the agent workspace.");
         }
       }
+      const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : null;
+      if (handler) return await handler(args, { name, options, context, auditCall, gate, policy, approved, dispatchGatewayTool, researchWorkflow, dispatchResearch, tools, runWindowsJobForContext });
       if (name === "desktop_overlay") {
         if (!context.userId) throw new Error("desktop_overlay requires an authenticated account");
         const params = normalizeDesktopOverlay(args, { tool: true });
@@ -324,23 +278,6 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         return asText(["write_file", "edit_file"].includes(name)
           ? storeFileEditSnapshot(result, context, args.target) : result);
       }
-      if (name === "write_todos") {
-        const todos = Array.isArray(args.todos) ? args.todos.slice(0, 40).map((item, index) => {
-          const entry = item && typeof item === "object" ? item : { content: String(item || "") };
-          const content = String(entry.content || "").trim().slice(0, 300);
-          if (!content) return null;
-          const status = ["pending", "in_progress", "completed"].includes(String(entry.status || ""))
-            ? String(entry.status)
-            : "pending";
-          return {
-            id: String(entry.id || `todo-${index + 1}`).slice(0, 80),
-            content,
-            status,
-          };
-        }).filter(Boolean) : [];
-        if (!todos.length) throw new Error("write_todos requires at least one todo with content");
-        return asText({ todos });
-      }
       if (name === "research_plan") return asText(await researchWorkflow.plan(args, context, options));
       if (name === "research_report") return asText(await researchWorkflow.report(args, context));
       if (name === "research_progress") return asText(await researchWorkflow.progress(args, context));
@@ -354,133 +291,6 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
       }
       if (name === "provide_file") {
         return asText(await provideFile(args, context));
-      }
-      if ([
-        "create_automation", "list_automations", "update_automation", "run_automation",
-        "pause_automation", "resume_automation", "delete_automation",
-      ].includes(name)) {
-        const action = name === "create_automation"
-          ? "create"
-          : name === "list_automations"
-            ? "list"
-            : name === "update_automation"
-              ? "update"
-              : name.replace("_automation", "");
-        const response = await fetch(INTERNAL_AUTOMATION_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": String(context.chatId || ""),
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": String(context.jobId || ""),
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify({ ...args, action }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        return asText(await readInternalJson(response, "Automation"));
-      }
-      if (name === "list_workspaces" || name === "delete_plan" || name === "delete_canvas") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a chat session context`);
-        const type = name === "delete_plan" ? "plan" : name === "delete_canvas" ? "canvas" : args.type;
-        const action = name === "list_workspaces" ? "list" : "delete";
-        const response = await fetch(INTERNAL_WORKSPACE_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            ...internalLeaseHeaders(context),
-            "X-AI-Chat-Incognito": context.incognito ? "1" : "0",
-          },
-          body: JSON.stringify({ action, type, ...(action === "delete" ? { id: String(args.id || "") } : {}) }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        return asText(await readInternalJson(response, "Workspace"));
-      }
-      if (name === "create_plan" || name === "create_canvas" || name === "edit_plan" || name === "edit_canvas") {
-        const type = name.endsWith("plan") ? "plan" : "canvas";
-        const title = String(args.title || (type === "plan" ? "Plan" : "Canvas")).trim().slice(0, 200);
-        const content = typeof args.content === "string" ? args.content : "";
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a chat session context`);
-        return asText(await writeWorkspace({
-          type,
-          title,
-          content,
-          idempotencyKey: String(args.idempotencyKey || `${jobId}:${name}:${title}`).slice(0, 200),
-          ...(name.startsWith("edit_") ? { action: "edit", id: String(args.id || "") } : {}),
-        }, context));
-      }
-      if (name === "list_project_rules" || name === "save_project_rule") {
-        if (!context.chatId || !context.jobId || !context.userId) {
-          throw new Error("Project rules require an account-bound active chat run.");
-        }
-        const response = await fetch(INTERNAL_CHAT_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": context.chatId,
-            "X-AI-Chat-User-Id": context.userId,
-            "X-AI-Chat-Job-Id": context.jobId,
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify({ ...args, action: name === "save_project_rule" ? "save-project-rule" : "list-project-rules" }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        return asText(await readInternalJson(response, "Project rules"));
-      }
-      if (name === "update_chat_title" || name === "update_chat_keywords" || name === "search_chats" || name === "list_chat_titles" || name === "list_projects" || name === "move_chat_to_project") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a chat session context`);
-        if (name === "update_chat_title") {
-          const title = String(args.title || "").trim().slice(0, 80);
-          if (!title) throw new Error("title is required");
-          const answer = await fetch(INTERNAL_CHAT_URL, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-              "X-AI-Chat-Id": chatId,
-              "X-AI-Chat-User-Id": String(context.userId || ""),
-              "X-AI-Chat-Job-Id": jobId,
-              ...internalLeaseHeaders(context),
-            },
-            body: JSON.stringify({ action: "title", title }),
-            signal: AbortSignal.timeout(30_000),
-          });
-          const body = await answer.text();
-          if (!answer.ok) throw new Error(`Chat title update failed (HTTP ${answer.status}): ${body.slice(0, 500)}`);
-          try { return asText(JSON.parse(body)); } catch { return asText({ result: body }); }
-        }
-        const response = await fetch(INTERNAL_CHAT_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            "X-AI-Chat-Incognito": context.incognito ? "1" : "0",
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify({
-            ...args,
-            action: name === "search_chats" ? "search" : name === "list_chat_titles" ? "list-titles" : name === "list_projects" ? "projects" : name === "move_chat_to_project" ? "move-project" : "update",
-          }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        const body = await response.text();
-        if (!response.ok) throw new Error(`Chat metadata endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
-        return asText(JSON.parse(body));
       }
       if (Object.hasOwn(CALENDAR_ACTIONS, name)) {
         if(!context.userId||!context.chatId||!context.jobId)throw Error("Calendar tools require an account-bound active chat run.");
@@ -508,173 +318,6 @@ async function dispatchGatewayTool(name, args = {}, options = {}) {
         const body = await response.text();
         if (!response.ok) throw new Error(`Issues endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
         return asText(JSON.parse(body));
-      }
-      if (name === "list_notes" || name === "search_notes" || name === "create_note" || name === "update_note") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a chat session context`);
-        const action = name === "list_notes"
-          ? "list"
-          : name === "search_notes"
-            ? "search"
-            : name === "create_note"
-              ? "create"
-              : "update";
-        const response = await fetch(INTERNAL_NOTES_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            ...internalLeaseHeaders(context),
-            "X-AI-Chat-Incognito": context.incognito ? "1" : "0",
-          },
-          body: JSON.stringify({ ...args, action }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        const body = await response.text();
-        if (!response.ok) throw new Error(`Notes endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
-        return asText(JSON.parse(body));
-      }
-      if (name === "context_search" || name === "context_profile" || name === "context_remember") {
-        if (name === "context_remember" && context.incognito) {
-          throw new Error("context_remember is unavailable in Incognito.");
-        }
-        // Personal context is global memory too. Check the live project policy
-        // through the same leased endpoint before reading or writing the hub.
-        const policyResponse = await fetch(INTERNAL_MEMORY_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.MCP_BEARER_TOKEN || ""}`,
-            "X-AI-Chat-Id": String(context.chatId || ""),
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": String(context.jobId || ""),
-            ...internalLeaseHeaders(context),
-            "X-AI-Chat-Incognito": context.incognito ? "1" : "0",
-          },
-          body: JSON.stringify({ action: "access", scope: "global" }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (!policyResponse.ok) {
-          throw new Error(`Global memory access denied (HTTP ${policyResponse.status}): ${(await policyResponse.text()).slice(0, 300)}`);
-        }
-        const hubBase = localServiceUrl("context").replace(/\/+$/, "");
-        const hubPath = name === "context_search" ? "/v1/context" : name === "context_profile" ? "/v1/profile" : "/v1/facts";
-        const payload = name === "context_search"
-          ? {
-              query: String(args.query || ""),
-              project_name: typeof args.project_name === "string" ? args.project_name : "",
-              max_chars: Number.isFinite(args.max_chars) ? Math.min(Math.max(Number(args.max_chars), 500), 12000) : 4000,
-            }
-          : name === "context_profile"
-            ? undefined
-            : {
-                id: String(args.fact_id || ""),
-                text: String(args.text || ""),
-                category: typeof args.category === "string" && args.category ? args.category : "general",
-                scope: typeof args.scope === "string" && args.scope ? args.scope : "global",
-                tags: Array.isArray(args.tags) ? args.tags.map((tag) => String(tag)) : [],
-                priority: Number.isFinite(args.priority) ? Number(args.priority) : 60,
-                source: "metis",
-              };
-        if (!hubPath) throw new Error("Unknown context hub tool");
-        if (name === "context_search" && !payload.query) throw new Error("query is required");
-        if (name === "context_remember" && (!payload.id || !payload.text)) throw new Error("fact_id and text are required");
-        let response;
-        try {
-          response = await fetch(hubBase + hubPath, {
-            method: payload ? "POST" : "GET",
-            headers: { "Content-Type": "application/json" },
-            body: payload ? JSON.stringify(payload) : undefined,
-            signal: AbortSignal.timeout(30_000),
-          });
-        } catch (error) {
-          // The context hub is an optional external service. Without it, the
-          // owner's global Note Brain is the account-wide memory: answer from
-          // it through the same leased, policy-checked memory endpoint.
-          if (!contextHubUnreachable(error)) throw error;
-          return noteBrainGlobalFallback(name, args, payload, context);
-        }
-        const body = await response.text();
-        if (!response.ok) throw new Error(`Context hub failed (HTTP ${response.status}): ${body.slice(0, 300)}`);
-        return asText((() => { try { return JSON.parse(body); } catch { return { raw: body.slice(0, 2000) }; } })());
-      }
-      if (name === "list_memories" || name === "add_memory" || name === "edit_memory" || name === "delete_memory") {
-        const chatId = String(context.chatId || "").trim();
-        const jobId = String(context.jobId || "").trim();
-        if (!chatId || !jobId) throw new Error(`${name} requires a chat session context`);
-        const action = name === "list_memories" ? "list" : name === "add_memory" ? "add" : name === "edit_memory" ? "edit" : "delete";
-        const response = await fetch(INTERNAL_MEMORY_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${String(process.env.MCP_BEARER_TOKEN || "").trim()}`,
-            "X-AI-Chat-Id": chatId,
-            "X-AI-Chat-User-Id": String(context.userId || ""),
-            "X-AI-Chat-Job-Id": jobId,
-            ...internalLeaseHeaders(context),
-          },
-          body: JSON.stringify({ ...args, action }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        const body = await response.text();
-        if (!response.ok) throw new Error(`Memory endpoint failed (HTTP ${response.status}): ${body.slice(0, 500)}`);
-        const result = JSON.parse(body);
-        const output = asText(result);
-        return result.status === "review_required" ? { ...output, isError: true } : output;
-      }
-      if (name === "list_recent_errors") {
-        const db = await errorLogDb();
-        const hours = Math.max(0.01, Number(args.hours || 24));
-        const limit = Math.max(1, Math.min(Number(args.limit || 50), 500));
-        const since = Date.now() - hours * 3600_000;
-        const conditions = ["ts >= ?"];
-        const params = [since];
-        if (args.source) { conditions.push("source = ?"); params.push(String(args.source)); }
-        if (args.level) { conditions.push("level = ?"); params.push(String(args.level)); }
-        if (context.chatId) { conditions.push("chat_id = ?"); params.push(String(context.chatId)); }
-        const rows = db.prepare(`SELECT id, ts, level, source, chat_id, message FROM error_logs WHERE ${conditions.join(" AND ")} ORDER BY ts DESC LIMIT ${limit}`).all(...params);
-        return asText(rows.map((row) => ({
-          id: row.id,
-          at: new Date(row.ts).toISOString(),
-          level: row.level,
-          source: row.source,
-          chatId: row.chat_id,
-          message: String(row.message).slice(0, 500),
-        })));
-      }
-      if (name === "read_error_log_detail") {
-        const db = await errorLogDb();
-        const row = db.prepare("SELECT * FROM error_logs WHERE id = ?").get(Number(args.id));
-        if (!row) return asText({ error: `No error log entry with id ${args.id}` });
-        let parsedContext = null;
-        try { parsedContext = row.context ? JSON.parse(row.context) : null; } catch { parsedContext = { raw: String(row.context).slice(0, 2000) }; }
-        return asText({
-          id: row.id, at: new Date(row.ts).toISOString(), level: row.level, source: row.source,
-          chatId: row.chat_id, userId: row.user_id, sessionLabel: row.session_label,
-          message: row.message, stack: row.stack || undefined, context: parsedContext,
-        });
-      }
-      if (name === "clear_error_logs") {
-        const db = await errorLogDb();
-        const hours = Math.max(1, Number(args.older_than_hours || 336));
-        const cutoff = Date.now() - hours * 3600_000;
-        const result = db.prepare("DELETE FROM error_logs WHERE ts < ?").run(cutoff);
-        return asText({ ok: true, deleted: result.changes, olderThanHours: hours, cutoff: new Date(cutoff).toISOString() });
-      }
-      if (name === "gateway_status") {
-        const registry = visibleRegistry(await loadRegistry(), context);
-        return asText({
-          name: `${APP_NAME} Universal MCP Gateway`,
-          version: "4.0.0",
-          endpoint: `${PUBLIC_URL}/all`,
-          devices: HOSTS,
-          enabled_servers: registry.filter((s) => s.enabled).map((s) => s.id),
-          active_children: [...childCache.values()].map((child) => child.entry.id),
-        });
       }
       if (name === "list_mcp_servers") {
         const registry = visibleRegistry(await loadRegistry(), context)
