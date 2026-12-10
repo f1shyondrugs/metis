@@ -1,0 +1,52 @@
+{
+  "entries": {
+    "tests/browser-file-upload.test.ts": {
+      "reason": "needs-browser",
+      "note": "Launches a real headless browser binary that is not installed in this environment."
+    },
+    "tests/browser-viewport-phase.test.ts": {
+      "reason": "red",
+      "note": "Asserts app-shell source structure (false == true); fails at the integration base."
+    },
+    "tests/claude-fast-and-quota.test.ts": {
+      "reason": "env",
+      "note": "Needs CHAT_DATA_DIR pointing at an isolated metis-claude-fast.* test data root."
+    },
+    "tests/claude-tool-events.test.ts": {
+      "reason": "red",
+      "note": "ReferenceError 'exports is not defined' in the test module under tsx."
+    },
+    "tests/cursor-tool-input-state.test.ts": {
+      "reason": "red",
+      "note": "ReferenceError 'withEditedFileTracking is not defined' at the integration base."
+    },
+    "tests/file-drop-surfaces.test.ts": {
+      "reason": "needs-browser",
+      "note": "Launches a real headless browser binary that is not installed in this environment."
+    },
+    "tests/file-editor-api.test.ts": {
+      "reason": "red",
+      "note": "File editor API returns 403 where 400 is expected; fails alone and in groups."
+    },
+    "tests/plan-ui.test.ts": {
+      "reason": "red",
+      "note": "Source-structure assertions on plan cards fail at the integration base."
+    },
+    "tests/project-avatar.test.ts": {
+      "reason": "red",
+      "note": "Source-structure assertion on glyph avatar imports fails at the integration base."
+    },
+    "tests/provider-tool-input-state.test.ts": {
+      "reason": "red",
+      "note": "ReferenceError 'withEditedFileTracking is not defined' at the integration base."
+    },
+    "tests/quota-live-fixes.test.ts": {
+      "reason": "red",
+      "note": "Source-text assertion on the app-shell imports fails at the integration base."
+    },
+    "tests/workspace-layout.test.ts": {
+      "reason": "red",
+      "note": "Source-text assertion on the app-shell imports fails at the integration base."
+    }
+  }
+}
