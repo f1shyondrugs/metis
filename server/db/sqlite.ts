@@ -1,4 +1,5 @@
 import { ensureSubchatEdges } from "./subchat-edges";
+import { quarantineUnreadableJsonRows } from "./legacy-json-quarantine";
 import { DatabaseSync } from "node:sqlite";
 import { instrumentDatabase } from "../runtime/runtime-performance";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -149,8 +150,24 @@ function migrateLegacy(db: DatabaseSync) {
 
 export function getDatabase(): DatabaseSync {
   if (database) return database;
+  try {
+    return initializeDatabase();
+  } catch (error) {
+    // A failed upgrade must stay a failed upgrade: never hand a half-initialized handle to the next caller.
+    const failed = database;
+    database = undefined;
+    try { failed?.close(); } catch { /* already closed */ }
+    throw error;
+  }
+}
+
+function initializeDatabase(): DatabaseSync {
   mkdirSync(path.dirname(databasePath), { recursive: true });
   database = instrumentDatabase(new DatabaseSync(databasePath, { timeout: 10_000 }));
+  const quarantined = quarantineUnreadableJsonRows(database);
+  if (quarantined.length) {
+    console.warn(`[metis-db] quarantined ${quarantined.length} row(s) with unreadable JSON before the schema upgrade; originals are kept in legacy_unreadable_rows: ${quarantined.map((row) => `${row.table}:${row.rowId}#${row.quarantineId}`).join(", ")}`);
+  }
   const legacyWithoutRoles = !database.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name='is_admin'").get();
   database.exec(`
     PRAGMA journal_mode = WAL;
@@ -851,7 +868,7 @@ export function getDatabase(): DatabaseSync {
   // Upgrade unanswered questions in place, including those published by an
   // older worker that is still running during a rolling application deploy.
   database.exec(
-    "UPDATE pending_questions SET expires_at = NULL, data = json_remove(data, '$.expiresAt') WHERE status = 'waiting_for_user' AND expires_at IS NOT NULL",
+    "UPDATE pending_questions SET expires_at = NULL, data = json_remove(data, '$.expiresAt') WHERE status = 'waiting_for_user' AND expires_at IS NOT NULL AND json_valid(data)",
   );
   database.exec(`
     CREATE TABLE IF NOT EXISTS chat_list (
