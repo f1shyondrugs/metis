@@ -1,5 +1,6 @@
 import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CHAT_MIN_WIDTH,
@@ -10,6 +11,9 @@ import {
 } from "../features/workspace/workspace-layout";
 
 const shellSource = readShellSource();
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const routeActionsSource = read("features/app-shell/shell-route-actions.tsx");
+const browserPanelSource = read("features/workspace/browser/browser-workspace-panel.tsx");
 
 test("reopening the sidebar shrinks an oversized workspace instead of leaving both overflowing", () => {
   const viewport = 1400;
@@ -40,10 +44,10 @@ test("displayed workspace width squeezes to the remaining column when the sideba
 });
 
 test("project hub closes the workspace and the browser panel uses the resizable width", () => {
-  assert.match(shellSource, /function openProjectHome\(projectId: string\) \{[\s\S]*?setWorkspaceOpen\(false\);/);
+  assert.match(routeActionsSource, /function openProjectHome\(projectId: string\) \{[\s\S]*?setWorkspaceOpen\(false\);/);
   assert.match(shellSource, /const toggleDesktopSidebar = useCallback\(/);
   assert.match(shellSource, /workspaceWidthAfterReopeningSidebar/);
   assert.match(shellSource, /displayedWorkspacePanelWidth/);
   assert.doesNotMatch(shellSource, /min\(68vw, 1040px\)/);
-  assert.match(shellSource, /aria-label="Workspace panel width"/);
+  assert.match(browserPanelSource, /aria-label="Workspace panel width"/);
 });
