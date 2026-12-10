@@ -4,6 +4,7 @@ import { completedUploadPath, getCompletedUpload } from "@/server/workspaces/fil
 import { mkdtemp, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { getChat, getGlobalModelSettings } from "@/server/db/db-store";
@@ -89,7 +90,7 @@ async function transcribeWithProviderLimits(
   if (source.size <= MAX_PROVIDER_AUDIO_BYTES) {
     return openAiTranscription(source, language, ownerId, modelId, endpoint, connectionId, prompt);
   }
-  const segmentDir = await mkdtemp(path.join(process.env.TMPDIR || "/tmp", "metis-voice-segments-"));
+  const segmentDir = await mkdtemp(path.join(tmpdir(), "metis-voice-segments-"));
   try {
     await execFile("ffmpeg", [
       "-hide_banner",
@@ -189,7 +190,7 @@ export async function POST(req: Request) {
     return Response.json({ error: error instanceof Error ? error.message : "Invalid audio" }, { status: 400 });
   }
   if (job.status === "completed" && job.transcript) return Response.json({ job, transcript: job.transcript });
-  const tempPath = path.join(process.env.TMPDIR || "/tmp", `metis-voice-${job.id}-${randomUUID()}.${mimeType.split("/")[1] || "audio"}`);
+  const tempPath = path.join(tmpdir(), `metis-voice-${job.id}-${randomUUID()}.${mimeType.split("/")[1] || "audio"}`);
   try {
     updateVoiceJob(job.id, { status: "transcribing" }, ownerId);
     await writeFile(tempPath, Buffer.from(await file.arrayBuffer()), { mode: 0o600 });
