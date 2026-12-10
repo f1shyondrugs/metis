@@ -31,7 +31,7 @@ const featurePaths = [
   "features/workspace/plan-workspace-pane.tsx",
   "features/workspace/canvas-workspace-pane.tsx",
   "features/chat/session/chat-log-dialog.tsx",
-  "features/settings/sections/shell-provider-setup-dialog.tsx",
+  "features/settings/providers/shell-provider-setup-dialog.tsx",
   "features/chat/session/chat-share-dialog.tsx",
   "features/chat/transcript/transcript-detail-dialogs.tsx",
   "features/chat/run/chat-revert-dialogs.tsx",

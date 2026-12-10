@@ -10,8 +10,8 @@ const settingsSource = [
   "features/settings/navigation/settings-pane.tsx",
   "features/settings/sections/use-device-management.ts",
   "features/settings/sections/remote-permissions-editor.tsx",
-  "features/settings/sections/use-provider-connections.ts",
-  "features/settings/sections/provider-connections-pane.tsx",
+  "features/settings/providers/use-provider-connections.ts",
+  "features/settings/providers/provider-connections-pane.tsx",
 ].map(file => readFileSync(new URL("../" + file, import.meta.url), "utf8")).join("\n");
 const source = ts.createSourceFile("settings-panel.tsx", settingsSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 

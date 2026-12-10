@@ -14,7 +14,7 @@ export const NotesWorkspace = dynamic(() => import("@/features/notebooks/notes-w
 
 export const ProjectHome = dynamic(() => import("@/features/projects/project-home").then((mod) => mod.ProjectHome));
 
-export const ProviderSetupDialog = dynamic(() => import("@/features/settings/sections/provider-setup-dialog").then((mod) => mod.ProviderSetupDialog));
+export const ProviderSetupDialog = dynamic(() => import("@/features/settings/providers/provider-setup-dialog").then((mod) => mod.ProviderSetupDialog));
 
 export const AccountPanel = dynamic(() => import("@/features/account/account-panel").then(mod => mod.AccountPanel));
 

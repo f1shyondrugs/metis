@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { preferredAuthType, providerConnectionDraft } from "../features/settings/sections/provider-connection-types";
+import { preferredAuthType, providerConnectionDraft } from "../features/settings/providers/provider-connection-types";
 import { decryptSecret, encryptSecret, maskSecret } from "../server/auth/secrets";
 import { getProviderDefinition, getProviderModelDefinition, listProviderDefinitions } from "../server/providers/registry";
 import { providerExecution } from "../server/providers/run-kind";

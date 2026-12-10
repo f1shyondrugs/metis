@@ -61,7 +61,7 @@ import type { MemoryItem } from "@/features/agents/memories-panel";
 import { WorkspaceMemoryPanel } from "@/features/workspace/workspace-memory-panel";
 import { ApprovalPanel } from "@/features/chat/approvals/approval-panel";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
-import { ProviderSetupPrompt } from "@/features/settings/sections/provider-setup-prompt";
+import { ProviderSetupPrompt } from "@/features/settings/providers/provider-setup-prompt";
 import { projectDefaultModel, projectModelLockMessage } from "@/features/projects/project-model";
 import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model-settings";
 import { modelForSelection, unavailableClaudeSelectionLabel } from "@/shared/model-picker/model-selection";
@@ -116,7 +116,7 @@ import { WorkspaceTerminalPane } from "@/features/workspace/workspace-terminal-p
 import { PlanWorkspacePane } from "@/features/workspace/plan-workspace-pane";
 import { CanvasWorkspacePane } from "@/features/workspace/canvas-workspace-pane";
 import { ChatLogDialog } from "@/features/chat/session/chat-log-dialog";
-import { ShellProviderSetupDialog } from "@/features/settings/sections/shell-provider-setup-dialog";
+import { ShellProviderSetupDialog } from "@/features/settings/providers/shell-provider-setup-dialog";
 import { ChatShareDialog } from "@/features/chat/session/chat-share-dialog";
 import { ChatForkDialog, useChatForkDialog } from "@/features/chat/transcript/chat-fork-dialog";
 import { TranscriptDetailDialogs } from "@/features/chat/transcript/transcript-detail-dialogs";
