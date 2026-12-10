@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
 import type { ProviderResult } from "../server/providers/adapters/contract";
+import { useOfflineManagedRuntimes } from "./helpers/offline-managed-runtimes";
 
 // Exercise the real runner and persistence in an isolated database, with no
 // network/provider calls, production leases, or OS-account provisioning.
@@ -21,6 +22,7 @@ for (const name of [
   "AI_CHAT_PROVIDER_TOOL_IDLE_MS",
 ]) delete process.env[name];
 
+useOfflineManagedRuntimes();
 async function fixture(t: import("node:test").TestContext, modelParams?: Array<{ id: string; value: string }>) {
   const { getDatabase } = await import("../server/db/sqlite");
   const { upsertProviderConnection } = await import("../server/providers/provider-connections");
@@ -55,6 +57,8 @@ async function fixture(t: import("node:test").TestContext, modelParams?: Array<{
   });
   t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: Date.now() });
   const run = runAlternativeProviderJob(job, chat);
+  // The runner prepares managed runtimes (async) before it calls the adapter.
+  for (let turn = 0; !context && turn < 200; turn += 1) await new Promise<void>(resolve => setImmediate(resolve));
   assert.ok(context, "the real runner reached the stubbed provider");
   return { run, context, finish, job, chat, getJob, getChat, updateJob };
 }

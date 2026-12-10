@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-const sdk = createRequire(import.meta.url)("@cursor/sdk") as typeof import("@cursor/sdk");
+import { useOfflineManagedRuntimes } from "./helpers/offline-managed-runtimes";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-multi-account-"));
 Object.assign(process.env, {
@@ -13,10 +13,12 @@ Object.assign(process.env, {
   AI_CHAT_SECRETS_KEY: "ab".repeat(32), CHAT_PASSWORD: "",
   METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false",
 });
+// Keep the managed-runtime gate offline (no npm/network); discovery here shares the CJS SDK instance stubbed below.
+useOfflineManagedRuntimes(["cursor-sdk"]);
 const imports = Promise.all([
   import("../server/auth/auth"), import("../server/providers/provider-connections"),
   import("../server/providers/discovery"), import("../app/api/models/route"),
-  import("../shared/model-picker/types"), Promise.resolve(sdk),
+  import("../shared/model-picker/types"), Promise.resolve(createRequire(import.meta.url)("@cursor/sdk")),
   import("../server/providers/model-access"), import("../server/db/sqlite"),
 ]);
 let modules: Awaited<typeof imports>;

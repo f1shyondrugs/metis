@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
 import type { ChatMessage, ToolPart } from "../server/db/types";
+import { useOfflineManagedRuntimes } from "./helpers/offline-managed-runtimes";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-task-continuation-"));
 mkdirSync(path.join(dir, "agent-traces"));
@@ -14,6 +15,7 @@ Object.assign(process.env, {
   AI_CHAT_ROOT: dir, AGENT_CWD: dir, AI_CHAT_SECRETS_KEY: "00".repeat(32), AI_CHAT_MCP_STATE_DIR: path.join(dir, "mcp-state"),
 });
 for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[name];
+useOfflineManagedRuntimes();
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 const loaded = Promise.all([
@@ -118,7 +120,8 @@ test("a resumed provider reply without a Tasks update continues the same durable
 test("real Cursor success exit uses the same bounded Goal handoff and preserves its session", async t => {
   const f = await fixture(undefined, "cursor");
   const require = createRequire(import.meta.url);
-  const sdk = require("@cursor/sdk") as typeof import("@cursor/sdk");
+  // Same ESM instance the runtime loads via import(); a require() copy would leave the real SDK unstubbed.
+  const sdk = await import("@cursor/sdk");
   const mcpPath = require.resolve("../server/runtime/mcp");
   const mcp = require(mcpPath), cached = require.cache[mcpPath]!, original = cached.exports;
   cached.exports = { ...mcp, getMcpServers: () => ({}) };

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { useOfflineManagedRuntimes } from "./helpers/offline-managed-runtimes";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-cursor-retry-"));
 mkdirSync(path.join(dir, "agent-traces"));
@@ -12,12 +13,14 @@ Object.assign(process.env, {
   AI_CHAT_ROOT: dir, AGENT_CWD: dir, AI_CHAT_SECRETS_KEY: "00".repeat(32), AI_CHAT_PROVIDER_LIMIT_WAITER: "1",
 });
 for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[name];
+useOfflineManagedRuntimes();
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 for (const incognito of [false, true]) for (const phase of ["create", "send", "send-with-tool", "result", "usage-reset", "switch-send", "switch-result", "reasoning-send", "reasoning-result"] as const) {
   test(`real Cursor runner preserves the task through ${phase} failure (incognito ${incognito})`, async t => {
     const require = createRequire(import.meta.url);
-    const sdk = require("@cursor/sdk") as typeof import("@cursor/sdk");
+    // Same ESM instance the runtime loads via import(); a require() copy would leave the real SDK unstubbed.
+    const sdk = await import("@cursor/sdk");
     // Stub only transport configuration and SDK calls; keep the real runner/store.
     const mcpPath = require.resolve("../server/runtime/mcp");
     const mcp = require(mcpPath);

@@ -5,10 +5,12 @@ import path from "node:path";
 import test, { after } from "node:test";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
 import { RESPONSE_SUGGESTIONS_PROMPT } from "../server/agents/response-suggestions";
+import { useOfflineManagedRuntimes } from "./helpers/offline-managed-runtimes";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-response-suggestions-"));
 Object.assign(process.env, { CHAT_DATA_DIR: dir, CHAT_DB_PATH: path.join(dir, "chat.sqlite"), AI_CHAT_ROOT: dir, AGENT_CWD: dir, AI_CHAT_SECRETS_KEY: "00".repeat(32) });
 for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[name];
+useOfflineManagedRuntimes();
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 async function fixture() {

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
+import { useOfflineManagedRuntimes } from "./helpers/offline-managed-runtimes";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-provider-retry-"));
 Object.assign(process.env, {
@@ -11,6 +12,7 @@ Object.assign(process.env, {
   AI_CHAT_ROOT: dir, AGENT_CWD: dir, AI_CHAT_SECRETS_KEY: "00".repeat(32),
 });
 for (const name of ["AI_CHAT_JOB_ID", "AI_CHAT_WORKER_ID", "AI_CHAT_JOB_LEASE_TOKEN"]) delete process.env[name];
+useOfflineManagedRuntimes();
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 async function fixture(enabled = true, incognito = false) {
