@@ -45,7 +45,7 @@ test("composer stays typable after a programmatic send clear", () => {
   );
   assert.match(shellSource, /setInput\(target\.content\);\s*setComposerSyncNonce/);
   assert.match(shellSource, /setInput\(message\.text\);\s*setComposerSyncNonce/);
-  assert.match(shellSource, /setInput\(nextInput\);\s*setComposerSyncNonce/);
+  assert.match(shellSource, /setInput\(nextInput\);\s*(?:actions\(\)\.)?setComposerSyncNonce/);
   assert.match(shellSource, /shouldCommitComposerParentState\(previousValue, value\)/);
   assert.match(shellSource, /COMPOSER_STATE_COMMIT_MS/);
   assert.match(shellSource, /inputCommitTimerRef/);

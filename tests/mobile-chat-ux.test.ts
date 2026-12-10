@@ -8,7 +8,7 @@ const shell = readShellSource() + "\n" + readFileSync(new URL("../features/chat/
 const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
 
  test("mobile header gives the model a centered, viewport-bounded lane", () => {
-  assert.match(shell, /absolute inset-y-0 left-14 right-\[6\.75rem\].*justify-center md:hidden/);
+  assert.match(shell, /absolute (?:inset-y-0|top-0) left-14 right-\[6\.75rem\][^"]*justify-center md:hidden/);
   assert.match(shell, /max-w-full items-center justify-center.*text-\[14px\]/);
 });
 
@@ -41,7 +41,7 @@ test("mobile composer footer always shows context and provider usage beside comp
 
 test("running tool activity replaces the redundant generic agent-running row", () => {
   assert.match(shell, /const latestAssistantHasRunningTool = Boolean\([\s\S]*?isLiveTool\(part\)/);
-  const guardedStatuses = shell.match(/activeChatIsRunning && providerWaitingChatId !== activeChatId && \(!latestAssistantHasRunningTool \|\| Boolean\(latestAssistantPreparingTool\)\)/g) || [];
+  const guardedStatuses = shell.match(/activeChatIsRunning && providerWaitingChatId !== activeChatId && \(!latestAssistantHasRunningTool \|\| Boolean\(latestAssistantPreparingTool\)(?: \|\| Boolean\(latestAssistantSubagentWait\))?\)/g) || [];
   assert.equal(guardedStatuses.length >= 2, true);
 });
 
