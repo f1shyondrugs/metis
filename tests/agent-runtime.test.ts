@@ -23,8 +23,17 @@ test("durable agent limits and scoped cancellation", async t => {
  ]);
  const owner = createUser("runtime-owner", "test-password").id;
  const other = createUser("runtime-other", "test-password").id;
+ // Sub-chats only start on a model of a currently connected provider, so the parent needs one.
+ const providers = await import("../server/providers/provider-connections");
+ (await import("../server/providers/model-access")).ensureAllModelAccess(owner);
+ const connection = providers.upsertProviderConnection(owner, {
+  providerKey: "ollama", slug: "fixture", label: "Fixture", authType: "local", baseUrl: "http://127.0.0.1:1",
+ });
+ assert.ok(connection);
+ providers.saveProviderModels(connection.id, [{ id: "fixture-chat-model", displayName: "Fixture model" }]);
+ const parentModelId = `ollama:${connection.id}:fixture-chat-model`;
  function fixture() {
-  const chat = store.createChat("Parent", undefined, owner);
+  const chat = store.createChat("Parent", undefined, owner, { id: parentModelId });
   const job = jobs.enqueueJob({ chatId: chat.id, userId: owner, message: "Coordinate", maxRuntimeMs: 7_200_000 });
   const parent = jobs.claimNextJob({ workerId: "runtime-worker" })!;
   assert.equal(parent.id, job.id);
