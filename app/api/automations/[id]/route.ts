@@ -1,3 +1,4 @@
+import { scheduleFromBody } from "@/server/automations/schedule-body";
 import {automationIconPatch} from "@/server/automations/automation-icon";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
@@ -9,25 +10,12 @@ import {
   modelParamsPatchFromBody,
   extendedModelParamsPatchFromBody,
   deleteAfterCompletionPatchFromBody,
-  type AutomationSchedule,
 } from "@/server/automations/automations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
-
-function scheduleFromBody(body: Record<string, unknown>): AutomationSchedule | undefined {
-  if (!("schedule" in body)) return undefined;
-  const schedule = body.schedule;
-  if (!schedule || typeof schedule !== "object") throw new Error("Invalid schedule.");
-  const value = schedule as Record<string, unknown>;
-  if (value.kind === "once" && typeof value.at === "string") return { kind: "once", at: value.at };
-  if (value.kind === "interval") return { kind: "interval", everyMinutes: Number(value.everyMinutes) };
-  if (value.kind === "days") return { kind: "days", everyDays: Number(value.everyDays) };
-  if (value.kind === "monthly") return { kind: "monthly", dayOfMonth: Number(value.dayOfMonth) };
-  throw new Error("Unsupported schedule.");
-}
 
 async function context(req: Request) {
   if (!(await isAuthenticated(req))) return null;

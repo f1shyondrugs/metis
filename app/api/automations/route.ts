@@ -1,3 +1,4 @@
+import { requiredScheduleFromBody } from "@/server/automations/schedule-body";
 import {automationIconPatch} from "@/server/automations/automation-icon";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import {
@@ -6,31 +7,10 @@ import {
   modelParamsPatchFromBody,
   extendedModelParamsPatchFromBody,
   deleteAfterCompletionPatchFromBody,
-  type AutomationSchedule,
 } from "@/server/automations/automations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function scheduleFromBody(body: Record<string, unknown>): AutomationSchedule {
-  const schedule = body.schedule;
-  if (!schedule || typeof schedule !== "object") throw new Error("A schedule is required.");
-  const value = schedule as Record<string, unknown>;
-  if (value.kind === "once") {
-    if (typeof value.at !== "string") throw new Error("A one-time schedule needs an ISO timestamp.");
-    return { kind: "once", at: value.at };
-  }
-  if (value.kind === "interval") {
-    return { kind: "interval", everyMinutes: Number(value.everyMinutes) };
-  }
-  if (value.kind === "days") {
-    return { kind: "days", everyDays: Number(value.everyDays) };
-  }
-  if (value.kind === "monthly") {
-    return { kind: "monthly", dayOfMonth: Number(value.dayOfMonth) };
-  }
-  throw new Error("Unsupported schedule kind.");
-}
 
 export async function GET(req: Request) {
   if (!(await isAuthenticated(req))) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -59,7 +39,7 @@ export async function POST(req: Request) {
       ...modelParamsPatchFromBody(body),
       ...extendedModelParamsPatchFromBody(body),
       maxRunMinutes: typeof body.maxRunMinutes === "number" ? body.maxRunMinutes : undefined,
-      schedule: scheduleFromBody(body),
+      schedule: requiredScheduleFromBody(body),
       timezone: typeof body.timezone === "string" ? body.timezone : undefined,
           projectId: typeof body.projectId === "string" ? body.projectId : body.projectId === null ? null : undefined,
     });
