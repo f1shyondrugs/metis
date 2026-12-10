@@ -1,5 +1,5 @@
 import { readShellFixtureSource } from "./helpers/read-shell-implementation.mjs";
-import { appendRunText, finishRunMessage, updateAssistantMessage } from "../features/chat/run/run-transcript";
+import { appendRunText, bindRunAssistantMessageId, finishRunMessage, updateAssistantMessage } from "../features/chat/run/run-transcript";
 import { readRunStream } from "../features/chat/run/run-stream-client";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -202,7 +202,7 @@ test("delayed ahead checkpoint and replay on reconnect preserve text order exact
     sleepModeRef: { current: true }, pendingQuestionIdRef: { current: null },
     window: { setTimeout: (resolve: () => void) => queueMicrotask(resolve) },
     getMetisDeviceId: () => "fixture", normalizeSuggestions: () => [],
-    mergeMessages: mergeChatMessages, createStreamTextBatcher, readRunStream, appendRunText, finishRunMessage, updateAssistantMessage, useCallback: (callback: unknown) => callback,
+    mergeMessages: mergeChatMessages, createStreamTextBatcher, readRunStream, appendRunText, bindRunAssistantMessageId, finishRunMessage, updateAssistantMessage, useCallback: (callback: unknown) => callback,
     startTransition: (callback: () => void) => callback(),
     setMessages: (update: (items: Message[]) => Message[]) => {
       messages = update(messages); updates.push(messages.at(-1)?.content || "");
