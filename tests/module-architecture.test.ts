@@ -30,6 +30,8 @@ function visitSpecifiers(file: string, visit: (specifier: string, typeOnly: bool
           || (!clause?.name && specifiers?.length && specifiers.every(item => item.isTypeOnly)));
         visit(node.moduleSpecifier.text, typeOnly);
       }
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      visit(node.argument.literal.text, true);
     } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
       || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
       const arg = node.arguments[0];
@@ -55,6 +57,17 @@ test("features do not import server implementation at runtime", () => {
     const target = resolveFrom(file, specifier);
     if (!typeOnly && target?.startsWith("server/")) violations.push(file + " -> " + target);
   });
+  assert.deepEqual(violations, []);
+});
+
+test("server code does not import from features in any form", () => {
+  const violations: string[] = [];
+  for (const file of files("server").filter(item => !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(item))) {
+    visitSpecifiers(file, specifier => {
+      const target = resolveFrom(file, specifier);
+      if (target?.startsWith("features/")) violations.push(file + " -> " + target);
+    });
+  }
   assert.deepEqual(violations, []);
 });
 

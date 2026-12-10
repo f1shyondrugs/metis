@@ -16,6 +16,8 @@ features/
   calendar/ automations/ projects/ devices/ account/
   settings/                  Navigation plus individually owned settings sections
 shared/                      UI, editor, attachments, model picker, contracts and generated sources
+  domain/<area>/             Pure logic and types used by both features and server
+                             (account, chat, agents, devices, projects, settings, workspace, notebooks)
 server/                      Persistence, auth, provider execution and other server-only domain code
 packages/mcp-gateway/        Stable ESM module and executable entry points
   src/dispatch/              Central authorization and dispatch
@@ -29,6 +31,7 @@ tests/                       Integration tests and cross-feature regressions
 
 - Keep route paths and runtime contracts stable. Put request authentication/translation at the entry point; persistence and provider code live in `server/`, not in client modules.
 - Prefer the feature that actually owns the operation. Extract shared presentation or protocol types when consumers need the same contract; persistence, permissions, fetch timing and error handling stay with the owner. Shared modules do not import feature or server implementations at runtime.
+- `server/` never imports `features/` (runtime, type-only or `import("...")` types). Logic that both sides need is pure and lives in `shared/domain/<area>/`; it imports nothing from `features/` or `server/` at runtime. `tests/module-architecture.test.ts` enforces this. Keep `server/` import cycles out by extracting small leaf modules (for example `server/db/global-settings.ts`) or importing from the defining module instead of a re-exporting barrel.
 - Compose features in the shell through explicit callbacks or small state contracts. Do not copy behavior or introduce a global store, an omnibus hook or a temporary duplicate implementation to work around an import boundary.
 - Keep global styles in cascade order. Add local CSS to the owning feature and import it from `app/globals.css` when it participates in the shared Tailwind build.
 - The gateway's public module is `packages/mcp-gateway/index.mjs`; the executable is `packages/mcp-gateway/cli.mjs`. Its old `lib/mcp-core/gateway-core.mjs` path is an installed-service compatibility shim, not a second implementation. All handlers still pass through the gateway's central authorization checks.
