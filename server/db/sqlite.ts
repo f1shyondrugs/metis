@@ -154,7 +154,7 @@ export function getDatabase(): DatabaseSync {
     return initializeDatabase();
   } catch (error) {
     // A failed upgrade must stay a failed upgrade: never hand a half-initialized handle to the next caller.
-    const failed = database;
+    const failed = database as DatabaseSync | undefined;
     database = undefined;
     try { failed?.close(); } catch { /* already closed */ }
     throw error;
