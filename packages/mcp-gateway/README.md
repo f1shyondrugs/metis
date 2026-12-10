@@ -7,6 +7,12 @@ split across `src/dispatch`, `src/policy`, `src/registry`, `src/transport`
 and domain-specific `src/tools`. The legacy installed-service path is a
 launcher shim; it has no separate policy or dispatch implementation.
 
+## Layout
+
+- `src/tools/*.mjs` and its subfolders (`browser`, `calendar`, `command`, `conversation`, `devices`, `files`, `notebooks`, `research`) hold the tool handlers; `src/tools/handlers.mjs` merges them into `TOOL_HANDLERS`.
+- `src/dispatch/gateway-core.mjs` runs every call through the authorization order: tool policy, `ask_user` credential check, research gate, host policy, explicit root output, runtime approval, local file path check, then the special tool branches (desktop overlay, remote clients, computer use, remote terminal, `client:` targets), and finally the `TOOL_HANDLERS` lookup, calendar, issues, research and the unknown-tool error. Change this order only together with `tests/gateway-dispatch-order.test.mjs`.
+- `lib/mcp-core/gateway-core.mjs` is a compatibility shim for installed service units; it holds no logic of its own.
+
 ## Configuration
 
 The gateway uses environment variables instead of machine-specific paths:
