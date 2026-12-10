@@ -8,10 +8,6 @@
       "reason": "red",
       "note": "Asserts app-shell source structure (false == true); fails at the integration base."
     },
-    "tests/cursor-tool-input-state.test.ts": {
-      "reason": "red",
-      "note": "ReferenceError 'withEditedFileTracking is not defined' at the integration base."
-    },
     "tests/file-drop-surfaces.test.ts": {
       "reason": "needs-browser",
       "note": "Launches a real headless browser binary that is not installed in this environment."
@@ -27,14 +23,6 @@
     "tests/project-avatar.test.ts": {
       "reason": "red",
       "note": "Source-structure assertion on glyph avatar imports fails at the integration base."
-    },
-    "tests/provider-tool-input-state.test.ts": {
-      "reason": "red",
-      "note": "ReferenceError 'withEditedFileTracking is not defined' at the integration base."
-    },
-    "tests/quota-live-fixes.test.ts": {
-      "reason": "red",
-      "note": "Source-text assertion on the app-shell imports fails at the integration base."
     },
     "tests/workspace-layout.test.ts": {
       "reason": "red",
