@@ -1,7 +1,7 @@
 import { getAuthenticatedUserId } from "@/server/auth/auth";
 import { deleteChatShare, getChatMetadata, updateChatShare } from "@/server/db/db-store";
 import { projectRole } from "@/server/projects/project-access";
-import type { ChatShare } from "@/server/db/store";
+import type { ChatShare } from "@/server/db/types";
 import { chatShareNoteSettings, defaultChatShareNotes, MAX_CHAT_SHARE_NOTES, type ChatShareNoteSetting } from "@/server/chats/chat-share-note-artifacts";
 import { DEFAULT_CHAT_SHARE_CONTENT } from "@/server/chats/chat-share-defaults";
 import { z } from "zod";

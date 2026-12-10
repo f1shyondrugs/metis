@@ -1,4 +1,4 @@
-import type { ChatMessage, ToolPart } from "@/server/db/store";
+import type { ChatMessage, ToolPart } from "@/server/db/types";
 import { innerToolName } from "@/shared/contracts/tool-call-display";
 
 /** A tool result and the assistant text that may summarize it belong to the same private turn. */

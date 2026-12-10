@@ -16,28 +16,28 @@ type PlanWorkspacePaneProps = {
   state: {
     busy: boolean;
     reverting: boolean;
-    activeWorkspace: import("@/server/db/store").WorkspaceItem;
-    runningSubagents: { sourceMessageCreatedAt: string | undefined; sourceMessageIsLatestAssistant: boolean; type: "tool"; id: string; name: string; status: string; questionResolved?: boolean | undefined; phase?: "preparing" | "executing" | undefined; inputChars?: number | undefined; detail?: string | undefined; kind?: "compaction" | "canvas" | "plan" | "browser" | "memory" | "note" | "automation" | "subagent" | "edit" | "read" | "shell" | "mcp" | "todo" | "other" | undefined; source?: "browser" | "mcp" | "native" | undefined; path?: string | undefined; editedFile?: import("@/features/chat/transcript/edited-files").EditedFile | null | undefined; input?: string | undefined; result?: string | undefined; research?: import("@/features/chat/transcript/research-progress").ResearchProgress | undefined; researchToolName?: string | undefined; resultUrl?: string | undefined; inputUrl?: string | undefined; todos?: { id?: string | undefined; content: string; status?: string | undefined; }[] | undefined; subagent?: { agentId?: string | undefined; chatId?: string | undefined; title?: string | undefined; mode?: string | undefined; model?: string | undefined; prompt?: string | undefined; thinking?: string | undefined; messages?: { role: string; text: string; timestamp?: string | undefined; }[] | undefined; tools?: import("@/server/db/store").ToolPart[] | undefined; } | undefined; diff?: { before?: string | undefined; after?: string | undefined; additions?: number | undefined; deletions?: number | undefined; } | undefined; }[];
+    activeWorkspace: import("@/server/db/types").WorkspaceItem;
+    runningSubagents: { sourceMessageCreatedAt: string | undefined; sourceMessageIsLatestAssistant: boolean; type: "tool"; id: string; name: string; status: string; questionResolved?: boolean | undefined; phase?: "preparing" | "executing" | undefined; inputChars?: number | undefined; detail?: string | undefined; kind?: "compaction" | "canvas" | "plan" | "browser" | "memory" | "note" | "automation" | "subagent" | "edit" | "read" | "shell" | "mcp" | "todo" | "other" | undefined; source?: "browser" | "mcp" | "native" | undefined; path?: string | undefined; editedFile?: import("@/features/chat/transcript/edited-files").EditedFile | null | undefined; input?: string | undefined; result?: string | undefined; research?: import("@/features/chat/transcript/research-progress").ResearchProgress | undefined; researchToolName?: string | undefined; resultUrl?: string | undefined; inputUrl?: string | undefined; todos?: { id?: string | undefined; content: string; status?: string | undefined; }[] | undefined; subagent?: { agentId?: string | undefined; chatId?: string | undefined; title?: string | undefined; mode?: string | undefined; model?: string | undefined; prompt?: string | undefined; thinking?: string | undefined; messages?: { role: string; text: string; timestamp?: string | undefined; }[] | undefined; tools?: import("@/server/db/types").ToolPart[] | undefined; } | undefined; diff?: { before?: string | undefined; after?: string | undefined; additions?: number | undefined; deletions?: number | undefined; } | undefined; }[];
     selectedSubagent: import("@/features/chat/transcript/tool-call-chip").ToolCallData | null;
     childRunByChatId: Record<string, string>;
     cancellingSubagent: boolean;
     workspaceSpellcheck: "auto" | "off" | "de-DE" | "en-US" | "en-GB" | "fr-FR" | "es-ES" | "it-IT" | "nl-NL" | "pl-PL";
     activeChatId: string | null;
-    workspaces: import("@/server/db/store").WorkspaceItem[];
+    workspaces: import("@/server/db/types").WorkspaceItem[];
   };
   actions: {
     buildPlan: (plan: { title: string; content: string; workspaceLink?: string | undefined; }, options?: { multiAgent?: boolean | undefined; }) => Promise<void>;
     setActiveSubagent: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/active-tool-state").ActiveSubagent | null>>;
     cancelSubagent: (target?: import("@/features/chat/transcript/active-tool-state").ActiveSubagent | null) => Promise<void>;
     updateWorkspaceDraft: (workspaceId: string, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch) => void;
-    copyWorkspaceRaw: (workspace: import("@/server/db/store").WorkspaceItem) => Promise<void>;
+    copyWorkspaceRaw: (workspace: import("@/server/db/types").WorkspaceItem) => Promise<void>;
     setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
     setWorkspaceTab: React.Dispatch<React.SetStateAction<NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>>>;
     setWorkspaceSpellcheck: (next: "auto" | "off" | "de-DE" | "en-US" | "en-GB" | "fr-FR" | "es-ES" | "it-IT" | "nl-NL" | "pl-PL") => void;
-    chooseWorkspaceConversion: (workspace: import("@/server/db/store").WorkspaceItem, target: import("@/shared/contracts/document-conversion-types").DocumentKind) => void;
-    focusWorkspaceTitle: (workspace: import("@/server/db/store").WorkspaceItem) => void;
-    duplicateWorkspace: (workspace: import("@/server/db/store").WorkspaceItem) => void;
-    deleteWorkspace: (workspace: import("@/server/db/store").WorkspaceItem) => void;
+    chooseWorkspaceConversion: (workspace: import("@/server/db/types").WorkspaceItem, target: import("@/shared/contracts/document-conversion-types").DocumentKind) => void;
+    focusWorkspaceTitle: (workspace: import("@/server/db/types").WorkspaceItem) => void;
+    duplicateWorkspace: (workspace: import("@/server/db/types").WorkspaceItem) => void;
+    deleteWorkspace: (workspace: import("@/server/db/types").WorkspaceItem) => void;
   };
 };
 

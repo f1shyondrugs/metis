@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { ProviderContext } from "../server/providers/adapters/provider-support";
-import type { ChatMessage, ToolPart } from "../server/db/store";
+import type { ChatMessage, ToolPart } from "../server/db/types";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-task-continuation-"));
 mkdirSync(path.join(dir, "agent-traces"));

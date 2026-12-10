@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { config } from "@/server/runtime/config";
 import { personalSkills } from "@/server/skills/personal-skills";
-import type { GlobalModelSettings, Project } from "@/server/db/store";
+import type { GlobalModelSettings, Project } from "@/server/db/types";
 
 export type SkillRecord = {
  id: string;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asRecordOrNull as record } from "@/shared/utils/record";
 
 export const QUICK_IMPORT_MAX_BYTES = 3_000_000;
 const identifier = /^[a-z0-9][a-z0-9._-]{1,63}$/;
@@ -29,10 +30,6 @@ export const quickImportSchema = z.object({
   new Set(value.skills.map(item => item.id)).size === value.skills.length);
 export type QuickImport = z.infer<typeof quickImportSchema>;
 export type ImportResult = { kind: "mcp" | "skill"; name: string; status: "saved" | "exists" | "failed" };
-
-function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
 
 /** Project only supported fields. Raw provider config never leaves the browser. */
 export function projectMcpConfig(input: unknown) {

@@ -80,7 +80,7 @@ test("duplicate API copies only the selected readable subtree with independent a
   const source = notes.updateNote(root.id, { ownerId: owner, content: "\n[Child](note://" + child.id + "#block)\n[Report](" + attachment.url + ")\n" })!;
   const response = await modules[12].POST(req("/api/notes/" + root.id + "/duplicate", member, { version: source.version, parentId: targetParent.id }, "duplicate-subtree"), params(root.id));
   assert.equal(response.status, 201, await response.clone().text());
-  const body = await response.json() as { rootId: string; notes: import("../server/db/store").SharedNote[] };
+  const body = await response.json() as { rootId: string; notes: import("../server/db/types").SharedNote[] };
   assert.equal(body.notes.length, 2);
   const copy = body.notes.find(note => note.id === body.rootId)!, copiedChild = body.notes.find(note => note.title === child.title)!;
   assert.equal(copy.title, "Original (copy).md"); assert.equal(copy.parentId, targetParent.id);

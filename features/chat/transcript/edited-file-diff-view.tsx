@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DiffEditor, type MonacoDiffEditor } from "@monaco-editor/react";
 import { editedFileFromTool, type EditedFile } from "@/features/chat/transcript/edited-files";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import { initialEditTool, loadEditSnapshot, snapshotHunks, toolsForEditedFile, type EditSnapshot, type EditedFileDiffRequest } from "@/features/chat/transcript/edited-file-diff";
 import { fileChangeDetails, type FileChangeRange } from "@/shared/attachments/file-change-ranges";
 

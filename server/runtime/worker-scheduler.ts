@@ -1,9 +1,4 @@
-export function sleep(ms: number) {
-  return new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
+import { sleep } from "@/shared/utils/sleep";
 const DEFAULT_WORKER_CONCURRENCY = 25;
 
 /** Invalid or missing configuration falls back to a bounded production default. */

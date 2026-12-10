@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyDocumentPatch, possibleDocumentSave, uncertainDocumentConflicts } from "../features/notebooks/notes-document-draft";
 import { clearSavedNoteDraft, commitNoteDraft, mergeNoteDraft, type NoteDraft } from "../features/notebooks/note-save-state";
-import type { SharedNote } from "../server/db/store";
+import type { SharedNote } from "../server/db/types";
 const base = {id:"n",title:"Original",content:"A",version:1} as SharedNote;
 test("lost acknowledgments followed by undo keep A through retry, reload and explicit conflict resolution", async () => {
   let server = { ...base };

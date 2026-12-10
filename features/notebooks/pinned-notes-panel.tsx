@@ -3,7 +3,7 @@ import { createClientId } from "@/shared/contracts/client-id";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Pin, X } from "lucide-react";
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 import { noteDisplayTitle } from "@/shared/references/notes-tree";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";

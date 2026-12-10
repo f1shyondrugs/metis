@@ -1,3 +1,4 @@
+import { isRecord } from "@/shared/utils/record";
 const MAX_RECORDS = 10_000;
 const MAX_MESSAGES = 500;
 const MAX_MESSAGE_BYTES = 32 * 1024;
@@ -6,8 +7,6 @@ const sessionUuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 const encoder = new TextEncoder();
 
 type Message = { role: "user" | "assistant"; text: string };
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Recognize getSessionMessages() JSON, not raw Claude Code rollouts or account archives. */
 export function projectClaudeSessionTranscript(input: unknown): { title: string; messages: Message[] } | null {

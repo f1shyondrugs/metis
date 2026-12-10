@@ -6,7 +6,7 @@ import { EditedFiles } from "@/features/chat/transcript/edited-files-view";
 import { EditedFileEditorDiff } from "@/features/chat/transcript/edited-file-diff-view";
 import { editedFilesForMessage } from "@/features/chat/transcript/edited-files";
 import type { EditedFileDiffRequest } from "@/features/chat/transcript/edited-file-diff";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import type { WorkspaceFileLocation } from "@/shared/attachments/workspace-file-link";
 
 loader.config({ paths: { vs: "/monaco/vs" } });

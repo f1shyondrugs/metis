@@ -8,7 +8,7 @@ import {reconcileChatMessageWindow} from "../features/chat/session/chat-message-
 import {projectQuestionTranscript} from "../features/chat/transcript/question-transcript";
 import {chatNavigationSnapshot} from "../features/chat/session/chat-navigation-snapshot";
 import {mergeChatMessages} from "../shared/contracts/tool-call-display";
-import type {ChatMessage,MessagePart} from "../server/db/store";
+import type {ChatMessage,MessagePart} from "../server/db/types";
 const dir=mkdtempSync(path.join(os.tmpdir(),"metis-question-reload-"));
 Object.assign(process.env,{CHAT_DATA_DIR:dir,CHAT_DB_PATH:path.join(dir,"chat.sqlite"),AGENT_CWD:dir,AI_CHAT_ROOT:dir});
 delete process.env.AI_CHAT_JOB_ID;delete process.env.AI_CHAT_WORKER_ID;delete process.env.AI_CHAT_JOB_LEASE_TOKEN;

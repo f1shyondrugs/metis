@@ -1,4 +1,4 @@
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 
 /** The user locked the title (or renamed it themselves): the agent must not change it. */
 export function agentMayRetitle(chat: Pick<Chat, "agentTitleLocked" | "titleSource">) {

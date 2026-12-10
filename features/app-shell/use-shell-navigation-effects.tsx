@@ -221,9 +221,9 @@ type UseHandleLinkedViewsBindings = {
   terminalTabs: import("@/shared/contracts/chat-client").TerminalTab[];
   setActiveTerminalTabId: React.Dispatch<React.SetStateAction<string | null>>;
   setActiveAttachment: React.Dispatch<React.SetStateAction<{ attachment: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment; chatId?: string | undefined; } | null>>;
-  workspaces: import("@/server/db/store").WorkspaceItem[];
-  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/store").WorkspaceItem[]>>;
-  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/store").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/store").WorkspaceItem, local?: import("@/server/db/store").WorkspaceItem | undefined): import("@/server/db/store").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
+  workspaces: import("@/server/db/types").WorkspaceItem[];
+  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/types").WorkspaceItem[]>>;
+  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
   setProjectHomeId: React.Dispatch<React.SetStateAction<string | null>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
   setWorkspaceFileRequest: React.Dispatch<React.SetStateAction<import("@/shared/attachments/workspace-file-link").WorkspaceFileRequest | null>>;
@@ -477,7 +477,7 @@ export function useHandleLinkedViews(read: () => UseHandleLinkedViewsBindings, d
 
 type UseShellShortcutsBindings = {
   authed: boolean | null;
-  modes: import("@/server/db/store").AgentMode[];
+  modes: import("@/server/db/types").AgentMode[];
   modeId: string;
   selectModeRef: React.RefObject<(modeId: string) => Promise<void>>;
   notesOpen: boolean;
@@ -494,7 +494,7 @@ type UseShellShortcutsBindings = {
   activeChatId: string | null;
   calendarOpen: boolean;
   projectHomeId: string | null;
-  chats: import("@/server/db/store").ChatIndexEntry[];
+  chats: import("@/server/db/types").ChatIndexEntry[];
 };
 export function useShellShortcuts(read: () => UseShellShortcutsBindings, dependencies: React.DependencyList) {
   useEffect(() => {

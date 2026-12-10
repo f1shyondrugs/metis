@@ -19,7 +19,7 @@ import {
   type NoteWriteInput,
 } from "@/server/agents/shared-context";
 import { transaction } from "@/server/db/sqlite";
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 
 export const MAX_NOTE_ARCHIVE_BYTES = 50 * 1024 * 1024;
 export const MAX_NOTE_ARCHIVE_EXPANDED_BYTES = 100 * 1024 * 1024;

@@ -8,7 +8,7 @@ import { estimateContextTokens } from "../shared/model-picker/context-window";
 import { compactChatPageMessages } from "../server/chats/chat-page-payload";
 import { canvasFromToolPayload, layoutAssistantParts, memoryCardFromPayload, mergeChatMessages, planFromToolPayload } from "../shared/contracts/tool-call-display";
 import { reconcileMessageParts } from "../features/chat/transcript/message-parts";
-import type { ChatMessage } from "../server/db/store";
+import type { ChatMessage } from "../server/db/types";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-payload-"));
 process.env.CHAT_DATA_DIR = root;

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Chat, ChatMessage } from "@/server/db/store";
+import type { Chat, ChatMessage } from "@/server/db/types";
 
 /** Durable streaming deltas; canonical JSON is consolidated by the next full save.
  * Apply only to existing message identities, so a revert cannot resurrect a turn. */

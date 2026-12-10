@@ -1,4 +1,4 @@
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import { payloadRecord } from "@/shared/contracts/agent-payload";
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
 import { classifyTool, resolveMcpToolName } from "@/shared/contracts/tool-kind";

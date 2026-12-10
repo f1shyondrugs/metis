@@ -4,7 +4,7 @@ import { METIS_SUBCHAT_JOB_SQL } from "@/server/db/subchat-provenance";
 import { ownedSubchatParentSql } from "@/server/db/db-subchat-inbox";
 import { projectRole } from "@/server/projects/project-access";
 import { getDatabase, transaction } from "@/server/db/sqlite";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 
 export type DeletedChat = { id: string; title: string; deletedAt: string };
 type TrashRow = { id: string; owner_id: string; project_id: string | null; title: string; data: string; related_data: string; deleted_at: string };

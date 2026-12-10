@@ -1,6 +1,6 @@
 import type { AgentJob } from "@/server/chats/jobs";
 import { readProjectRules, projectRuleWritesFromRun } from "@/server/projects/project-rules";
-import type { AgentMode } from "@/server/db/store";
+import type { AgentMode } from "@/server/db/types";
 
 export function projectRulesPrompt(input: {
   projectId?: string;

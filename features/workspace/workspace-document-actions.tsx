@@ -14,7 +14,7 @@ type createWorkspaceDocumentActionsBindings = {
   ensureChatId: () => Promise<string | null>;
   chatCacheRef: React.RefObject<Map<string, import("@/shared/contracts/chat-client").ChatSnapshot>>;
   stateRef: React.RefObject<ChatSessionSnapshotState>;
-  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/store").WorkspaceItem[]>>;
+  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/types").WorkspaceItem[]>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
   setWorkspaceTab: React.Dispatch<React.SetStateAction<NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>>>;
   setWorkspaceMounted: React.Dispatch<React.SetStateAction<boolean>>;
@@ -22,8 +22,8 @@ type createWorkspaceDocumentActionsBindings = {
   setActiveAttachment: React.Dispatch<React.SetStateAction<{ attachment: import("@/features/chat/transcript/chat-attachment-previews").ChatAttachment; chatId?: string | undefined; } | null>>;
   activeChatId: string | null;
   loadingChatId: string | null;
-  workspaces: import("@/server/db/store").WorkspaceItem[];
-  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/store").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/store").WorkspaceItem, local?: import("@/server/db/store").WorkspaceItem | undefined): import("@/server/db/store").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
+  workspaces: import("@/server/db/types").WorkspaceItem[];
+  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
   workspaceListSaveTimerRef: React.RefObject<number | null>;
 };
 export function createWorkspaceDocumentActions({

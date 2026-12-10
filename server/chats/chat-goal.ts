@@ -1,6 +1,6 @@
 import { resolveScopeReferences } from "@/server/agents/context-scope";
 import { getChat } from "@/server/db/db-store";
-import type { ChatSessionState } from "@/server/db/store";
+import type { ChatSessionState } from "@/server/db/types";
 import type { AgentJob } from "@/server/chats/jobs";
 import { goalCompletionToken } from "@/server/chats/goal-completion";
 

@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import type { ChatMessage, ToolPart } from "@/server/db/store";
+import type { ChatMessage, ToolPart } from "@/server/db/types";
 import { editedFileFromTool } from "@/features/chat/transcript/edited-files";
 import {readSafeFile,ensureSafeDirectory,writeSafeFile,unlinkSafeFile} from "@/server/workspaces/safe-file-read";
 

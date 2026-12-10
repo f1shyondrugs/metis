@@ -6,7 +6,7 @@ import { RunEventDivider } from "../chat/run/run-event-divider";
 import { ContextCompactionRow } from "../chat/transcript/context-compaction-row";
 import { layoutAssistantParts } from "@/shared/contracts/tool-call-display";
 import { partsFromFlat } from "@/features/chat/transcript/chat-message-parts";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 
 export type AssistantMessage=Pick<ChatMessage,"id"|"content"|"errorMessage"|"parts"|"tools"|"thinking">&{thinkingDone?:boolean;thinkingDurationMs?:number};
 

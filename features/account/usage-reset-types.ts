@@ -1,3 +1,4 @@
+import { asRecordOrNull as record } from "@/shared/utils/record";
 export type UsageResetCredit = {
   id: string; title: string; description?: string; resetType: string; status: string;
   grantedAt?: string; expiresAt?: string | null;
@@ -15,8 +16,6 @@ export type UsageResetConfirmation = {
   id: string; token: string; expiresAt: string; connectionId: string; accountLabel: string;
   credit: UsageResetCredit; retry: boolean;
 };
-const record = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 function date(value: unknown): string | undefined {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
   const ms = value * 1000;

@@ -8,7 +8,7 @@ import { withEditedFileTracking, withLocalFileEditSnapshot } from "../server/wor
 import { readFileEditSnapshot, storeFileEditSnapshot } from "../packages/mcp-gateway/src/tools/files/file-edit-snapshots.mjs";
 import { executeFileEdit, executeFileWrite } from "../remote-client/file-edit.mjs";
 import { revertEditTool } from "../server/chats/revert";
-import type { ToolPart } from "../server/db/store";
+import type { ToolPart } from "../server/db/types";
 
 const directory = fs.mkdtempSync(path.join(os.userInfo().homedir, ".metis-snapshot-test-"));
 Object.assign(process.env, { AI_CHAT_ROOT: directory, CHAT_DATA_DIR: directory,

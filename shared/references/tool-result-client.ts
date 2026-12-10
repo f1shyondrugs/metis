@@ -1,4 +1,4 @@
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import { canvasFromToolPayload, planFromToolPayload, unwrapToolRecord, workspaceIdFromLink } from "@/shared/contracts/tool-call-display";
 export type FullToolPayload = Pick<ToolPart,"input"|"result"|"subagent"|"diff">;
 

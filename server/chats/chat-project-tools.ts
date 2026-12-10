@@ -4,7 +4,7 @@ import { getActiveJob, getJob } from "@/server/db/db-jobs";
 import { getChatMetadata, listChatsForUser } from "@/server/db/db-store";
 import { isMetisSubchat } from "@/server/db/db-subchat-inbox";
 import { transaction } from "@/server/db/sqlite";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 import { projectIsShared } from "@/server/projects/project-access";
 import { getProjectAgentForChat } from "@/server/projects/project-team";
 import { internalRunLeaseAuthorized } from "@/server/runtime/internal-run-lease";

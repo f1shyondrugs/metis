@@ -1,3 +1,4 @@
+import { asRecordOrNull as asRecord } from "@/shared/utils/record";
 export const GRAPH_LANGUAGES = new Set(["graph", "jsxgraph", "geogebra", "plot"]);
 
 const SAFE_EXPR = /^[0-9A-Za-z_+\-*/%.,() \t^]+$/;
@@ -38,12 +39,6 @@ export function isGraphSource(language: string | undefined, code: string) {
   } catch {
     return false;
   }
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
 }
 
 function asNumber(value: unknown, fallback?: number) {

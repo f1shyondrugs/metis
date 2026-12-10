@@ -1,5 +1,5 @@
 import { getDatabase, parseData } from "@/server/db/sqlite";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 import type { ProjectHandoff } from "@/server/projects/project-team-types";
 
 const programHandoffId = /^handoff:([\da-f-]{36}):(sent|assignment|result:(?:sender|recipient))$/i;

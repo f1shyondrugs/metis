@@ -1,5 +1,5 @@
 import { projectForUser, projectRole } from "@/server/projects/project-access";
-import type { Project } from "@/server/db/store";
+import type { Project } from "@/server/db/types";
 import { getDatabase, parseData } from "@/server/db/sqlite";
 import { findActiveConnection, getProviderConnection, listProviderModels } from "@/server/providers/provider-connections";
 import { parseModelKey } from "@/shared/model-picker/types";

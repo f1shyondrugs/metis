@@ -14,7 +14,7 @@ import { assistantBridge, desktopCaptureContext, type DesktopShortcuts } from "@
 import { latestClientModelSelection, rememberClientModelSelection, MODEL_STORAGE_KEY, type ClientModelPreferences } from "@/shared/model-picker/client-model-selection";
 import { modelForSelection } from "@/shared/model-picker/model-selection";
 import { defaultParamsForModel, sanitizeModelParams, type ModelParamSelection } from "@/shared/model-picker/model-params";
-import type { VoiceInputSettings } from "@/server/db/store";
+import type { VoiceInputSettings } from "@/server/db/types";
 import { cancelUpload } from "@/shared/attachments/background-uploads";
 import {uploadAssistantScreens} from "@/features/devices/assistant-screen-uploads";
 import {RichComposerInput} from "@/features/chat/composer/rich-composer-input";

@@ -1,3 +1,4 @@
+import { asRecord } from "@/shared/utils/record";
 export function sanitizeJsonSchema(input: unknown, depth = 0): Record<string, unknown> {
   if (depth > 8) {
     return { type: "object", properties: {}, additionalProperties: false };
@@ -153,8 +154,3 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
-}

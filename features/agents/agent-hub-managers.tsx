@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
 import { ConnectionCatalog } from "@/features/settings/sections/connection-catalog";
 import { McpEnvEditor } from "@/features/settings/sections/mcp-env-editor";
-import type { AgentMode, ToolPermissionCategory } from "@/server/db/store";
+import type { AgentMode, ToolPermissionCategory } from "@/server/db/types";
 import { TOOL_PERMISSION_CATEGORIES } from "@/shared/contracts/modes";
 type McpServer = {
   id: string;

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { hasMetisSubchatOriginSql } from "@/server/db/subchat-provenance";
-import type { Chat, ChatMessage } from "@/server/db/store";
+import type { Chat, ChatMessage } from "@/server/db/types";
 // Plain text only: tool results and nested agents stay in the canonical history.
 // Trigrams retain literal substring searches (including punctuation and Unicode).
 export const CHAT_SEARCH_SCHEMA = `

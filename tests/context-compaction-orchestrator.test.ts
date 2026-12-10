@@ -18,7 +18,7 @@ import {
 import { nativeRecoveryPrompt, providerConversationPrompt, type ProviderContext } from "../server/providers/adapters/provider-support";
 import { providerSessionNeedsCompaction } from "../server/providers/session-bindings";
 import { readFileSync } from "node:fs";
-import type { Chat } from "../server/db/store";
+import type { Chat } from "../server/db/types";
 
 const toolHistory: ModelMessage[] = [
   { role: "user", content: "Keep the current task and file state." },

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "@/server/db/sqlite";
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 import type { Issue } from "@/shared/contracts/issue-types";
 
 /** Keep one persisted Markdown page per issue; callers hold the same SQLite transaction. */

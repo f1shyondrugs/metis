@@ -16,7 +16,7 @@ import { validateProjectModelSettings } from "@/server/projects/project-model-se
 import { projectDefaultModel } from "@/features/projects/project-model";
 import { listChatsForUser, updateChat } from "@/server/db/db-store";
 import { requestJobCancel, requestJobModelSwitch } from "@/server/db/db-jobs";
-import type { ChatIndexEntry, Memory, Project, ProjectFile, SharedNote } from "@/server/db/store";
+import type { ChatIndexEntry, Memory, Project, ProjectFile, SharedNote } from "@/server/db/types";
 import { decodeBase64Size, isTextAttachment, sanitizeFileName } from "@/server/chats/uploads";
 import { selectProjectContextFacts } from "@/server/agents/context-layers";
 

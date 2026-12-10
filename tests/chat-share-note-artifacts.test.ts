@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
-import type { SharedNote } from "../server/db/store";
+import type { SharedNote } from "../server/db/types";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";

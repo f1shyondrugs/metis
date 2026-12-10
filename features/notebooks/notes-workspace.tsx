@@ -13,7 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { NotePinDialog } from "@/features/notebooks/note-pin-dialog";
 import { NoteShareDialog } from "./note-share-dialog";
 import { NotebookProjectIcon } from "../../shared/references/notebook-project-icon";
-import type { Project } from "@/server/db/store";
+import type { Project } from "@/server/db/types";
 import { NotesSpellcheckMenu, useNotesSpellcheck } from "../../shared/editor/spellcheck-menu";
 import {DocumentConvertItems,DocumentConversionDialog,openConvertedDocument} from "@/features/workspace/document-conversion";
 import type {ConversionSource,DocumentKind} from "@/shared/contracts/document-conversion-types";

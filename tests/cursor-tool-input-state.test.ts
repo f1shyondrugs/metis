@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import {canonicalizeToolPart} from "../server/providers/tool-events";
 import {classifyToolKind,innerToolName,todosFromToolPayload} from "../shared/contracts/tool-call-display";
-import type {ToolPart,MessagePart} from "../server/db/store";
+import type {ToolPart,MessagePart} from "../server/db/types";
 
 test("actual Cursor partial input reports preparation without exposing input or snapshotting edits",()=>{
  const source=ts.createSourceFile("worker-runner.ts",readFileSync(new URL("../server/runtime/worker-runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);

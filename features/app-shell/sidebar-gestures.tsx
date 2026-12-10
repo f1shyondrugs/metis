@@ -9,7 +9,7 @@ type createSidebarGesturesBindings = {
   workspaceOpen: boolean;
   setWorkspaceOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
-  workspaces: import("@/server/db/store").WorkspaceItem[];
+  workspaces: import("@/server/db/types").WorkspaceItem[];
 };
 export function createSidebarGestures({
   swipeRef, mobileNavOpen, setMobileNavOpen, workspaceOpen, setWorkspaceOpen, setActiveWorkspaceId,

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { currentChatTodos, newerChatTodos } from "../features/chat/transcript/chat-todos";
-import type { ChatMessage, ToolPart } from "../server/db/store";
+import type { ChatMessage, ToolPart } from "../server/db/types";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-chat-todos-"));
 process.env.CHAT_DATA_DIR = root;

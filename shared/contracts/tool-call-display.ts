@@ -4,6 +4,7 @@ import { isMcpWrapperName } from "@/shared/contracts/tool-kind";
 import { parseInternalLink } from "@/shared/references/internal-link";
 import { noteDisplayTitle } from "@/shared/references/notes-tree";
 import { noteLinkFields } from "@/shared/references/note-reference";
+import { asRecordOrUndefined as asRecord } from "@/shared/utils/record";
 
 function joinAssistantText(left: string, right: string): string {
   if (!left) return right;
@@ -71,13 +72,6 @@ export type ToolKind =
   | "memory"
  | "compaction"
   | "other";
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-  return undefined;
-}
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;

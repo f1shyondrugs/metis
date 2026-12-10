@@ -4,7 +4,7 @@ import { getChat, updateChat } from "@/server/db/db-store";
 import { isTextAttachment } from "@/shared/attachments/file-types";
 import { resolveUploadPath } from "@/server/chats/uploads";
 import { workspaceContentError, WORKSPACE_MAX_CHARACTERS } from "@/shared/contracts/workspace-limits";
-import type { WorkspaceItem } from "@/server/db/store";
+import type { WorkspaceItem } from "@/server/db/types";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const result = (workspace: WorkspaceItem) => json({ workspace, workspaceLink: `workspace://${workspace.type}/${workspace.id}` });

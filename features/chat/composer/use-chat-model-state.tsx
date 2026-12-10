@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { createChatModelSettingsQueue } from "@/features/chat/session/chat-model-settings";
 import type { ModelInfo, ModelParamSelection } from "@/shared/model-picker/model-types";
 import { DEFAULT_RUNTIME_MODE, type RuntimeMode } from "@/shared/contracts/runtime-mode";
-import type { AgentMode } from "@/server/db/store";
+import type { AgentMode } from "@/server/db/types";
 import { ConfiguredModelProvider } from "@/features/chat/session/chat-preference-contract";
 
 export function useChatModelState() {

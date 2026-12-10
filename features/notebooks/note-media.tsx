@@ -1,5 +1,5 @@
 "use client";
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 import { FileEmbed } from "@/shared/attachments/file-embed";
 import { parseFileEmbed, type FileEmbedSpec } from "@/shared/attachments/file-types";
 export function NoteMedia({ note, onChange, onRemove }: {note:SharedNote;onChange?:(content:string)=>void;onRemove?:()=>void}) {

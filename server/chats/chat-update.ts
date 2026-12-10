@@ -9,7 +9,7 @@ import { getProjectAgentForChat } from "@/server/projects/project-team";
 import { materializeQueuedUploads, type QueuedUploadMessage } from "@/server/chats/queued-uploads";
 import { ChatProjectError, validateChatProjectMove } from "@/server/chats/chat-projects";
 import { projectModelOverride } from "@/server/projects/project-model-server";
-import type { ChatSessionState, ChatBadge } from "@/server/db/store";
+import type { ChatSessionState, ChatBadge } from "@/server/db/types";
 import { requestJobModelSwitch } from "@/server/db/db-jobs";
 import { isModelAllowed } from "@/server/providers/model-access";
 

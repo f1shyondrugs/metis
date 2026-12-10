@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Globe2, Pin, Search } from "lucide-react";
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,

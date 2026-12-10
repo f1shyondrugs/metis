@@ -1,5 +1,5 @@
 import { getDatabase } from "@/server/db/sqlite";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 
 type Title = Pick<Chat, "id" | "title" | "titleSource">;
 type Snapshot = {

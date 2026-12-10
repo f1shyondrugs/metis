@@ -1,4 +1,4 @@
-import type { Chat, ToolPart } from "@/server/db/store";
+import type { Chat, ToolPart } from "@/server/db/types";
 
 const IMPORTANT_RESULT = /\b(error|failed?|warning|todo|pending|completed|changed|modified|created|wrote|build|deploy|verified|commit|http [2345]\d\d|pass|typecheck)\b|^\s*[MADRCU?]{1,2}\s+\S/i;
 

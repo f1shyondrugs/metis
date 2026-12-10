@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { Chat } from "../server/db/store";
+import type { Chat } from "../server/db/types";
 import { recoveryTranscript } from "../server/providers/recovery-transcript";
 import { nativeRecoveryPrompt, type ProviderContext } from "../server/providers/adapters/provider-support";
 import { nativeSessionNeedsManagedCompaction } from "../server/providers/session-bindings";

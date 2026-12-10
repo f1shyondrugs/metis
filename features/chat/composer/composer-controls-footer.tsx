@@ -15,8 +15,8 @@ import { RUNTIME_MODE_OPTIONS } from "@/features/chat/session/chat-preference-co
 type ComposerControlsFooterProps = {
   state: {
     modelsLoaded: boolean;
-    selectedMode: import("@/server/db/store").AgentMode;
-    modes: import("@/server/db/store").AgentMode[];
+    selectedMode: import("@/server/db/types").AgentMode;
+    modes: import("@/server/db/types").AgentMode[];
     runtimeMode: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
     projectModelLock: string | undefined;
     selectedModelLabel: string;

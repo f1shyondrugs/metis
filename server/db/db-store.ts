@@ -33,7 +33,7 @@ import type {
   PendingChatQuestion,
   ToolPart,
   WorkspaceItem,
-} from "@/server/db/store";
+} from "@/server/db/types";
 import { chatUploadDir, resolveUploadPath } from "@/server/chats/uploads";
 import { retainDraftAttachmentPreviews } from "@/server/chats/chat-attachment-preview-store";
 import { rememberAssistantOrigin } from "@/server/chats/assistant-origin-store";

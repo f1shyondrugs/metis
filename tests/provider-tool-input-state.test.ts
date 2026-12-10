@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import {canonicalizeToolPart} from "../server/providers/tool-events";
 import {upsertToolMessagePart} from "../features/chat/transcript/message-parts";
-import type {ToolPart,MessagePart} from "../server/db/store";
+import type {ToolPart,MessagePart} from "../server/db/types";
 
 function fixture(){
  const source=ts.createSourceFile("runner.ts",readFileSync(new URL("../server/providers/runner.ts",import.meta.url),"utf8"),ts.ScriptTarget.Latest,true);

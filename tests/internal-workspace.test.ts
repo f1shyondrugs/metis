@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import type { WorkspaceItem } from "../server/db/store";
+import type { WorkspaceItem } from "../server/db/types";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-internal-workspace-"));
 Object.assign(process.env, {

@@ -1,4 +1,4 @@
-import type { ChatMessage, ToolPart } from "@/server/db/store";
+import type { ChatMessage, ToolPart } from "@/server/db/types";
 import { estimateContextTokens } from "@/shared/model-picker/context-window";
 import { enrichToolDisplay, unwrapToolRecord } from "@/shared/contracts/tool-call-display";
 import { isMemoryScope } from "@/shared/contracts/memory-scopes.mjs";

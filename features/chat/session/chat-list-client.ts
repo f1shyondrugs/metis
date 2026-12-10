@@ -1,5 +1,5 @@
 import { type ChatListPage } from "@/features/chat/session/chat-list-pagination";
-import type { ChatIndexEntry } from "@/server/db/store";
+import type { ChatIndexEntry } from "@/server/db/types";
 
 export type ChatListState = ChatListPage & { childCursors: Record<string, string | null>; loaded: boolean; loading: boolean; loadingMore: boolean; error: string };
 const emptyState = (): ChatListState => ({ childCursors: {}, chats: [], nextCursor: null, projectActivity: {}, loaded: false, loading: false, loadingMore: false, error: "" });

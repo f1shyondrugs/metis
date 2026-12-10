@@ -1,4 +1,4 @@
-import type { ChatMessage, ToolPart } from "../../../server/db/store";
+import type { ChatMessage, ToolPart } from "../../../server/db/types";
 import { estimateSnapshotBytes } from "../../../shared/contracts/snapshot-cache";
 const EVENTS=24, BUDGET=256*1024;
 /** Navigation caches contain previews, never expanded tool/subagent payloads. */

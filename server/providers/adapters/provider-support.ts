@@ -12,7 +12,6 @@ export {
   providerRemoteTools,
 } from "@/server/providers/adapters/remote-tools";
 export {
-  asRecord,
   asString,
   inheritedEnv,
   streamErrorText,

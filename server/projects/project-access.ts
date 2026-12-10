@@ -1,6 +1,6 @@
 import { inheritedProject,subchatPath } from "@/server/db/subchat-edges";
 import { getDatabase, parseData } from "@/server/db/sqlite";
-import type { Chat, ChatIndexEntry, Project } from "@/server/db/store";
+import type { Chat, ChatIndexEntry, Project } from "@/server/db/types";
 
 /** A membership is effective only after its invitation has been accepted. */
 export function projectRole(projectId: string | undefined, userId: string | undefined): "owner" | "member" | null {

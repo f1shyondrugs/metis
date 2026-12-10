@@ -20,7 +20,7 @@ import { getMcpServers } from "@/server/runtime/mcp";
 import { updateProviderConnection } from "@/server/providers/provider-connections";
 import { getProviderSessionBinding, updateProviderSessionBinding } from "@/server/providers/session-bindings";
 import { classifyToolKind } from "@/shared/contracts/tool-call-display";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 
 import { getUserAgentCwd } from "@/server/runtime/mcp";
 import {assertNativeMcpServers,codexNativeExecutable} from "../native-sandbox";
@@ -34,8 +34,8 @@ import {
   codexServiceTierForSelection,
 } from "@/server/providers/codex/reasoning";
 import { codexEventsWithResumeRetry } from "@/server/providers/codex/resume";
+import { asRecord } from "@/shared/utils/record";
 import {
-  asRecord,
   asString,
   effectiveModelParams,
   inheritedEnv,

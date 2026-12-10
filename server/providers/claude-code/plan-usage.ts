@@ -6,6 +6,7 @@ import { preparedClaudeSelected, spawnPreparedClaude } from "./prepared-runtime"
 import { recentClaudeQuotaWindows } from "./quota-window-events";
 import { readClaudeOAuthUsage } from "./oauth-discovery";
 import { replaceOAuthConnectionSecret } from "../provider-connections";
+import { asRecordOrNull as record } from "@/shared/utils/record";
 
 /** Claude Code connections with account quota: CLI sign-in or OAuth. */
 export function isClaudeQuotaConnection(connection: { providerKey: string; authType: string }) {
@@ -18,9 +19,6 @@ const windows = [
 ] as const;
 /** Claude's windows are fixed: five hours, or seven days for every weekly limit. */
 const durationMinutes = (label: string) => (label === "5h" ? 300 : label.startsWith("weekly") ? 7 * 24 * 60 : undefined);
-
-const record = (value: unknown) =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 
 export function claudePlanWindows(value: unknown): UsageWindow[] {
   const source = record(value);

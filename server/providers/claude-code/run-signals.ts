@@ -1,11 +1,9 @@
 import type { CompactionEvent } from "@/server/providers/adapters/provider-support";
 import { CONTEXT_COMPACT_RATIO } from "@/shared/model-picker/context-window";
+import { asRecord as record } from "@/shared/utils/record";
+import { nonNegativeFiniteOrUndefined as num } from "@/shared/utils/number";
 
 type Record_ = Record<string, unknown>;
-const record = (value: unknown): Record_ =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as Record_ : {};
-const num = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
 export type ClaudeRunSignalSink = {
   onThinking: (data: { text?: string; done?: boolean }) => void;

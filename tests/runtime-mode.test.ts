@@ -7,7 +7,7 @@ import test, { after, before } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-import type { ToolPermissionCategory } from "@/server/db/store";
+import type { ToolPermissionCategory } from "@/server/db/types";
 
 import {
   approvalPatternFor,

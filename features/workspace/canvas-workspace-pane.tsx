@@ -12,21 +12,21 @@ import { Input } from "@/shared/ui/input";
 
 type CanvasWorkspacePaneProps = {
   state: {
-    activeWorkspace: import("@/server/db/store").WorkspaceItem;
+    activeWorkspace: import("@/server/db/types").WorkspaceItem;
     workspaceSpellcheck: "auto" | "off" | "de-DE" | "en-US" | "en-GB" | "fr-FR" | "es-ES" | "it-IT" | "nl-NL" | "pl-PL";
     activeChatId: string | null;
-    workspaces: import("@/server/db/store").WorkspaceItem[];
+    workspaces: import("@/server/db/types").WorkspaceItem[];
   };
   actions: {
     updateWorkspaceDraft: (workspaceId: string, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch) => void;
-    copyWorkspaceRaw: (workspace: import("@/server/db/store").WorkspaceItem) => Promise<void>;
+    copyWorkspaceRaw: (workspace: import("@/server/db/types").WorkspaceItem) => Promise<void>;
     setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
     setWorkspaceTab: React.Dispatch<React.SetStateAction<NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>>>;
     setWorkspaceSpellcheck: (next: "auto" | "off" | "de-DE" | "en-US" | "en-GB" | "fr-FR" | "es-ES" | "it-IT" | "nl-NL" | "pl-PL") => void;
-    chooseWorkspaceConversion: (workspace: import("@/server/db/store").WorkspaceItem, target: import("@/shared/contracts/document-conversion-types").DocumentKind) => void;
-    focusWorkspaceTitle: (workspace: import("@/server/db/store").WorkspaceItem) => void;
-    duplicateWorkspace: (workspace: import("@/server/db/store").WorkspaceItem) => void;
-    deleteWorkspace: (workspace: import("@/server/db/store").WorkspaceItem) => void;
+    chooseWorkspaceConversion: (workspace: import("@/server/db/types").WorkspaceItem, target: import("@/shared/contracts/document-conversion-types").DocumentKind) => void;
+    focusWorkspaceTitle: (workspace: import("@/server/db/types").WorkspaceItem) => void;
+    duplicateWorkspace: (workspace: import("@/server/db/types").WorkspaceItem) => void;
+    deleteWorkspace: (workspace: import("@/server/db/types").WorkspaceItem) => void;
   };
 };
 

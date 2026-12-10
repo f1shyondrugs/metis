@@ -1,4 +1,4 @@
-import type { SharedNote } from "@/server/db/store";
+import type { SharedNote } from "@/server/db/types";
 
 /**
  * Bounded results for the agent's list_notes / search_notes tools, shaped like

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { goalCompletionToken } from "../server/chats/goal-completion";
 import type { AgentJob } from "../server/chats/jobs";
-import type { ChatMessage } from "../server/db/store";
+import type { ChatMessage } from "../server/db/types";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "metis-goal-completion-"));
 Object.assign(process.env, {

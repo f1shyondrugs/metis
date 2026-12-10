@@ -1,4 +1,4 @@
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 import { agentMayRetitle } from "@/server/chats/chat-metadata-prompt";
 import { getDatabase } from "@/server/db/sqlite";
 

@@ -4,7 +4,7 @@ import { ensureChatPage } from "@/server/chats/chat-page-loader";
 import { getDatabase } from "@/server/db/sqlite";
 import { readMessageEvents } from "@/server/chats/chat-page-store";
 import { compactChatPageMessages } from "@/server/chats/chat-page-payload";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}) {

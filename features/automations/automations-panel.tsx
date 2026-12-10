@@ -27,7 +27,7 @@ import { ModelOptionsMenu } from "@/shared/model-picker/model-options-menu";
 import { ModelPicker } from "@/shared/model-picker/model-picker";
 import type { ModelInfo } from "@/shared/model-picker/model-types";
 import { Button } from "@/shared/ui/button";
-import type { AgentMode } from "@/server/db/store";
+import type { AgentMode } from "@/server/db/types";
 import { cn } from "@/shared/ui/utils";
 import {
   defaultParamsForModel,

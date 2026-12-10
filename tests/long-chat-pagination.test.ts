@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import type { ChatMessage, ToolPart } from "../server/db/store";
+import type { ChatMessage, ToolPart } from "../server/db/types";
 const directory=mkdtempSync(path.join(os.tmpdir(),"metis-long-chat-"));
 process.env.CHAT_DATA_DIR=directory;process.env.CHAT_DB_PATH=path.join(directory,"chat.sqlite");process.env.AGENT_CWD=directory;
 const modules=Promise.all([import("../server/db/sqlite"),import("../server/db/db-store"),import("../app/api/chats/[id]/route"),import("../app/api/chats/[id]/tool-result/route"),import("../app/api/chats/[id]/message/route")]);

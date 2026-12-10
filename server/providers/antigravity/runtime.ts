@@ -14,7 +14,7 @@ import type { McpServerMap } from "@/server/runtime/mcp";
 import { providerProcessEnv } from "@/server/providers/process-env";
 import {assertNativeMcpServers,nativeSandboxLaunch,nativeTemporaryHome,spawnNative,withNativeRuntime} from "../native-sandbox";
 import {ensureSafeDirectory,readSafeFile,writeSafeFile} from "@/server/workspaces/safe-file-read";
-import type { ToolPart } from "@/server/db/store";
+import type { ToolPart } from "@/server/db/types";
 import type { ModelParameterModel } from "@/shared/model-picker/model-params";
 
 function delay(ms: number) {

@@ -1,7 +1,7 @@
 import { contextWindowForSelection, latestCompactionAfterTokens } from "@/shared/model-picker/context-window";
 import type { ModelInfo, ModelParamSelection } from "@/shared/model-picker/model-types";
 import { parseModelKey, type ParsedModelKey } from "@/shared/model-picker/types";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 
 export type ContextSample = ParsedModelKey & {
   used: number;

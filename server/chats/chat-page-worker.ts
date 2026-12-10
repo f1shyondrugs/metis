@@ -4,7 +4,7 @@ import { rebuildChatPage, pageState, advanceChatContextRevision } from "@/server
 import { acknowledgeChatActivity } from "@/server/chats/chat-activity-server";
 import { canAccessChat, chatForUser } from "@/server/projects/project-access";
 import { recordChatSyncEvent } from "@/server/chats/chat-sync";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 import { applyPinUpdate } from "@/server/notebooks/note-pins";
 import { submitSerializedChat } from "@/server/chats/chat-submit";
 

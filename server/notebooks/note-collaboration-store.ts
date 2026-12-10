@@ -5,7 +5,7 @@ import { getNote, updateNote, MAX_NOTE_CONTENT_LENGTH } from "../agents/shared-c
 import { noteParticipantIdentity } from "./note-participant";
 import { createNoteCollaborationDocument, noteCollaborationCandidate, MAX_NOTE_COLLAB_BYTES } from "../../features/notebooks/note-collaboration-document";
 import { noteCollaborationName, parseNoteCollaborationName, type NoteCollaborationSession } from "../../features/notebooks/note-collaboration";
-import type { SharedNote } from "../db/store";
+import type { SharedNote } from "../db/types";
 
 type Row={note_id:string;generation:string;state:Uint8Array;content:string};
 const initialized=new WeakSet<object>();

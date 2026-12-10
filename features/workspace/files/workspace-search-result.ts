@@ -1,3 +1,4 @@
+import { asRecordOrUndefined as record } from "@/shared/utils/record";
 export type WorkspaceSearchEntry = {
   path: string;
   absolutePath: string;
@@ -18,9 +19,6 @@ export type WorkspaceSearchResult = {
   limits: string[];
   skipped: number;
 };
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-}
 export function workspaceSearchResult(payload: unknown): WorkspaceSearchResult | undefined {
   function parse(value: unknown, depth: number): WorkspaceSearchResult | undefined {
     if (depth > 6) return;

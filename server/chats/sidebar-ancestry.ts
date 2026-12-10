@@ -1,5 +1,5 @@
 import { listChatsForUser } from "@/server/db/db-store";
-import type { ChatIndexEntry } from "@/server/db/store";
+import type { ChatIndexEntry } from "@/server/db/types";
 
 /** Verify every private edge before returning any part of the path. Root owns display scope. */
 export function sidebarAncestry(userId: string, id: string, projectId?: string) {

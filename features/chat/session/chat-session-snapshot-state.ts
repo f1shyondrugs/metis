@@ -13,7 +13,7 @@ export type ChatSessionSnapshotState = {
   modelParams: import("@/shared/model-picker/model-types").ModelParamSelection[];
   modeId: string;
   queuedMessages: import("@/shared/contracts/chat-client").QueuedMessage[];
-  workspaces: import("@/server/db/store").WorkspaceItem[];
+  workspaces: import("@/server/db/types").WorkspaceItem[];
   browserTabs: import("@/shared/contracts/chat-client").BrowserTab[];
   activeBrowserTabId: string;
   remoteTerminalCwd: string;

@@ -16,7 +16,7 @@ import {consoleVaultDescription,prepareProtectedConsole} from "@/server/auth/pro
 import { protectedLoginFailure } from "@/server/auth/protected-login-errors";
 import { assertOrdinaryQuestionSafe } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 import { sleepModeActive } from "@/server/runtime/sleep-mode-policy";
-import type { Chat } from "@/server/db/store";
+import type { Chat } from "@/server/db/types";
 
 export type McpQuestionContext = { req: Request; chat: Chat; chatId: string; userId: string | undefined; jobId: string; automation: boolean };
 export type PreparedMcpQuestion = { input: AskUserInput; ordinaryUploads: boolean; runtimeModeChange?: { previous: RuntimeMode; target: RuntimeMode }; secureBrowserInput: ProtectedLoginReply["secureInput"] };

@@ -3,7 +3,7 @@ import { createClientId } from "@/shared/contracts/client-id";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Paperclip, ExternalLink, LayoutGrid, Maximize2, Palette, Pin, PinOff, Plus, RefreshCw, Search, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
-import type { SharedNote, NoteTodo } from "@/server/db/store";
+import type { SharedNote, NoteTodo } from "@/server/db/types";
 import { clearSavedNoteDraft, commitNoteDraft, enqueueNoteSave, flushScheduledNoteSaves, mergeNoteDraft, mergeTodoDraft, noteConflictFields, type NoteDraft, type NoteConflict } from "@/features/notebooks/note-save-state";
 import { registerNoteEditorFlush } from "@/features/notebooks/note-editor-lifecycle";
 import { Button } from "@/shared/ui/button";

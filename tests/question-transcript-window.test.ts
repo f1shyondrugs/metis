@@ -3,7 +3,7 @@ import test from "node:test";
 import { projectQuestionTranscript, questionAnswerAnchor } from "../features/chat/transcript/question-transcript";
 import { reconcileChatMessageWindow } from "../features/chat/session/chat-message-window";
 import { chatNavigationSnapshot } from "../features/chat/session/chat-navigation-snapshot";
-import type { ChatMessage, MessagePart } from "../server/db/store";
+import type { ChatMessage, MessagePart } from "../server/db/types";
 type TranscriptMessage = Parameters<typeof projectQuestionTranscript>[0][number];
 type IndexedMessage = Omit<ChatMessage, "parts"> & { parts?: Array<MessagePart & { transcriptIndex?: number }> };
 

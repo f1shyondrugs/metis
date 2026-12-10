@@ -1,4 +1,4 @@
-import type{Project}from"../db/store";
+import type{Project}from"../db/types";
 import type{ReferenceResult}from"../../shared/references/reference-search";
 /** Only the visible project's display projection, never its instructions or membership. */
 export function referenceProject(project:Project|undefined|null):ReferenceResult["project"]{

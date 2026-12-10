@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {config} from "@/server/runtime/config";
 import {signShareCredential,verifyShareCredential} from "@/server/auth/share-credential";
-import type {ChatShare} from "@/server/db/store";
+import type {ChatShare} from "@/server/db/types";
 
 const cookieName=(id:string)=>"metis_chat_share_"+createHash("sha256").update(id).digest("hex").slice(0,32);
 export function chatShareCredential(req:Request,id:string) {

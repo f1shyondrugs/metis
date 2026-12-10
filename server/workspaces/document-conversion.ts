@@ -6,7 +6,7 @@ import {featureFlags} from "@/server/settings/feature-flags";
 import {availableWorkspaceName} from "@/server/workspaces/workspace-create";
 import {workspaceContentError} from "@/shared/contracts/workspace-limits";
 import type {ConvertedDocument,ConversionSource,DocumentKind} from "@/shared/contracts/document-conversion-types";
-import type {WorkspaceItem} from "@/server/db/store";
+import type {WorkspaceItem} from "@/server/db/types";
 
 export class ConversionError extends Error {constructor(message:string,public status=400){super(message);}}
 const fail=(message:string,status=400):never=>{throw new ConversionError(message,status);};

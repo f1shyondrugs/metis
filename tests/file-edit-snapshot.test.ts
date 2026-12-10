@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { withLocalFileEditSnapshot } from "../server/workspaces/file-edit-snapshot";
 import { revertEditTool } from "../server/chats/revert";
-import type { ToolPart } from "../server/db/store";
+import type { ToolPart } from "../server/db/types";
 
 function tool(
   id: string,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decideGoalContinuation, MAX_GOAL_CONTINUATIONS, type GoalContinuationInput } from "../server/chats/goal-continuation";
-import type { ChatMessage, ToolPart } from "../server/db/store";
+import type { ChatMessage, ToolPart } from "../server/db/types";
 
 const taskTool = (id: string, todos: Array<{ content: string; status?: string }>, status = "completed"): ToolPart => ({
   id, name: "write_todos", kind: "todo", status,

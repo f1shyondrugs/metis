@@ -15,7 +15,7 @@ import {
   listNotes,
   type NoteWriteInput,
 } from "@/server/agents/shared-context";
-import type { Chat, ChatMessage, Memory, Project, SharedNote } from "@/server/db/store";
+import type { Chat, ChatMessage, Memory, Project, SharedNote } from "@/server/db/types";
 
 export type ScopedContextReference = {
   kind: string;

@@ -1,13 +1,13 @@
 import { getDatabase, transaction } from "@/server/db/sqlite";
-import type { ChatMessage } from "@/server/db/store";
+import type { ChatMessage } from "@/server/db/types";
 import type { AccountUsage, UsageTotals, UsageDay, UsageModel, UsageModelDetails, UsageConfigurationCounts, UsageBucket } from "@/server/account/account-types";
 import { usageConfiguration } from "@/server/account/usage-configuration";
 import { apiPriceIndex, resolveApiPrice, estimateApiValue, API_PRICE_SOURCE, type PricingSnapshot } from "@/server/account/usage-cost-estimate";
 import { getProviderDefinition } from "@/server/providers/registry";
 import { splitUsageInput, usageConsumptionTokens } from "@/features/account/usage-token-split";
 import { claudeModelFromCatalogLabel, claudeServedModel } from "@/server/providers/claude-code/run-usage";
+import { measuredOrNull as measured } from "@/shared/utils/number";
 const DAY = 86_400_000;
-const measured = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 /**
  * The model to account a run to. Claude Code runs can be stored under an alias

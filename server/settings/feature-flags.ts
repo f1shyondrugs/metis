@@ -1,5 +1,5 @@
 import { config } from "@/server/runtime/config";
-import type { GlobalModelSettings } from "@/server/db/store";
+import type { GlobalModelSettings } from "@/server/db/types";
 
 import { advancedFeatureDefault, getAdvancedOptions } from "@/server/settings/server-advanced-options";
 

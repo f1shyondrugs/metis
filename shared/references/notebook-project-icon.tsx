@@ -3,7 +3,7 @@ import Image from "next/image";
 import {FolderOpen} from "lucide-react";
 import {ProjectIconGlyph} from "@/shared/references/project-avatar";
 import {projectLogoSrc} from "@/shared/contracts/project-constants";
-import type {Project} from "@/server/db/store";
+import type {Project} from "@/server/db/types";
 
 /** The same bare project mark in the notebook tree and its breadcrumb. */
 export function NotebookProjectIcon({project}:{

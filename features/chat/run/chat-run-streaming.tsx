@@ -66,7 +66,7 @@ type createChatRunLifecycleBindings = {
   setActiveSubagent: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/active-tool-state").ActiveSubagent | null>>;
   pendingQuestionIdRef: React.RefObject<string | null>;
   setAttentionChatIds: React.Dispatch<React.SetStateAction<string[]>>;
-  setChats: (value: import("@/server/db/store").ChatIndexEntry[] | ((current: import("@/server/db/store").ChatIndexEntry[]) => import("@/server/db/store").ChatIndexEntry[])) => void;
+  setChats: (value: import("@/server/db/types").ChatIndexEntry[] | ((current: import("@/server/db/types").ChatIndexEntry[]) => import("@/server/db/types").ChatIndexEntry[])) => void;
   notifiedQuestionRef: React.RefObject<string | null>;
   setPendingQuestion: React.Dispatch<React.SetStateAction<import("@/features/chat/transcript/question-contract").PendingChatQuestion | null>>;
   setQuestionAnswers: React.Dispatch<React.SetStateAction<string[]>>;
@@ -75,8 +75,8 @@ type createChatRunLifecycleBindings = {
   setQuestionCustom: React.Dispatch<React.SetStateAction<string[]>>;
   setQuestionCustomActive: React.Dispatch<React.SetStateAction<boolean[]>>;
   notifyAttention: (chatId: string, questionId: string, body: string) => void;
-  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/store").WorkspaceItem[]>>;
-  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/store").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/store").WorkspaceItem, local?: import("@/server/db/store").WorkspaceItem | undefined): import("@/server/db/store").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
+  setWorkspaces: React.Dispatch<React.SetStateAction<import("@/server/db/types").WorkspaceItem[]>>;
+  workspaceDraftSaver: { edit(chatId: string, workspace: import("@/server/db/types").WorkspaceItem, patch: import("@/features/workspace/workspace-drafts").WorkspaceDraftPatch): void; merge(chatId: string, server: import("@/server/db/types").WorkspaceItem, local?: import("@/server/db/types").WorkspaceItem | undefined): import("@/server/db/types").WorkspaceItem; discard(chatId: string, workspaceId: string): void; clear(): void; };
   workspaceOpen: boolean;
   workspaceTab: NonNullable<"canvas" | "plan" | "terminal" | "files" | "browser" | "desktops" | "monitor" | "team" | "memory" | "notes" | undefined>;
   setActiveWorkspaceId: React.Dispatch<React.SetStateAction<string | null>>;
