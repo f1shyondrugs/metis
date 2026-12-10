@@ -2,11 +2,9 @@ import { createToolInputProgress } from "@/shared/contracts/tool-input-progress"
 import { classifyToolKind, todosFromToolPayload } from "@/shared/contracts/tool-call-display";
 import { subagentMetadataFromTool } from "@/shared/contracts/subagent-tool";
 import type { ToolPart } from "@/server/db/types";
+import { asRecord as record } from "@/shared/utils/record";
 
 type RecordValue = Record<string, unknown>;
-function record(value: unknown): RecordValue {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as RecordValue : {};
-}
 function string(value: unknown): string {
   return typeof value === "string" ? value : "";
 }

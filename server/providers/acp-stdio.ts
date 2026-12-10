@@ -4,6 +4,7 @@ import { canonicalizeToolPart } from "@/server/providers/tool-events";
 import { providerProcessEnv } from "@/server/providers/process-env";
 import {assertNativeMcpServers,spawnNative} from "./native-sandbox";
 import { type McpServerMap } from "@/server/runtime/mcp";
+import { asRecord } from "@/shared/utils/record";
 
 export type AcpRunInput = {
   command: string;
@@ -51,12 +52,6 @@ function writeResult(child: ChildProcess, id: number, result: unknown) {
 
 function writeError(child: ChildProcess, id: number | string, code: number, message: string) {
   writeLine(child, { jsonrpc: "2.0", id, error: { code, message } });
-}
-
-export function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
 }
 
 function asString(value: unknown) {

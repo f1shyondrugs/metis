@@ -1,4 +1,5 @@
 import type { MetisRuntimeEvent, RuntimeToolStatus } from "@/server/runtime/events";
+import { asRecord as record } from "@/shared/utils/record";
 
 export type DurableRunEvent = {
   id: number;
@@ -9,12 +10,6 @@ export type DurableRunEvent = {
   data: unknown;
   createdAt: string;
 };
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length ? value : undefined;

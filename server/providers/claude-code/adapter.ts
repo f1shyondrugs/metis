@@ -28,8 +28,8 @@ import {
   shouldAutoApprove,
 } from "@/shared/contracts/runtime-mode";
 import { claudeMessageContent, createClaudeToolEvents } from "@/server/providers/claude-code/tool-events";
+import { asRecord } from "@/shared/utils/record";
 import {
-  asRecord,
   asString,
   effectiveModelParams,
   inheritedEnv,

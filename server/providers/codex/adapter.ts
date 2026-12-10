@@ -34,8 +34,8 @@ import {
   codexServiceTierForSelection,
 } from "@/server/providers/codex/reasoning";
 import { codexEventsWithResumeRetry } from "@/server/providers/codex/resume";
+import { asRecord } from "@/shared/utils/record";
 import {
-  asRecord,
   asString,
   effectiveModelParams,
   inheritedEnv,

@@ -1,3 +1,4 @@
+import { nonNegativeFiniteOrUndefined as finite } from "@/shared/utils/number";
 /**
  * Claude Code reports two kinds of usage at the end of a turn:
  * - `result.usage` (input, output, cache read/write) covers this turn only;
@@ -6,7 +7,6 @@
  * Recording the running totals per turn counted every earlier turn again.
  */
 
-const finite = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
 
 /** Tokens processed in this turn: the sum of its four disjoint parts. */
 export function claudeTurnProcessedTokens(usage: Record<string, unknown>): number | undefined {
