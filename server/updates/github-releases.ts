@@ -361,8 +361,8 @@ export function compareReleaseVersions(left: string, right: string): number {
     if (left === undefined) return -1;
     if (right === undefined) return 1;
     if (left === right) continue;
-    const leftNumeric = /^\\d+$/.test(left);
-    const rightNumeric = /^\\d+$/.test(right);
+    const leftNumeric = /^\d+$/.test(left);
+    const rightNumeric = /^\d+$/.test(right);
     if (leftNumeric && rightNumeric) return Number(left) > Number(right) ? 1 : -1;
     if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1;
     return left > right ? 1 : -1;

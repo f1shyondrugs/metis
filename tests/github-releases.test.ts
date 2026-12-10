@@ -43,6 +43,20 @@ test("compares release versions instead of tag strings", () => {
   assert.equal(compareReleaseVersions("v1.2.4", "v1.2.3"), 1);
 });
 
+test("orders numeric prerelease identifiers numerically (rc.2 < rc.10)", () => {
+  assert.equal(compareReleaseVersions("v1.2.3-rc.10", "v1.2.3-rc.2"), 1);
+  assert.equal(compareReleaseVersions("v1.2.3-rc.2", "v1.2.3-rc.10"), -1);
+  assert.equal(compareReleaseVersions("v1.2.3-rc.1", "v1.2.3-rc.2"), -1);
+  assert.equal(compareReleaseVersions("v1.2.3-rc.10", "v1.2.3-rc.10"), 0);
+  // SemVer: numeric identifiers sort below alphanumeric ones, and a longer
+  // identifier list wins when all shared identifiers are equal.
+  assert.equal(compareReleaseVersions("v1.2.3-1", "v1.2.3-rc"), -1);
+  assert.equal(compareReleaseVersions("v1.2.3-rc", "v1.2.3-1"), 1);
+  assert.equal(compareReleaseVersions("v1.2.3-rc.1", "v1.2.3-rc"), 1);
+  assert.equal(isReleaseNewer(release("v1.2.3-rc.10"), "v1.2.3-rc.2"), true);
+  assert.equal(isReleaseNewer(release("v1.2.3-rc.2"), "v1.2.3-rc.10"), false);
+});
+
 test("stable channel does not report the same release for a development checkout", async () => {
   const root = await mkdtemp(`${os.tmpdir()}/metis-update-test-`);
   const previousDistDir = process.env.NEXT_DIST_DIR;
