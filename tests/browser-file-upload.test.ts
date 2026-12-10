@@ -4,12 +4,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { chromium } from "playwright";
+import { chromiumTest } from "./helpers/sandboxed-chromium";
 
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-browser-upload-"));
 Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 
-test("real Chromium accepts named binary files via file input, drop zone, iframe and pending chooser", async () => {
+chromiumTest("real Chromium accepts named binary files via file input, drop zone, iframe and pending chooser", async () => {
   const store = await import("../server/workspaces/file-upload-store");
   const { uploadBrowserFiles, trackBrowserFileChooser, browserUploadFiles } = await import("../server/workspaces/browser-file-upload");
   const browser = await chromium.launch({ headless: true });

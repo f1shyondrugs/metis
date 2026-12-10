@@ -38,3 +38,33 @@ export function browserTest(name: string, fn: (t: TestContext) => unknown | Prom
     await fn(t);
   });
 }
+
+let plainProbe: Promise<string | undefined> | undefined;
+
+/** Probe for tests that launch the browser without the production sandbox flag: only a missing or broken browser binary skips them. */
+export function chromiumBinaryUnavailable(): Promise<string | undefined> {
+  plainProbe ??= (async () => {
+    try {
+      const browser = await chromium.launch({ headless: true });
+      await browser.close();
+      return undefined;
+    } catch (error) {
+      const detail = String((error as Error)?.message ?? error).split("\n").map(line => line.trim()).filter(Boolean).slice(0, 4).join(" | ").slice(0, 400);
+      return `Chromium cannot start on this host (${detail})`;
+    }
+  })();
+  return plainProbe;
+}
+
+/** Like node:test `test`, but skips (or fails under METIS_REQUIRE_BROWSER_TESTS=1) when Chromium cannot launch at all. */
+export function chromiumTest(name: string, fn: (t: TestContext) => unknown | Promise<unknown>): void {
+  test(name, async t => {
+    const reason = await chromiumBinaryUnavailable();
+    if (reason) {
+      if (process.env.METIS_REQUIRE_BROWSER_TESTS === "1") throw new Error(`METIS_REQUIRE_BROWSER_TESTS=1 but ${reason}`);
+      t.skip(reason);
+      return;
+    }
+    await fn(t);
+  });
+}

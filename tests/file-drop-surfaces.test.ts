@@ -3,8 +3,9 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { chromium } from "playwright";
+import { chromiumTest } from "./helpers/sandboxed-chromium";
 
-test("OS files route only to the hovered surface and overlays reset between surfaces", async () => {
+chromiumTest("OS files route only to the hovered surface and overlays reset between surfaces", async () => {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   try {
