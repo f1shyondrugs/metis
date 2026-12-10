@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { getNote } from "@/server/agents/shared-context";
 import type { Chat, SharedNote } from "@/server/db/types";
+import type { ChatShareNoteSelection, ChatShareNoteSetting } from "@/shared/contracts/chat-share-notes";
 
 export const MAX_CHAT_SHARE_NOTES = 6;
 const MAX_PIN_CANDIDATES = 24;
 const MAX_SHARED_NOTE_LENGTH = 16_000;
 
-export type ChatShareNoteSelection = { id: string; revision: string };
 export type ChatShareNoteChange = { shareId: string; id: string; publish: boolean; expectedRevision?: string };
-export type ChatShareNoteSetting = { id: string; title: string; state: "not-shared" | "shared" | "changed" | "unavailable"; revision?: string };
+export type { ChatShareNoteSelection, ChatShareNoteSetting };
 export type PublicChatNoteArtifact = { title: string; text: string };
 
 function notesOwner(chat: Chat) {

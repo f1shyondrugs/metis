@@ -1,4 +1,4 @@
-import type { AgentMode, ToolPermissionCategory } from "@/server/db/types";
+import type { AgentMode, ToolPermissionCategory } from "@/shared/contracts/store-types";
 import { DEEP_RESEARCH_MODE_ID, DEEP_RESEARCH_INSTRUCTIONS } from "@/shared/contracts/deep-research";
 
 export const TOOL_PERMISSION_CATEGORIES: ToolPermissionCategory[] = [

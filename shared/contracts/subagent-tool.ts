@@ -1,5 +1,5 @@
 import { parseAgentTranscript } from "@/shared/contracts/agent-transcript";
-import type { Chat, ToolPart } from "@/server/db/types";
+import type { Chat, ToolPart } from "@/shared/contracts/store-types";
 import { isSubagentControlName, isSubagentSpawnName, isSubchatSendName } from "@/shared/contracts/subagent-bar";
 import { asRecord as record } from "@/shared/utils/record";
 

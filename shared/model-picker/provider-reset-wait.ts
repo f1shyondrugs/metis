@@ -1,4 +1,4 @@
-import type { ProviderRateLimit } from "../../server/providers/provider-rate-limit";
+import type { ProviderRateLimit } from "@/shared/contracts/provider-rate-limit";
 
 export type ProviderResetWait = { jobId: string; resetAt: string; detectedAt: string };
 

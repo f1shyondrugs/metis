@@ -1,16 +1,10 @@
+import type { ProviderRetryPart } from "@/shared/contracts/provider-retry";
 import { isProviderUsageLimit } from "@/server/providers/provider-rate-limit";
 
 /** Metis retry policy, separate from provider usage windows and SDK metadata. */
 export const MAX_PROVIDER_RETRIES = 3;
 
-export type ProviderRetryPart = {
-  type: "provider-retry";
-  id: string;
-  attempt: number;
-  maxRetries: number;
-  message: string;
-  detail: string;
-};
+export type { ProviderRetryPart };
 
 export function providerErrorEvidence(error: unknown): Array<Record<string, unknown>> {
   const evidence: Array<Record<string, unknown>> = [];

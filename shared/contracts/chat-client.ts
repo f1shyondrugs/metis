@@ -1,6 +1,6 @@
-import type { ChatShareNoteSetting } from "@/server/chats/chat-share-note-artifacts";
-import type { ToolPart as StoredToolPart } from "@/server/db/types";
-import type { ProviderRetryPart } from "@/server/providers/provider-retry";
+import type { ChatShareNoteSetting } from "@/shared/contracts/chat-share-notes";
+import type { ToolPart as StoredToolPart } from "@/shared/contracts/store-types";
+import type { ProviderRetryPart } from "@/shared/contracts/provider-retry";
 import type { ChatAttachment } from "@/features/chat/transcript/chat-attachment-previews";
 import type { ChatProgramEvent } from "@/features/chat/run/chat-program-events";
 import type { QuestionAnswerReference } from "@/features/chat/transcript/question-transcript";
@@ -235,7 +235,7 @@ export type TerminalTab = {
   sessionId?: string;
 };
 
-export type WorkspaceItem = import("@/server/db/types").WorkspaceItem;
+export type WorkspaceItem = import("@/shared/contracts/store-types").WorkspaceItem;
 
 export type ReferenceKind = import("@/shared/references/reference-search").ReferenceKind;
 

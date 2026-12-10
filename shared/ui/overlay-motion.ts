@@ -1,4 +1,4 @@
-import type { OverlayItem } from "../../server/devices/desktop-overlay";
+import type { OverlayItem } from "@/shared/contracts/desktop-overlay";
 
 /** Presentation only: native scene/TTL/history remain authoritative. */
 export const OVERLAY_MOTION = {

@@ -1,4 +1,4 @@
-import type {SharedNote,WorkspaceItem} from "../../server/db/types";
+import type {SharedNote,WorkspaceItem} from "./store-types";
 export type DocumentKind="canvas"|"plan"|"note";
 export type ConversionSource={kind:DocumentKind;id:string;chatId?:string;version:number;title:string;content:string};
 export type ConvertedDocument={kind:DocumentKind;chatId?:string;workspace?:WorkspaceItem;note?:SharedNote};

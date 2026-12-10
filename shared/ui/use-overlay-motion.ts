@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import type { OverlayItem } from "@/server/devices/desktop-overlay";
+import type { OverlayItem } from "@/shared/contracts/desktop-overlay";
 import { interpolateOverlayItem, motionEase, OVERLAY_MOTION } from "@/shared/ui/overlay-motion";
 import { useReducedMotion } from "@/shared/visualization/use-chart-motion";
 
