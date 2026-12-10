@@ -18,6 +18,9 @@ test("automation summaries include only retained personal outcomes owned by both
     import("../server/auth/auth"), import("../server/db/db-store"), import("../server/db/sqlite"),
     import("../app/api/error-logs/summary/route"), import("../server/projects/projects"),
   ]);
+  // The first account on a database is the host admin; keep it separate so the
+  // owner below is an ordinary account and host scopes are forbidden for it.
+  const admin = auth.createUser("synthetic-auto-admin", "synthetic-password");
   const owner = auth.createUser("synthetic-auto-owner", "synthetic-password");
   const other = auth.createUser("synthetic-auto-other", "synthetic-password");
   const mine = chats.createChat("Private chat", undefined, owner.id);
@@ -67,6 +70,11 @@ test("automation summaries include only retained personal outcomes owned by both
   const expected = ["info", "error", "info"].map((level, i) => ({ ts: base - i * 5, level, source: "automation-runs" }));
   assert.equal((await read("source=automation-runs", false)).status, 401);
   assert.equal((await read("scope=host&source=automation-runs")).status, 403);
+  const adminToken = auth.createUserSession(admin.id).token;
+  const adminHostFilter = await route.GET(new Request("http://fixture/api/error-logs/summary?scope=host&source=automation-runs", {
+    headers: { cookie: auth.CHAT_COOKIE + "=" + adminToken },
+  }));
+  assert.equal(adminHostFilter.status, 400);
   const response = await read("source=automation-runs&userId=" + other.id);
   assert.equal(response.status, 200);
   assert.match(response.headers.get("cache-control")!, /private.*no-store/);
