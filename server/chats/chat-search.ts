@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import path from "node:path";
+import { resolveServerSourcePath } from "@/server/runtime/server-source-path";
 import { databasePath, getDatabase } from "@/server/db/sqlite";
 import type { ChatSearchResult } from "@/server/db/db-store";
 export type SearchPayload = {
@@ -46,8 +46,7 @@ export function searchOffThread(query: string, ownerId?: string, limit = 30, rel
     if (pool.idle)
         clearTimeout(pool.idle);
     if (!pool.worker) {
-        const sourceDir = process.env.AI_CHAT_SERVER_SOURCE_DIR || process.env.AI_CHAT_INSTALL_DIR || process.cwd();
-        const worker = pool.worker = new Worker(path.join(sourceDir, "server/chats/chat-search-worker.mjs"), {
+        const worker = pool.worker = new Worker(resolveServerSourcePath("server/chats/chat-search-worker.mjs"), {
             workerData: { databasePath }, resourceLimits: { maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 16 },
         });
         const failed = (error: Error) => {

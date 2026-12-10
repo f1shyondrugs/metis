@@ -1,7 +1,7 @@
 import { Worker } from "node:worker_threads";
-import path from "node:path";
 import { databasePath, getDatabase } from "@/server/db/sqlite";
 import { pageIsReady } from "@/server/chats/chat-page-store";
+import { resolveServerSourcePath } from "@/server/runtime/server-source-path";
 
 // Submission writes and legacy/backfill work share this bounded serial worker.
 // A single thread and bounded queue keep a burst of cold chats from exhausting RAM.
@@ -23,8 +23,7 @@ function dispatch(chatId:string,extra:Record<string,unknown>={}) {
  if(tasks.size>=16)return Promise.reject(new Error("Chat history preparation is busy. Retry shortly."));
  if(idle)clearTimeout(idle);
  if(!worker){
-  const sourceDir = process.env.AI_CHAT_SERVER_SOURCE_DIR || process.env.AI_CHAT_INSTALL_DIR || process.cwd();
-  worker=new Worker(path.join(sourceDir,"server/chats/chat-page-worker.mjs"),{
+  worker=new Worker(resolveServerSourcePath("server/chats/chat-page-worker.mjs"),{
    workerData:{databasePath},resourceLimits:{maxOldGenerationSizeMb:512,maxYoungGenerationSizeMb:16},
   });
   worker.on("message",(reply:{id?:number;error?:string;errorName?:string;value?:unknown})=>{

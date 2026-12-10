@@ -11,6 +11,10 @@ const dataDir = path.join(os.tmpdir(), `metis-shared-context-${randomUUID()}`);
 process.env.CHAT_DATA_DIR = dataDir;
 process.env.CHAT_DB_PATH = path.join(dataDir, "chat.sqlite");
 process.env.MCP_BEARER_TOKEN = "shared-context-test-token";
+// Off-thread search workers resolve from AI_CHAT_SERVER_SOURCE_DIR before AI_CHAT_INSTALL_DIR. Pin this checkout and
+// point the install root at a directory without workers so an inherited live install can never be loaded.
+process.env.AI_CHAT_SERVER_SOURCE_DIR = path.resolve(import.meta.dirname, "..");
+process.env.AI_CHAT_INSTALL_DIR = path.join(dataDir, "legacy-install-without-workers");
 
 const modulesPromise = Promise.all([
   import("../server/db/db-store"),
