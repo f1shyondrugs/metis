@@ -300,7 +300,9 @@ test("Cursor send includes native vision images and persists queued follow-ups s
   const shell = readShellSource();
   assert.match(uploads, /export function visionImagesForAttachments/);
   assert.match(worker, /drainNextQueuedMessage\(chatId, userId\)/);
-  assert.match(worker, /getActiveParentJob\(chatId\)/);
+  // Sub-chats are ordinary chats (d16ddb2c): a chat is busy while it has ANY active job of its own, not only a parent job.
+  assert.match(worker, /if \(getActiveJob\(chatId\)\) return null;/);
+  assert.doesNotMatch(worker, /getActiveParentJob\(chatId\)/);
   assert.match(worker, /drainPersistedChatQueues\(\);/);
   assert.match(shell, /function persistQueuedFollowUps/);
   assert.match(shell, /persistQueuedFollowUps\(current\.chatId, current\.queuedMessages, true\)/);

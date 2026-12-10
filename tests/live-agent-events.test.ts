@@ -94,7 +94,9 @@ test("completed runs hand the durable queue back to the server scheduler", () =>
   assert.match(jobs, /json_extract\(data, '\$\.parentJobId'\) IS NULL/);
   assert.doesNotMatch(cursorWorker, /drainNextQueuedMessage\(/);
   assert.match(worker, /drainNextQueuedMessage\(chatId, userId\)/);
-  assert.match(worker, /getActiveParentJob\(chatId\)/);
+  // Sub-chats are ordinary chats (d16ddb2c): a chat is busy while it has ANY active job of its own, not only a parent job.
+  assert.match(worker, /if \(getActiveJob\(chatId\)\) return null;/);
+  assert.doesNotMatch(worker, /getActiveParentJob\(chatId\)/);
   assert.match(worker, /drainPersistedChatQueues\(\);/);
   assert.doesNotMatch(provider, /drainNextQueuedMessage\(/);
   assert.doesNotMatch(chatRoute, /drainNextQueuedMessage\(/);
