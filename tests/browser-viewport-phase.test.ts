@@ -1,11 +1,13 @@
-import { readShellSource } from "./helpers/read-shell-implementation.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { browserFrameVisible, browserViewportPhase } from "../features/workspace/browser/browser-viewport-phase";
 import { shouldFlushStreamingRender } from "../shared/editor/streaming-render";
 
-const shell = readShellSource();
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const streaming = read("../features/chat/run/chat-run-streaming.tsx");
+const browserHook = read("../features/workspace/browser/use-browser-workspace.ts");
+const browserPanel = read("../features/workspace/browser/browser-workspace-panel.tsx");
 const markdown = readFileSync(new URL("../shared/editor/markdown.tsx", import.meta.url), "utf8");
 
 test("browser viewport is empty without url or frame", () => {
@@ -31,12 +33,12 @@ test("streaming markdown flushes replacements and throttles appends", () => {
   assert.equal(shouldFlushStreamingRender("Hello", "Hello"), false);
 });
 
-test("app shell wires batched streams and browser viewport phases", () => {
-  assert.match(shell, /createStreamTextBatcher\(applyStreamText\)/);
-  assert.ok(shell.includes("createBrowserFramePresenter(screenshotNode, markBrowserFrameVisible)"));
-  assert.ok(shell.includes("if (!browserStreamVisible || !browserEnabled || !activeChatId || loadingChatId) return;"));
-  assert.match(shell, /data-browser-phase=\{browserPhase\}/);
-  assert.match(shell, /<BrowserPageSkeleton \/>/);
-  assert.match(shell, /<BrowserPageEmpty \/>/);
+test("chat run and browser workspace wire batched streams and viewport phases", () => {
+  assert.match(streaming, /createStreamTextBatcher\(applyStreamText\)/);
+  assert.ok(browserHook.includes("createBrowserFramePresenter(screenshotNode, markBrowserFrameVisible)"));
+  assert.ok(browserHook.includes("if (!browserStreamVisible || !browserEnabled || !activeChatId || loadingChatId) return;"));
+  assert.match(browserPanel, /data-browser-phase=\{browserPhase\}/);
+  assert.match(browserPanel, /<BrowserPageSkeleton \/>/);
+  assert.match(browserPanel, /<BrowserPageEmpty\b/);
   assert.match(markdown, /shouldFlushStreamingRender\(current, next\)/);
 });
