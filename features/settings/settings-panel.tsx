@@ -49,8 +49,8 @@ import { modelForSelection } from "@/shared/model-picker/model-selection";
 import type { MemoryItem } from "@/features/agents/memories-panel";
 import { MicrophoneSettings } from "@/features/settings/sections/microphone-settings";
 import { VoiceDictionarySettings } from "@/features/settings/sections/voice-dictionary-settings";
-import { ProviderLimitSettings } from "@/features/settings/sections/provider-limit-settings";
-import { ProviderRetrySettings } from "@/features/settings/sections/provider-retry-settings";
+import { ProviderLimitSettings } from "@/features/settings/providers/provider-limit-settings";
+import { ProviderRetrySettings } from "@/features/settings/providers/provider-retry-settings";
 import { AppearanceSettings } from "@/features/settings/sections/appearance-settings";
 import { useAppearance } from "@/shared/ui/appearance-provider";
 import { NotificationDeliverySettings } from "@/features/account/notification-delivery-settings";
@@ -72,12 +72,12 @@ import type { FinishSound } from "@/features/settings/sections/finish-sound-type
 import type { SettingsPaneId } from "@/features/settings/navigation/settings-pane";
 import { SETTINGS_SECTION_TO_PANE, scrollSettingsSection, settingsCategoryLabel, SETTINGS_CATEGORY_DESCRIPTIONS, settingsCategoryIcon, SettingsExternalLinks, SettingsFeaturePane, SettingsOverview } from "@/features/settings/navigation/settings-pane";
 import type { RemoteClient } from "@/features/settings/sections/remote-permissions-editor";
-import type { ProviderConnection } from "@/features/settings/sections/provider-connection-types";
-import { providerConnectionDraft } from "@/features/settings/sections/provider-connection-types";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
+import { providerConnectionDraft } from "@/features/settings/providers/provider-connection-types";
 import { RemotePermissionsEditor } from "@/features/settings/sections/remote-permissions-editor";
-import { useProviderConnections } from "@/features/settings/sections/use-provider-connections";
+import { useProviderConnections } from "@/features/settings/providers/use-provider-connections";
 import { useDeviceManagement } from "@/features/settings/sections/use-device-management";
-import { ProviderConnectionsPane } from "@/features/settings/sections/provider-connections-pane";
+import { ProviderConnectionsPane } from "@/features/settings/providers/provider-connections-pane";
 
 type ArchivedChat = {
   id: string;

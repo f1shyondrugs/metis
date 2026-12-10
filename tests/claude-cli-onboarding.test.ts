@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addProviderChoices, createLocalClaude, enrollmentReason, launchClaudeCli, unavailable } from "../features/settings/sections/claude-cli-launch";
+import { addProviderChoices, createLocalClaude, enrollmentReason, launchClaudeCli, unavailable } from "../features/settings/providers/claude-cli-launch";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ClaudeCliSignIn } from "../features/settings/sections/claude-cli-sign-in";
+import { ClaudeCliSignIn } from "../features/settings/providers/claude-cli-sign-in";
 
-import { useProviderConnections } from "../features/settings/sections/use-provider-connections";
+import { useProviderConnections } from "../features/settings/providers/use-provider-connections";
 import { toast } from "sonner";
 
 test("a rejected check is reported once, unlocks, and can be retried", async t => {

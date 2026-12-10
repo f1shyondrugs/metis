@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import type { ProviderDefinition, ProviderConnection, OAuthFlow } from "@/features/settings/sections/provider-connection-types";
-import { newProviderConnectionIdentity } from "@/features/settings/sections/provider-connection-draft";
-import { preferredAuthType, providerConnectionDraft } from "@/features/settings/sections/provider-connection-types";
+import type { ProviderDefinition, ProviderConnection, OAuthFlow } from "@/shared/contracts/provider-connections";
+import { newProviderConnectionIdentity } from "@/features/settings/providers/provider-connection-draft";
+import { preferredAuthType, providerConnectionDraft } from "@/features/settings/providers/provider-connection-types";
 import { createLocalClaude } from "./claude-cli-launch";
 import { toast } from "sonner";
 import type { Dispatch, SetStateAction } from "react";

@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { ClaudeTerminalSessions } from "../server/providers/claude-code/terminal-sessions";
 import { privateTerminalOrigin, boundedTerminalBody } from "../server/providers/claude-code/terminal-request";
 import { claudeTerminalPage } from "../server/providers/claude-code/terminal-page";
-import { launchClaudeCli } from "../features/settings/sections/claude-cli-launch";
+import { launchClaudeCli } from "../features/settings/providers/claude-cli-launch";
 
 function fake() {
   const ee=new EventEmitter();

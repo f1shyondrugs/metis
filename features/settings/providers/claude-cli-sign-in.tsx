@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import type { ProviderConnection } from "./provider-connection-types";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
 import { enrollmentReason, launchClaudeCli, type LaunchResult } from "./claude-cli-launch";
 
 type Props = {

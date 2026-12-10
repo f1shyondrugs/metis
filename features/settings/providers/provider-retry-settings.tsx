@@ -1,5 +1,5 @@
 "use client";
-import { ProviderRecoverySetting } from "@/features/settings/sections/provider-recovery-setting";
+import { ProviderRecoverySetting } from "@/features/settings/providers/provider-recovery-setting";
 
 export function ProviderRetrySettings() {
   return <ProviderRecoverySetting endpoint="/api/agent-settings/provider-retry" id="provider-error-retry"

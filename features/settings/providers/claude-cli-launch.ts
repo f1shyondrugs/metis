@@ -1,4 +1,4 @@
-import type { ProviderConnection } from "./provider-connection-types";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
 
 type PickerProvider = { key: string; name: string; authTypes: string[] };
 export function addProviderChoices(providers: PickerProvider[]) {

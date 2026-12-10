@@ -1,5 +1,5 @@
 "use client";
-import { ProviderRecoverySetting } from "@/features/settings/sections/provider-recovery-setting";
+import { ProviderRecoverySetting } from "@/features/settings/providers/provider-recovery-setting";
 
 export function ProviderLimitSettings() {
   return <ProviderRecoverySetting endpoint="/api/agent-settings/provider-limit" id="provider-limit-resume"

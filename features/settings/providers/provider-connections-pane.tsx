@@ -3,17 +3,17 @@
 import { useState } from "react";
 import { addProviderChoices, type LaunchResult } from "./claude-cli-launch";
 import { SettingsFeaturePane } from "@/features/settings/navigation/settings-pane";
-import { ProviderSettingsLayout, providerConnectionStatus, ProviderSettingsRow } from "@/features/settings/sections/provider-settings-layout";
+import { ProviderSettingsLayout, providerConnectionStatus, ProviderSettingsRow } from "@/features/settings/providers/provider-settings-layout";
 import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { ProviderLogo } from "@/shared/model-picker/provider-logo";
 import { cn } from "@/shared/ui/utils";
 import { CustomSelect } from "@/features/settings/navigation/settings-navigation-controls";
 import { Input } from "@/shared/ui/input";
-import { API_KEY_URLS } from "@/features/settings/sections/provider-connection-types";
+import { API_KEY_URLS } from "@/features/settings/providers/provider-connection-types";
 import { ClaudeCliSignIn } from "./claude-cli-sign-in";
 import type { useProviderConnections } from "./use-provider-connections";
-import type { ProviderConnection } from "./provider-connection-types";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
 export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTarget }: {
   provider: ReturnType<typeof useProviderConnections>;
   backToSettings: (sectionId: string) => void;

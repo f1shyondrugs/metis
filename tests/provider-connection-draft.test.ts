@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newProviderConnectionIdentity } from "../features/settings/sections/provider-connection-draft";
+import { newProviderConnectionIdentity } from "../features/settings/providers/provider-connection-draft";
 
 test("new drafts have no persisted ID and use the provider's first free identifier", () => {
   for (const key of ["openai", "codex", "claude-code", "antigravity", "custom-provider"]) {

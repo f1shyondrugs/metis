@@ -2,13 +2,9 @@ import { randomUUID } from "node:crypto";
 import { getDatabase } from "@/server/db/sqlite";
 import { decryptSecret, encryptSecret } from "@/server/auth/secrets";
 
-export type OAuthFlowStatus =
-  | "starting"
-  | "awaiting_auth"
-  | "awaiting_code"
-  | "completed"
-  | "error"
-  | "cancelled";
+import type { OAuthFlowStatus } from "@/shared/contracts/provider-connections";
+
+export type { OAuthFlowStatus };
 
 export type OAuthFlow = {
   id: string;
