@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {DatabaseSync} from "node:sqlite";
 import {setTimeout as delay} from "node:timers/promises";
 const root=mkdtempSync(path.join(tmpdir(),"metis-presence-worker-"));
-Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,AI_CHAT_ROOT:root});
+Object.assign(process.env,{CHAT_DATA_DIR:root,CHAT_DB_PATH:path.join(root,"chat.sqlite"),AGENT_CWD:root,AI_CHAT_ROOT:root,AI_CHAT_INSTALL_DIR:process.cwd()});
 delete process.env.AI_CHAT_JOB_ID;delete process.env.AI_CHAT_WORKER_ID;delete process.env.AI_CHAT_JOB_LEASE_TOKEN;
 async function until(check:()=>boolean){const deadline=Date.now()+10000;while(!check()){assert.ok(Date.now()<deadline,"presence did not become durable");await delay(20);}}
 test("real gateway heartbeats/auth stay responsive under writer lock and preserve scope, capabilities and revocation",async()=>{

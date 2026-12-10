@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 const root = mkdtempSync(path.join(os.tmpdir(), "metis-references-test-"));
 Object.assign(process.env, { AI_CHAT_ROOT:root, CHAT_DATA_DIR:root, CHAT_DB_PATH:path.join(root,"chat.sqlite"), AGENT_CWD:root,
+  AI_CHAT_INSTALL_DIR:process.cwd(), AI_CHAT_SERVER_SOURCE_DIR:process.cwd(),
   CHAT_PASSWORD:"", METIS_AI_BOOTSTRAP_PASSWORD:"", CHAT_LEGACY_HEADER_AUTH:"false" });
 const imports = Promise.all([import("../server/auth/auth"),import("../server/db/db-store"),import("../server/agents/shared-context"),import("../server/db/sqlite"),import("../app/api/references/route"),import("../server/projects/projects"),import("../server/projects/project-sharing")]);
 let modules: Awaited<typeof imports>;
