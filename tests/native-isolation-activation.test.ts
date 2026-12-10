@@ -21,7 +21,11 @@ test("ordinary installations preserve native execution; credential input require
     const {isolatedCursor} = await import("../server/providers/cursor/runtime");
     const {browserLoginRequest} = await import("../server/workspaces/browser-login-client");
     assert.equal(nativeIsolationEnabled(), false);
-    assert.equal(isolatedCursor("alice", home), Agent);
+    // Outside native isolation the runtime hands out a lazy managed-SDK wrapper (842423d0/28792175), not the SDK class itself.
+    const trustedCursor = isolatedCursor("alice", home);
+    assert.notEqual(trustedCursor, Agent);
+    assert.equal(typeof trustedCursor.create, "function");
+    assert.equal(typeof trustedCursor.resume, "function");
     assert.equal(withNativeRuntime("alice", home, () => nativeRuntimeScope()), undefined);
     const ordinary = nativeSandboxLaunch(process.execPath, ["--version"], {HOME: home});
     assert.equal(ordinary.command, process.execPath);
@@ -38,7 +42,11 @@ test("ordinary installations preserve native execution; credential input require
     else assert.throws(requireProtectedLoginIsolation, /Linux/);
     assert.equal(protectedLoginMode(), "trusted-root");
     assert.equal(nativeIsolationEnabled(), false);
-    assert.equal(isolatedCursor("alice", home), Agent);
+    // Outside native isolation the runtime hands out a lazy managed-SDK wrapper (842423d0/28792175), not the SDK class itself.
+    const rootCursor = isolatedCursor("alice", home);
+    assert.notEqual(rootCursor, Agent);
+    assert.equal(typeof rootCursor.create, "function");
+    assert.equal(typeof rootCursor.resume, "function");
     assert.equal(withNativeRuntime("alice", home, () => nativeRuntimeScope()), undefined);
     const trusted = nativeSandboxLaunch(process.execPath, ["--version"], {HOME: home});
     assert.equal(trusted.command, process.execPath);
