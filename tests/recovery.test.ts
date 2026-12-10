@@ -177,6 +177,9 @@ test("claimNextJob skips an unreadable queued row instead of stalling the queue"
   const { getDatabase } = await import("../server/db/sqlite");
   const blocked = enqueueJob({ chatId: createChat("Corrupt").id, message: "blocked" });
   const next = enqueueJob({ chatId: createChat("Healthy").id, message: "healthy" });
+  // The jobs_subchat_parent expression index (json_extract on data) makes SQLite itself reject malformed JSON,
+  // so a corrupt row can only exist in a legacy database without that index. Reproduce exactly that state.
+  getDatabase().exec("DROP INDEX IF EXISTS jobs_subchat_parent");
   getDatabase().prepare("UPDATE jobs SET data = ? WHERE id = ?").run("{not-json", blocked.id);
   const claimedIds: string[] = [];
   let claimed = claimNextJob();
