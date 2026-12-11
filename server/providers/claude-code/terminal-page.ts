@@ -1,4 +1,5 @@
 import { terminalGuideJs } from "./terminal-guide";
+import { claudeTerminalMessages, terminalReasonHeader } from "./terminal-failures";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,6 +10,9 @@ export const privateHeaders = {
   "X-Content-Type-Options":"nosniff", "Cross-Origin-Resource-Policy":"same-origin",
   "Permissions-Policy":"camera=(), microphone=(), clipboard-read=(), clipboard-write=(), geolocation=()",
 };
+
+// Fixed, non-secret failure texts for the controller. `<` is escaped so the table can never close the script element.
+const failureTableJs = JSON.stringify(claudeTerminalMessages).replace(/</g, "\\u003c");
 
 // Only the outer controller has a session cookie. The opaque frame gets raw PTY
 // bytes over a single MessagePort, never cookies, tokens, fetch privileges or navigation.
@@ -22,6 +26,8 @@ const controllerJs = String.raw`
   history.replaceState(null, "", location.pathname);
   const status = document.getElementById("status"), finish = document.getElementById("finish");
   if (!globalThis.isSecureContext || !/^[a-f0-9]{64}$/.test(ticket)) { status.textContent = "This link is missing or expired. Open a new sign-in from Metis."; return; }
+  const M = ${failureTableJs};
+  const failure = (status, reason) => (M[status + ":" + reason] || M[status] || (status >= 500 ? M.gateway : M.other)).replace("{status}", String(status));
   const abort = new AbortController();
   const post = (body, keepalive=false) => fetch(location.pathname, {method:"POST", credentials:"same-origin", cache:"no-store",
     headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), ...(keepalive ? {keepalive:true} : {signal:abort.signal})});
@@ -84,16 +90,19 @@ const controllerJs = String.raw`
     frame.contentWindow.postMessage({type:"claude-terminal"}, "*", [ch.port2]);
     try {
       const first=ticket;ticket="";
-      const res=await post({action:"open",key:first});
+      let res;
+      try { res=await post({action:"open",key:first}); } catch { stop(M.network); return; }
       session=res.headers.get("X-Metis-Terminal-Session") || "";
       if(finished){if(/^[a-f0-9]{64}$/.test(session)) void post({action:"close",key:session},true).catch(()=>{}); session=""; return;}
-      if(!res.ok || !/^[a-f0-9]{64}$/.test(session) || !res.body) throw Error();
+      if(!res.ok){ stop(failure(res.status, res.headers.get("${terminalReasonHeader}") || "")); return; }
+      if(!/^[a-f0-9]{64}$/.test(session) || !res.body) throw Error();
       status.textContent="Copy the link into your browser to sign in. Paste the code you receive below. If the CLI asks you to choose an option, open the terminal.";
       code.disabled=false; finish.disabled=false; ch.port1.postMessage({type:"start"});
       const reader=res.body.getReader();
+      let received=0;
       for (;;) { const {value,done}=await reader.read(); if(done) break;
-        ch.port1.postMessage({type:"data",bytes:value}, [value.buffer]); }
-      stop("Session ended. Return to Metis and select Check sign-in.");
+        received+=value.length; ch.port1.postMessage({type:"data",bytes:value}, [value.buffer]); }
+      stop(received ? "Session ended. Return to Metis and select Check sign-in." : M.empty);
     } catch {stop("This session could not be opened or has ended. Return to Metis to retry.");}
   },{once:true});
   frame.src=location.pathname+"?display=1";

@@ -55,10 +55,11 @@ export function ClaudeCliSignIn({ connectionId, enrollment, disabled, create, on
   return <div className="space-y-2 pt-4 text-xs text-muted-foreground" aria-live="polite">
     <p>{blocked ? enrollmentReason(enrollment?.reason) : "Sign in using the private tab, then return here and select Check sign-in. Each connection keeps its own login."}</p>
     {hostUnavailable && <p>Refresh providers to recheck sign-in availability.</p>}
-    {!blocked && result?.kind === "manual" ? (
+    {!blocked && result?.kind === "manual" ? (<>
+      <p role="status">Your browser blocked the new tab (pop-up blocker). Open the private sign-in tab below; it expires in 30 seconds.</p>
       <Button asChild size="sm" variant="default"><a href={result.url} target="_blank" rel="noopener noreferrer"
         onClick={() => setResult({ kind: "opened" })}>Open private sign-in tab</a></Button>
-    ) : <Button type="button" size="sm" variant="default" disabled={disabled || blocked || opening}
+    </>) : <Button type="button" size="sm" variant="default" disabled={disabled || blocked || opening}
       onClick={() => void connect()}><ExternalLink aria-hidden="true" className="size-4" />
       {opening ? "Opening private sign-in…" : connectionId ? "Open Claude Code sign-in" : "Connect and sign in"}
     </Button>}

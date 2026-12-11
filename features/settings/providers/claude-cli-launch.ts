@@ -39,6 +39,23 @@ export function enrollmentReason(reason?: string) {
 
 class PortalError extends Error {}
 
+const insecureOrigin = "Private sign-in requires HTTPS or localhost. Open Metis through an HTTPS address, or on localhost.";
+
+// Status-specific copy for a failed sign-in request. A server-supplied reason is shown only when it
+// passes the same filter as the availability contract; everything else falls back to fixed text.
+function portalFailure(status: number, body: unknown): PortalError {
+  const reason = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  const safe = typeof reason === "string" && enrollmentReason(reason) === reason ? reason : undefined;
+  if (status === 409) return new PortalError("Private sign-in is busy. Close any open sign-in tab or wait a minute, then retry.");
+  if (status === 401) return new PortalError("Your Metis session has expired. Reload the page and sign in again.");
+  if (status === 404) return new PortalError("This connection no longer exists. Refresh providers and retry.");
+  if (status === 403) return new PortalError(safe ?? insecureOrigin);
+  if (status === 503) return new PortalError(safe ?? "Private sign-in is unavailable. Refresh providers and retry. If it persists, contact your server operator.");
+  return new PortalError(status >= 500
+    ? `The Metis server answered with HTTP ${status}. A reverse proxy in front of Metis may be blocking or timing out the request. Check the proxy and server logs.`
+    : `The Metis server answered with HTTP ${status}. Refresh providers and retry.`);
+}
+
 function portalUrl(raw: unknown) {
   if (typeof raw !== "string") throw new Error();
   const url = new URL(raw);
@@ -67,10 +84,14 @@ export async function launchClaudeCli(
     signal.throwIfAborted();
     const endpoint = `/api/providers/${encodeURIComponent(id)}/claude-cli-sign-in`;
     const read = async (method: string) => {
-      const res = await request(endpoint, { method, cache: "no-store", signal });
-      if (res.status === 409) throw new PortalError("Private sign-in is busy. Close any open sign-in tab or wait a minute, then retry.");
-      if (res.status === 503) throw new PortalError("Private sign-in is unavailable. Refresh providers and retry. If it persists, contact your server operator.");
-      if (!res.ok) throw new Error();
+      let res: Response;
+      try {
+        res = await request(endpoint, { method, cache: "no-store", signal });
+      } catch {
+        signal.throwIfAborted();
+        throw new PortalError("Could not reach the Metis server. Check your connection and the server address, then retry.");
+      }
+      if (!res.ok) throw portalFailure(res.status, await res.json().catch(() => null));
       const data = await res.json();
       signal.throwIfAborted();
       return data;
@@ -81,7 +102,7 @@ export async function launchClaudeCli(
     if (mode.prepared === true) {
       // Only a fixed Metis-owned page may open on the app origin. No server-supplied path.
       const origin = new URL(appOrigin);
-      if (origin.protocol !== "https:" && !(origin.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(origin.hostname))) throw new Error();
+      if (origin.protocol !== "https:" && !(origin.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(origin.hostname))) throw new PortalError(insecureOrigin);
       const { ticket } = await read("POST");
       if (typeof ticket !== "string" || !/^[0-9a-f]{64}$/.test(ticket)) throw new Error();
       url = new URL(`/api/providers/${encodeURIComponent(id)}/claude-terminal#${ticket}`, origin.origin).href;
