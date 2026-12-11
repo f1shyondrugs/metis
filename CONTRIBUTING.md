@@ -1,11 +1,12 @@
 # Contributing to Metis AI
 
-Thanks for helping improve Metis AI. Small, focused pull requests are welcome,
-especially when they include tests or clear reproduction steps.
+Thanks for helping improve Metis AI. Metis is developed directly on `master` by
+the maintainers; there are no feature branches or pull requests. Please open an
+issue to report bugs or propose changes.
 
 ## Before you start
 
-1. Check existing issues and pull requests.
+1. Check existing issues.
 2. For larger changes, open an issue first so the direction can be discussed.
 3. Read [`SECURITY.md`](./SECURITY.md) before reporting a security concern.
 4. Read [`docs/README.md`](./docs/README.md). Architecture and operator notes live under `docs/`.
@@ -16,7 +17,7 @@ especially when they include tests or clear reproduction steps.
 
 ```bash
 git clone https://github.com/f1shyondrugs/metis.git
-cd metis-ai
+cd metis
 pnpm install
 cp .env.example .env
 pnpm dev
@@ -26,7 +27,7 @@ Use a dedicated local data directory and test credentials. Do not point local
 development at production data or provider accounts that other people depend
 on.
 
-## Making changes
+## Making changes (maintainers)
 
 - Keep changes focused and avoid unrelated formatting churn.
 - Follow the existing TypeScript, React and Tailwind conventions.
@@ -50,24 +51,8 @@ pnpm lint
 pnpm build
 ```
 
-If a check cannot run in your environment, mention that in the pull request
-instead of silently omitting it.
-
-## Pull requests
-
-Please include:
-
-- A short explanation of the problem and the chosen solution.
-- The user-visible impact, if any.
-- Tests and commands you ran.
-- Screenshots or a short recording for meaningful UI changes.
-- Notes about configuration, migrations or security implications.
-
-Base your change on an up-to-date `master`; see the Git workflow section in
-[`AGENTS.md`](./AGENTS.md).
-
-Keep the pull request small enough to review. Resolve review comments with
-follow-up commits; maintainers may squash the final history when merging.
+If a check cannot run in your environment, say so explicitly instead of
+silently omitting it.
 
 ## Commit messages
 
