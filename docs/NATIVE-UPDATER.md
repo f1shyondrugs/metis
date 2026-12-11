@@ -86,6 +86,19 @@ Non-blocking warnings (printed, recorded as diagnostics phase `host-warning`, th
 | `MEMORY_CGROUP_DISABLED` | The kernel memory cgroup controller is disabled, so systemd cannot enforce memory limits (`MemoryMax`). Metis still works. Raspberry Pi OS: remove `cgroup_disable=memory` from `/boot/firmware/cmdline.txt` and reboot. Probe file: `/sys/fs/cgroup/cgroup.controllers` (override: `METIS_CGROUP_CONTROLLERS_FILE`). |
 | `CLOCK_UNSYNCHRONIZED` | `timedatectl show -p NTPSynchronized --value` reports `no`. Without a correct time, HTTPS downloads and update checks can fail (a Raspberry Pi has no battery-backed clock). Check network access to a time server with `timedatectl status`. |
 
+## Installer preflights
+
+`install/linux.sh` runs these checks in this order, each before it changes anything:
+
+1. systemd must run as init (`/run/systemd/system` is a directory). Otherwise it stops with `SYSTEMD_MISSING` (container, WSL). With `--dry-run` it prints the same text as a warning and continues.
+2. The release lookup. If `api.github.com` is unreachable, it stops with `UPDATE_OFFLINE`.
+3. Free disk space (`package size * 5 + 512 MiB`).
+4. bubblewrap, then `/usr/bin/python3`, installed through the system package manager. If python3 cannot be installed it stops with `PYTHON3_MISSING` and prints the distro command to run.
+
+`$USER` may be unset (containers, `sudo -i`); the installer falls back to `id -un`.
+
+The updater (`package-update-core`) checks systemd before the download. On a SHA-256 mismatch it names the first 12 hex characters of the expected and actual hash and states that the running version was not changed.
+
 ## Error codes
 
 | Code | Meaning | Remedy |
