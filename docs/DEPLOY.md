@@ -166,8 +166,12 @@ until their running jobs finish; restarting an old gateway is not a safe rollout
 
 ## Secure first-run and upgrades
 
-Read `CHAT_DATA_DIR/setup-token` locally for the first account. No token is
-returned by HTTP or printed in logs. An explicit random `AI_CHAT_SETUP_TOKEN`
+Read `CHAT_DATA_DIR/setup-token` locally for the first account. The Linux
+installer prints the exact `sudo cat <data dir>/setup-token` command below the
+open URL. Only on an interactive terminal (stdout and stderr are TTYs, no
+`--non-interactive`, `CI` unset, no `--no-token-print`) it additionally shows the
+one-time token, written directly to `/dev/tty` and never to stdout, stderr, a
+log or the journal. No token is returned by HTTP or printed in logs. An explicit random `AI_CHAT_SETUP_TOKEN`
 may be supplied instead. Existing accounts do not need a new bootstrap token.
 If all accounts are deleted after bootstrap, the consumed token remains invalid;
 restore/recover accounts through operator access rather than reopening setup.

@@ -50,7 +50,10 @@ Run the supported custom server (`pnpm start`). Before accepting HTTP requests
 it creates a 256-bit setup token in `CHAT_DATA_DIR/setup-token` with private
 operator permissions (0600 on Unix, restricted DACL on Windows). Read the file
 locally and enter it in first-run setup, or configure a random
-`AI_CHAT_SETUP_TOKEN` of 32–1024 characters. The token is never served or logged.
+`AI_CHAT_SETUP_TOKEN` of 32–1024 characters. The token is never served or logged. The Linux installer only shows it on the
+interactive terminal (direct `/dev/tty` write, never stdout/stderr or a log);
+with `--no-token-print`, `--non-interactive`, `CI` or redirected output it
+prints just the `sudo cat` command.
 SQLite consumes it atomically with the first account. Logout revokes the current
 server session; signing in rotates a presented session. Password changes revoke
 all sessions for that account.

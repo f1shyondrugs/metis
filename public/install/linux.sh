@@ -138,6 +138,34 @@ run_privileged() {
   fi
 }
 
+# Final setup-token guidance. The command to show the token is always printed.
+# The token itself is written only to the controlling terminal (never to stdout
+# or stderr, so pipes, CI capture and log redirection cannot record it) and only
+# for an interactive session: stdout and stderr must both be TTYs, the run must
+# not be --non-interactive/--dry-run/--no-token-print, and CI must be unset.
+print_first_login_hint() {
+  local token_file="$1" mode="command-only" token="" attempt
+  printf 'Show it locally with:\n  sudo cat %q\n' "$token_file"
+  if (( non_interactive || dry_run || no_token_print )) || [[ -n "${CI:-}" ]] || [[ ! -t 1 || ! -t 2 ]]; then
+    printf 'The token is not printed here; do not publish it or copy it into logs.\n'
+  else
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+      [[ -r "$token_file" ]] && break
+      sleep 0.5
+    done
+    if [[ -r "$token_file" ]]; then
+      IFS= read -r token < "$token_file" || true
+    fi
+    if [[ -n "$token" ]] && { printf 'Setup token (one-time, shown on this terminal only, not written to logs): %s\n' "$token" > /dev/tty; } 2>/dev/null; then
+      mode="tty"
+    else
+      printf 'The token could not be read here; use the command above.\n'
+    fi
+    token=""
+  fi
+  printf 'Setup token hint shown (mode=%s)\n' "$mode"
+}
+
 install_system_package() {
   local package="$1"
   if command -v apt-get >/dev/null 2>&1; then
@@ -320,6 +348,7 @@ Options:
   --non-interactive       Never read prompts; all values come from arguments/defaults
   --allow-root-agents     Permit root agents (default: true)
   --deny-root-agents      Disable root agents, including on an existing install
+  --no-token-print        Never print the first-setup token; only show the command to read it
   --dry-run               Collect configuration and print the plan, then exit
   -h, --help              Show this help
 
@@ -331,6 +360,7 @@ EOF
 
 non_interactive=0
 dry_run=0
+no_token_print=0
 migrate_v1=0
 prepare_only=0
 install_dir_set=0
@@ -423,6 +453,7 @@ while [[ $# -gt 0 ]]; do
     --non-interactive) non_interactive=1; shift ;;
     --allow-root-agents) allow_root_agents=true; root_agents_set=1; shift ;;
     --deny-root-agents) allow_root_agents=false; root_agents_set=1; shift ;;
+    --no-token-print) no_token_print=1; shift ;;
     --dry-run) dry_run=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option: $1 (use --help for usage)" ;;
@@ -1412,5 +1443,6 @@ fi
 printf '\n%s installed successfully.\nOpen: %s\nYou can change this. Add: %s\n' \
   "$APP_NAME" "$public_url" "$install_dir/.env"
 printf 'Security: prefer a dedicated unprivileged service user and separate OS users for multiuser agent isolation.\n'
-printf 'First setup requires the setup token from the local file: %s\nRead it locally; do not publish it or copy it into logs.\n' "$data_dir/setup-token"
+printf 'First setup requires the setup token from the local file: %s\n' "$data_dir/setup-token"
+print_first_login_hint "$data_dir/setup-token"
 printf 'Uninstall: %s --install-dir %q --keep-data\n' "$install_dir/uninstall.sh" "$install_dir"

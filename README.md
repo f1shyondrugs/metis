@@ -184,7 +184,9 @@ and invoke it with `-File`. `-SkipRuntimeInstall` affects only the explicit Wind
 
 The installer uses safe defaults for machine-specific values and does not create
 the first user; read the operator token from `DATA_DIR/setup-token` locally and
-enter it in the first-run UI. The app creates this private file before listening. Review downloaded scripts before
+enter it in the first-run UI. The Linux installer always prints the exact `sudo cat` command under the
+open URL; on an interactive terminal it also shows the one-time token on that terminal only (never in
+logs; suppressed by `--no-token-print`, `--non-interactive`, `CI` or redirected output). The app creates this private file before listening. Review downloaded scripts before
 executing them in security-sensitive environments. Use `--commit` (Windows:
 `-Commit`) for a separate, developer-only source installation.
 
