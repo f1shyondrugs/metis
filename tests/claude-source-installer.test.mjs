@@ -27,6 +27,7 @@ assert "CALLER_ONLY" not in os.environ
   const head=git("rev-parse","HEAD");
   const run = (more="", env={}) => spawnSync("/bin/bash",["-ceu",readEnv+"\n"+hooks+`
 die(){ echo "$*" >&2; exit 1; }
+ensure_python3(){ :; }
 npm_fixture(){ [[ "$*" == "config get registry --userconfig=/dev/null" ]]; echo https://registry.fixture.invalid/; }
 claude_upstream_refs(){ printf '%s\\t%s\\n' "$advertised" "$advertised_ref"; }
 `+more+"\nprepare_source_claude"],{encoding:"utf8",env:{

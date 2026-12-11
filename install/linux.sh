@@ -153,6 +153,31 @@ install_system_package() {
   fi
 }
 
+# The privileged Claude preparation (stage_claude_release and the systemd helper)
+# runs /usr/bin/python3 -I -B. Install it with the same package manager that
+# ensure_bubblewrap uses, or stop with a distro-specific command instead of a
+# bare "No such file or directory" from the helper.
+ensure_python3() {
+  [[ -x /usr/bin/python3 ]] && return 0
+  local hint
+  if command -v apt-get >/dev/null 2>&1; then hint="sudo apt-get install -y python3"
+  elif command -v dnf >/dev/null 2>&1; then hint="sudo dnf install -y python3"
+  elif command -v yum >/dev/null 2>&1; then hint="sudo yum install -y python3"
+  elif command -v pacman >/dev/null 2>&1; then hint="sudo pacman -S python"
+  else hint="install your distribution's python3 package so that /usr/bin/python3 exists"
+  fi
+  confirm_install python3 || die "PYTHON3_MISSING: /usr/bin/python3 is required to prepare the Claude runtime and is not installed. Install it with: $hint. Then run the installer again. Nothing was changed. ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+  printf 'Installing python3 (required for the Claude runtime preparation)...\n' >&2
+  # Arch ships python3 as the package "python".
+  if command -v pacman >/dev/null 2>&1 && ! command -v apt-get >/dev/null 2>&1 && ! command -v dnf >/dev/null 2>&1 && ! command -v yum >/dev/null 2>&1; then
+    install_system_package python >&2 || true
+  else
+    install_system_package python3 >&2 || true
+  fi
+  [[ -x /usr/bin/python3 ]] ||
+    die "PYTHON3_MISSING: python3 could not be installed automatically (/usr/bin/python3 is still missing). Install it with: $hint. Then run the installer again. ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+}
+
 ensure_native_build_tools() {
   if command -v make >/dev/null 2>&1 && { command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1 || command -v c++ >/dev/null 2>&1; }; then
     return 0
@@ -770,6 +795,7 @@ prepare_source_claude() {
   case "${REPO_URL%.git}" in "$canonical"|"${canonical%-ai}") ;; *) return 0 ;; esac
   [[ -f "$install_dir/$helper" ]] || return 0
   command -v systemctl >/dev/null || return 0
+  ensure_python3
   for key in METIS_CLAUDE_CLI_SIGN_IN_URL METIS_CLAUDE_CLI_ENROLL_SOCKET METIS_CLAUDE_CODE_CLI; do
     [[ -z "${!key:-}" && -z "$(read_env_key "$install_dir/.env" "$key")" ]] || return 0
   done
@@ -962,6 +988,7 @@ install_prebuilt_package() (
       if [[ -f "$install_dir/.env" && -n "$(read_env_key "$install_dir/.env" "$key")" ]]; then explicit=1; fi
     done
     if [[ -z "$explicit" ]]; then
+      ensure_python3
       if (( migrate_v1 || prepare_only )); then
         local wu worker registered_port
         wu="$(systemctl show -p User --value "$service_name.service")"

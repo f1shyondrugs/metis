@@ -166,6 +166,31 @@ test("claude preparation: a host without systemd fails with a concrete message i
   assert.match(python, /Run --prepare-claude/);
 });
 
+test("python3 preflight: present is a no-op, missing aborts with PYTHON3_MISSING and a distro command", () => fixture(({ stub, exec }) => {
+  const fn = body("ensure_python3").replace(/\/usr\/bin\/python3/g, "$PY3");
+  const script = `PY3="$FAKE_PY3"\nconfirm_install() { return "$FAKE_CONFIRM"; }\ninstall_system_package() { echo "installing $1" >&2; return "$FAKE_INSTALL"; }\n${fn}\nensure_python3\necho continued`;
+  const present = exec(script, { FAKE_PY3: "/bin/sh", FAKE_CONFIRM: "0", FAKE_INSTALL: "0" });
+  assert.equal(present.status, 0); assert.match(present.stdout, /continued/);
+  stub("apt-get", "exit 0\n");
+  const declined = exec(script, { FAKE_PY3: "/nonexistent/python3", FAKE_CONFIRM: "1", FAKE_INSTALL: "0" });
+  assert.equal(declined.status, 1);
+  assert.match(declined.stderr, /PYTHON3_MISSING/);
+  assert.match(declined.stderr, /sudo apt-get install -y python3/);
+  assert.match(declined.stderr, /Nothing was changed/);
+  assert.doesNotMatch(declined.stderr, /installing python3/);
+  const failed = exec(script, { FAKE_PY3: "/nonexistent/python3", FAKE_CONFIRM: "0", FAKE_INSTALL: "1" });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /installing python3/);
+  assert.match(failed.stderr, /could not be installed automatically/);
+}));
+test("python3 preflight: runs before the Claude preparation helper in both entry points", () => {
+  const prepare = source.slice(source.indexOf("\nprepare_source_claude() {"));
+  assert.ok(prepare.indexOf("ensure_python3") > 0 && prepare.indexOf("ensure_python3") < prepare.indexOf("/usr/bin/python3 -I -B"));
+  const prebuilt = source.slice(source.indexOf("\ninstall_prebuilt_package() ("));
+  assert.ok(prebuilt.indexOf("ensure_python3") > 0 && prebuilt.indexOf("ensure_python3") < prebuilt.indexOf("stage_claude_release"));
+  assert.match(source, /PYTHON3_MISSING/);
+});
+
 test("installer copy: public/install/linux.sh is byte-identical to install/linux.sh", () => {
   const publicCopy = readFileSync(path.join(root, "public/install/linux.sh"));
   assert.ok(publicCopy.equals(readFileSync(path.join(root, "install/linux.sh"))),
