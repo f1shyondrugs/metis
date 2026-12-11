@@ -8,11 +8,16 @@ import {
   checkForUpdate,
   commitChannelUpdateAvailable,
   compareReleaseVersions,
+  fetchCommitBySha,
+  fetchLatestCommit,
+  fetchLatestRelease,
+  fetchReleaseByTag,
   formatUpdateInstalledLabel,
   githubRepoFromRemoteUrl,
   isReleaseNewer,
   listUpdateVersions,
   loadLocalUpdateIdentity,
+  resetLatestReleaseCache,
   sameGitSha,
   type GithubRelease,
 } from "../server/updates/github-releases";
@@ -337,6 +342,275 @@ test("commit channel does not offer an update that would move HEAD backwards", a
     else process.env.GITHUB_SHA = previousGithubSha;
     if (previousReleaseCommit === undefined) delete process.env.METIS_RELEASE_COMMIT;
     else process.env.METIS_RELEASE_COMMIT = previousReleaseCommit;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+// --- GitHub failure messages -------------------------------------------------
+// Every failure shown in the update dialog must say what failed, why, and what to do.
+
+type Fetcher = typeof fetch;
+
+async function withGithubEnv<T>(token: string | undefined, run: () => Promise<T>): Promise<T> {
+  const previous = { GITHUB_TOKEN: process.env.GITHUB_TOKEN, GH_TOKEN: process.env.GH_TOKEN };
+  delete process.env.GH_TOKEN;
+  if (token === undefined) delete process.env.GITHUB_TOKEN;
+  else process.env.GITHUB_TOKEN = token;
+  try {
+    return await run();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+const respond = (status: number, headers: Record<string, string> = {}): Fetcher =>
+  (async () => new Response("{}", { status, headers })) as Fetcher;
+
+const offline = (): Fetcher =>
+  (async () => {
+    throw Object.assign(new TypeError("fetch failed"), {
+      cause: Object.assign(new Error("getaddrinfo ENOTFOUND api.example.invalid"), { code: "ENOTFOUND" }),
+    });
+  }) as Fetcher;
+
+async function messageOf(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  assert.fail("expected the lookup to reject");
+}
+
+test("a GitHub rate limit names the limit, the reset time and the token remedy", async () => {
+  await withGithubEnv(undefined, async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 600);
+    resetLatestReleaseCache();
+    const limited429 = await messageOf(fetchLatestRelease(respond(429, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset })));
+    assert.match(limited429, /rate limit/i);
+    assert.match(limited429, /HTTP 429/);
+    assert.match(limited429, /resets at \d{4}-\d{2}-\d{2}T/);
+    assert.match(limited429, /GITHUB_TOKEN/);
+    resetLatestReleaseCache();
+    const limited403 = await messageOf(fetchLatestRelease(respond(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset })));
+    assert.match(limited403, /rate limit/i);
+    assert.match(limited403, /HTTP 403/);
+    resetLatestReleaseCache();
+    const retryAfter = await messageOf(fetchLatestRelease(respond(403, { "retry-after": "90" })));
+    assert.match(retryAfter, /rate limit/i);
+    assert.match(retryAfter, /minute|second/i);
+  });
+});
+
+test("a plain GitHub 403 is reported as a refusal, not as a rate limit", async () => {
+  await withGithubEnv(undefined, async () => {
+    resetLatestReleaseCache();
+    const message = await messageOf(fetchLatestRelease(respond(403)));
+    assert.match(message, /refused/i);
+    assert.match(message, /HTTP 403/);
+    assert.doesNotMatch(message, /rate limit reached/i);
+  });
+});
+
+test("a rejected GitHub token is named without ever printing the token", async () => {
+  const secret = "ghp_secret_value_xyz";
+  await withGithubEnv(secret, async () => {
+    resetLatestReleaseCache();
+    const message = await messageOf(fetchLatestRelease(respond(401)));
+    assert.match(message, /rejected/i);
+    assert.match(message, /GITHUB_TOKEN/);
+    assert.doesNotMatch(message, new RegExp(secret));
+  });
+});
+
+test("a GitHub outage is distinguished from a problem with this installation", async () => {
+  await withGithubEnv(undefined, async () => {
+    for (const status of [500, 502, 503]) {
+      resetLatestReleaseCache();
+      const message = await messageOf(fetchLatestRelease(respond(status)));
+      assert.match(message, /temporarily unavailable/i);
+      assert.match(message, new RegExp(`HTTP ${status}`));
+      assert.match(message, /try again/i);
+    }
+  });
+});
+
+test("a missing latest release says that no release has been published", async () => {
+  await withGithubEnv(undefined, async () => {
+    resetLatestReleaseCache();
+    const message = await messageOf(fetchLatestRelease(respond(404)));
+    assert.match(message, /no published release/i);
+    assert.match(message, /HTTP 404/);
+  });
+});
+
+test("an unreachable GitHub (offline, DNS, proxy) names the cause and the fix", async () => {
+  await withGithubEnv(undefined, async () => {
+    resetLatestReleaseCache();
+    const message = await messageOf(fetchLatestRelease(offline()));
+    assert.match(message, /Could not reach GitHub/);
+    assert.match(message, /ENOTFOUND/);
+    assert.match(message, /internet connection/i);
+    assert.match(message, /proxy/i);
+  });
+});
+
+test("a network failure message never leaks the configured GitHub token", async () => {
+  const secret = "ghp_secret_value_xyz";
+  await withGithubEnv(secret, async () => {
+    resetLatestReleaseCache();
+    const leaking: Fetcher = (async () => {
+      throw new Error(`proxy refused Authorization: Bearer ${secret}`);
+    }) as Fetcher;
+    const message = await messageOf(fetchLatestRelease(leaking));
+    assert.match(message, /Could not reach GitHub/);
+    assert.doesNotMatch(message, new RegExp(secret));
+  });
+});
+
+test("every GitHub request carries a timeout signal so a stalled network cannot hang the dialog", async () => {
+  await withGithubEnv(undefined, async () => {
+    const signals: unknown[] = [];
+    const recording: Fetcher = (async (_url: unknown, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Response("{}", { status: 503 });
+    }) as Fetcher;
+    resetLatestReleaseCache();
+    await messageOf(fetchLatestRelease(recording));
+    await messageOf(fetchReleaseByTag("v1.0.0", recording));
+    await messageOf(fetchCommitBySha("0123456789abcdef0123456789abcdef01234567", recording));
+    await messageOf(fetchLatestCommit(recording));
+    assert.equal(signals.length, 4);
+    for (const signal of signals) assert.ok(signal instanceof AbortSignal);
+  });
+});
+
+test("a timed out GitHub request is described as a timeout, not as a raw abort", async () => {
+  await withGithubEnv(undefined, async () => {
+    resetLatestReleaseCache();
+    const timedOut: Fetcher = (async () => {
+      throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    }) as Fetcher;
+    const message = await messageOf(fetchLatestRelease(timedOut));
+    assert.match(message, /Could not reach GitHub/);
+    assert.match(message, /timed out/i);
+  });
+});
+
+test("tag and commit lookups keep 'not found' for a real 404 and explain every other status", async () => {
+  await withGithubEnv(undefined, async () => {
+    assert.match(await messageOf(fetchReleaseByTag("v9.9.9", respond(404))), /v9\.9\.9 was not found \(HTTP 404\)/);
+    assert.match(await messageOf(fetchReleaseByTag("v9.9.9", respond(429, { "x-ratelimit-remaining": "0" }))), /rate limit/i);
+    assert.match(await messageOf(fetchReleaseByTag("v9.9.9", offline())), /Could not reach GitHub/);
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    assert.match(await messageOf(fetchCommitBySha(sha, respond(404))), /0123456789ab was not found \(HTTP 404\)/);
+    assert.match(await messageOf(fetchCommitBySha(sha, respond(403, { "x-ratelimit-remaining": "0" }))), /rate limit/i);
+    assert.match(await messageOf(fetchCommitBySha(sha, respond(502))), /temporarily unavailable/i);
+  });
+});
+
+test("the latest commit lookup explains failures without a checkout", async () => {
+  await withGithubEnv(undefined, async () => {
+    assert.match(await messageOf(fetchLatestCommit(respond(503))), /temporarily unavailable/i);
+    assert.match(await messageOf(fetchLatestCommit(offline())), /Could not reach GitHub/);
+    assert.match(await messageOf(fetchLatestCommit(respond(429, { "x-ratelimit-remaining": "0" }))), /rate limit/i);
+  });
+});
+
+async function createCheckoutWithLocalOrigin(): Promise<{ root: string; origin: string; head: string; cleanup: () => Promise<void> }> {
+  const parent = await mkdtemp(`${os.tmpdir()}/metis-update-origin-`);
+  const root = `${parent}/work`;
+  const origin = `${parent}/origin.git`;
+  await mkdir(root, { recursive: true });
+  await execFileAsync("git", ["init", "--bare", origin]);
+  await execFileAsync("git", ["init"], { cwd: root });
+  await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+  await execFileAsync("git", ["config", "user.name", "test"], { cwd: root });
+  await writeFile(`${root}/README.md`, "origin fallback\n");
+  await execFileAsync("git", ["add", "README.md"], { cwd: root });
+  await execFileAsync("git", ["commit", "-m", "init"], { cwd: root });
+  await execFileAsync("git", ["remote", "add", "origin", origin], { cwd: root });
+  await execFileAsync("git", ["push", "origin", "HEAD:refs/heads/master"], { cwd: root });
+  const head = (await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: root })).stdout.trim();
+  return { root, origin, head, cleanup: () => rm(parent, { recursive: true, force: true }) };
+}
+
+test("the latest commit lookup falls back to origin/master when the GitHub API is unreachable", async () => {
+  const fixture = await createCheckoutWithLocalOrigin();
+  try {
+    await withGithubEnv(undefined, async () => {
+      const viaRejection = await fetchLatestCommit(offline(), fixture.root);
+      assert.equal(viaRejection.sha, fixture.head);
+      const viaRateLimit = await fetchLatestCommit(respond(429, { "x-ratelimit-remaining": "0" }), fixture.root);
+      assert.equal(viaRateLimit.sha, fixture.head);
+    });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("the version list falls back to local commits when GitHub cannot be reached at all", async () => {
+  const fixture = await createCheckoutWithLocalOrigin();
+  const previousDistDir = process.env.NEXT_DIST_DIR;
+  const previousGithubSha = process.env.GITHUB_SHA;
+  const previousReleaseCommit = process.env.METIS_RELEASE_COMMIT;
+  try {
+    delete process.env.GITHUB_SHA;
+    delete process.env.METIS_RELEASE_COMMIT;
+    process.env.NEXT_DIST_DIR = ".next";
+    await withGithubEnv(undefined, async () => {
+      const listed = await listUpdateVersions(fixture.root, offline());
+      assert.equal(listed.commits[0]?.sha, fixture.head);
+      assert.deepEqual(listed.releases, []);
+    });
+  } finally {
+    if (previousDistDir === undefined) delete process.env.NEXT_DIST_DIR;
+    else process.env.NEXT_DIST_DIR = previousDistDir;
+    if (previousGithubSha === undefined) delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA = previousGithubSha;
+    if (previousReleaseCommit === undefined) delete process.env.METIS_RELEASE_COMMIT;
+    else process.env.METIS_RELEASE_COMMIT = previousReleaseCommit;
+    await fixture.cleanup();
+  }
+});
+
+test("the version list reports the concrete GitHub failure when no local history exists", async () => {
+  const root = await mkdtemp(`${os.tmpdir()}/metis-update-nogit-`);
+  const previousDistDir = process.env.NEXT_DIST_DIR;
+  try {
+    process.env.NEXT_DIST_DIR = ".next";
+    await withGithubEnv(undefined, async () => {
+      assert.match(await messageOf(listUpdateVersions(root, offline())), /Could not reach GitHub/);
+      assert.match(await messageOf(listUpdateVersions(root, respond(429, { "x-ratelimit-remaining": "0" }))), /rate limit/i);
+      assert.match(await messageOf(listUpdateVersions(root, respond(503))), /temporarily unavailable/i);
+    });
+  } finally {
+    if (previousDistDir === undefined) delete process.env.NEXT_DIST_DIR;
+    else process.env.NEXT_DIST_DIR = previousDistDir;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a half-failed version list names the failing half instead of a status pair", async () => {
+  const root = await mkdtemp(`${os.tmpdir()}/metis-update-half-`);
+  const previousDistDir = process.env.NEXT_DIST_DIR;
+  try {
+    process.env.NEXT_DIST_DIR = ".next";
+    await withGithubEnv(undefined, async () => {
+      const releasesOkCommitsLimited: Fetcher = (async (url: unknown) =>
+        String(url).includes("/releases")
+          ? new Response("[]", { status: 200 })
+          : new Response("{}", { status: 429, headers: { "x-ratelimit-remaining": "0" } })) as Fetcher;
+      const message = await messageOf(listUpdateVersions(root, releasesOkCommitsLimited));
+      assert.match(message, /rate limit/i);
+      assert.match(message, /listing commits/i);
+    });
+  } finally {
+    if (previousDistDir === undefined) delete process.env.NEXT_DIST_DIR;
+    else process.env.NEXT_DIST_DIR = previousDistDir;
     await rm(root, { recursive: true, force: true });
   }
 });

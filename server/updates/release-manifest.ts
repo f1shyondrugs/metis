@@ -93,7 +93,11 @@ export async function loadReleaseManifest(root: string): Promise<ReleaseManifest
     const raw = await readFile(path.join(manifestDir, "release-manifest.json"), "utf8");
     return JSON.parse(raw) as ReleaseManifest;
   } catch {
-    const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8")) as { version?: unknown };
+    // A checkout without a readable package.json must not break update lookups; treat it as an unknown version.
+    const packageJson = (await readFile(path.join(root, "package.json"), "utf8").then(
+      (text) => JSON.parse(text) as { version?: unknown },
+      () => ({}) as { version?: unknown },
+    ));
     const packageVersion = typeof packageJson.version === "string" ? packageJson.version : "0.0.0";
     const configuredTag = process.env.METIS_RELEASE_TAG || process.env.GITHUB_REF_NAME || null;
     return createReleaseManifest({

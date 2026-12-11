@@ -43,6 +43,13 @@ const USER_AGENT = "metis-ai-update-checker";
 const cache: { etag?: string; release?: GithubRelease; checkedAt?: number } = {};
 const CACHE_TTL_MS = 5 * 60_000;
 
+/** Test hook: forget the cached latest release so lookups hit the fetcher again. */
+export function resetLatestReleaseCache(): void {
+  cache.etag = undefined;
+  cache.release = undefined;
+  cache.checkedAt = undefined;
+}
+
 export function githubRepoFromRemoteUrl(url?: string | null): string {
   const match = url?.trim().match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/i);
   return match?.[1] || DEFAULT_GITHUB_REPO;
@@ -167,17 +174,102 @@ export type UpdateCheck = {
   release?: GithubRelease;
 };
 
+const GITHUB_REQUEST_TIMEOUT_MS = 20_000;
+
+type GithubOutcome = { response: Response } | { error: Error };
+
+function redactGithubSecrets(text: string): string {
+  let out = text;
+  for (const secret of [process.env.GITHUB_TOKEN, process.env.GH_TOKEN]) {
+    if (secret && secret.length >= 4) out = out.split(secret).join("[redacted]");
+  }
+  return out.replace(/(Bearer|token)\s+[A-Za-z0-9_\-.=]{8,}/gi, "$1 [redacted]");
+}
+
+function describeNetworkFailure(error: unknown): Error {
+  const err = error as { name?: string; message?: string; cause?: { code?: string; message?: string } } | undefined;
+  const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
+  const detail = timedOut
+    ? `the request timed out after ${Math.round(GITHUB_REQUEST_TIMEOUT_MS / 1000)} seconds`
+    : redactGithubSecrets(err?.cause?.code || err?.cause?.message || err?.message || "unknown network error");
+  return new Error(
+    `Could not reach GitHub (${detail}). Check this server's internet connection, DNS and proxy settings, then try again. The running version was not changed.`,
+  );
+}
+
+async function githubRequest(fetcher: typeof fetch, url: string): Promise<GithubOutcome> {
+  try {
+    const response = await fetcher(url, {
+      headers: githubHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
+    });
+    return { response };
+  } catch (error) {
+    return { error: describeNetworkFailure(error) };
+  }
+}
+
+function formatWait(seconds: number): string {
+  if (seconds < 90) return `${Math.max(1, Math.round(seconds))} seconds`;
+  return `about ${Math.round(seconds / 60)} minutes`;
+}
+
+function isGithubRateLimited(response: Response): boolean {
+  if (response.status === 429) return true;
+  if (response.status !== 403) return false;
+  return response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after");
+}
+
+function describeGithubStatus(response: Response, action: string, notFound?: string): Error {
+  const status = response.status;
+  if (isGithubRateLimited(response)) {
+    const reset = Number(response.headers.get("x-ratelimit-reset"));
+    const retryAfter = Number(response.headers.get("retry-after"));
+    let when = "";
+    if (Number.isFinite(reset) && reset > 0) when = ` The limit resets at ${new Date(reset * 1000).toISOString()}.`;
+    else if (Number.isFinite(retryAfter) && retryAfter > 0) when = ` Try again in ${formatWait(retryAfter)}.`;
+    return new Error(
+      `GitHub rate limit reached (HTTP ${status}) while ${action}.${when} Set GITHUB_TOKEN in the server environment to raise the limit, or try again later. The running version was not changed.`,
+    );
+  }
+  if (status === 401) {
+    return new Error(
+      `GitHub rejected the configured access token (HTTP 401) while ${action}. Check GITHUB_TOKEN in the server environment, or remove it to use anonymous access.`,
+    );
+  }
+  if (status === 404 && notFound) return new Error(`${notFound} (HTTP 404).`);
+  if (status === 403) {
+    return new Error(`GitHub refused the request (HTTP 403) while ${action}. Check that the repository is public or that GITHUB_TOKEN can read it.`);
+  }
+  if (status === 404) {
+    return new Error(`GitHub has no published release or resource to find while ${action} (HTTP 404). Check the update repository setting.`);
+  }
+  if (status >= 500) {
+    return new Error(`GitHub is temporarily unavailable (HTTP ${status}) while ${action}. This is not a problem with this installation; try again in a few minutes.`);
+  }
+  return new Error(`GitHub answered unexpectedly (HTTP ${status}) while ${action}. Try again later.`);
+}
+
 export async function fetchLatestRelease(fetcher: typeof fetch = fetch): Promise<GithubRelease> {
   const now = Date.now();
   if (cache.release && cache.checkedAt && now - cache.checkedAt < CACHE_TTL_MS) return cache.release;
   const headers: Record<string, string> = githubHeaders();
   if (cache.etag) headers["If-None-Match"] = cache.etag;
-  const response = await fetcher(RELEASE_URL, { headers, cache: "no-store" });
+  let response: Response;
+  try {
+    response = await fetcher(RELEASE_URL, { headers, cache: "no-store", signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS) });
+  } catch (error) {
+    throw describeNetworkFailure(error);
+  }
   if (response.status === 304 && cache.release) {
     cache.checkedAt = now;
     return cache.release;
   }
-  if (!response.ok) throw new Error(`GitHub release lookup failed (${response.status}).`);
+  if (!response.ok) {
+    if (response.status === 404) throw new Error("GitHub has no published release for this repository yet (HTTP 404). Use the commits channel or publish a release first.");
+    throw describeGithubStatus(response, "checking for the latest release");
+  }
   const release = (await response.json()) as GithubRelease;
   if (!normalizeReleaseTag(release.tag_name)) throw new Error("GitHub returned a release without a valid SemVer tag.");
   if (release.draft || release.prerelease) throw new Error("GitHub returned a non-stable release for the stable channel.");
@@ -189,19 +281,17 @@ export async function fetchLatestRelease(fetcher: typeof fetch = fetch): Promise
 
 export async function fetchLatestCommit(fetcher: typeof fetch = fetch, root?: string): Promise<GithubCommit> {
   const repo = root ? await resolveGithubRepo(root) : DEFAULT_GITHUB_REPO;
-  const response = await fetcher(`https://api.github.com/repos/${repo}/commits/master`, {
-    headers: githubHeaders(),
-    cache: "no-store",
-  });
-  if (response.ok) {
-    const commit = (await response.json()) as GithubCommit;
+  const outcome = await githubRequest(fetcher, `https://api.github.com/repos/${repo}/commits/master`);
+  if ("response" in outcome && outcome.response.ok) {
+    const commit = (await outcome.response.json()) as GithubCommit;
     if (commit.sha) return commit;
   }
   if (root) {
     const sha = await resolveOriginMasterSha(root);
     if (sha) return { sha };
   }
-  if (!response.ok) throw new Error(`GitHub commit lookup failed (${response.status}).`);
+  if ("error" in outcome) throw outcome.error;
+  if (!outcome.response.ok) throw describeGithubStatus(outcome.response, "looking up the latest commit");
   throw new Error("GitHub returned a commit without a SHA.");
 }
 
@@ -219,11 +309,10 @@ export async function fetchReleaseByTag(tag: string, fetcher: typeof fetch = fet
   const normalized = normalizeReleaseTag(tag);
   if (!normalized) throw new Error("Release tag must look like v1.0.0.");
   const repo = root ? await resolveGithubRepo(root) : DEFAULT_GITHUB_REPO;
-  const response = await fetcher(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(normalized)}`, {
-    headers: githubHeaders(),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`GitHub release ${normalized} was not found (${response.status}).`);
+  const outcome = await githubRequest(fetcher, `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(normalized)}`);
+  if ("error" in outcome) throw outcome.error;
+  const response = outcome.response;
+  if (!response.ok) throw describeGithubStatus(response, `looking up release ${normalized}`, `GitHub release ${normalized} was not found`);
   const release = (await response.json()) as GithubRelease;
   if (release.draft) throw new Error(`GitHub release ${normalized} is a draft.`);
   return release;
@@ -233,11 +322,12 @@ export async function fetchCommitBySha(sha: string, fetcher: typeof fetch = fetc
   const value = sha.trim();
   if (!isGitCommitSha(value)) throw new Error("Commit must be a git SHA.");
   const repo = root ? await resolveGithubRepo(root) : DEFAULT_GITHUB_REPO;
-  const response = await fetcher(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(value)}`, {
-    headers: githubHeaders(),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`GitHub commit ${value.slice(0, 12)} was not found (${response.status}).`);
+  const outcome = await githubRequest(fetcher, `https://api.github.com/repos/${repo}/commits/${encodeURIComponent(value)}`);
+  if ("error" in outcome) throw outcome.error;
+  const response = outcome.response;
+  if (!response.ok) {
+    throw describeGithubStatus(response, `looking up commit ${value.slice(0, 12)}`, `GitHub commit ${value.slice(0, 12)} was not found`);
+  }
   const commit = (await response.json()) as GithubCommit;
   if (!commit.sha) throw new Error("GitHub returned a commit without a SHA.");
   return commit;
@@ -248,11 +338,13 @@ export async function listUpdateVersions(root: string, fetcher: typeof fetch = f
   const currentCommit = head || manifest.commit || null;
   const currentTag = manifest.tag || null;
   const repo = await resolveGithubRepo(root);
-  const [releasesResponse, commitsResponse] = await Promise.all([
-    fetcher(`https://api.github.com/repos/${repo}/releases?per_page=20`, { headers: githubHeaders(), cache: "no-store" }),
-    fetcher(`https://api.github.com/repos/${repo}/commits?sha=master&per_page=30`, { headers: githubHeaders(), cache: "no-store" }),
+  const [releasesOutcome, commitsOutcome] = await Promise.all([
+    githubRequest(fetcher, `https://api.github.com/repos/${repo}/releases?per_page=20`),
+    githubRequest(fetcher, `https://api.github.com/repos/${repo}/commits?sha=master&per_page=30`),
   ]);
-  if (!releasesResponse.ok && !commitsResponse.ok) {
+  const releasesFailure = "error" in releasesOutcome ? releasesOutcome.error : releasesOutcome.response.ok ? null : describeGithubStatus(releasesOutcome.response, "listing releases");
+  const commitsFailure = "error" in commitsOutcome ? commitsOutcome.error : commitsOutcome.response.ok ? null : describeGithubStatus(commitsOutcome.response, "listing commits");
+  if (releasesFailure && commitsFailure) {
     const local = await listLocalMasterCommits(root, currentCommit);
     if (local.length) {
       return {
@@ -263,10 +355,13 @@ export async function listUpdateVersions(root: string, fetcher: typeof fetch = f
         commits: local,
       };
     }
-    throw new Error(`GitHub version list failed (${releasesResponse.status}/${commitsResponse.status}).`);
+    throw commitsFailure;
   }
-  if (!releasesResponse.ok) throw new Error(`GitHub release list failed (${releasesResponse.status}).`);
-  if (!commitsResponse.ok) throw new Error(`GitHub commit list failed (${commitsResponse.status}).`);
+  if (releasesFailure) throw releasesFailure;
+  if (commitsFailure) throw commitsFailure;
+  if (!("response" in releasesOutcome) || !("response" in commitsOutcome)) throw new Error("GitHub version list is unavailable.");
+  const releasesResponse = releasesOutcome.response;
+  const commitsResponse = commitsOutcome.response;
   const rawReleases = (await releasesResponse.json()) as GithubRelease[];
   const rawCommits = (await commitsResponse.json()) as GithubCommit[];
   const releases = (Array.isArray(rawReleases) ? rawReleases : [])
