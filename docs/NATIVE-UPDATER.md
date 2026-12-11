@@ -99,6 +99,8 @@ Non-blocking warnings (printed, recorded as diagnostics phase `host-warning`, th
 
 The updater (`package-update-core`) checks systemd before the download. On a SHA-256 mismatch it names the first 12 hex characters of the expected and actual hash and states that the running version was not changed.
 
+When the new release fails its health check, the updater rolls back and puts a short, secret-free cause (for example `/api/status returned HTTP 503`) into the error message and the run events (`detail`), together with the sentence that the previous version was restored.
+
 ## Error codes
 
 | Code | Meaning | Remedy |

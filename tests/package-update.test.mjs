@@ -9,7 +9,7 @@ import {scheduledUpdateScript} from "../scripts/package-windows-task.mjs";
 import { once } from "node:events";
 import { spawn,spawnSync,execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase,shortCause } from "../scripts/package-update-core.mjs";
+import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase,shortCause,waitForPackageHealth } from "../scripts/package-update-core.mjs";
 import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
 const {resolveService}=require("../scripts/run-installed-service.cjs");
@@ -195,6 +195,30 @@ test("bad health restores old pointer before restarting and verifies rollback",a
     assert.deepEqual(f.events,["preflight","stop","start","new-health","stop","start","old-health"]);
   }finally{f.close();}
 });
+test("health failure names the cause and says the previous version was restored",async()=>{
+  const f=await fixture();try{
+    const { pointer: old, root } = seedPrevious(f);
+    atomicJson(path.join(f.root,".metis-release.json"),old);
+    f.manager.health = async (target) => {
+      if (target !== root) { f.manager.healthCause="/api/status returned HTTP 503 token=abc123secret"; return false; }
+      return true;
+    };
+    let caught;
+    await activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager}).catch(error=>{caught=error;});
+    assert.ok(caught&&!(caught instanceof AggregateError));
+    assert.match(caught.message,/health/);
+    assert.match(caught.message,/HTTP 503/);
+    assert.match(caught.message,/previous version was restored/);
+    assert.ok(!caught.message.includes("abc123secret"),"secrets must not reach the message");
+  }finally{f.close();}
+});
+test("waitForPackageHealth reports why the probe failed",async()=>{
+  const causes=[];
+  const ok=await waitForPackageHealth(1,{tag},{attempts:1,report:cause=>causes.push(cause)});
+  assert.equal(ok,false);
+  assert.equal(causes.length,1);
+  assert.ok(causes[0]&&causes[0].length>0);
+});
 test("failed service stop keeps the original error and removes the new slot",async()=>{
   const f=await fixture();try{
     const { pointer: old } = seedPrevious(f);
@@ -256,6 +280,13 @@ test("SHA256 is checked while streaming; mismatches leave no partial download",a
     assert.deepEqual(fs.readFileSync(output),bytes);fs.unlinkSync(output);
     await assert.rejects(downloadVerified("https://example.test/package",output,"0".repeat(64),{fetcher:async()=>new Response(bytes)}),/SHA256/);
     assert.ok(!fs.existsSync(output));
+    await assert.rejects(downloadVerified("https://example.test/package",output,"0".repeat(64),{fetcher:async()=>new Response(bytes)}),error=>{
+      assert.ok(error.message.includes("expected "+"0".repeat(12)),error.message);
+      assert.ok(error.message.includes("actual "+digest.slice(0,12)),error.message);
+      assert.ok(!error.message.includes(digest),"only the first 12 hex chars are shown");
+      assert.match(error.message,/running version was not changed/);
+      return true;
+    });
   }finally{f.close();}
 });
 

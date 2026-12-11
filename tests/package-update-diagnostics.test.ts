@@ -15,3 +15,15 @@ test("package diagnostics export only allowlisted metadata",()=>{
   const warnings=[{time,phase:"host-warning",code:"MEMORY_CGROUP_DISABLED"},{time,phase:"host-warning",code:"CLOCK_UNSYNCHRONIZED"}];
   assert.deepEqual(sanitizePackageDiagnostics({events:warnings}).events, warnings);
 });
+test("package diagnostics keep a short sanitized detail",()=>{
+  const time="2026-11-17T12:00:00.000Z";
+  const events=[{time,phase:"failed",code:"HEALTH_CHECK_FAILED",detail:"line1\nline2 token=abc123 "+"x".repeat(400)},{time,phase:"failed",detail:"   "}];
+  const report=sanitizePackageDiagnostics({events});
+  assert.equal(report.events.length,2);
+  const detail=report.events[0].detail as string;
+  assert.ok(detail.length<=200);
+  assert.ok(!detail.includes("\n"));
+  assert.ok(!detail.includes("abc123"));
+  assert.ok(detail.includes("[redacted]"));
+  assert.equal(report.events[1].detail,undefined);
+});

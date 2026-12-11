@@ -9,7 +9,7 @@ export function sanitizePackageDiagnostics(value: unknown) {
     if (!event || typeof event !== "object") return [];
     const item = event as Record<string, unknown>;
     if (typeof item.phase !== "string" || !phases.test(item.phase) || typeof item.time !== "string" || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(item.time)) return [];
-    return [{ time:item.time,phase:item.phase,...(typeof item.code==="string" && codes.has(item.code) ? {code:item.code} : {}) }];
+    return [{ time:item.time,phase:item.phase,...(typeof item.code==="string" && codes.has(item.code) ? {code:item.code} : {}),...(typeof item.detail==="string" && item.detail.trim() ? {detail:item.detail.replace(/[\u0000-\u001f\u007f]+/g," ").replace(/(authorization|token|password|secret|credential)[^\s,;]*/gi,"[redacted]").trim().slice(0,200)} : {}) }];
   });
   return {schemaVersion:1,tag,platform:["linux","darwin","win32"].includes(String(input.platform))?input.platform:null,arch:["x64","arm64"].includes(String(input.arch))?input.arch:null,events};
 }

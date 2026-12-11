@@ -112,7 +112,7 @@ export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes
       await pipeline(Readable.fromWeb(response.body),guard,fs.createWriteStream(file,{flags:"wx",mode:0o600}),{signal:controller.signal});
       clearTimeout(timer);
       if(wanted&&bytes!==wanted)throw Object.assign(Error("The package download is incomplete ("+bytes+" of "+wanted+" bytes). The partial file was discarded and the running version was not changed."),{retry:true,code:"UPDATE_DOWNLOAD_INCOMPLETE"});
-      if(hash.digest("hex").toLowerCase()!==expected.toLowerCase())throw Error("Package SHA256 mismatch");
+      const actual=hash.digest("hex").toLowerCase();if(actual!==expected.toLowerCase())throw Error("Package SHA256 mismatch (expected "+expected.toLowerCase().slice(0,12)+"…, actual "+actual.slice(0,12)+"…). The running version was not changed.");
       return;
     }catch(caught){
       clearTimeout(timer);
@@ -184,11 +184,12 @@ export function acquireUpdateLock(lock){
     if(owner.pid===process.pid&&owner.token===token)fs.rmSync(lock,{recursive:true});
   };
 }
-export async function waitForPackageHealth(port, manifest, { attempts = 60 } = {}) {
+export async function waitForPackageHealth(port, manifest, { attempts = 60, report = () => {} } = {}) {
   port = Number(port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid web port");
   const origin = "http://127.0.0.1:" + port;
   const get = pathname => fetch(origin + pathname, { signal: AbortSignal.timeout(3000), redirect: "error" });
+  let cause = "no health probe ran";
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const [status, version, home] = await Promise.all([get("/api/status"), get("/api/system/version"), get("/")]);
@@ -198,10 +199,14 @@ export async function waitForPackageHealth(port, manifest, { attempts = 60 } = {
           (!manifest || (identity.release?.tag === manifest.tag && identity.release?.commit === manifest.commit))) {
         const script = await get(asset);
         if (script.ok && (await script.arrayBuffer()).byteLength > 0) return true;
+        cause = "front-end asset returned HTTP " + script.status;
+      } else {
+        cause = !status.ok ? "/api/status returned HTTP " + status.status : !state.worker?.ok ? "worker is not healthy" : !state.mcp?.ok ? "MCP gateway is not healthy" : !asset ? "home page has no front-end asset" : manifest && identity.release?.tag !== manifest.tag ? "running release tag differs from the update" : "running release identity differs from the update";
       }
-    } catch { /* Startup and rollback can briefly refuse connections. */ }
+    } catch (error) { cause = "health probe failed: " + (error?.cause?.code || error?.code || error?.name || "error"); /* Startup and rollback can briefly refuse connections. */ }
     if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 1000));
   }
+  report(cause);
   return false;
 }
 
@@ -264,7 +269,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
     atomicJson(pointer,{schemaVersion:1,active:path.basename(target),previous:old?.active||null});
     save("activated");
     await manager.start();
-    if(!await manager.health(target,manifest))throw Error("New native release failed health checks");
+    if(!await manager.health(target,manifest))throw Error("New native release failed health checks"+(manager.healthCause?" ("+shortCause(manager.healthCause)+")":""));
     save("complete");
     return{active:target,previous:old?.active?path.join(releases,old.active):installRoot,manifest};
   }catch(error){
@@ -277,6 +282,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
         await manager.start();
         if(!await manager.health(...previousRelease))throw Error("Rollback health check failed");
         save("rolled-back");changed=false;
+        error.message+="; the previous version was restored";
       }catch(rollbackError){save("rollback-failed");throw new AggregateError([error,rollbackError],"Native update failed ("+shortCause(error)+") and rollback needs recovery ("+shortCause(rollbackError)+")");}
     }
     if(target && !changed)fs.rmSync(target,{recursive:true,force:true});

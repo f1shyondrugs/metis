@@ -5,7 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { activatePackage, assertFreeSpaceForPackage, assertSystemdAvailable, hostPreflightWarnings, fetchUpdateResource, explainClaudeProvisionFailure, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
+import { activatePackage, assertFreeSpaceForPackage, assertSystemdAvailable, hostPreflightWarnings, fetchUpdateResource, explainClaudeProvisionFailure, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth, shortCause } from "./package-update-core.mjs";
 import { nativeLinuxRequirements } from "./native-update-requirements.mjs";
 import { windowsHostOperation } from "./package-windows-service.mjs";
 import { pruneManagedReleases } from "../public/install/release-retention.mjs";
@@ -18,7 +18,7 @@ const name=packageAssetName(tag);
 const diagnostic=path.join(data,"metis-package-diagnostics.json");
 const events=[];
 let verifiedChecksum;
-function record(phase,code){events.push({time:new Date().toISOString(),phase,...(code?{code}:{})});atomicJson(diagnostic,{schemaVersion:1,tag,platform:process.platform,arch:process.arch,events:events.slice(-100)});console.log("Package update: "+phase);}
+function record(phase,code,detail){events.push({time:new Date().toISOString(),phase,...(code?{code}:{}),...(detail?{detail:shortCause(detail)}:{})});atomicJson(diagnostic,{schemaVersion:1,tag,platform:process.platform,arch:process.arch,events:events.slice(-100)});console.log("Package update: "+phase);}
 async function command(executable,args){await run(executable,args,{cwd:root,timeout:60000,windowsHide:true,maxBuffer:256*1024});}
 const units=[service+".service",service+"-worker.service",service+"-mcp.service"];
 const uid=typeof process.getuid==="function"?process.getuid():null;
@@ -78,7 +78,7 @@ const manager={
     else await windowsHost("start");
   },
   health(_target, manifest) {
-    return waitForPackageHealth(process.env.PORT || 3100, manifest);
+    return waitForPackageHealth(process.env.PORT || 3100, manifest, { report: cause => { manager.healthCause = cause; } });
   },
 };
 const releaseRunnerLock=acquireUpdateLock(path.join(data,".metis-package-runner.lock"));
@@ -86,6 +86,8 @@ const archive=path.join(data,"metis-package-download.tar.gz");
 // A dead updater can leave one partial archive; retries replace it, not append.
 fs.rmSync(archive,{force:true});
 try{
+  // Containers and non-systemd hosts fail here, before ~800 MB are downloaded.
+  assertSystemdAvailable();
   record("lookup");
   const response=await fetchUpdateResource("release metadata","https://api.github.com/repos/"+repo+"/releases/tags/"+encodeURIComponent(tag),{headers:{Accept:"application/vnd.github+json","User-Agent":"Metis-native-updater"},signal:AbortSignal.timeout(30000)});
   const release=await response.json();
@@ -127,7 +129,7 @@ try{
   console.log("Metis AI installed successfully.");
 }catch(error){
   const code=["CLAUDE_PROVISION_REQUIRED","SYSTEMD_MISSING","UPDATE_OFFLINE","UPDATE_RATE_LIMITED","UPDATE_NOT_FOUND","UPDATE_LOOKUP_FAILED","UPDATE_DOWNLOAD_INCOMPLETE"].includes(error.code)?error.code:error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT","BUBBLEWRAP_PREFLIGHT_FAILED"].includes(error.code)?error.code:"UPDATE_FAILED";
-  record("failed",code);
-  console.error("Native package update failed: "+(error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":error.message));
+  record("failed",code,error.message);
+  console.error("Native package update failed: "+(error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED: "+error.message:error.message));
   process.exitCode=1;
 }finally{fs.rmSync(archive,{force:true});releaseRunnerLock();}

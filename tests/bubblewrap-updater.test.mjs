@@ -15,6 +15,7 @@ for (const [platform,scenario,expected] of [
   ["linux","no-requirements",["runtime","activation"]],
   ["linux","unknown-requirement",["runtime"]],
   ["linux","declared-requirement",["runtime","--ensure-bubblewrap","activation"]],
+  ["linux","systemd-missing",["systemd"]],
   ["darwin","success",["runtime","activation"]],
   ["win32","success",["runtime","activation"]],
 ]) test(platform+" updater: "+scenario,{skip:process.platform!=="linux"},t=>{
@@ -53,8 +54,9 @@ for (const [platform,scenario,expected] of [
   put(installed,"scripts/package-update-core.mjs",`
     import fs from "node:fs";
     export const packageAssetName=()=>"test.tgz",acquireUpdateLock=()=>()=>{},downloadVerified=async()=>{};
-    export const assertFreeSpaceForPackage=async()=>{},assertSystemdAvailable=()=>{},hostPreflightWarnings=()=>[],fetchUpdateResource=async(label,url,init)=>globalThis.fetch(url,init),explainClaudeProvisionFailure=(e)=>e;
+    export const assertFreeSpaceForPackage=async()=>{},assertSystemdAvailable=()=>{${scenario==="systemd-missing"?`fs.appendFileSync(${JSON.stringify(trace)},"systemd\\n");throw Object.assign(Error("SYSTEMD_MISSING: systemd is not running"),{code:"SYSTEMD_MISSING"});`:""}},hostPreflightWarnings=()=>[],fetchUpdateResource=async(label,url,init)=>globalThis.fetch(url,init),explainClaudeProvisionFailure=(e)=>e;
     export const waitForPackageHealth=snapshot,snapshotDatabase=snapshot;
+    export const shortCause=(e)=>String(e?.message||e);
     function snapshot(){throw Error("unexpected service operation")}
     export const atomicJson=(p,data)=>fs.writeFileSync(p,JSON.stringify(data));
     export async function activatePackage({manager}){
@@ -65,7 +67,7 @@ for (const [platform,scenario,expected] of [
   `);
   const preload=put(tmp,"fixture.mjs",`
     Object.defineProperty(process,"platform",{value:${JSON.stringify(platform)}});
-    globalThis.fetch=async()=>({ok:true,json:async()=>({tag_name:"v1.2.3",
+    globalThis.fetch=async()=>${scenario==="systemd-missing"?`(await import("node:fs")).appendFileSync(${JSON.stringify(trace)},"fetch\\n")||`:""}({ok:true,json:async()=>({tag_name:"v1.2.3",
       html_url:"https://github.com/test/project/releases/tag/v1.2.3",
       assets:[{name:"test.tgz",digest:"sha256:"+"0".repeat(64),
         browser_download_url:"https://github.com/test/project/releases/download/v1.2.3/test.tgz"}]})});
@@ -75,6 +77,12 @@ for (const [platform,scenario,expected] of [
     cwd:stage,env:{HOME:tmp,PATH:"",BASH_ENV:path.join(tmp,"must-not-inherit")},encoding:"utf8",timeout:10000});
   assert.equal(result.status,["success","no-requirements","declared-requirement"].includes(scenario)?0:1,result.stderr);
   assert.deepEqual(fs.readFileSync(trace,"utf8").trim().split("\n"),expected);
+  if(scenario==="systemd-missing"){
+    // Aborts before the release lookup and the download; the cause is recorded.
+    assert.match(result.stderr,/SYSTEMD_MISSING/);
+    const diagnostic=JSON.parse(fs.readFileSync(path.join(tmp,"metis-package-diagnostics.json")));
+    assert.equal(diagnostic.events.at(-1).code,"SYSTEMD_MISSING");
+  }
   if(["action-failure","redirected-action"].includes(scenario)){
     assert.match(result.stderr,/administrator install bubblewrap/);
     const diagnostic=JSON.parse(fs.readFileSync(path.join(tmp,"metis-package-diagnostics.json")));
