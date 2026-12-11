@@ -28,9 +28,8 @@ function fixture() {
   return { dir, tokenFile, runner };
 }
 
-function env(extra: Record<string, string> = {}) {
-  const base: Record<string, string> = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: os.tmpdir(), ...extra };
-  return base;
+function env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: os.tmpdir(), ...extra } as unknown as NodeJS.ProcessEnv;
 }
 
 function runPlain(f: ReturnType<typeof fixture>, extra: Record<string, string> = {}) {
@@ -72,7 +71,8 @@ ttyTest("setup token hint: an interactive terminal receives the token with the o
 ttyTest("setup token hint: CI, --non-interactive, --dry-run and --no-token-print suppress the token on a terminal", () => {
   const f = fixture();
   try {
-    for (const extra of [{ CI: "1" }, { T_NON_INTERACTIVE: "1" }, { T_DRY_RUN: "1" }, { T_NO_TOKEN_PRINT: "1" }]) {
+    const cases: Record<string, string>[] = [{ CI: "1" }, { T_NON_INTERACTIVE: "1" }, { T_DRY_RUN: "1" }, { T_NO_TOKEN_PRINT: "1" }];
+    for (const extra of cases) {
       const { terminal } = runPty(f, extra);
       assert.match(terminal, /sudo cat /, JSON.stringify(extra));
       assert.ok(!terminal.includes(TOKEN), `token leaked for ${JSON.stringify(extra)}`);
