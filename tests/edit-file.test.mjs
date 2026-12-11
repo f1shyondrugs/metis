@@ -5,6 +5,8 @@ import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { normalizeFileEdit, executeFileEdit, buildFileEditProgram } from "../remote-client/file-edit.mjs";
+import {readFileSync as readFileSyncNb} from "node:fs";
+const nobodyMissing = (() => { try { return readFileSyncNb("/etc/passwd", "utf8").split("\n").some((l) => l.startsWith("nobody:")) ? false : "no nobody user in /etc/passwd"; } catch { return "/etc/passwd is not readable"; } })();
 
 function fixture(content, callback) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "metis-file-edit-"));
@@ -90,7 +92,7 @@ test("write failure and external changes do not clobber originals and clean temp
     assert.deepEqual(fs.readdirSync(directory),[path.basename(file)]);
   });
 });
-test("mapped identity can edit its file but cannot replace a read-only file", {skip:process.platform!=="linux" || process.getuid?.()!==0},()=>{
+test("mapped identity can edit its file but cannot replace a read-only file", {skip:process.platform!=="linux" || process.getuid?.()!==0 ? "requires Linux and root" : nobodyMissing},()=>{
   fixture("old",(file,directory)=>{
     const fields=fs.readFileSync("/etc/passwd","utf8").split("\n").find(line=>line.startsWith("nobody:")).split(":");
     const uid=Number(fields[2]),gid=Number(fields[3]);

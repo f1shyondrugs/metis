@@ -4,8 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import test from "node:test";
+import {spawnSync as spawnSyncPy} from "node:child_process";
+const pythonMissing = ((r) => (r.error || r.status !== 0))(spawnSyncPy("python3", ["--version"])) ? "python3 is not available on this host" : false;
 
-test("credential launcher accepts explicit trusted-root and isolated deployments without a fixed Node path", {skip:process.platform!=="linux"}, () => {
+test("credential launcher accepts explicit trusted-root and isolated deployments without a fixed Node path", {skip:process.platform!=="linux"?"Linux-only credential service":pythonMissing}, () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-credential-launch-"));
   const record = path.join(root, "arguments.json");
   const executable = path.join(root, "test-node");

@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { mergeFileContents } from "../features/workspace/files/file-sync";
 import { runFileIO } from "../server/workspaces/file-sync-server";
+import {readFileSync as readFileSyncNb} from "node:fs";
+const nobodyMissing = (() => { try { return readFileSyncNb("/etc/passwd", "utf8").split("\n").some((l) => l.startsWith("nobody:")) ? false : "no nobody user in /etc/passwd"; } catch { return "/etc/passwd is not readable"; } })();
 
 test("independent edits merge, overlapping edits preserve the exact local draft",()=>{
  const base="first\nmiddle\nlast\n",local="mine\nmiddle\nlast\n",disk="first\nmiddle\ntheirs\n";
@@ -58,7 +60,7 @@ test("concurrent saves admit one version and symlinks cannot escape the workspac
  }finally{rmSync(root,{recursive:true,force:true});rmSync(outside,{recursive:true,force:true})}
 });
 test("mapped Linux editor can save outside its default directory but cannot read a different owner's private file", {
- skip: process.platform !== "linux" || process.getuid?.() !== 0,
+ skip: process.platform !== "linux" || process.getuid?.() !== 0 ? "requires Linux and root" : nobodyMissing,
 }, async () => {
  const base = mkdtempSync(path.join(os.tmpdir(), "metis-mapped-editor-"));
  try {

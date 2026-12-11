@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, chmodSync, chownSync, writeFileSync, symlinkSyn
 import os from "node:os";
 import path from "node:path";
 import { toolExecutionEnv } from "../packages/mcp-gateway/src/dispatch/execution-env.mjs";
+import {readFileSync as readFileSyncNb} from "node:fs";
+const nobodyMissing = (() => { try { return readFileSyncNb("/etc/passwd", "utf8").split("\n").some((l) => l.startsWith("nobody:")) ? false : "no nobody user in /etc/passwd"; } catch { return "/etc/passwd is not readable"; } })();
 
 test("nonadmin tools inherit operational values without app secrets or shell injection env", () => {
   assert.deepEqual(toolExecutionEnv({
@@ -15,7 +17,7 @@ test("nonadmin tools inherit operational values without app secrets or shell inj
   });
 });
 
-test("native gateway and editor honor mapped OS permissions inside and outside the workspace", { skip: process.platform !== "linux" || process.getuid?.() !== 0 }, async () => {
+test("native gateway and editor honor mapped OS permissions inside and outside the workspace", { skip: process.platform !== "linux" || process.getuid?.() !== 0 ? "requires Linux and root" : nobodyMissing }, async () => {
   const fields = readFileSync("/etc/passwd", "utf8").split("\n").find((line) => line.startsWith("nobody:"))?.split(":");
   assert.ok(fields, "Linux fixture requires an existing unprivileged UID");
   const directory = mkdtempSync(path.join(os.tmpdir(), "metis-gateway-isolation-"));

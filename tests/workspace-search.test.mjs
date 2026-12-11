@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { normalizeWorkspaceSearch, buildWorkspaceSearchProgram, WORKSPACE_SEARCH_TOOLS } from "../packages/mcp-gateway/src/tools/files/workspace-search.mjs";
 import { spawnSync } from "node:child_process";
+import {readFileSync as readFileSyncNb} from "node:fs";
+const nobodyMissing = (() => { try { return readFileSyncNb("/etc/passwd", "utf8").split("\n").some((l) => l.startsWith("nobody:")) ? false : "no nobody user in /etc/passwd"; } catch { return "/etc/passwd is not readable"; } })();
 const root=mkdtempSync(path.join(os.tmpdir(),"metis-workspace-search-"));
 Object.assign(process.env,{AI_CHAT_ROOT:root,AI_CHAT_MCP_STATE_DIR:path.join(root,"mcp-state"),AI_CHAT_INTERNAL_ORIGIN:"http://127.0.0.1:1",MCP_BEARER_TOKEN:"synthetic"});
 test.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -126,7 +128,7 @@ test("serialized searches still execute after production function minification",
    assert.equal(JSON.parse(result.stdout).count,expected);
  }
 });
-test("Linux search and commands honor mapped UID both inside and outside the default folder",{skip:process.platform!=="linux"||process.getuid?.()!==0},async()=>{
+test("Linux search and commands honor mapped UID both inside and outside the default folder",{skip:process.platform!=="linux"||process.getuid?.()!==0 ? "requires Linux and root" : nobodyMissing},async()=>{
  const fields=readFileSync("/etc/passwd","utf8").split("\n").find(line=>line.startsWith("nobody:")).split(":");
  chmodSync(root,0o711);chmodSync(workspace,0o755);chmodSync(path.join(workspace,"src"),0o755);chmodSync(path.join(workspace,"src","code.ts"),0o644);
  const privateFile=path.join(workspace,"root-only.txt");writeFileSync(privateFile,"ROOT_SECRET",{mode:0o600});
