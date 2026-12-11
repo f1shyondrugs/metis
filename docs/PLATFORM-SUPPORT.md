@@ -73,9 +73,46 @@ Native-runtime isolation (Cursor, ACP, Antigravity, the Claude CLI) is Linux-onl
 5. **Platform account checks**: `server/auth/user-access.ts` uses `sudo -n -l -U`, which is Linux-only.
 6. **OAuth device label**: `server/providers/oauth.ts` reports `WINDOWS` on win32 and `MACOS` on every other platform (including Linux). Effect on providers **unverified**.
 7. **Voice transcription** needs `ffmpeg`; a missing binary is reported as an error.
-8. **armv7 / 32-bit / Raspberry Pi OS 32-bit**: no prebuilt package. arm64 Raspberry Pi OS is covered by the linux-arm64 package; RAM limits on small boards are **unverified**.
+8. **armv7 / 32-bit / Raspberry Pi OS 32-bit**: no prebuilt package. arm64 Raspberry Pi OS is covered by the linux-arm64 package; see "Raspberry Pi (Pi 5, arm64)" below. RAM limits on small boards are **unverified**.
 9. **Updates**: A/B slots with rollback. A failed rollback ends in `ROLLBACK_RECOVERY_REQUIRED` and needs manual recovery. `.env` and data live outside the slots.
 10. **Release drafts**: releases stay drafts until all platform packages and slot launches are verified, so a platform can lag behind a release.
+
+### Raspberry Pi (Pi 5, arm64)
+
+Status: the linux-arm64 package is the only supported path. Nothing below has been run on a real Raspberry Pi by the Metis team yet; every statement is either derived from the shipped files (checked on the v1.0.37 arm64 package) or marked **unverified**.
+
+**Requirements**
+
+- **64-bit userland.** `dpkg --print-architecture` must print `arm64` and `getconf LONG_BIT` must print `64`. A 32-bit Raspberry Pi OS (armhf) running on a 64-bit kernel still reports `aarch64` from `uname -m`, so the installer's architecture check passes, but the arm64 binaries cannot start there. Reinstall with the 64-bit image. The effect of armhf on the installer and on the Claude runtime is **unverified**; there is no explicit armhf check in the installer today.
+- **glibc.** The v1.0.37 arm64 package needs glibc 2.34 or older (highest symbol versions: bundled Node 2.28, `pty.node` 2.34, Claude 2.17), so Raspberry Pi OS based on Debian 12 (bookworm) or Debian 13 (trixie) is sufficient. Claude Code's native binary is glibc-only (no musl).
+- **Bundled Node** is 22.23.5 in that package; no system Node is needed.
+- **Disk.** The package is about 788 MB (`metis-server-v1.0.37-linux-arm64.tar.gz`). The updater keeps a second slot for rollback and extraction needs space on top, so plan for several GB free. There is no free-space preflight in the installer or updater; a full disk surfaces as `DISK_FULL`. A slow SD card can make the download, hash check and extraction slow; the timeouts on slow cards are **unverified**. An NVMe or SSD is recommended.
+- **RAM.** 4 GB boards are **unverified**; 8 GB or more is recommended. There is no memory estimate before installation.
+- **Packages.** `curl`, `/usr/bin/python3` and `/bin/bash` (all part of the default image, **unverified** on Lite), plus `bubblewrap` (installed automatically by the installer through apt when `/usr/bin/bwrap` is missing). `unzip` (Office preview) and `ffmpeg` (voice) are optional and not installed automatically.
+- **User namespaces.** Required by the Claude runtime and other sandboxed providers. They are normally allowed on Raspberry Pi OS; check with the `bwrap` line of the diagnostic snippet below (`bwrap rc=0` is healthy). If it fails, Claude Code cannot start and the UI shows only a generic "Prepared Claude runtime is unavailable." message.
+
+**Known problems and workarounds**
+
+1. **16 KiB page size (Pi 5 default kernel `kernel_2712.img`).** `getconf PAGESIZE` prints `16384`. The ELF files of the Claude arm64 binary 2.1.337 and of the v1.0.37 arm64 package are aligned to 64 KiB, so the ELF loader error "ELF load command address/offset not page-aligned" is not expected with these files. Third-party programs built for 4 KiB pages can still fail on 16 KiB kernels (for example jemalloc builds with "Unsupported system page size", and the browser tool's Chromium GPU process, which has been reported to crash on 16 KiB Pi 5 kernels). The browser-tool behaviour on a real Pi is **unverified**. Workaround, about 5 % slower in general: add `kernel=kernel8.img` to `/boot/firmware/config.txt` and reboot, then check that `getconf PAGESIZE` prints `4096`. If it does not, run `sudo apt install --reinstall linux-image-rpi-v8` and reboot. Back up `config.txt` first.
+2. **Memory cgroup is off by default.** The default kernel command line of Raspberry Pi OS contains `cgroup_disable=memory`. The Claude runtime unit sets `MemoryMax=2G`; without the controller systemd cannot enforce it. Whether the unit still starts is **unverified**. Check with `cat /sys/fs/cgroup/cgroup.controllers` (the word `memory` must be present). To enable it, append `cgroup_enable=memory` to the single existing line of `/boot/firmware/cmdline.txt` (do not add a line break) and reboot. On kernels older than 6.12 also add `cgroup_memory=1`.
+3. **Wrong clock without a battery.** The Pi 5 has an RTC but no battery by default, so the time is wrong after a power cycle until NTP has synchronised. TLS errors such as "certificate is not yet valid" and token-expiry errors can follow. Check `timedatectl` (`System clock synchronized: yes`). Waiting for synchronisation, or fitting an RTC battery on the J5 connector, avoids this. The Claude login invitation is limited to 45 seconds but is timed independently of the wall clock, so clock skew does not shorten it.
+4. **Opaque Claude failures.** When the prepared Claude runtime cannot start, Metis today reports a generic unavailable message (the bridge exits with code 125). Use the diagnostic snippet and the journal commands in section 5 to find the cause; do not loosen the sandbox.
+5. **`numa=fake=8` on the Pi 5 kernel.** Some tools that look at per-node memory report too little RAM (reported for Claude Code upstream). Impact on Metis is **unverified**.
+
+**Read-only diagnostic snippet** (no `sudo`, no secrets, changes nothing; run it on the Pi as the user that installed Metis and attach the output to a support request):
+
+```bash
+uname -m; uname -r; dpkg --print-architecture; getconf LONG_BIT; getconf PAGESIZE
+head -n 4 /etc/os-release; date; timedatectl 2>/dev/null | grep -i synchronized
+df -h / | tail -n 1; free -m | head -n 2
+cat /sys/fs/cgroup/cgroup.controllers
+command -v bwrap python3 curl
+bwrap --unshare-user --ro-bind / / true; echo "bwrap rc=$?"
+systemctl list-units 'metis*' --no-pager | head -n 20
+systemctl status 'metis-claude-*.socket' --no-pager 2>&1 | head -n 15
+```
+
+Healthy 64-bit Pi 5: `aarch64`, `arm64`, `64`, page size `4096` or `16384`, `synchronized: yes`, `memory` in the controllers line, `bwrap rc=0`. `bwrap` or `python3` missing from `command -v` output means the prerequisites above are not met.
 
 ## 5. Diagnostic information for support
 
