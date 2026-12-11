@@ -171,6 +171,34 @@ Everything below was derived from reading the source tree at the time of
 writing; file references are to that tree. Not every row was reproduced on a
 live host of the given type.
 
+## Readiness diagnostic
+
+Server operators can run a read-only check of everything the Claude Code
+integration depends on. It is available to Metis host administrators only,
+because the results name host paths and kernel settings:
+
+```
+GET /api/providers/claude-readiness
+```
+
+The answer is `{ generatedAt, mode, ready, checks }`. `mode` is `prepared`
+(native Linux install prepared with `--prepare-claude`) or `explicit` (portal
+or externally managed CLI). Every check is `{ id, ok, detail, hint? }`; `hint`
+is present only for a failed check and holds the copyable operator command.
+Checks that depend on an earlier failed check report "skipped" instead of
+guessing. A failed `advisory` check does not make `ready` false.
+
+The probes are fixed and parameterless: no user input reaches a shell, every
+external call has a short timeout, nothing is installed or changed, and secrets
+are never part of the output. The check only talks to the npm registry when one
+is configured.
+
+| Mode | Check ids |
+| --- | --- |
+| both | `platform`, `arch`, `libc`, `bwrap`, `userns` (real `bwrap --unshare-user` smoke test), `data-dir`, `clock` |
+| prepared | `service-name`, `systemd`, `python3`, `curl`, `bridge`, `socket` (present, owner, mode), `health` (control socket answers and the sandboxed CLI starts), `registry` |
+| explicit | `isolation`, `account`, `cli-path`, `cli-version` (against v2.1.268), `portal-url`, `portal-socket` |
+
 ## Troubleshooting
 
 Most failures are reported as one generic sentence in Settings -> Providers. Use
@@ -180,12 +208,12 @@ release this document ships with.
 | Condition | What you see | What to do |
 | --- | --- | --- |
 | The server runs on macOS or Windows | "Claude CLI enrollment requires Linux with native isolation enabled." (`enrollment-preflight.ts`) | Not supported. Run Metis on a Linux host, or use another connection method for Claude. |
-| `bubblewrap` is not installed | Explicit mode: "Claude CLI enrollment requires an executable Bubblewrap installation." Prepared mode: "Prepared Claude runtime is unavailable." The installer stops with "Install distribution bubblewrap before provisioning". | Install the distribution package that provides `/usr/bin/bwrap`, then re-run the prepare step. |
-| `python3` is missing at `/usr/bin/python3` | The runtime bridge cannot start, and the server shows "Prepared Claude runtime is unavailable." with no cause. | Install the distribution `python3`. The bridge is started as `/usr/bin/python3 -I -B ...`. |
+| `bubblewrap` is not installed | Explicit mode: "Claude CLI enrollment requires an executable Bubblewrap installation." Prepared mode: "Prepared Claude runtime refused the health check. Its helper files or socket may be missing or outdated." (`bwrap` and `health` checks) The installer stops with "Install distribution bubblewrap before provisioning". | Install the distribution package that provides `/usr/bin/bwrap`, then re-run the prepare step. |
+| `python3` is missing at `/usr/bin/python3` | The runtime bridge cannot start, and the server shows "Prepared Claude runtime check failed because python3 could not be started." (`python3` and `health` checks). | Install the distribution `python3`. The bridge is started as `/usr/bin/python3 -I -B ...`. |
 | `curl` is missing at `/usr/bin/curl` | Provisioning fails while it fetches npm metadata or the CLI package (no precheck message). | Install `curl` before provisioning. It is only needed at provisioning and sync time. |
-| bubblewrap is present but unprivileged user namespaces are blocked (Ubuntu 24.04 AppArmor `kernel.apparmor_restrict_unprivileged_userns=1`, `user.max_user_namespaces=0`, some LXC/Docker/WSL1 hosts) | At provisioning the installer detects it and either installs a managed AppArmor profile or stops with "bubblewrap cannot create a user namespace: <detail>". If the host changes later, chat turns fail with the SDK's "Claude Code process exited with code 125" and Settings shows "Prepared Claude runtime is unavailable." | Check `sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces`, then `sudo -u <web-user> /usr/bin/bwrap --unshare-user --ro-bind / / /bin/true; echo $?`. Allow user namespaces for bubblewrap or move the service to a host that permits them. Do not disable the sandbox. |
-| Update from an older release: the runner or socket does not exist yet (`/run/metis-claude-<service>/control.sock`) | The bridge exits with 125, health is false, and Settings shows "Prepared Claude runtime is unavailable." | An older updater cannot install the runtime. Run `sudo bash metis-install.sh --prepare-claude` once from a release that contains the flag (add `--service-name NAME` for a custom service name; the flag is not in v1.0.32). Check `ls -l /run/metis-claude-<service>/control.sock` and `systemctl status metis-claude-<service>.socket`. |
-| Claude CLI version drift | The installer pins one CLI version and `sync-cli` never installs an older one. The documented minimum for an external CLI is v2.1.268, but it is not enforced in code, and the runtime health check does not report the version. A CLI that no longer matches the expected output formats ends in "No active Claude.ai subscription login was verified for this connection..." | Run `sudo python3 -I -B scripts/claude-native-install.py --service <service> check` and re-run `sync-cli` from a release that matches your CLI. |
+| bubblewrap is present but unprivileged user namespaces are blocked (Ubuntu 24.04 AppArmor `kernel.apparmor_restrict_unprivileged_userns=1`, `user.max_user_namespaces=0`, some LXC/Docker/WSL1 hosts) | At provisioning the installer detects it and either installs a managed AppArmor profile or stops with "bubblewrap cannot create a user namespace: <detail>". If the host changes later, chat turns fail with the SDK's "Claude Code process exited with code 125" and Settings shows "Prepared Claude runtime refused the health check. Its helper files or socket may be missing or outdated." The `userns` check runs the real `bwrap --unshare-user` smoke test and names the failure. | Check `sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces`, then `sudo -u <web-user> /usr/bin/bwrap --unshare-user --ro-bind / / /bin/true; echo $?`. Allow user namespaces for bubblewrap or move the service to a host that permits them. Do not disable the sandbox. |
+| Update from an older release: the runner or socket does not exist yet (`/run/metis-claude-<service>/control.sock`) | The bridge exits with 125, health is false, and Settings shows "Prepared Claude runtime did not answer in time. Its systemd socket may be stopped or missing." or "Prepared Claude runtime refused the health check. Its helper files or socket may be missing or outdated." (`socket` and `health` checks) | An older updater cannot install the runtime. Run `sudo bash metis-install.sh --prepare-claude` once from a release that contains the flag (add `--service-name NAME` for a custom service name; the flag is not in v1.0.32). Check `ls -l /run/metis-claude-<service>/control.sock` and `systemctl status metis-claude-<service>.socket`. |
+| Claude CLI version drift | The installer pins one CLI version and `sync-cli` never installs an older one. The documented minimum for an external CLI is v2.1.268. The readiness diagnostic compares it in explicit mode (`cli-version` check); in prepared mode the runtime health check does not report the version, so only the installer pin applies. A CLI that no longer matches the expected output formats ends in "No active Claude.ai subscription login was verified for this connection..." | Run `sudo python3 -I -B scripts/claude-native-install.py --service <service> check` and re-run `sync-cli` from a release that matches your CLI. |
 | Unsupported architecture | Provisioning fails with a Python `KeyError` for `platform.machine()` | Only `x86_64` and `aarch64` (glibc) are supported. |
 | npm registry unreachable, mirror or proxy in use, offline host | Provisioning fails during the metadata or tarball download. A wrong digest fails closed ("SHA-512"). The error is visible only on the operator console or update log. | Pass `--artifact` with a reviewed tarball, or a trusted HTTPS `--registry` mirror. The chosen registry is remembered in the install record. |
 | Profile or data directory is not writable or has a foreign owner | Prepared mode keeps state in `/var/lib/metis-claude-<service>`; the installer refuses a foreign state directory ("Refusing foreign or insecure state directory"). In explicit mode the profile directory `<state>/claude-cli/<connection-id>` is created by the web service; a failure ends as the generic "Could not start the private Claude Code sign-in. Ask your server operator to check enrollment." | Check ownership and mode of the state directory. SELinux is not handled by Metis at all: on an enforcing host check `getenforce` and `ausearch -m avc -ts recent` for denials against the Metis units. |
@@ -194,8 +222,8 @@ release this document ships with.
 | Reverse proxy buffers or times out the private terminal | The terminal opens but stays blank or ends early. The terminal uses a streaming HTTP POST (not a WebSocket), sends `X-Accel-Buffering: no`, and has a 310-second route limit. | Disable response buffering and make the proxy read timeout longer than 310 seconds for the Claude terminal route. |
 | External portal behind a proxy without WebSocket upgrade | The broker answers raw HTTP 403 with no reason (only `/display` upgrades; the origin must equal the configured portal origin). | Forward `Upgrade` and `Connection` headers and keep the portal origin exactly as configured. |
 | Browser blocks the pop-up | The sign-in opens a blank tab with `window.open`. If blocked, a fallback link is shown. | Allow pop-ups for the Metis origin or click the link. |
-| Host clock far off | Not probed by Metis. TLS and Anthropic sign-in fail on a badly skewed server clock. | Fix time synchronization (`timedatectl`) on the server. |
+| Host clock far off | Only a plausibility check (`clock`): a clock earlier than this Metis build is reported, small skew is not. TLS and Anthropic sign-in fail on a badly skewed server clock. | Fix time synchronization (`timedatectl`) on the server. |
 | `METIS_CLAUDE_CODE_CLI` is wrong | The path must be absolute, under `/usr/`, root-owned and not group/world writable. Otherwise: "Claude Code CLI is unavailable. Install Anthropic's executable in a trusted system directory." | Fix path and ownership. |
 | Any of `METIS_CLAUDE_CLI_SIGN_IN_URL`, `METIS_CLAUDE_CLI_ENROLL_SOCKET`, `METIS_CLAUDE_CODE_CLI` is set on Linux | The prepared path is switched off silently and the explicit portal mode is used instead. | Unset them for the prepared path, or finish the portal setup. |
 | `METIS_NATIVE_ISOLATION=1` on a root-run install | "Claude CLI enrollment requires a non-root service account." | Use a non-root service account. Do not enable isolation alone on a legacy root install. |
-| Invalid `AI_CHAT_SERVICE_NAME` | The runtime reports "unavailable" with no cause. The name must match `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$`. | Correct the service name. |
+| Invalid `AI_CHAT_SERVICE_NAME` | The runtime check reports "Prepared Claude runtime check failed because the service name is invalid." (`service-name` check). The name must match `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$`. | Correct the service name. |

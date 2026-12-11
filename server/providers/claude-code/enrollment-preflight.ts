@@ -3,7 +3,7 @@ import { createConnection } from "node:net";
 import { requestOriginAllowed } from "@/server/auth/request-network";
 import { nativeIsolationEnabled } from "@/server/devices/native-isolation-policy";
 import { managedClaudeCliSignIn } from "./cli-browser-enrollment";
-import { preparedClaudeAvailable, preparedClaudeSelected } from "./prepared-runtime";
+import { preparedClaudeAvailable, preparedClaudeFailureReason, preparedClaudeSelected } from "./prepared-runtime";
 import { configuredClaudeCli } from "./cli-login";
 import { claudeCliSignInUrl } from "./cli-sign-in";
 
@@ -39,7 +39,7 @@ type Enrollment = { available: false; reason: string } |
 export async function claudeEnrollment(req: Request, connectionId = "", runtimeCheck = localRuntime,
   socketCheck = reachableSocket, preparedCheck = preparedClaudeAvailable): Promise<Enrollment> {
   if (preparedClaudeSelected()) return await preparedCheck()
-    ? { available: true, prepared: true } : { available: false, reason: "Prepared Claude runtime is unavailable." };
+    ? { available: true, prepared: true } : { available: false, reason: preparedClaudeFailureReason() };
   const reason = runtimeCheck();
   if (reason) return { available: false, reason };
   const url = claudeCliSignInUrl(connectionId);
