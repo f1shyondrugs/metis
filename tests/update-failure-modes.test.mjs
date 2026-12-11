@@ -3,7 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { assertSystemdAvailable, fetchUpdateResource } from "../scripts/package-update-core.mjs";
+import { assertSystemdAvailable, fetchUpdateResource, explainClaudeProvisionFailure } from "../scripts/package-update-core.mjs";
 import { nativeLinuxRequirements } from "../scripts/native-update-requirements.mjs";
 
 function root(content) {
@@ -71,4 +71,13 @@ test("fetch diagnosis: offline, timeout, rate limit, 404 and 5xx have distinct r
 test("fetch diagnosis never leaks credentials from error text", async () => {
   const e = await fetchUpdateResource("package checksum", "https://x.invalid/", {}, { fetcher: async () => { throw new Error("proxy token=abc123secret failed"); } }).catch((x) => x);
   assert.doesNotMatch(e.message, /abc123secret/);
+});
+
+test("claude provisioning without root becomes an operator instruction, other errors pass through", () => {
+  const e = explainClaudeProvisionFailure(new Error("Native Claude needs operator provisioning from a trusted root-owned payload before this update; see docs/CLAUDE-NATIVE-INSTALL.md"));
+  assert.equal(e.code, "CLAUDE_PROVISION_REQUIRED");
+  assert.match(e.message, /bash metis-install\.sh --prepare-claude/);
+  assert.match(e.message, /Nothing was stopped or changed/);
+  const other = new Error("boom");
+  assert.equal(explainClaudeProvisionFailure(other), other);
 });

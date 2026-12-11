@@ -69,6 +69,10 @@ export async function fetchUpdateResource(what,url,init,{fetcher=fetch}={}){
   if(!response.ok)throw describeFetchFailure(what,undefined,response);
   return response;
 }
+export function explainClaudeProvisionFailure(error){
+  if(!/needs operator provisioning/.test(String(error?.message)))return error;
+  return Object.assign(Error("This update needs the Claude helper to be prepared by an operator with root rights, and the updater does not escalate privileges on its own. Nothing was stopped or changed. Run 'sudo bash metis-install.sh --prepare-claude' in a terminal on this server (it prepares only Claude and does not update the app), then start this update again. Details: docs/CLAUDE-NATIVE-INSTALL.md.",{cause:error}),{code:"CLAUDE_PROVISION_REQUIRED"});
+}
 export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes=2*1024**3,attempts=3,expectedSize}={}){
   if(!/^[a-f0-9]{64}$/i.test(expected))throw Error("Missing package SHA256");
   if(new URL(url).protocol!=="https:")throw Error("HTTPS is required for release assets");
