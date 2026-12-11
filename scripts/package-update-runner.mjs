@@ -5,7 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { activatePackage, assertFreeSpaceForPackage, assertSystemdAvailable, fetchUpdateResource, explainClaudeProvisionFailure, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
+import { activatePackage, assertFreeSpaceForPackage, assertSystemdAvailable, hostPreflightWarnings, fetchUpdateResource, explainClaudeProvisionFailure, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
 import { nativeLinuxRequirements } from "./native-update-requirements.mjs";
 import { windowsHostOperation } from "./package-windows-service.mjs";
 import { pruneManagedReleases } from "../public/install/release-retention.mjs";
@@ -36,6 +36,7 @@ const manager={
     const backupSpace=fs.statfsSync(data);
     if(backupSpace.bavail*backupSpace.bsize<bytes+256*1024**2)throw Error("Insufficient space for the pre-update database backup");
     if(process.platform==="linux"){
+      for(const warning of hostPreflightWarnings()){console.warn("Warning: "+warning.message);record("host-warning",warning.code);}
       // Settings launches the installed runner in place. Its release can differ
       // from both the bootstrap install directory and the incoming package.
       const installed=fs.realpathSync(fileURLToPath(new URL("../",import.meta.url)));

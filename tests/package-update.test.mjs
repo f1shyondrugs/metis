@@ -9,7 +9,7 @@ import {scheduledUpdateScript} from "../scripts/package-windows-task.mjs";
 import { once } from "node:events";
 import { spawn,spawnSync,execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase } from "../scripts/package-update-core.mjs";
+import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase } from "../scripts/package-update-core.mjs";
 import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
 const {resolveService}=require("../scripts/run-installed-service.cjs");
@@ -279,4 +279,23 @@ test("a slow but steady download is never aborted by a total timeout",async()=>{
     await downloadVerified("https://example.test/package",output,digest,{attempts:1,idleTimeoutMs:200,fetcher:async()=>new Response(body)});
     assert.deepEqual(fs.readFileSync(output),bytes);
   }finally{f.close();}
+});
+
+test("host preflight warns about a missing memory cgroup controller and an unsynchronized clock without throwing",()=>{
+  const synced=()=>"yes\n";
+  assert.deepEqual(hostPreflightWarnings({platform:"linux",readFile:()=>"cpuset cpu io memory pids\n",timedatectl:synced}),[]);
+  const cgroup=hostPreflightWarnings({platform:"linux",readFile:()=>"cpuset cpu io pids\n",timedatectl:synced});
+  assert.deepEqual(cgroup.map(w=>w.code),["MEMORY_CGROUP_DISABLED"]);
+  assert.match(cgroup[0].message,/cgroup_disable=memory/);
+  const clock=hostPreflightWarnings({platform:"linux",readFile:()=>"memory\n",timedatectl:()=>"no\n"});
+  assert.deepEqual(clock.map(w=>w.code),["CLOCK_UNSYNCHRONIZED"]);
+  assert.equal(hostPreflightWarnings({platform:"linux",readFile:()=>"pids",timedatectl:()=>"no"}).length,2);
+});
+
+test("host preflight stays silent when the probes are unavailable or the host is not Linux",()=>{
+  const broken=()=>{throw new Error("unavailable");};
+  assert.deepEqual(hostPreflightWarnings({platform:"linux",readFile:broken,timedatectl:broken}),[]);
+  assert.deepEqual(hostPreflightWarnings({platform:"linux",readFile:()=>"memory",timedatectl:()=>""}),[]);
+  assert.deepEqual(hostPreflightWarnings({platform:"darwin",readFile:()=>"pids",timedatectl:()=>"no"}),[]);
+  assert.deepEqual(hostPreflightWarnings({platform:"win32"}),[]);
 });

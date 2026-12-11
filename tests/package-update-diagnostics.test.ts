@@ -12,4 +12,6 @@ test("package diagnostics export only allowlisted metadata",()=>{
   const time="2026-11-17T12:00:00.000Z";
   const events=[{time,phase:"ensure-bubblewrap"},{time,phase:"failed",code:"BUBBLEWRAP_PREFLIGHT_FAILED"}];
   assert.deepEqual(sanitizePackageDiagnostics({events}).events, events);
+  const warnings=[{time,phase:"host-warning",code:"MEMORY_CGROUP_DISABLED"},{time,phase:"host-warning",code:"CLOCK_UNSYNCHRONIZED"}];
+  assert.deepEqual(sanitizePackageDiagnostics({events:warnings}).events, warnings);
 });

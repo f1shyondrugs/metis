@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -42,6 +43,16 @@ export function assertFreeSpaceForPackage(directory,packageBytes,{statfs=fs.stat
   try{const space=statfs(directory);available=space.bavail*space.bsize;}catch{return;}
   const required=requiredUpdateBytes(packageBytes);
   if(available<required)throw Object.assign(Error("Not enough free disk space for the update: "+mib(required)+" required (download, unpacked build, rollback copy and reserve), "+mib(available)+" available in "+directory+". Free up space and run the update again. The running version was not changed."),{code:"DISK_FULL"});
+}
+export const MEMORY_CGROUP_DISABLED_MESSAGE="The kernel memory cgroup controller is disabled, so systemd cannot enforce memory limits (MemoryMax). Metis still works; on Raspberry Pi OS remove cgroup_disable=memory from /boot/firmware/cmdline.txt and reboot to enable it.";
+export const CLOCK_UNSYNCHRONIZED_MESSAGE="The system clock is not synchronized. Without a correct time, HTTPS downloads and update checks can fail (Raspberry Pi has no battery-backed clock). Check network access to a time server (timedatectl status).";
+// Non-blocking host hints for low-resource Linux machines. Never throws and never stops an update.
+export function hostPreflightWarnings({platform=process.platform,controllersFile=process.env.METIS_CGROUP_CONTROLLERS_FILE||"/sys/fs/cgroup/cgroup.controllers",readFile=file=>fs.readFileSync(file,"utf8"),timedatectl=()=>execFileSync("timedatectl",["show","-p","NTPSynchronized","--value"],{encoding:"utf8",timeout:5000,stdio:["ignore","pipe","ignore"]})}={}){
+  if(platform!=="linux")return [];
+  const warnings=[];
+  try{if(!readFile(controllersFile).split(/\s+/).includes("memory"))warnings.push({code:"MEMORY_CGROUP_DISABLED",message:MEMORY_CGROUP_DISABLED_MESSAGE});}catch{}
+  try{if(/^(?:no|false)$/i.test(String(timedatectl()).trim()))warnings.push({code:"CLOCK_UNSYNCHRONIZED",message:CLOCK_UNSYNCHRONIZED_MESSAGE});}catch{}
+  return warnings;
 }
 export function assertSystemdAvailable({platform=process.platform,exists=fs.existsSync}={}){
   if(platform!=="linux"||exists("/run/systemd/system"))return;
