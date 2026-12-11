@@ -9,7 +9,7 @@ import {scheduledUpdateScript} from "../scripts/package-windows-task.mjs";
 import { once } from "node:events";
 import { spawn,spawnSync,execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { activatePackage,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase } from "../scripts/package-update-core.mjs";
+import { activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase } from "../scripts/package-update-core.mjs";
 import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
 const {resolveService}=require("../scripts/run-installed-service.cjs");
@@ -225,4 +225,25 @@ test("SHA256 is checked while streaming; mismatches leave no partial download",a
     await assert.rejects(downloadVerified("https://example.test/package",output,"0".repeat(64),{fetcher:async()=>new Response(bytes)}),/SHA256/);
     assert.ok(!fs.existsSync(output));
   }finally{f.close();}
+});
+
+test("truncated downloads are discarded and re-fetched instead of being checked as complete",async()=>{
+  const f=await fixture();try{
+    const bytes=Buffer.from("complete-package-bytes");
+    const digest=createHash("sha256").update(bytes).digest("hex");
+    const output=path.join(f.home,"download");
+    let calls=0;
+    await downloadVerified("https://example.test/package",output,digest,{attempts:2,fetcher:async()=>{calls++;return calls===1?new Response(bytes.subarray(0,5),{headers:{"content-length":String(bytes.length)}}):new Response(bytes,{headers:{"content-length":String(bytes.length)}});}});
+    assert.equal(calls,2);assert.deepEqual(fs.readFileSync(output),bytes);fs.unlinkSync(output);
+    await assert.rejects(downloadVerified("https://example.test/package",output,digest,{attempts:1,expectedSize:bytes.length+10,fetcher:async()=>new Response(bytes)}),/download is incomplete \(22 of 32 bytes\).*running version was not changed/);
+    assert.ok(!fs.existsSync(output));
+  }finally{f.close();}
+});
+test("free-space preflight names required and available space before any download",()=>{
+  const gib=1024**3;
+  assert.equal(requiredUpdateBytes(gib),5*gib+512*1024**2);
+  assert.throws(()=>assertFreeSpaceForPackage("/data",gib,{statfs:()=>({bavail:1000,bsize:1024**2})}),error=>error.code==="DISK_FULL"&&/Not enough free disk space.*5632 MiB required.*1000 MiB available in \/data.*running version was not changed/.test(error.message));
+  assert.doesNotThrow(()=>assertFreeSpaceForPackage("/data",gib,{statfs:()=>({bavail:10*1024,bsize:1024**2})}));
+  assert.doesNotThrow(()=>assertFreeSpaceForPackage("/data",undefined,{statfs:()=>{throw Error("must not be called");}}));
+  assert.doesNotThrow(()=>assertFreeSpaceForPackage("/data",gib,{statfs:()=>{throw Error("unsupported");}}));
 });

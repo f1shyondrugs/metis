@@ -5,7 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { activatePackage, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
+import { activatePackage, assertFreeSpaceForPackage, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
 import { nativeLinuxRequirements } from "./native-update-requirements.mjs";
 import { windowsHostOperation } from "./package-windows-service.mjs";
 import { pruneManagedReleases } from "../public/install/release-retention.mjs";
@@ -112,8 +112,10 @@ try{
   }
   // Only the exact public GitHub repository can supply update bytes.
   assertAssetOrigin(asset.browser_download_url);
+  assertFreeSpaceForPackage(data,asset.size);
+  assertFreeSpaceForPackage(root,asset.size);
   record("download");
-  await downloadVerified(asset.browser_download_url,archive,checksum);
+  await downloadVerified(asset.browser_download_url,archive,checksum,{expectedSize:asset.size});
   verifiedChecksum=checksum;
   const result=await activatePackage({installRoot:root,dataDir:data,tag,archive,manager,record});
   try{

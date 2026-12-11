@@ -34,7 +34,16 @@ export async function snapshotDatabase(database,target){
   finally{db.close();fs.rmSync(temporary,{force:true});}
   return true;
 }
-export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes=2*1024**3,attempts=3}={}){
+const mib=value=>Math.ceil(value/1024**2)+" MiB";
+export function requiredUpdateBytes(packageBytes){return packageBytes*5+512*1024**2;}
+export function assertFreeSpaceForPackage(directory,packageBytes,{statfs=fs.statfsSync}={}){
+  if(!Number.isSafeInteger(packageBytes)||packageBytes<=0)return;
+  let available;
+  try{const space=statfs(directory);available=space.bavail*space.bsize;}catch{return;}
+  const required=requiredUpdateBytes(packageBytes);
+  if(available<required)throw Object.assign(Error("Not enough free disk space for the update: "+mib(required)+" required (download, unpacked build, rollback copy and reserve), "+mib(available)+" available in "+directory+". Free up space and run the update again. The running version was not changed."),{code:"DISK_FULL"});
+}
+export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes=2*1024**3,attempts=3,expectedSize}={}){
   if(!/^[a-f0-9]{64}$/i.test(expected))throw Error("Missing package SHA256");
   if(new URL(url).protocol!=="https:")throw Error("HTTPS is required for release assets");
   for(let attempt=1;attempt<=attempts;attempt++){
@@ -45,6 +54,9 @@ export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes
       const hash=createHash("sha256");let bytes=0;
       const guard=new Transform({transform(chunk,_,done){bytes+=chunk.length;if(bytes>maxBytes)return done(Error("Package download exceeds limit"));hash.update(chunk);done(null,chunk);}});
       await pipeline(Readable.fromWeb(response.body),guard,fs.createWriteStream(file,{flags:"wx",mode:0o600}));
+      const announced=Number(response.headers?.get?.("content-length"));const encoded=response.headers?.get?.("content-encoding");
+      const wanted=Number.isSafeInteger(expectedSize)&&expectedSize>0?expectedSize:(!encoded&&Number.isSafeInteger(announced)&&announced>0?announced:0);
+      if(wanted&&bytes!==wanted)throw Object.assign(Error("The package download is incomplete ("+bytes+" of "+wanted+" bytes). The partial file was discarded and the running version was not changed."),{retry:true});
       if(hash.digest("hex").toLowerCase()!==expected.toLowerCase())throw Error("Package SHA256 mismatch");
       return;
     }catch(error){
