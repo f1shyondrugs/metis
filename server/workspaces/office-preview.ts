@@ -1,5 +1,5 @@
 import {closeSync,fstatSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
-import { execFileSync } from "node:child_process";
+import { unzipSync } from "fflate";
 import path from "node:path";
 import os from "node:os";
 import {openSafeRead,readSafeFile} from "@/server/workspaces/safe-file-read";
@@ -19,19 +19,22 @@ function stripXml(value: string) {
     .trim();
 }
 
+const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
+
 function unzipText(filePath: string, entries: string[]) {
+  const wanted = new Set(entries);
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(new Uint8Array(readFileSync(filePath)), {
+      filter: (file) => wanted.has(file.name) && file.originalSize <= MAX_ENTRY_BYTES,
+    });
+  } catch {
+    // Not a readable ZIP container: no preview, handled by the caller (415).
+    return "";
+  }
+  const decoder = new TextDecoder();
   return entries
-    .map((entry) => {
-      try {
-        return execFileSync("unzip", ["-p", filePath, entry], {
-          encoding: "utf8",
-          maxBuffer: 2 * 1024 * 1024,
-          timeout: 5000,
-        });
-      } catch {
-        return "";
-      }
-    })
+    .map((entry) => (files[entry] ? decoder.decode(files[entry]) : ""))
     .filter(Boolean)
     .map(stripXml)
     .filter(Boolean)
