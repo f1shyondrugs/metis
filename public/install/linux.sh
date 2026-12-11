@@ -831,14 +831,73 @@ if (( prebuilt )); then
   [[ "$repo_slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid GitHub release repository."
 fi
 
+# Maps this host to a release package architecture. A 64-bit kernel with a
+# 32-bit userland (Raspberry Pi OS armhf under aarch64) cannot run the arm64
+# package, so say so instead of failing later with "exec format error".
+detect_package_arch() {
+  local machine userland="" bits=""
+  machine="$(uname -m)"
+  case "$machine" in
+    x86_64|amd64|aarch64|arm64) ;;
+    armv6l|armv7l|armhf|arm*) die "This host runs a 32-bit ARM system ($machine). Metis needs a 64-bit OS: install the 64-bit image (arm64), then run this installer again. No local build was started." ;;
+    *) die "No prebuilt Metis package for $machine. No local build was started." ;;
+  esac
+  if command -v dpkg >/dev/null 2>&1; then userland="$(dpkg --print-architecture 2>/dev/null || true)"; fi
+  bits="$(getconf LONG_BIT 2>/dev/null || true)"
+  if [[ "$bits" == 32 || ( -n "$userland" && "$userland" != amd64 && "$userland" != arm64 ) ]]; then
+    die "The kernel is 64-bit ($machine) but the installed system is 32-bit (userland ${userland:-unknown}, ${bits:-32}-bit). The Metis package needs a 64-bit userland: reinstall with the 64-bit OS image (for Raspberry Pi: Raspberry Pi OS 64-bit), then run this installer again. No local build was started."
+  fi
+  case "$machine" in x86_64|amd64) printf 'x64\n' ;; *) printf 'arm64\n' ;; esac
+}
+
+# Free space needed to install one package: the download (1x), its unpacked
+# tree (about 2x) and the previous build kept as rollback slot (about 2x), plus
+# a fixed reserve for logs and the database snapshot.
+required_free_bytes() {
+  local package_bytes="$1"
+  printf '%s\n' $(( package_bytes * 5 + 512 * 1024 * 1024 ))
+}
+
+format_mib() { printf '%s MiB' $(( ($1 + 1048575) / 1048576 )); }
+
+# Fails before anything is downloaded when the target filesystem is too small.
+check_free_space() {
+  local dir="$1" package_bytes="$2" need avail_kb
+  [[ "$package_bytes" =~ ^[0-9]+$ ]] && (( package_bytes > 0 )) || return 0
+  need="$(required_free_bytes "$package_bytes")"
+  avail_kb="$(df -Pk "$dir" 2>/dev/null | awk 'NR==2 {print $4}')"
+  [[ "$avail_kb" =~ ^[0-9]+$ ]] || { printf 'Warning: could not determine free disk space for %s.\n' "$dir" >&2; return 0; }
+  if (( avail_kb * 1024 < need )); then
+    die "Not enough free disk space in $dir: $(format_mib "$need") required (download $(format_mib "$package_bytes"), unpacked build, rollback copy, reserve), $(format_mib $(( avail_kb * 1024 ))) available. Free up space or choose another install location, then run this installer again. Nothing was changed."
+  fi
+}
+
+# Size in bytes the server announces for a URL (last response after redirects),
+# or nothing when it cannot be determined.
+remote_content_length() {
+  curl -fsSIL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 60 "$1" 2>/dev/null |
+    tr -d '\r' | awk 'tolower($1) == "content-length:" && $2 ~ /^[0-9]+$/ {n = $2} END {if (n != "") print n}'
+}
+
+# Non-blocking host warnings; none of these stop the install.
+warn_host_preflight() {
+  local sync="" controllers="${METIS_CGROUP_CONTROLLERS_FILE:-/sys/fs/cgroup/cgroup.controllers}"
+  if [[ -r "$controllers" ]] && ! grep -qw memory "$controllers" 2>/dev/null; then
+    printf 'Warning: the kernel memory cgroup controller is disabled, so systemd cannot enforce memory limits (MemoryMax). Metis still works; on Raspberry Pi OS remove cgroup_disable=memory from /boot/firmware/cmdline.txt and reboot to enable it.\n' >&2
+  fi
+  if command -v timedatectl >/dev/null 2>&1; then
+    sync="$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)"
+    [[ -n "$sync" ]] || sync="$(timedatectl 2>/dev/null | awk -F': *' '/System clock synchronized/ {print $2}' || true)"
+    case "$sync" in
+      no|NO|false) printf 'Warning: the system clock is not synchronized. Without a correct time, HTTPS downloads and update checks can fail (Raspberry Pi has no battery-backed clock). Check network access to a time server (timedatectl status).\n' >&2 ;;
+    esac
+  fi
+}
+
 install_prebuilt_package() (
   set -euo pipefail
   local platform="$1" arch name base checksum expected actual parent
-  case "$(uname -m)" in
-    x86_64|amd64) arch=x64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    *) die "No prebuilt Metis package for $(uname -m). No local build was started." ;;
-  esac
+  arch="$(detect_package_arch)"
   name="metis-server-$release_version-$platform-$arch.tar.gz"
   base="https://github.com/$repo_slug/releases/download/$release_version"
   parent="$(dirname "$install_dir")"
@@ -851,9 +910,24 @@ install_prebuilt_package() (
     die "No checksum for $name. No local build was started."
   expected="$(printf '%s\n' "$checksum" | awk -v file="$name" 'NF == 2 && ($2 == file || $2 == "*" file) {print $1}')"
   [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || die "Invalid or ambiguous package checksum."
+  warn_host_preflight
+  local announced=""
+  announced="$(remote_content_length "$base/$name" || true)"
+  check_free_space "$parent" "${announced:-0}"
   printf 'Downloading verified Metis release package: %s\n' "$name" >&2
-  curl -fSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 1200 --max-filesize 2147483648 "$base/$name" -o "$scratch/$name" ||
-    die "Could not download $name. No local build was started."
+  # No fixed total time limit that a slow Raspberry Pi SD card or link would
+  # hit: give up only when the transfer stalls (below 10 KiB/s for 2 minutes)
+  # or after a generous overall ceiling.
+  curl -fSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 30 \
+    --speed-limit 10240 --speed-time 120 --max-time 7200 --max-filesize 2147483648 \
+    "$base/$name" -o "$scratch/$name" ||
+    die "Could not download $name (network error, stalled transfer or timeout). The running Metis version was not changed and no local build was started. Check the network connection and run the installer again."
+  if [[ -n "$announced" ]]; then
+    local got
+    got="$(wc -c < "$scratch/$name" | tr -d ' ')"
+    [[ "$got" == "$announced" ]] ||
+      die "The download of $name is incomplete ($got of $announced bytes). The partial file was discarded and the running Metis version was not changed. Run the installer again."
+  fi
   if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$scratch/$name")";
   else actual="$(shasum -a 256 "$scratch/$name")"; fi
   [[ "${actual%% *}" == "$expected" ]] || die "Native package SHA256 mismatch."

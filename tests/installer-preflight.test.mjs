@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const source = readFileSync(path.join(root, "install/linux.sh"), "utf8");
+function body(name) {
+  const start = source.indexOf("\n" + name + "() {");
+  assert.ok(start >= 0, name);
+  return source.slice(start + 1, source.indexOf("\n}\n", start) + 3);
+}
+const PRELUDE = 'die() { printf "Error: %s\\n" "$*" >&2; exit 1; }\n';
+function fixture(run) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "metis-preflight-"));
+  mkdirSync(path.join(dir, "bin"));
+  const stub = (name, script) => writeFileSync(path.join(dir, "bin", name), "#!/bin/bash\n" + script, { mode: 0o755 });
+  const exec = (script, env = {}) => spawnSync("/bin/bash", ["-c", PRELUDE + script], {
+    encoding: "utf8", env: { ...process.env, PATH: path.join(dir, "bin") + ":" + process.env.PATH, ...env },
+  });
+  try { run({ dir, stub, exec }); } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+const detect = () => body("detect_package_arch") + "\ndetect_package_arch\n";
+
+test("architecture: x86_64 and a consistent arm64 system map to their packages", () => fixture(({ stub, exec }) => {
+  stub("uname", 'echo "$FAKE_MACHINE"\n');
+  stub("dpkg", 'echo "$FAKE_DPKG"\n');
+  stub("getconf", 'echo "$FAKE_BITS"\n');
+  const x64 = exec(detect(), { FAKE_MACHINE: "x86_64", FAKE_DPKG: "amd64", FAKE_BITS: "64" });
+  assert.equal(x64.status, 0); assert.equal(x64.stdout.trim(), "x64");
+  const arm = exec(detect(), { FAKE_MACHINE: "aarch64", FAKE_DPKG: "arm64", FAKE_BITS: "64" });
+  assert.equal(arm.status, 0); assert.equal(arm.stdout.trim(), "arm64");
+}));
+test("architecture: 64-bit kernel with 32-bit userland (Raspberry Pi OS armhf) fails with the cause and the fix", () => fixture(({ stub, exec }) => {
+  stub("uname", 'echo aarch64\n');
+  stub("dpkg", "echo armhf\n");
+  stub("getconf", "echo 32\n");
+  const result = exec(detect());
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /kernel is 64-bit \(aarch64\)/);
+  assert.match(result.stderr, /32-bit \(userland armhf/);
+  assert.match(result.stderr, /64-bit OS image/);
+  assert.match(result.stderr, /No local build was started/);
+  assert.equal(result.stdout, "");
+}));
+test("architecture: 32-bit ARM and unknown machines get a clear error", () => fixture(({ stub, exec }) => {
+  stub("uname", 'echo "$FAKE_MACHINE"\n');
+  const arm32 = exec(detect(), { FAKE_MACHINE: "armv7l" });
+  assert.equal(arm32.status, 1);
+  assert.match(arm32.stderr, /32-bit ARM system \(armv7l\)/);
+  const other = exec(detect(), { FAKE_MACHINE: "riscv64" });
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /No prebuilt Metis package for riscv64/);
+}));
+test("disk space: required size is five times the package plus a reserve", () => fixture(({ exec }) => {
+  const result = exec(body("required_free_bytes") + "\nrequired_free_bytes 788000000\n");
+  assert.equal(result.stdout.trim(), String(788000000 * 5 + 512 * 1024 * 1024));
+}));
+test("disk space: too little free space fails before any download and shows required and available size", () => fixture(({ dir, stub, exec }) => {
+  stub("df", 'printf "Filesystem 1024-blocks Used Available Capacity Mounted\\nfake 9999999 9000000 %s 90%% /\\n" "$FAKE_AVAIL_KB"\n');
+  const script = [body("required_free_bytes"), body("format_mib"), body("check_free_space"), `check_free_space "${dir}" 788000000`].join("\n");
+  const tight = exec(script, { FAKE_AVAIL_KB: String(1500 * 1024) });
+  assert.equal(tight.status, 1);
+  assert.match(tight.stderr, /Not enough free disk space/);
+  assert.match(tight.stderr, /4\d{3} MiB required/);
+  assert.match(tight.stderr, /1500 MiB available/);
+  assert.match(tight.stderr, /Nothing was changed/);
+  assert.equal(exec(script, { FAKE_AVAIL_KB: String(20 * 1024 * 1024) }).status, 0);
+}));
+test("disk space: unknown package size or unreadable df never blocks", () => fixture(({ dir, stub, exec }) => {
+  stub("df", "exit 1\n");
+  const lib = [body("required_free_bytes"), body("format_mib"), body("check_free_space")].join("\n");
+  assert.equal(exec(lib + `\ncheck_free_space "${dir}" 0\n`).status, 0);
+  const unreadable = exec(lib + `\ncheck_free_space "${dir}" 788000000\n`);
+  assert.equal(unreadable.status, 0);
+  assert.match(unreadable.stderr, /could not determine free disk space/);
+}));
+test("host warnings: missing memory cgroup controller and unsynchronized clock warn without failing", () => fixture(({ dir, stub, exec }) => {
+  writeFileSync(path.join(dir, "controllers"), "cpuset cpu io pids\n");
+  stub("timedatectl", 'if [[ "$*" == *show* ]]; then echo "$FAKE_SYNC"; fi\n');
+  const script = body("warn_host_preflight") + "\nwarn_host_preflight\necho survived\n";
+  const bad = exec(script, { METIS_CGROUP_CONTROLLERS_FILE: path.join(dir, "controllers"), FAKE_SYNC: "no" });
+  assert.equal(bad.status, 0);
+  assert.match(bad.stdout, /survived/);
+  assert.match(bad.stderr, /Warning: .*memory cgroup controller is disabled/);
+  assert.match(bad.stderr, /cgroup_disable=memory/);
+  assert.match(bad.stderr, /Warning: .*clock is not synchronized/);
+  writeFileSync(path.join(dir, "controllers"), "cpuset cpu io memory pids\n");
+  const good = exec(script, { METIS_CGROUP_CONTROLLERS_FILE: path.join(dir, "controllers"), FAKE_SYNC: "yes" });
+  assert.equal(good.status, 0);
+  assert.doesNotMatch(good.stderr, /Warning/);
+}));
+test("download: install_prebuilt_package uses stall detection, a size completeness check and the preflights", () => {
+  const start = source.indexOf("\ninstall_prebuilt_package() (");
+  assert.ok(start >= 0);
+  const fn = source.slice(start, source.indexOf("\n)\n", start) + 3);
+  assert.match(fn, /detect_package_arch/);
+  assert.match(fn, /check_free_space/);
+  assert.match(fn, /warn_host_preflight/);
+  assert.match(fn, /--speed-limit 10240 --speed-time 120/);
+  assert.match(fn, /is incomplete \(/);
+  assert.doesNotMatch(fn, /--max-time 1200/);
+});
