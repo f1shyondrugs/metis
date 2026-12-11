@@ -15,12 +15,6 @@
 
 </div>
 
-<p align="center">
-  <a href="https://blog.codinghorror.com/the-works-on-my-machine-certification-program/">
-    <img src="./public/works-on-my-machine.png" alt="Official Works On My Machine Certification Badge" width="280">
-  </a>
-</p>
-
 > [!TIP]
 > **New to Metis?** Visit the [website](https://metis.f1shy312.com) for an overview and read the [documentation](https://metis.f1shy312.com/docs/) to get started.
 
@@ -146,6 +140,12 @@ The author and contributors take **no responsibility or liability** for:
 - the availability or behavior of third-party services and MCP servers you connect.
 
 You are responsible for your own deployment, backups, credentials and compliance with applicable laws and provider terms. See the [MIT License](./LICENSE) for the full warranty disclaimer and limitation of liability.
+
+<p align="center">
+  <a href="https://blog.codinghorror.com/the-works-on-my-machine-certification-program/">
+    <img src="./public/works-on-my-machine.png" alt="Official Works On My Machine Certification Badge" width="280">
+  </a>
+</p>
 
 ## License
 
