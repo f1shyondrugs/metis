@@ -484,7 +484,7 @@ export function SettingsPanel({
     })[0];
     if (connection) setProviderDraft(providerConnectionDraft(connection));
   }, [settingsPane, providersLoaded, providerAdding, providerDraft.id, providerConnections, providerDefinitions]);
-  const providerPanel = <ProviderConnectionsPane provider={provider} backToSettings={backToSettings} setDeleteTarget={setDeleteTarget} />;
+  const providerPanel = <ProviderConnectionsPane provider={provider} backToSettings={backToSettings} setDeleteTarget={setDeleteTarget} isHostAdmin={Boolean(isHostAdmin)} />;
 
 
   return (

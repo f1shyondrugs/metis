@@ -199,6 +199,24 @@ is configured.
 | prepared | `service-name`, `systemd`, `python3`, `curl`, `bridge`, `socket` (present, owner, mode), `health` (control socket answers and the sandboxed CLI starts), `registry` |
 | explicit | `isolation`, `account`, `cli-path`, `cli-version` (against v2.1.268), `portal-url`, `portal-socket` |
 
+### In the Settings UI
+
+Host administrators also see the same checks in Settings -> Providers -> Claude
+Code as a collapsible **Diagnostics** panel. Nothing is requested while the
+panel is collapsed. Expanding it runs the checks once; "Run checks again"
+repeats them. Each row shows passed, advisory or failed, the detail text and,
+for a failed row, the copyable operator command from `hint`. Because the check
+may contact the configured npm registry, it is never run automatically in the
+background.
+
+Other users never see the panel, and the endpoint itself answers 401/403 for
+anyone who is not a host administrator. When the connection status cannot be
+verified, the status line says so and, for administrators, points to the
+"Diagnostics" panel below. The private sign-in dialog shows the named reason of
+a failed prepared runtime (for example "Prepared Claude runtime is not selected
+on this host.") instead of a generic message; reasons that contain paths,
+tokens or transport errors are still hidden from that dialog on purpose.
+
 ## Troubleshooting
 
 Most failures are reported as one generic sentence in Settings -> Providers. Use

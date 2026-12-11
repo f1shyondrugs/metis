@@ -12,10 +12,14 @@ import { CustomSelect } from "@/features/settings/navigation/settings-navigation
 import { Input } from "@/shared/ui/input";
 import { API_KEY_URLS } from "@/features/settings/providers/provider-connection-types";
 import { ClaudeCliSignIn } from "./claude-cli-sign-in";
+import { ClaudeReadinessPanel } from "./claude-readiness-panel";
+import { claudeStatusMessage } from "./claude-readiness-model";
 import type { useProviderConnections } from "./use-provider-connections";
 import type { ProviderConnection } from "@/shared/contracts/provider-connections";
-export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTarget }: {
+export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTarget, isHostAdmin = false }: {
   provider: ReturnType<typeof useProviderConnections>;
+  /** Server operators get the Claude diagnostics panel; the readiness API enforces the same rule. */
+  isHostAdmin?: boolean;
   backToSettings: (sectionId: string) => void;
   setDeleteTarget: (value: { type: "provider"; item: ProviderConnection }) => void;
 }) {
@@ -111,7 +115,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                {providerConnectionStatus(selectedProviderConnection)}
                {selectedProviderConnection.lastCheckedAt ? ` · Checked ${new Date(selectedProviderConnection.lastCheckedAt).toLocaleString("en-GB")}` : ""}
              </p>
-             {selectedProviderConnection.lastError ? <p className="mt-2 break-words text-xs text-destructive">{claudeCli ? "Could not verify Claude sign-in and load its model list. Check sign-in or refresh models to retry." : selectedProviderConnection.lastError}</p> : null}
+             {selectedProviderConnection.lastError ? <p className="mt-2 break-words text-xs text-destructive">{claudeCli ? claudeStatusMessage(isHostAdmin) : selectedProviderConnection.lastError}</p> : null}
            </div>
          ) : null}
          <fieldset disabled={providerBusy || !providersLoaded} className="min-w-0 disabled:opacity-60">
@@ -215,6 +219,7 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
              ) : null}
            </div>
          </fieldset>
+         {claudeCli && isHostAdmin ? <ClaudeReadinessPanel /> : null}
                 {oauthFlow ? (
                   <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-3">
                     <div>

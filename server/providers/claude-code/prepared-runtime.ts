@@ -62,7 +62,8 @@ export type PreparedHealth =
 // Short, fixed, user-safe phrases. They avoid the characters the sign-in UI treats as diagnostics
 // (colon, slash, at-sign, equals, angle brackets) so the concrete failed check reaches the user.
 const REVIEW = "Ask your server operator to review Claude Code diagnostics in provider settings.";
-const failureReasons: Record<PreparedHealthCause, string> = {
+/** Exported so tests can prove every reason survives the sign-in UI's diagnostic filter. */
+export const preparedClaudeFailureReasons: Readonly<Record<PreparedHealthCause, string>> = {
   "not-selected": "Prepared Claude runtime is not selected on this host.",
   "invalid-service-name": `Prepared Claude runtime check failed because the service name is invalid. ${REVIEW}`,
   "spawn-failed": `Prepared Claude runtime check failed because python3 could not be started. ${REVIEW}`,
@@ -76,7 +77,7 @@ const failureReasons: Record<PreparedHealthCause, string> = {
 let lastFailure: PreparedHealthCause | undefined;
 /** User-safe reason naming the last failed prepared-runtime health check (no stderr, no paths). */
 export function preparedClaudeFailureReason(): string {
-  return lastFailure ? failureReasons[lastFailure] : "Prepared Claude runtime is unavailable.";
+  return lastFailure ? preparedClaudeFailureReasons[lastFailure] : "Prepared Claude runtime is unavailable.";
 }
 
 const fail = (cause: PreparedHealthCause, detail: string, extra: { exitCode?: number; stderr?: string } = {}): PreparedHealth =>
