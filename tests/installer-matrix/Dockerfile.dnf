@@ -1,0 +1,22 @@
+# Fedora / Rocky (dnf) family test image for the Metis installer matrix.
+# python3 cannot be removed on images where dnf itself needs it (rockylinux:9);
+# the build then fails on purpose and the runner marks the variant SKIPPED.
+ARG BASE_IMAGE=fedora:latest
+FROM ${BASE_IMAGE}
+ARG WITH_PYTHON=1
+RUN set -eu; \
+    pkgs="sudo ca-certificates"; \
+    command -v curl >/dev/null 2>&1 || pkgs="$pkgs curl"; \
+    dnf -y install --setopt=install_weak_deps=False $pkgs; \
+    if [ "$WITH_PYTHON" = "1" ]; then \
+      dnf -y install --setopt=install_weak_deps=False python3; \
+    else \
+      rpm -e --nodeps python3 2>/dev/null || true; \
+    fi; \
+    dnf clean all; rm -rf /var/cache/dnf; \
+    useradd -m -s /bin/bash tester; \
+    echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester; \
+    chmod 440 /etc/sudoers.d/tester; \
+    if [ "$WITH_PYTHON" = "1" ]; then test -x /usr/bin/python3; else test ! -e /usr/bin/python3; fi; \
+    test ! -e /usr/bin/bwrap
+USER root

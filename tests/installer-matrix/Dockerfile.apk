@@ -1,0 +1,18 @@
+# Alpine (musl) test image for the Metis installer matrix.
+# WITH_BASH=0 reproduces the stock image where `curl ... | bash` fails with "bash: not found".
+ARG BASE_IMAGE=alpine:latest
+FROM ${BASE_IMAGE}
+ARG WITH_PYTHON=1
+ARG WITH_BASH=1
+RUN set -eu; \
+    pkgs="curl ca-certificates sudo"; \
+    if [ "$WITH_PYTHON" = "1" ]; then pkgs="$pkgs python3"; fi; \
+    if [ "$WITH_BASH" = "1" ]; then pkgs="$pkgs bash"; fi; \
+    apk add --no-cache $pkgs; \
+    adduser -D -s /bin/sh tester; \
+    mkdir -p /etc/sudoers.d; \
+    echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester; \
+    chmod 440 /etc/sudoers.d/tester; \
+    if [ "$WITH_PYTHON" = "1" ]; then test -x /usr/bin/python3; else test ! -e /usr/bin/python3; fi; \
+    test ! -e /usr/bin/bwrap
+USER root

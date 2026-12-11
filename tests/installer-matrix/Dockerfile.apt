@@ -1,0 +1,26 @@
+# Debian/Ubuntu family test image for the Metis installer matrix.
+# Deliberately minimal: curl, ca-certificates, sudo (+ python3 only when WITH_PYTHON=1).
+# No node, git, pnpm, bubblewrap or systemd.
+ARG BASE_IMAGE=ubuntu:22.04
+FROM ${BASE_IMAGE}
+ARG WITH_PYTHON=1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN set -eu; \
+    . /etc/os-release; \
+    if [ "${VERSION_CODENAME:-}" = "bullseye" ]; then \
+      # Debian 11 is end of life: its packages moved to archive.debian.org (test-environment concern only).
+      for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do [ -f "$f" ] || continue; \
+        sed -i -e '/-security/d' -e '/bullseye-updates/d' -e 's#deb.debian.org/debian#archive.debian.org/debian#g' "$f"; done; \
+      echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive; \
+    fi; \
+    apt-get update; \
+    pkgs="curl ca-certificates sudo"; \
+    if [ "$WITH_PYTHON" = "1" ]; then pkgs="$pkgs python3"; fi; \
+    apt-get install -y --no-install-recommends $pkgs; \
+    rm -rf /var/lib/apt/lists/*; \
+    useradd -m -s /bin/bash tester; \
+    echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester; \
+    chmod 440 /etc/sudoers.d/tester; \
+    if [ "$WITH_PYTHON" = "1" ]; then test -x /usr/bin/python3; else test ! -e /usr/bin/python3; fi; \
+    test ! -e /usr/bin/bwrap
+USER root

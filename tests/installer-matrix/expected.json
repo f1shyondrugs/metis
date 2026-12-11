@@ -1,0 +1,444 @@
+{
+  "comment": "Matrix definition and expectations. 'expected' rules are matched with fnmatch on distro/variant/case; the LAST matching rule that defines the field wins; default is 'pass'. Values: 'pass', 'fail:<DEFECT-ID>', 'skip:<reason>'. Rules for the label 'before' describe installer/linux.sh at the matrix base commit, 'after' the hardened installer; any other label falls back to 'after'.",
+  "distros": {
+    "ubuntu-22.04": {
+      "image": "ubuntu:22.04",
+      "family": "apt",
+      "os_id": "ubuntu",
+      "pkgmgr": "apt-get",
+      "support": "documented"
+    },
+    "ubuntu-24.04": {
+      "image": "ubuntu:24.04",
+      "family": "apt",
+      "os_id": "ubuntu",
+      "pkgmgr": "apt-get",
+      "support": "documented"
+    },
+    "debian-12": {
+      "image": "debian:12",
+      "family": "apt",
+      "os_id": "debian",
+      "pkgmgr": "apt-get",
+      "support": "documented (Raspberry Pi OS Bookworm base)"
+    },
+    "debian-11": {
+      "image": "debian:11",
+      "family": "apt",
+      "os_id": "debian",
+      "pkgmgr": "apt-get",
+      "support": "best-effort"
+    },
+    "fedora": {
+      "image": "fedora:latest",
+      "family": "dnf",
+      "os_id": "fedora",
+      "pkgmgr": "dnf",
+      "support": "best-effort"
+    },
+    "rocky-9": {
+      "image": "rockylinux:9",
+      "family": "dnf",
+      "os_id": "rocky",
+      "pkgmgr": "dnf",
+      "support": "best-effort",
+      "variant_overrides": {
+        "nopy": {
+          "build_may_fail": "python3 cannot be removed from Rocky 9 (dnf depends on it); the nopy image cannot be built"
+        }
+      }
+    },
+    "arch": {
+      "image": "archlinux:latest",
+      "family": "pacman",
+      "os_id": "arch",
+      "pkgmgr": "pacman",
+      "support": "best-effort"
+    },
+    "alpine": {
+      "image": "alpine:latest",
+      "family": "apk",
+      "os_id": "alpine",
+      "pkgmgr": "apk",
+      "support": "unsupported (musl)",
+      "variants": [
+        "py",
+        "nopy",
+        "nobash"
+      ]
+    }
+  },
+  "variants": {
+    "py": {
+      "build_args": {
+        "WITH_PYTHON": "1",
+        "WITH_BASH": "1"
+      }
+    },
+    "nopy": {
+      "build_args": {
+        "WITH_PYTHON": "0",
+        "WITH_BASH": "1"
+      }
+    },
+    "nobash": {
+      "build_args": {
+        "WITH_PYTHON": "1",
+        "WITH_BASH": "0"
+      }
+    }
+  },
+  "default_variants": [
+    "py",
+    "nopy"
+  ],
+  "cases": {
+    "a-dry-user": {
+      "title": "dry-run as normal user with sudo",
+      "user": "tester",
+      "mode": "nosystemd",
+      "api": "fixture",
+      "args": [
+        "--dry-run",
+        "--non-interactive"
+      ],
+      "variants": [
+        "py",
+        "nopy"
+      ],
+      "timeout": 300,
+      "contract": {
+        "exit": 0,
+        "match": [
+          "Dry run; no files"
+        ],
+        "forbid": [
+          "Traceback",
+          "unbound variable"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "a-dry-root": {
+      "title": "dry-run as root",
+      "user": "root",
+      "mode": "nosystemd",
+      "api": "fixture",
+      "args": [
+        "--dry-run",
+        "--non-interactive"
+      ],
+      "variants": [
+        "py",
+        "nopy"
+      ],
+      "timeout": 300,
+      "contract": {
+        "exit": 0,
+        "match": [
+          "Dry run; no files"
+        ],
+        "forbid": [
+          "Traceback",
+          "unbound variable"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "a-dry-report": {
+      "title": "dry-run reports distro, arch, package manager and planned packages",
+      "derive": "a-dry-user",
+      "variants": [
+        "py",
+        "nopy"
+      ],
+      "contract": {
+        "match": [
+          "(?i)distro|distribution|os:",
+          "(?i)arch",
+          "(?i)package manager|pkg",
+          "(?i)packages?"
+        ]
+      }
+    },
+    "b-real-nosystemd": {
+      "title": "real run in a container without systemd",
+      "user": "tester",
+      "mode": "nosystemd",
+      "api": "fixture",
+      "args": [
+        "--non-interactive"
+      ],
+      "variants": [
+        "py",
+        "nopy"
+      ],
+      "timeout": 900,
+      "contract": {
+        "exit": "nonzero",
+        "match": [
+          "SYSTEMD_MISSING"
+        ],
+        "forbid": [
+          "Traceback"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "c-offline": {
+      "title": "no network",
+      "user": "tester",
+      "mode": "shim",
+      "api": "real",
+      "net": "none",
+      "args": [
+        "--non-interactive"
+      ],
+      "variants": [
+        "py"
+      ],
+      "timeout": 120,
+      "contract": {
+        "exit": "nonzero",
+        "match": [
+          "UPDATE_OFFLINE"
+        ],
+        "forbid": [
+          "Traceback"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "d-lowdisk": {
+      "title": "install dir on a 200 MB tmpfs",
+      "user": "tester",
+      "mode": "shim",
+      "api": "fixture",
+      "tmpfs": "/home/tester/small:rw,size=200m,mode=1777",
+      "args": [
+        "--non-interactive",
+        "--install-dir",
+        "/home/tester/small/metis-ai"
+      ],
+      "variants": [
+        "py"
+      ],
+      "timeout": 300,
+      "contract": {
+        "exit": "nonzero",
+        "match": [
+          "Not enough free disk space"
+        ],
+        "forbid": [
+          "Traceback"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "e-port": {
+      "title": "port 3100 already occupied",
+      "user": "tester",
+      "mode": "shim",
+      "api": "fixture",
+      "listener": 3100,
+      "args": [
+        "--non-interactive"
+      ],
+      "variants": [
+        "py"
+      ],
+      "timeout": 300,
+      "contract": {
+        "exit": "nonzero",
+        "match": [
+          "Port 3100 is (already )?occupied"
+        ],
+        "forbid": [
+          "Traceback"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "f-nouser": {
+      "title": "dry-run with USER unset",
+      "user": "tester",
+      "mode": "nosystemd",
+      "api": "fixture",
+      "unset_user": true,
+      "args": [
+        "--dry-run",
+        "--non-interactive"
+      ],
+      "variants": [
+        "py"
+      ],
+      "timeout": 300,
+      "contract": {
+        "exit": 0,
+        "match": [
+          "Dry run; no files"
+        ],
+        "forbid": [
+          "Traceback",
+          "unbound variable"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "f-static": {
+      "title": "static scan for unguarded $USER (host-side, not a container run)",
+      "static": "unguarded-user",
+      "contract": {
+        "exit": 0,
+        "match": [],
+        "forbid": []
+      }
+    },
+    "g-unsupported-libc": {
+      "title": "musl/Alpine is rejected with a concrete message",
+      "user": "tester",
+      "mode": "nosystemd",
+      "api": "fixture",
+      "args": [
+        "--dry-run",
+        "--non-interactive"
+      ],
+      "only": [
+        "alpine"
+      ],
+      "variants": [
+        "py",
+        "nobash"
+      ],
+      "timeout": 300,
+      "contract": {
+        "exit": "nonzero",
+        "match_any": [
+          "(?i)musl",
+          "(?i)alpine",
+          "(?i)not supported",
+          "(?i)unsupported"
+        ],
+        "forbid": [
+          "Traceback"
+        ],
+        "nothing_changed": true
+      }
+    },
+    "x-real-install": {
+      "title": "full install, service start, /api/system/version, uninstall",
+      "pseudo": true,
+      "skip_reason": "kein systemd (Container ohne --privileged); abgedeckt durch CI-Job installer-real-systemd"
+    }
+  },
+  "diff_ignore": [
+    "^/etc/(hosts|hostname|resolv\\.conf)$",
+    "^/run(/|$)",
+    "^/tmp(/|$)",
+    "^/var/lib/sudo(/|$)",
+    "^/var/log/(lastlog|sudo|btmp|wtmp|faillog)",
+    "^/var/run(/|$)",
+    "^/usr/local/bin(/(systemctl|curl))?$",
+    "^/matrix(/|$)",
+    "^/root(/|$)",
+    "^/home/tester/small(/|$)"
+  ],
+  "defects": {
+    "D-USER-UNBOUND": {
+      "severity": "functional",
+      "where": "install/linux.sh (before): id -u \"$USER\" / User=$USER without default",
+      "text": "unset USER aborts with 'USER: unbound variable' deep in a real install"
+    },
+    "D-PY3-MISSING-127": {
+      "severity": "functional",
+      "where": "install/linux.sh stage_claude_release: unchecked /usr/bin/python3",
+      "text": "without python3 the run dies with rc=127 'No such file or directory' after the download"
+    },
+    "D-SYSTEMD-TRACEBACK": {
+      "severity": "functional",
+      "where": "scripts/claude-native-install.py: systemctl resolution",
+      "text": "no systemd: Python traceback after downloading ~770 MB, files left behind"
+    },
+    "D-OFFLINE-NOCODE": {
+      "severity": "cosmetic",
+      "where": "install/linux.sh release lookup",
+      "text": "offline gives a generic 'Could not resolve the latest stable release' without a stable error code"
+    },
+    "D-BWRAP-BEFORE-DISK": {
+      "severity": "functional",
+      "where": "install/linux.sh ensure_bubblewrap before the disk preflight",
+      "text": "packages are installed before the disk space check says 'Nothing was changed'"
+    },
+    "D-DRYRUN-NO-REPORT": {
+      "severity": "cosmetic",
+      "where": "install/linux.sh dry-run output",
+      "text": "dry-run does not report detected distro, architecture, package manager or planned packages"
+    },
+    "D-ALPINE-NO-MUSL-MSG": {
+      "severity": "functional",
+      "where": "install/linux.sh",
+      "text": "musl/Alpine is not detected; no concrete 'not supported' message"
+    },
+    "D-APK-BWRAP-MISLEADING": {
+      "severity": "functional",
+      "where": "install/linux.sh ensure_bubblewrap (no apk support)",
+      "text": "on Alpine the real run aborts with 'Install the bubblewrap package as root...' instead of a concrete unsupported-libc/musl message"
+    }
+  },
+  "expected": [
+    {
+      "distro": "*",
+      "variant": "*",
+      "case": "a-dry-report",
+      "any": "fail:D-DRYRUN-NO-REPORT"
+    },
+    {
+      "distro": "*",
+      "variant": "py",
+      "case": "b-real-nosystemd",
+      "before": "fail:D-SYSTEMD-TRACEBACK"
+    },
+    {
+      "distro": "*",
+      "variant": "nopy",
+      "case": "b-real-nosystemd",
+      "before": "fail:D-PY3-MISSING-127"
+    },
+    {
+      "distro": "*",
+      "variant": "nobash",
+      "case": "b-real-nosystemd",
+      "before": "fail:D-SYSTEMD-TRACEBACK"
+    },
+    {
+      "distro": "*",
+      "variant": "*",
+      "case": "c-offline",
+      "before": "fail:D-OFFLINE-NOCODE"
+    },
+    {
+      "distro": "*",
+      "variant": "*",
+      "case": "d-lowdisk",
+      "before": "fail:D-BWRAP-BEFORE-DISK"
+    },
+    {
+      "distro": "_static",
+      "variant": "*",
+      "case": "f-static",
+      "before": "fail:D-USER-UNBOUND"
+    },
+    {
+      "distro": "alpine",
+      "variant": "*",
+      "case": "g-unsupported-libc",
+      "any": "fail:D-ALPINE-NO-MUSL-MSG"
+    },
+    {
+      "distro": "alpine",
+      "variant": "*",
+      "case": "b-real-nosystemd",
+      "before": "fail:D-APK-BWRAP-MISLEADING"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Arch Linux test image for the Metis installer matrix.
+ARG BASE_IMAGE=archlinux:latest
+FROM ${BASE_IMAGE}
+ARG WITH_PYTHON=1
+RUN set -eu; \
+    pkgs="curl ca-certificates sudo"; \
+    if [ "$WITH_PYTHON" = "1" ]; then pkgs="$pkgs python"; fi; \
+    (pacman -Sy --noconfirm --needed $pkgs || pacman -Sy --noconfirm --needed --disable-sandbox $pkgs); \
+    pacman -Scc --noconfirm >/dev/null 2>&1 || true; \
+    useradd -m -s /bin/bash tester; \
+    echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester; \
+    chmod 440 /etc/sudoers.d/tester; \
+    if [ "$WITH_PYTHON" = "1" ]; then test -x /usr/bin/python3; else test ! -e /usr/bin/python3; fi; \
+    test ! -e /usr/bin/bwrap
+USER root
