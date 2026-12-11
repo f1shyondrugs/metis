@@ -3,6 +3,7 @@ import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync,
 import path from "node:path";
 import { config } from "@/server/runtime/config";
 import { sanitizeDiagnostic } from "./diagnostic-text";
+import { classifyCliStartFailure } from "./cli-start-failure";
 import { preparedClaudeHealth, validPreparedServiceName, type PreparedHealth } from "./prepared-runtime";
 
 /**
@@ -19,7 +20,7 @@ export type ReadinessMode = "prepared" | "external" | "unsupported";
 export type ReadinessReport = { generatedAt: string; mode: ReadinessMode; ready: boolean; checks: ReadinessCheck[] };
 
 export type FileInfo = { kind: "file" | "dir" | "socket" | "other"; uid: number; mode: number; mtimeMs: number };
-export type RunResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean; error?: string };
+export type RunResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean; error?: string; signal?: string };
 
 export type ReadinessProbes = {
   platform: string;
@@ -89,11 +90,120 @@ function libcCheck(p: ReadinessProbes): ReadinessCheck {
     : check("libc", true, glibc ? "glibc detected." : "No musl-only system detected.");
 }
 
-function bwrapCheck(p: ReadinessProbes): ReadinessCheck {
+// Facts about the host that the Raspberry Pi / ARM checks share. Every value is read once through the
+// injectable probes with fixed arguments (no shell, no operator input); `null` means "could not be determined".
+type OsRelease = { id: string; like: string[] };
+type SystemFacts = {
+  machine: string | null;
+  longBit: 32 | 64 | null;
+  pageSize: number | null;
+  dpkgArch: string | null;
+  ntpSynchronized: boolean | null;
+  controllers: string[] | null;
+  os: OsRelease | null;
+};
+
+// Runs one fixed, parameterless system tool and returns its trimmed first line when it matches `pattern`.
+async function probeLine(p: ReadinessProbes, file: string, args: string[], pattern: RegExp): Promise<string | null> {
+  if (!p.executable(file)) return null;
+  const run = await p.run(file, args, 3000);
+  if (run.timedOut || run.error || run.code !== 0) return null;
+  const line = run.stdout.split("\n")[0]?.trim() ?? "";
+  return pattern.test(line) ? line : null;
+}
+
+function parseOsRelease(text: string | null): OsRelease | null {
+  if (text === null) return null;
+  const field = (name: string) => {
+    const match = new RegExp(`^${name}=(?:"([^"\\n]*)"|'([^'\\n]*)'|([^\\s#]*))`, "m").exec(text);
+    return (match?.[1] ?? match?.[2] ?? match?.[3] ?? "").trim().toLowerCase();
+  };
+  return { id: field("ID"), like: field("ID_LIKE").split(/\s+/).filter(Boolean) };
+}
+
+async function gatherFacts(p: ReadinessProbes): Promise<SystemFacts> {
+  const [machine, longBit, pageSize, dpkgArch, ntp] = await Promise.all([
+    probeLine(p, "/usr/bin/uname", ["-m"], /^[A-Za-z0-9_]{1,24}$/),
+    probeLine(p, "/usr/bin/getconf", ["LONG_BIT"], /^(32|64)$/),
+    probeLine(p, "/usr/bin/getconf", ["PAGESIZE"], /^\d{4,8}$/),
+    probeLine(p, "/usr/bin/dpkg", ["--print-architecture"], /^[a-z0-9]{2,12}$/),
+    probeLine(p, "/usr/bin/timedatectl", ["show", "-p", "NTPSynchronized", "--value"], /^(yes|no)$/),
+  ]);
+  const controllers = p.read("/sys/fs/cgroup/cgroup.controllers");
+  return {
+    machine,
+    longBit: longBit === "32" ? 32 : longBit === "64" ? 64 : null,
+    pageSize: pageSize ? Number(pageSize) : null,
+    dpkgArch,
+    ntpSynchronized: ntp === "yes" ? true : ntp === "no" ? false : null,
+    controllers: controllers === null ? null : controllers.trim().split(/\s+/).filter(Boolean),
+    os: parseOsRelease(p.read("/etc/os-release")),
+  };
+}
+
+const PLATFORM_DOC = "docs/PLATFORM-SUPPORT.md (Raspberry Pi section)";
+
+// The package-manager command that installs `packages` (Debian package names) on this distribution.
+// With an unreadable /etc/os-release the long-standing apt/dnf wording is kept.
+export function installCommandHint(os: OsRelease | null, packages: string[]): string {
+  const list = packages.join(" ");
+  if (!os) {
+    const first = packages.join(" ");
+    return `Install ${packages.length === 1 ? "it" : "them"}, for example \`sudo apt-get install -y ${first}\` or \`sudo dnf install -y ${first}\`, then run this check again.`;
+  }
+  const families = [os.id, ...os.like];
+  const has = (...names: string[]) => families.some((name) => names.includes(name));
+  if (has("debian", "ubuntu", "raspbian")) return `Install it with \`sudo apt install ${list}\`, then run this check again.`;
+  if (has("fedora", "rhel", "centos")) return `Install it with \`sudo dnf install ${list}\`, then run this check again.`;
+  if (has("arch")) return `Install it with \`sudo pacman -S --needed ${packages.map((name) => (name === "python3" ? "python" : name)).join(" ")}\`, then run this check again.`;
+  return `Install ${list} with your distribution's package manager, then run this check again.`;
+}
+
+function bwrapCheck(p: ReadinessProbes, os: OsRelease | null = null, packages: string[] = ["bubblewrap"]): ReadinessCheck {
   return p.executable("/usr/bin/bwrap")
     ? check("bwrap", true, "Bubblewrap found at /usr/bin/bwrap.")
-    : check("bwrap", false, "Bubblewrap is not installed at /usr/bin/bwrap (or is not executable).",
-      "Install it, for example `sudo apt-get install -y bubblewrap` (Debian/Ubuntu) or `sudo dnf install -y bubblewrap`, then run this check again.");
+    : check("bwrap", false, "Bubblewrap is not installed at /usr/bin/bwrap (or is not executable).", installCommandHint(os, packages));
+}
+
+// 32-bit userland on a 64-bit kernel is the typical Raspberry Pi mistake (armhf image, 64-bit kernel): `uname -m` says
+// aarch64, but no 64-bit program can start because its loader is missing. Only a real contradiction fails.
+function userlandCheck(p: ReadinessProbes, facts: SystemFacts): ReadinessCheck {
+  const kernel64 = facts.machine !== null && /^(aarch64|arm64|x86_64|amd64)$/.test(facts.machine);
+  const userland32 = facts.longBit === 32 || (facts.dpkgArch !== null && /^(armhf|armel|i386)$/.test(facts.dpkgArch)) || p.arch === "arm" || p.arch === "ia32";
+  const seen = [`Node ${p.arch}`, facts.machine && `uname -m ${facts.machine}`, facts.longBit && `LONG_BIT ${facts.longBit}`, facts.dpkgArch && `dpkg ${facts.dpkgArch}`].filter(Boolean).join(", ");
+  if (kernel64 && userland32) {
+    const target = /^(x86_64|amd64)$/.test(facts.machine!) ? "x86_64" : "arm64";
+    const image = target === "arm64" ? "a 64-bit (arm64) Raspberry Pi OS image" : "a 64-bit (x86_64) operating system image";
+    return check("userland", false, `32-bit userland on a 64-bit kernel; Metis and Claude Code need ${image} (${seen}).`,
+      `Reinstall with ${image}; a 32-bit userland cannot be converted in place. To see the facts yourself run \`uname -m; getconf LONG_BIT; dpkg --print-architecture\`. See ${PLATFORM_DOC}.`);
+  }
+  return check("userland", true, `Userland matches the kernel as far as it can be determined (${seen}).`);
+}
+
+// The page size is informational: 16 KiB pages are the Raspberry Pi 5 default and normally work. The action to
+// take when a CLI start fails with page-size symptoms lives in cli-start-failure.ts and is attached to that failure.
+function pageSizeCheck(facts: SystemFacts): ReadinessCheck | null {
+  if (facts.pageSize === null) return null;
+  return facts.pageSize === 16384
+    ? check("pagesize", true, "16 KiB kernel pages, the Raspberry Pi 5 default. Nothing to do unless the Claude CLI fails to start with an ELF alignment or page-size error; then add `kernel=kernel8.img` to /boot/firmware/config.txt and reboot to use the 4 KiB kernel (see the Raspberry Pi section of docs/PLATFORM-SUPPORT.md).")
+    : check("pagesize", true, `Kernel page size is ${facts.pageSize / 1024} KiB.`);
+}
+
+function timeSyncCheck(facts: SystemFacts): ReadinessCheck | null {
+  if (facts.ntpSynchronized === null) return null;
+  return facts.ntpSynchronized
+    ? check("time-sync", true, "The system clock is synchronized over NTP.")
+    : check("time-sync", false, "The system clock is not synchronized over NTP (timedatectl reports NTPSynchronized=no).",
+      "Enable time sync with `sudo timedatectl set-ntp true` and make sure the host can reach an NTP server.", true);
+}
+
+// The runtime unit's MemoryMax only takes effect when the kernel exposes the memory cgroup controller.
+function memoryCgroupCheck(facts: SystemFacts): ReadinessCheck | null {
+  if (facts.controllers === null) return null;
+  return facts.controllers.includes("memory")
+    ? check("memory-cgroup", true, "The memory cgroup controller is available.")
+    : check("memory-cgroup", false, "The memory cgroup controller is not enabled, so the MemoryMax limit of the Claude runtime unit cannot be enforced.",
+      "On Raspberry Pi OS add `cgroup_enable=memory` to the single line of /boot/firmware/cmdline.txt (keep it one line; remove `cgroup_disable=memory` if present) and reboot. See the Raspberry Pi section of docs/PLATFORM-SUPPORT.md.", true);
 }
 
 function sysctl(p: ReadinessProbes, file: string): string {
@@ -125,13 +235,23 @@ function dataDirCheck(p: ReadinessProbes): ReadinessCheck {
       "Make the directory writable for the account that runs Metis (check owner and mode; on SELinux hosts also check `ls -Z`).");
 }
 
+// The build time of the running Metis version: `builtAt` of a shipped release-manifest.json when present,
+// otherwise the modification time of package.json. Parsed leniently from the first bytes; never trusted for anything else.
+function buildTime(p: ReadinessProbes): number | null {
+  const manifest = p.read(path.join(p.appRoot, "release-manifest.json"));
+  const stamp = manifest ? /"builtAt"\s*:\s*"([0-9TZ:.+-]{10,40})"/.exec(manifest)?.[1] : undefined;
+  const parsed = stamp ? Date.parse(stamp) : Number.NaN;
+  if (Number.isFinite(parsed)) return parsed;
+  return p.stat(path.join(p.appRoot, "package.json"))?.mtimeMs ?? null;
+}
+
 function clockCheck(p: ReadinessProbes): ReadinessCheck | null {
-  const reference = p.stat(path.join(p.appRoot, "package.json"));
-  if (!reference) return null;
+  const built = buildTime(p);
+  if (built === null) return null;
   const now = p.now();
-  return now < reference.mtimeMs - 86_400_000
-    ? check("clock", false, `The system clock (${new Date(now).toISOString()}) is earlier than this Metis build, so certificates and sign-in invitations may be rejected.`,
-      "Check `timedatectl status` and enable time sync with `sudo timedatectl set-ntp true`.")
+  return now < built - 86_400_000
+    ? check("clock", false, `System clock is behind this build (${new Date(now).toISOString()} is before ${new Date(built).toISOString()}); certificates and sign-in invitations may be rejected.`,
+      "Set the time (NTP): `sudo timedatectl set-ntp true`, then check `timedatectl status`. A Raspberry Pi without an RTC battery loses the time on every power cycle.")
     : check("clock", true, "System clock is plausible.");
 }
 
@@ -147,7 +267,7 @@ function healthHint(cause: Extract<PreparedHealth, { ok: false }>["cause"], serv
   }
 }
 
-async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[]) {
+async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[], facts: SystemFacts) {
   const service = validPreparedServiceName(p.env.AI_CHAT_SERVICE_NAME);
   out.push(service
     ? check("service-name", true, `Runtime service name is ${service}.`)
@@ -159,7 +279,7 @@ async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[]) {
     : check("systemd", false, "systemd is not running as init (/run/systemd/system or /usr/bin/systemctl is missing).",
       "The prepared Claude runtime needs systemd. Containers and WSL1 without systemd are not supported."));
 
-  out.push(bwrapCheck(p));
+  out.push(bwrapCheck(p, facts.os));
   const bwrapOk = out[out.length - 1].ok;
   const userns = bwrapOk ? await usernsCheck(p, true) : skipped("userns", "bwrap");
   out.push(userns);
@@ -167,11 +287,11 @@ async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[]) {
   const python = p.executable("/usr/bin/python3");
   out.push(python ? check("python3", true, "Python 3 found at /usr/bin/python3.")
     : check("python3", false, "Python 3 is missing at /usr/bin/python3.",
-      "Install it, for example `sudo apt-get install -y python3` or `sudo dnf install -y python3`."));
+      installCommandHint(facts.os, ["python3"])));
   const curl = p.executable("/usr/bin/curl");
   out.push(curl ? check("curl", true, "curl found at /usr/bin/curl.")
     : check("curl", false, "curl is missing at /usr/bin/curl (the installer needs it to fetch the CLI).",
-      "Install it, for example `sudo apt-get install -y curl` or `sudo dnf install -y curl`."));
+      installCommandHint(facts.os, ["curl"])));
 
   let bridgeOk = false;
   let socketOk = false;
@@ -202,9 +322,13 @@ async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[]) {
     } else {
       const result = await p.preparedHealth();
       const extra = !result.ok && result.stderr ? ` Runtime said: ${sanitizeDiagnostic(result.stderr, 200)}` : "";
+      // The runtime reports the CLI's own stderr; a recognised start failure (loader text, page size, glibc, ...) is named here.
+      const startFailure = !result.ok && result.stderr ? classifyCliStartFailure({ stderr: result.stderr, pageSize: facts.pageSize }) : null;
+      const named = startFailure && startFailure.cause !== "unknown" ? startFailure : null;
       out.push(result.ok
         ? check("health", true, "The control socket answered and the sandboxed Claude CLI started.")
-        : check("health", false, `${sanitizeDiagnostic(result.detail, 200)}${extra}`, healthHint(result.cause, service)));
+        : check("health", false, `${sanitizeDiagnostic(result.detail, 200)}${extra}${named ? ` ${named.summary}.` : ""}`,
+          `${healthHint(result.cause, service)}${named ? ` ${named.hint}` : ""}`));
       // A passing health probe proves the sandbox works for the runtime account, whatever this account's smoke test says.
       if (result.ok && !userns.ok) userns.advisory = true;
     }
@@ -244,13 +368,19 @@ function checkCliPath(p: ReadinessProbes): { check: ReadinessCheck; executable?:
   return { check: check("cli-path", true, "The Claude CLI is in a trusted location."), executable: real };
 }
 
-async function checkCliVersion(p: ReadinessProbes, executable: string): Promise<ReadinessCheck> {
+// Starting the CLI here is safe: `executable` comes from checkCliPath, which only returns a realpath under /usr/ that is a
+// regular, root-owned file without group/other write bits and is executable. The only argument is the fixed `--version`,
+// the timeout is 8 s, the environment is the minimal runEnv, there is no shell, and this runs in external mode only, so no
+// sandbox or permission boundary is crossed.
+async function checkCliVersion(p: ReadinessProbes, executable: string, facts: SystemFacts): Promise<ReadinessCheck> {
   const run = await p.run(executable, ["--version"], 8000);
   if (run.timedOut) return check("cli-version", false, "`claude --version` did not finish within 8 seconds.", "Run the CLI manually as the Metis service account to see why it stalls.");
   if (run.error || run.code !== 0) {
-    const why = run.error ? sanitizeDiagnostic(run.error, 60) : `exit code ${run.code}${run.stderr ? `: ${sanitizeDiagnostic(run.stderr, 160)}` : ""}`;
-    return check("cli-version", false, `The Claude CLI could not run (${why}).`,
-      "Wrong architecture or libc (for example musl) is the usual cause; install the build that matches this host.");
+    const why = run.error ? sanitizeDiagnostic(run.error, 60) : run.code === null && run.signal ? `signal ${sanitizeDiagnostic(run.signal, 16)}` : `exit code ${run.code}${run.stderr ? `: ${sanitizeDiagnostic(run.stderr, 160)}` : ""}`;
+    const failure = classifyCliStartFailure({ code: run.code, signal: run.signal, error: run.error, stderr: run.stderr, pageSize: facts.pageSize });
+    const named = failure && failure.cause !== "unknown" ? failure : null;
+    return check("cli-version", false, `The Claude CLI could not run (${why}).${named ? ` ${named.summary}.` : ""}`,
+      named ? named.hint : "Wrong architecture or libc (for example musl) is the usual cause; install the build that matches this host.");
   }
   const version = parseVersion(run.stdout);
   if (!version) return check("cli-version", false, "The Claude CLI printed no recognizable version.", "Reinstall Anthropic's executable.");
@@ -282,18 +412,18 @@ function portalChecks(p: ReadinessProbes, out: ReadinessCheck[]) {
     : check("portal-socket", false, "The enrollment broker socket is missing or is not a socket.", "Start the enrollment broker service and check that its socket path matches METIS_CLAUDE_CLI_ENROLL_SOCKET."));
 }
 
-async function externalChecks(p: ReadinessProbes, out: ReadinessCheck[]) {
+async function externalChecks(p: ReadinessProbes, out: ReadinessCheck[], facts: SystemFacts) {
   out.push(p.env.METIS_NATIVE_ISOLATION === "1" ? check("isolation", true, "Native isolation is enabled.")
     : check("isolation", false, "METIS_NATIVE_ISOLATION is not set to 1.", "Set METIS_NATIVE_ISOLATION=1 in the Metis service environment and restart Metis."));
   out.push(p.uid === null || p.uid === 0
     ? check("account", false, p.uid === 0 ? "Metis runs as root; Claude CLI enrollment with native isolation needs a non-root service account." : "The account id of the Metis process is unknown.",
       "Run Metis under a dedicated non-root service account (do not combine METIS_NATIVE_ISOLATION with a root install).")
     : check("account", true, `Metis runs as non-root uid ${p.uid}.`));
-  out.push(bwrapCheck(p));
+  out.push(bwrapCheck(p, facts.os));
   out.push(out[out.length - 1].ok ? await usernsCheck(p, false) : skipped("userns", "bwrap"));
   const cli = checkCliPath(p);
   out.push(cli.check);
-  out.push(cli.executable ? await checkCliVersion(p, cli.executable) : skipped("cli-version", "cli-path"));
+  out.push(cli.executable ? await checkCliVersion(p, cli.executable, facts) : skipped("cli-version", "cli-path"));
   out.push(dataDirCheck(p));
   portalChecks(p, out);
 }
@@ -305,8 +435,13 @@ export async function claudeReadiness(p: ReadinessProbes = defaultProbes()): Pro
     const external = ["METIS_CLAUDE_CLI_SIGN_IN_URL", "METIS_CLAUDE_CLI_ENROLL_SOCKET", "METIS_CLAUDE_CODE_CLI"].some((key) => p.env[key]?.trim());
     mode = external ? "external" : "prepared";
     checks.push(archCheck(p), libcCheck(p));
-    if (external) await externalChecks(p, checks);
-    else await preparedChecks(p, checks);
+    const facts = await gatherFacts(p);
+    checks.push(userlandCheck(p, facts));
+    const pageSize = pageSizeCheck(facts);
+    if (pageSize) checks.push(pageSize);
+    if (external) await externalChecks(p, checks, facts);
+    else await preparedChecks(p, checks, facts);
+    for (const extra of [timeSyncCheck(facts), memoryCgroupCheck(facts)]) if (extra) checks.push(extra);
     const clock = clockCheck(p);
     if (clock) checks.push(clock);
   }
@@ -353,13 +488,14 @@ export function defaultProbes(): ReadinessProbes {
     run(file, args, timeoutMs) {
       return new Promise((resolve) => {
         execFile(file, args, { timeout: timeoutMs, maxBuffer: 16 * 1024, encoding: "utf8", env: runEnv, windowsHide: true }, (error, stdout, stderr) => {
-          const failure = error as (NodeJS.ErrnoException & { killed?: boolean }) | null;
+          const failure = error as (NodeJS.ErrnoException & { killed?: boolean; signal?: string | null }) | null;
           resolve({
             code: failure ? (typeof failure.code === "number" ? failure.code : null) : 0,
             stdout: String(stdout ?? "").slice(0, 2048),
             stderr: String(stderr ?? "").slice(0, 2048),
             timedOut: Boolean(failure?.killed),
             ...(failure && typeof failure.code === "string" ? { error: failure.code } : {}),
+            ...(failure && typeof failure.signal === "string" ? { signal: failure.signal } : {}),
           });
         });
       });
