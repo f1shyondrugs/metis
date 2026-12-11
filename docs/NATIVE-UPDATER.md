@@ -61,6 +61,43 @@ Host administrators can download a bounded, allowlisted phase/error report from 
 
 Desktop tray actions provide Check for updates, Install downloaded update and Export update diagnostics. Update checks/downloads coalesce, transient downloads retry at most twice, and integrity/permission/disk errors stop immediately. Installation occurs only after the shared Quit coordinator drains the owned background processes; hidden windows do not count as Quit. The downloaded installer remains managed by electron-updater.
 
+## Update channels
+
+- Stable (default): prebuilt release packages with SHA256 verification. No git clone, no local build.
+- `commits`: managed source install that follows `origin/master`. The installer fetches the selected commit and runs `git -C <install_dir> reset --hard <ref>` (`install/linux.sh`). **Local edits and local commits in the managed checkout are lost.** Ignored install state (`.env`, data directory) is kept. Keep your own changes in a separate clone. Covered by `tests/installer-dirty-checkout.test.ts`.
+
+## Preflights
+
+The updater and the installer check these before changing anything. A failed check leaves the running version untouched.
+
+| Check | Requirement |
+| --- | --- |
+| Architecture | A package must exist for the platform and CPU (`metis-server-<tag>-<platform>-<arch>.tar.gz`). A 32-bit userland on a 64-bit kernel gets an explicit error. |
+| Download space | Free space for `package size * 5 + 512 MiB`. |
+| Activation space | At least 256 MiB free at the install root. |
+| Backup space | Database + WAL size + 256 MiB free in the data directory for the pre-update backup. |
+| Runtime | The package's bundled Node is v22 and loads `node:sqlite`, `node-pty` and `tsx`. |
+| Init system | systemd must be running (Linux). |
+
+Non-blocking warnings (printed, recorded as diagnostics phase `host-warning`, the update continues):
+
+| Code | Meaning and remedy |
+| --- | --- |
+| `MEMORY_CGROUP_DISABLED` | The kernel memory cgroup controller is disabled, so systemd cannot enforce memory limits (`MemoryMax`). Metis still works. Raspberry Pi OS: remove `cgroup_disable=memory` from `/boot/firmware/cmdline.txt` and reboot. Probe file: `/sys/fs/cgroup/cgroup.controllers` (override: `METIS_CGROUP_CONTROLLERS_FILE`). |
+| `CLOCK_UNSYNCHRONIZED` | `timedatectl show -p NTPSynchronized --value` reports `no`. Without a correct time, HTTPS downloads and update checks can fail (a Raspberry Pi has no battery-backed clock). Check network access to a time server with `timedatectl status`. |
+
+## Error codes
+
+| Code | Meaning | Remedy |
+| --- | --- | --- |
+| `SYSTEMD_MISSING` | systemd is not running (container, WSL, other init system). Nothing was changed. | Run on a systemd host, or replace the build and restart the services yourself. |
+| `UPDATE_OFFLINE` | GitHub is unreachable. | Check internet, DNS and proxy, then retry. |
+| `UPDATE_RATE_LIMITED` | GitHub rate limit reached. | Wait for the stated time, then retry. |
+| `UPDATE_NOT_FOUND` | HTTP 404: the release was removed or is not published yet. | Check the version; retry once the release is published. |
+| `UPDATE_LOOKUP_FAILED` | Another HTTP error from the release lookup. | Retry in a few minutes. |
+| `CLAUDE_PROVISION_REQUIRED` | The Claude helper must be prepared by a root operator. | Run `sudo bash metis-install.sh --prepare-claude` on the server, then repeat the update (see `docs/CLAUDE-NATIVE-INSTALL.md`). |
+| `UPDATE_DOWNLOAD_INCOMPLETE` | The download was truncated or stalled (connect timeout 30 s, idle timeout 60 s, 3 attempts). The partial file is discarded. | Retry. The running version is unchanged. |
+
 ## Verification boundaries
 
 Run package transaction/security tests, existing native installer tests, the desktop controller/quit tests and genuine isolated Electron smoke tests. Then run TypeScript and a bounded production build. The five-OS CI matrix and real Windows/macOS installation upgrades must pass before calling a release cross-platform verified. Local Linux fixtures are not proof of native Windows/macOS installer success.
