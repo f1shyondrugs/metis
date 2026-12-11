@@ -15,6 +15,10 @@
 
 </div>
 
+<p align="center">
+  <img src="./public/works-on-my-machine.svg" alt="Works on my machine" width="280">
+</p>
+
 > [!TIP]
 > **New to Metis?** Visit the [website](https://metis.f1shy312.com) for an overview and read the [documentation](https://metis.f1shy312.com/docs/) to get started.
 
