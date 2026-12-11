@@ -11,7 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/f1shyondrugs/metis?label=release)](https://github.com/f1shyondrugs/metis/releases/latest)
 [![Stars](https://img.shields.io/github/stars/f1shyondrugs/metis?style=flat)](https://github.com/f1shyondrugs/metis/stargazers)
 
-[Install](#-quick-start) · [Website](https://metis.f1shy312.com) · [Docs](https://metis.f1shy312.com/docs/) · [Issues](https://github.com/f1shyondrugs/metis/issues) · [Contributing](./CONTRIBUTING.md)
+[Install](#-quick-start) · [Website](https://metis.f1shy312.com) · [Discord](https://discord.gg/zMyy4xhJDf) · [Docs](https://metis.f1shy312.com/docs/) · [Issues](https://github.com/f1shyondrugs/metis/issues) · [Contributing](./CONTRIBUTING.md)
 
 </div>
 
