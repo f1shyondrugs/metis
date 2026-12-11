@@ -104,3 +104,40 @@ test("download: install_prebuilt_package uses stall detection, a size completene
   assert.match(fn, /is incomplete \(/);
   assert.doesNotMatch(fn, /--max-time 1200/);
 });
+
+test("install_node: uses detect_package_arch instead of its own uname mapping", () => {
+  const start = source.indexOf("\ninstall_node() {");
+  assert.ok(start >= 0);
+  const fn = source.slice(start, source.indexOf("\n}\n", start) + 3);
+  assert.match(fn, /arch="\$\(detect_package_arch\)"/);
+  assert.doesNotMatch(fn, /uname -m/);
+  assert.doesNotMatch(fn, /armv7l/);
+  assert.match(fn, /linux-\$\{arch\}\.tar\.xz/);
+});
+
+test("install_node: a 32-bit userland under a 64-bit kernel stops with the clear message before any download", () => fixture(({ stub, exec }) => {
+  stub("uname", 'echo "$FAKE_MACHINE"\n');
+  stub("dpkg", 'echo armhf\n');
+  stub("getconf", "echo 32\n");
+  stub("curl", 'echo curl-called >&2; exit 9\n');
+  const script = [
+    "set -e",
+    "version_at_least_22() { return 1; }",
+    "confirm_install() { return 0; }",
+    "read_env_key() { :; }",
+    "NODE_VERSION=22.0.0",
+    body("detect_package_arch"),
+    body("install_node"),
+    'install_node "$1"',
+  ].join("\n");
+  const result = exec(script.replace('install_node "$1"', 'install_node "$PWD/install-target"'), { FAKE_MACHINE: "aarch64" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /kernel is 64-bit \(aarch64\) but the installed system is 32-bit/);
+  assert.doesNotMatch(result.stderr, /curl-called/);
+}));
+
+test("installer copy: public/install/linux.sh is byte-identical to install/linux.sh", () => {
+  const publicCopy = readFileSync(path.join(root, "public/install/linux.sh"));
+  assert.ok(publicCopy.equals(readFileSync(path.join(root, "install/linux.sh"))),
+    "run: cp install/linux.sh public/install/linux.sh");
+});

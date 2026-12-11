@@ -1090,12 +1090,9 @@ install_node() {
   done
   confirm_install "Node.js 22 or newer" || die "Node.js 22 or newer is required."
   mkdir -p "$dir"
-  case "$(uname -m)" in
-    x86_64|amd64) arch=x64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    armv7l) arch=armv7l ;;
-    *) die "Unsupported Linux architecture: $(uname -m)" ;;
-  esac
+  # Same detection as the release package choice: Node's dist names (x64,
+  # arm64) match it, and a 32-bit userland gets the same clear message.
+  arch="$(detect_package_arch)"
   url="https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz"
   archive="$dir/node.tar.xz"
   if ! command -v curl >/dev/null 2>&1; then
