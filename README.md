@@ -15,6 +15,12 @@
 
 </div>
 
+<p align="center">
+  <a href="https://blog.codinghorror.com/the-works-on-my-machine-certification-program/">
+    <img src="./public/works-on-my-machine.png" alt="Official Works On My Machine Certification Badge" width="280">
+  </a>
+</p>
+
 > [!TIP]
 > **New to Metis?** Visit the [website](https://metis.f1shy312.com) for an overview and read the [documentation](https://metis.f1shy312.com/docs/) to get started.
 
@@ -143,4 +149,4 @@ You are responsible for your own deployment, backups, credentials and compliance
 
 ## License
 
-Metis is released under the [MIT License](./LICENSE).
+Metis is released under the [MIT License](./LICENSE). Its free too
