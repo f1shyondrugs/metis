@@ -157,6 +157,20 @@ install_system_package() {
 # runs /usr/bin/python3 -I -B. Install it with the same package manager that
 # ensure_bubblewrap uses, or stop with a distro-specific command instead of a
 # bare "No such file or directory" from the helper.
+# Report a failed api.github.com lookup. curl exit codes 5/6/7/28/35/52/55/56
+# mean the host could not be resolved or reached (offline, DNS, proxy), which
+# is reported as UPDATE_OFFLINE like the native updater; anything else keeps
+# the specific message. Validation runs before changes, so nothing was changed.
+die_github_lookup() {
+  local rc="$1" message="$2"
+  case "$rc" in
+    5|6|7|28|35|52|55|56)
+      die "UPDATE_OFFLINE: Could not reach api.github.com (curl exit $rc). Check this machine's network, DNS and proxy settings. Nothing was changed. ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+      ;;
+    *) die "$message" ;;
+  esac
+}
+
 ensure_python3() {
   [[ -x /usr/bin/python3 ]] && return 0
   local hint
@@ -528,7 +542,7 @@ else
   if [[ -z "$release_version" || "$release_version" == "latest" ]]; then
     command -v curl >/dev/null 2>&1 || die "curl is required to resolve the latest stable Metis AI release."
     release_api="$(curl -fsSL -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/f1shyondrugs/metis-ai/releases/latest')" ||
-      die "Could not resolve the latest stable Metis AI release."
+      { lookup_rc=$?; die_github_lookup "$lookup_rc" "Could not resolve the latest stable Metis AI release."; }
     release_version="$(printf '%s' "$release_api" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v[0-9][0-9A-Za-z.-]*\)".*/\1/p' | head -n 1)"
   fi
   [[ "$release_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
@@ -541,14 +555,14 @@ if [[ "$REPO_URL" == https://github.com/* ]]; then
   command -v curl >/dev/null 2>&1 || die "curl is required to validate the selected release."
   if [[ -n "$commit_sha" ]]; then
     commit_json="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo_slug/commits/$commit_sha")" ||
-      die "The selected commit is unavailable: $commit_sha"
+      { lookup_rc=$?; die_github_lookup "$lookup_rc" "The selected commit is unavailable: $commit_sha"; }
     commit_sha="$(printf '%s' "$commit_json" | sed -n 's/^[[:space:]]*"sha"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{40\}\)".*/\1/p' | head -n 1)"
     [[ "$commit_sha" =~ ^[0-9a-f]{40}$ ]] || die "GitHub returned no valid commit."
   else
     selected_release="${release_api:-}"
     if [[ -z "$selected_release" ]]; then
       selected_release="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo_slug/releases/tags/$release_version")" ||
-        die "The selected published release is unavailable: $release_version"
+        { lookup_rc=$?; die_github_lookup "$lookup_rc" "The selected published release is unavailable: $release_version"; }
     fi
     printf '%s' "$selected_release" | grep -q '"name"[[:space:]]*:[[:space:]]*"SHA256SUMS"' ||
       die "The selected release has no installer checksum asset."
@@ -836,7 +850,7 @@ prepare_source_claude() {
     [[ "$actual" == "$expected" ]] || die "Modified Claude operator input: $file"
   done
   # Use the same user as the web/worker units below, and the merged MCP port.
-  peer="$(/usr/bin/id -u -- "$USER")"
+  peer="$(/usr/bin/id -u -- "${USER:-$(id -un)}")"
   registry="$("$npm_bin" config get registry --userconfig=/dev/null)" || die "Cannot discover the npm registry for Claude."
   /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
     /usr/bin/python3 -I -B "$install_dir/$helper" provision --service "$service_name" \
@@ -956,6 +970,9 @@ install_prebuilt_package() (
   local announced=""
   announced="$(remote_content_length "$base/$name" || true)"
   check_free_space "$parent" "${announced:-0}"
+  # Package installs come after the cheap prerequisite checks above; their
+  # output goes to stderr because callers capture this function's stdout.
+  ensure_bubblewrap installer >&2
   printf 'Downloading verified Metis release package: %s\n' "$name" >&2
   # No fixed total time limit that a slow Raspberry Pi SD card or link would
   # hit: give up only when the transfer stalls (below 10 KiB/s for 2 minutes)
@@ -988,7 +1005,7 @@ install_prebuilt_package() (
       if [[ -f "$install_dir/.env" && -n "$(read_env_key "$install_dir/.env" "$key")" ]]; then explicit=1; fi
     done
     if [[ -z "$explicit" ]]; then
-      ensure_python3
+      ensure_python3 >&2
       if (( migrate_v1 || prepare_only )); then
         local wu worker registered_port
         wu="$(systemctl show -p User --value "$service_name.service")"
@@ -998,7 +1015,7 @@ install_prebuilt_package() (
         registered_port="$(read_env_key "$install_dir/.env" MCP_PORT)"
         mcp_native="${registered_port:-$mcp_port}"
       else
-        peer="$(id -u "$USER")"
+        peer="$(id -u "${USER:-$(id -un)}")"
       fi
       local gateway_dir="$data_dir/mcp-state" gateway_arg=""
       if [[ -f "$install_dir/.env" ]]; then
@@ -1030,7 +1047,6 @@ install_prebuilt_package() (
 if (( prepare_only )); then
   [[ -n "$existing_service_dir" && "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
     die "Registered install changed before preparation."
-  ensure_bubblewrap installer
   install_prebuilt_package linux
   echo "Claude preparation finished. Existing explicit configurations were preserved; use Settings > Updates for the application."
   exit 0
@@ -1040,7 +1056,6 @@ if (( migrate_v1 )); then
     die "No registered native Metis install found for the specified directory and service name."
   [[ "$(realpath -e -- "$existing_service_dir")" == "$(realpath -e -- "$install_dir")" ]] ||
     die "The specified directory is not the selected Metis service's installation."
-  ensure_bubblewrap installer
   install_prebuilt_package linux
   exit
 fi
@@ -1105,7 +1120,7 @@ if [[ -n "$existing_service_state" ]]; then
 fi
 
 assert_available_ports "$port" "$mcp_port"
-ensure_bubblewrap installer
+(( prebuilt )) || ensure_bubblewrap installer
 
 version_at_least_22() {
   command -v "$1" >/dev/null 2>&1 || return 1
@@ -1324,7 +1339,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=$USER
+User=${USER:-$(id -un)}
 Group=$(id -gn)
 WorkingDirectory=$install_dir
 Environment=HOME=$HOME

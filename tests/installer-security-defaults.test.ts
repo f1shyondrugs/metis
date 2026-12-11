@@ -106,7 +106,7 @@ for (const platform of ["linux", "macos"]) {
 }
 test("Linux keeps portable caller-owned systemd services", () => {
   const source = readFileSync(new URL("../install/linux.sh", import.meta.url), "utf8");
-  assert.match(source, /User=\$USER\nGroup=\$\(id -gn\)/);
+  assert.match(source, /User=\$\{USER:-\$\(id -un\)\}\nGroup=\$\(id -gn\)/);
   assert.match(source, /Environment=HOME=\$HOME/);
   assert.match(source, /run_privileged tee/);
 });

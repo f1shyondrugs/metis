@@ -191,6 +191,36 @@ test("python3 preflight: runs before the Claude preparation helper in both entry
   assert.match(source, /PYTHON3_MISSING/);
 });
 
+test("package install order: free-space check runs before bubblewrap and python3 installs", () => {
+  const prebuilt = source.slice(source.indexOf("\ninstall_prebuilt_package() ("));
+  const space = prebuilt.indexOf("check_free_space \"$parent\"");
+  const bwrap = prebuilt.indexOf("ensure_bubblewrap installer");
+  const py = prebuilt.indexOf("ensure_python3");
+  assert.ok(space > 0 && bwrap > space && py > bwrap, "space < bubblewrap < python3");
+  assert.ok(prebuilt.indexOf("curl", prebuilt.indexOf("package_url")) > 0);
+  assert.match(source, /assert_available_ports "\$port" "\$mcp_port"\n\(\( prebuilt \)\) \|\| ensure_bubblewrap installer/);
+});
+test("unset USER: no bare $USER is left under set -u", () => {
+  const bare = source.split("\n").filter((l) => /\$USER\b|\$\{USER\}/.test(l) && !/SUDO_USER/.test(l));
+  assert.deepEqual(bare, []);
+  assert.ok((source.match(/\$\{USER:-\$\(id -un\)\}/g) || []).length >= 3);
+});
+test("offline lookup: unreachable curl exit codes report UPDATE_OFFLINE, HTTP errors keep their message", () => fixture(({ exec }) => {
+  const script = body("die_github_lookup") + 'die_github_lookup "$FAKE_RC" "Could not resolve the latest stable Metis AI release."\n';
+  for (const rc of ["6", "7", "28"]) {
+    const offline = exec(script, { FAKE_RC: rc });
+    assert.equal(offline.status, 1);
+    assert.match(offline.stderr, /UPDATE_OFFLINE/);
+    assert.match(offline.stderr, new RegExp("curl exit " + rc));
+    assert.match(offline.stderr, /network, DNS and proxy/);
+    assert.match(offline.stderr, /Nothing was changed/);
+  }
+  const http = exec(script, { FAKE_RC: "22" });
+  assert.equal(http.status, 1);
+  assert.match(http.stderr, /Could not resolve the latest stable/);
+  assert.doesNotMatch(http.stderr, /UPDATE_OFFLINE/);
+}));
+
 test("installer copy: public/install/linux.sh is byte-identical to install/linux.sh", () => {
   const publicCopy = readFileSync(path.join(root, "public/install/linux.sh"));
   assert.ok(publicCopy.equals(readFileSync(path.join(root, "install/linux.sh"))),
