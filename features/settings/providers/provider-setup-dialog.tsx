@@ -14,6 +14,11 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
+import {
+  buildProviderSetupPayload,
+  providerAcceptsCustomBaseUrl,
+  providerSetupKeyIsOptional,
+} from "./provider-base-url";
 
 // Client onboarding owns account/client-scoped progress. Connecting a provider
 // must not mark a shared, global browser introduction as completed.
@@ -23,7 +28,9 @@ type ProviderDefinition = {
   name: string;
   description: string;
   authTypes: string[];
+  kind?: string;
   defaultBaseUrl?: string;
+  setupHint?: string;
 };
 
 type OAuthFlow = {
@@ -64,6 +71,8 @@ export function ProviderSetupDialog({
   const [providers, setProviders] = useState<ProviderDefinition[]>([]);
   const [selectedKey, setSelectedKey] = useState("");
   const [secret, setSecret] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [baseUrlError, setBaseUrlError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -76,6 +85,8 @@ export function ProviderSetupDialog({
   const supportsOAuth = selected?.authTypes.includes("oauth") ?? false;
   const supportsApiKey = selected?.authTypes.includes("api_key") ?? false;
   const apiKeyUrl = selected ? API_KEY_URLS[selected.key] : undefined;
+  const showBaseUrl = supportsApiKey && providerAcceptsCustomBaseUrl(selected);
+  const keyOptional = providerSetupKeyIsOptional(selected);
 
   useEffect(() => {
     if (!open) return;
@@ -83,6 +94,8 @@ export function ProviderSetupDialog({
     setConnectionId("");
     setTested(false);
     setSecret("");
+    setBaseUrl("");
+    setBaseUrlError("");
     setOauthFlow(null);
     setLoading(true);
     setError("");
@@ -96,6 +109,7 @@ export function ProviderSetupDialog({
         const nextProviders = data.providers || [];
         setProviders(nextProviders);
         setSelectedKey((current) => current || nextProviders[0]?.key || "");
+        setBaseUrl((current) => current || nextProviders.find((provider) => provider.key === (nextProviders[0]?.key || ""))?.defaultBaseUrl || "");
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load providers."))
       .finally(() => setLoading(false));
@@ -104,28 +118,36 @@ export function ProviderSetupDialog({
   function selectProvider(providerKey: string) {
     setSelectedKey(providerKey);
     setSecret("");
+    setBaseUrl(providers.find((provider) => provider.key === providerKey)?.defaultBaseUrl ?? "");
+    setBaseUrlError("");
     setOauthFlow(null);
     setError("");
     setStep(1);
   }
 
   async function connectApiKey() {
-    if (!selected || !secret.trim() || busy) return;
+    if (!selected || busy) return;
+    const payload = buildProviderSetupPayload({
+      providerKey: selected.key,
+      name: selected.name,
+      authTypes: selected.authTypes,
+      kind: selected.kind,
+      defaultBaseUrl: selected.defaultBaseUrl,
+      baseUrlInput: baseUrl,
+      secret,
+    });
+    if (!payload.ok) {
+      if (payload.field === "baseUrl") setBaseUrlError(payload.error);
+      return;
+    }
+    setBaseUrlError("");
     setBusy(true);
     setError("");
     try {
       const response = await fetch("/api/providers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          providerKey: selected.key,
-          slug: `${selected.key}-main`,
-          label: selected.name,
-          authType: "api_key",
-          ...(selected.defaultBaseUrl ? { baseUrl: selected.defaultBaseUrl } : {}),
-          secret: secret.trim(),
-          enabled: true,
-        }),
+        body: JSON.stringify(payload.body),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -295,21 +317,62 @@ export function ProviderSetupDialog({
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {supportsApiKey
-                    ? `Paste the API key from ${selected.name}. You can go back and choose another provider at any time.`
+                    ? keyOptional
+                      ? `Enter the address of ${selected.name}${selected.setupHint ? ` — ${selected.setupHint}` : "."} You can go back and choose another provider at any time.`
+                      : `Paste the API key from ${selected.name}. You can go back and choose another provider at any time.`
                     : `Sign in with OAuth to connect ${selected.name}.`}
                 </p>
+                {showBaseUrl ? (
+                  <div className="space-y-1.5">
+                    <label htmlFor="provider-setup-base-url" className="text-xs font-medium">Base URL</label>
+                    <Input
+                      id="provider-setup-base-url"
+                      type="url"
+                      inputMode="url"
+                      value={baseUrl}
+                      onChange={(event) => {
+                        setBaseUrl(event.target.value);
+                        if (baseUrlError) setBaseUrlError("");
+                      }}
+                      placeholder="https://api.example.com/v1"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-invalid={baseUrlError ? true : undefined}
+                      aria-describedby={baseUrlError ? "provider-setup-base-url-error" : "provider-setup-base-url-help"}
+                      disabled={busy}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void connectApiKey();
+                      }}
+                    />
+                    <p id="provider-setup-base-url-help" className="text-[11px] text-muted-foreground">
+                      The API endpoint of this provider. http and https are supported.
+                    </p>
+                    {baseUrlError ? (
+                      <p id="provider-setup-base-url-error" role="alert" className="text-[11px] text-destructive">{baseUrlError}</p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {supportsApiKey ? (
-                  <Input
-                    type="password"
-                    value={secret}
-                    onChange={(event) => setSecret(event.target.value)}
-                    placeholder="Paste your API key"
-                    autoComplete="off"
-                    disabled={busy}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") void connectApiKey();
-                    }}
-                  />
+                  <div className="space-y-1.5">
+                    {showBaseUrl ? (
+                      <label htmlFor="provider-setup-api-key" className="text-xs font-medium">
+                        API key{keyOptional ? " (optional)" : ""}
+                      </label>
+                    ) : null}
+                    <Input
+                      id="provider-setup-api-key"
+                      type="password"
+                      value={secret}
+                      onChange={(event) => setSecret(event.target.value)}
+                      placeholder={keyOptional ? "Leave empty if not required" : "Paste your API key"}
+                      aria-label={showBaseUrl ? undefined : "API key"}
+                      autoComplete="off"
+                      disabled={busy}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void connectApiKey();
+                      }}
+                    />
+                  </div>
                 ) : null}
                 {supportsApiKey && apiKeyUrl ? (
                   <Button
@@ -332,7 +395,7 @@ export function ProviderSetupDialog({
                     </Button>
                   ) : null}
                   {supportsApiKey ? (
-                    <ContinueSlot><Button type="button" onClick={() => void connectApiKey()} disabled={busy || !secret.trim()}>
+                    <ContinueSlot><Button type="button" onClick={() => void connectApiKey()} disabled={busy || (!secret.trim() && !keyOptional)}>
                       {busy ? <LoaderCircle className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
                       Save & continue
                     </Button></ContinueSlot>
