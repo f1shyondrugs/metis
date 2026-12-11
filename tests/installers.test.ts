@@ -366,15 +366,34 @@ test("interactive installers ask for the install directory before making changes
 });
 
 test("installers honor an explicit install directory in non-interactive dry-runs", () => {
-  const customDir = path.join(os.tmpdir(), "metis-custom-install");
-  for (const file of ["linux.sh", "macos.sh"]) {
-    const output = execFileSync(
-      "/bin/bash",
-      [path.join(root, "install", file), "--non-interactive", "--dry-run", "--install-dir", customDir],
-      { encoding: "utf8" },
-    );
-    assert.ok(output.includes(`install dir:   ${customDir}`));
-    assert.ok(output.includes(`data dir:      ${path.join(customDir, "data")}`));
+  // The stable dry-run validates the release against the GitHub API and probes the host service manager.
+  // Stub both so the contract under test (install/data dir) cannot depend on network, rate limits or host state.
+  const scratch = mkdtempSync(path.join(os.tmpdir(), "metis-installer-dryrun-"));
+  try {
+    const stubDir = path.join(scratch, "bin");
+    mkdirSync(stubDir);
+    const release = '{"tag_name":"v1.0.0","assets":[{"name":"SHA256SUMS"}]}';
+    const stubs: Record<string, string> = {
+      curl: `#!/bin/sh\nprintf '%s' '${release}'\n`,
+      systemctl: "#!/bin/sh\nexit 1\n",
+      launchctl: "#!/bin/sh\nexit 1\n",
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(path.join(stubDir, name), body);
+      chmodSync(path.join(stubDir, name), 0o755);
+    }
+    const customDir = path.join(scratch, "metis-custom-install");
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${stubDir}:${process.env.PATH || "/usr/bin:/bin"}` };
+    delete env.METIS_AI_REPO_URL;
+    for (const file of ["linux.sh", "macos.sh"]) {
+      const output = execFileSync("/bin/bash",
+        [path.join(root, "install", file), "--non-interactive", "--dry-run", "--install-dir", customDir],
+        { encoding: "utf8", env });
+      assert.ok(output.includes(`install dir:   ${customDir}`), `${file}: ${output}`);
+      assert.ok(output.includes(`data dir:      ${path.join(customDir, "data")}`), `${file}: ${output}`);
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 });
 
