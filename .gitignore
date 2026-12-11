@@ -67,3 +67,6 @@ config.yaml.bak*
 /.cursor/mcp.json
 /.claude/mcp.json
 /.vscode/mcp.json
+
+# installer matrix results (generated)
+/test-results/

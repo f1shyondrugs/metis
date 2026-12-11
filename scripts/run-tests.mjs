@@ -168,6 +168,10 @@ export async function main(argv = process.argv.slice(2)) {
   const scripts = JSON.parse(readFileSync(packageFile, "utf8")).scripts ?? {};
   const rootsFromPackage = [...(options.roots ?? DEFAULT_ROOTS)];
   if (options.includeExtra) rootsFromPackage.push(...EXTRA_ROOTS.filter((name) => name in scripts));
+  // Optional, Docker-based installer matrix: never part of the default groups.
+  if (process.env.METIS_RUN_INSTALLER_MATRIX === "1" && "test:installer-matrix" in scripts) {
+    rootsFromPackage.push("test:installer-matrix");
+  }
 
   let leaves;
   try {
