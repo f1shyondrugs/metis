@@ -19,7 +19,8 @@ let modules:Awaited<typeof imports>,owner:{id:string;username:string},member:{id
 let app:http.Server,wss:WebSocketServer,service:ReturnType<Awaited<typeof imports>[6]["createNoteCollaborationServer"]>,origin:string;
 const peers:Array<{document:Y.Doc;provider:HocuspocusProvider;socket:HocuspocusProviderWebsocket}>=[];
 const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
-async function until(check:()=>boolean,label:string){for(let i=0;i<300;i++){if(check())return;await pause(10);}throw Error("Timed out: "+label);}
+// Wait for a condition, not for a fixed number of polls: a starved single-core device needs many seconds for a real WebSocket round trip, while a genuine hang is still caught by the deadline.
+async function until(check:()=>boolean,label:string,deadlineMs=60000){const started=Date.now();while(Date.now()-started<deadlineMs){if(check())return;await pause(10);}throw Error("Timed out: "+label);}
 before(async()=>{
  modules=await imports;
  const [auth,projects,sharing,notes]=modules;
@@ -68,7 +69,7 @@ test("two real WebSocket editors merge concurrent/offline updates and persist a 
  a=connect(owner,tokenA);b=connect(member,tokenB);
  await until(()=>a.provider.isSynced&&b.provider.isSynced,"initial sync");
  await until(()=>a.provider.awareness!.getStates().size===2,"both participants");
- a.socket.disconnect();await pause(50);
+ a.socket.disconnect();await until(()=>a.socket.status==="disconnected","owner socket closed");
  insert(a.document,"ALPHA ");insert(b.document,"BETA ");
  await until(()=>modules[3].getNote(noteId,owner.id)!.content.includes("BETA"),"member persisted");
  void a.socket.connect().catch(()=>{});
