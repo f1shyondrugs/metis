@@ -43,6 +43,32 @@ export function assertFreeSpaceForPackage(directory,packageBytes,{statfs=fs.stat
   const required=requiredUpdateBytes(packageBytes);
   if(available<required)throw Object.assign(Error("Not enough free disk space for the update: "+mib(required)+" required (download, unpacked build, rollback copy and reserve), "+mib(available)+" available in "+directory+". Free up space and run the update again. The running version was not changed."),{code:"DISK_FULL"});
 }
+export function assertSystemdAvailable({platform=process.platform,exists=fs.existsSync}={}){
+  if(platform!=="linux"||exists("/run/systemd/system"))return;
+  throw Object.assign(Error("systemd is not running on this host (container, WSL or another init system), but the native updater stops and starts Metis through systemctl. Nothing was stopped or changed. Run the update on a systemd host, or replace the build and restart the Metis services with your own supervisor."),{code:"SYSTEMD_MISSING"});
+}
+function describeFetchFailure(what,error,response){
+  const fail=(code,message)=>Object.assign(Error(message+" The running version was not changed."),{code});
+  if(response){
+    const limited=response.status===429||(response.status===403&&(response.headers.get("x-ratelimit-remaining")==="0"||response.headers.has("retry-after")));
+    if(limited){
+      const reset=Number(response.headers.get("x-ratelimit-reset"));
+      const wait=Number(response.headers.get("retry-after"))||(Number.isFinite(reset)&&reset>0?Math.max(1,Math.ceil(reset-Date.now()/1000)):0);
+      return fail("UPDATE_RATE_LIMITED","GitHub is rate-limiting this server ("+what+", HTTP "+response.status+"). Wait "+(wait?(wait<90?wait+" seconds":"about "+Math.ceil(wait/60)+" minutes"):"a few minutes")+" and try again.");
+    }
+    if(response.status===404)return fail("UPDATE_NOT_FOUND","GitHub has no "+what+" for this release (HTTP 404). The release may have been removed or is not published yet.");
+    return fail("UPDATE_LOOKUP_FAILED","GitHub could not provide the "+what+" (HTTP "+response.status+"). Try again in a few minutes.");
+  }
+  const timedOut=error?.name==="TimeoutError"||error?.name==="AbortError";
+  const detail=timedOut?"the request timed out":String(error?.cause?.code||error?.cause?.message||error?.message||"unknown network error").replace(/(authorization|token|password|secret)[^\s,;]*/gi,"[redacted]");
+  return fail("UPDATE_OFFLINE","Could not reach GitHub to fetch the "+what+" ("+detail+"). Check this server's internet connection, DNS and proxy settings, then try again.");
+}
+export async function fetchUpdateResource(what,url,init,{fetcher=fetch}={}){
+  let response;
+  try{response=await fetcher(url,init);}catch(error){throw describeFetchFailure(what,error);}
+  if(!response.ok)throw describeFetchFailure(what,undefined,response);
+  return response;
+}
 export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes=2*1024**3,attempts=3,expectedSize}={}){
   if(!/^[a-f0-9]{64}$/i.test(expected))throw Error("Missing package SHA256");
   if(new URL(url).protocol!=="https:")throw Error("HTTPS is required for release assets");

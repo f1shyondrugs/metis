@@ -5,7 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { activatePackage, assertFreeSpaceForPackage, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
+import { activatePackage, assertFreeSpaceForPackage, assertSystemdAvailable, fetchUpdateResource, downloadVerified, packageAssetName, atomicJson, acquireUpdateLock, snapshotDatabase, waitForPackageHealth } from "./package-update-core.mjs";
 import { nativeLinuxRequirements } from "./native-update-requirements.mjs";
 import { windowsHostOperation } from "./package-windows-service.mjs";
 import { pruneManagedReleases } from "../public/install/release-retention.mjs";
@@ -26,6 +26,7 @@ const plists=["app","worker","mcp"].map(role=>path.join(os.homedir(),"Library/La
 const windowsHost=action=>windowsHostOperation(root,action);
 const manager={
   async preflight(stage){
+    assertSystemdAvailable();
     const node=path.join(stage,".runtime",process.platform==="win32"?"node.exe":"node");
     const result=await run(node,["--input-type=module","-e","import {createRequire} from 'node:module'; const require=createRequire(process.cwd()+'/package.json'); require('node:sqlite'); require('node-pty'); require.resolve('tsx'); console.log(process.versions.node.split('.')[0]);"],{cwd:stage,timeout:30000,maxBuffer:65536,windowsHide:true});
     if(result.stdout.trim()!=="22")throw Error("Native runtime preflight failed");
@@ -85,8 +86,7 @@ const archive=path.join(data,"metis-package-download.tar.gz");
 fs.rmSync(archive,{force:true});
 try{
   record("lookup");
-  const response=await fetch("https://api.github.com/repos/"+repo+"/releases/tags/"+encodeURIComponent(tag),{headers:{Accept:"application/vnd.github+json","User-Agent":"Metis-native-updater"},signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw Error("Release metadata unavailable");
+  const response=await fetchUpdateResource("release metadata","https://api.github.com/repos/"+repo+"/releases/tags/"+encodeURIComponent(tag),{headers:{Accept:"application/vnd.github+json","User-Agent":"Metis-native-updater"},signal:AbortSignal.timeout(30000)});
   const release=await response.json();
   const asset=release.assets?.find(asset=>asset.name===name);
   if(release.tag_name!==tag||release.draft||!asset)throw Error("No prebuilt package for this platform; no local build was started");
@@ -104,8 +104,7 @@ try{
     const item=release.assets.find(asset=>asset.name===name+".sha256");
     if(!item || item.size>1024)throw Error("Release package checksum is missing or invalid");
     assertAssetOrigin(item.browser_download_url);
-    const response=await fetch(item.browser_download_url,{signal:AbortSignal.timeout(30000)});
-    if(!response.ok)throw Error("Package checksum unavailable");
+    const response=await fetchUpdateResource("package checksum",item.browser_download_url,{signal:AbortSignal.timeout(30000)});
     const text=await response.text();if(text.length>1024)throw Error("Invalid package checksum");
     const match=/^([a-f0-9]{64})[ \t]+\*?([^\r\n]+)\r?\n?$/i.exec(text);
     if(match?.[2]!==name)throw Error("Checksum asset identity mismatch");checksum=match[1];
@@ -126,7 +125,7 @@ try{
   }catch{record("cleanup-deferred");}
   console.log("Metis AI installed successfully.");
 }catch(error){
-  const code=error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT","BUBBLEWRAP_PREFLIGHT_FAILED"].includes(error.code)?error.code:"UPDATE_FAILED";
+  const code=["SYSTEMD_MISSING","UPDATE_OFFLINE","UPDATE_RATE_LIMITED","UPDATE_NOT_FOUND","UPDATE_LOOKUP_FAILED"].includes(error.code)?error.code:error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT","BUBBLEWRAP_PREFLIGHT_FAILED"].includes(error.code)?error.code:"UPDATE_FAILED";
   record("failed",code);
   console.error("Native package update failed: "+(error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":error.message));
   process.exitCode=1;
