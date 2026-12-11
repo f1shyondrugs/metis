@@ -62,7 +62,7 @@ for (const mode of ["missing", "corrupt", "verified", "prepared", "upgrade-prepa
         'for arg in "$@"; do case "$arg" in',
         '  https://api.github.com/*/releases/*) printf \'{"tag_name":"%s","assets":[{"name":"SHA256SUMS"}]}\\n\' "$TEST_TAG"; exit 0;;',
         '  https://github.com/*/releases/download/*.sha256) echo sidecar >>"$TEST_TRACE"; [ "$TEST_MODE" != "missing" ] || exit 22; printf "%s  %s\\n" "$TEST_DIGEST" "${arg##*/}" | sed "s/\\.sha256$//"; exit 0;;',
-        '  https://github.com/*/releases/download/*.tar.gz) echo archive >>"$TEST_TRACE"; next=0; for flag in "$@"; do if [ "$next" -eq 1 ]; then cp "$TEST_ARCHIVE" "$flag"; exit; fi; [ "$flag" != "-o" ] || next=1; done;;',
+        '  https://github.com/*/releases/download/*.tar.gz) for flag in \"$@\"; do [ \"$flag\" != \"-fsSIL\" ] || { printf \"HTTP/1.1 200 OK\\r\\nContent-Length: %s\\r\\n\\r\\n\" \"$(wc -c <\"$TEST_ARCHIVE\" | tr -d \" \")\"; exit 0; }; done; echo archive >>\"$TEST_TRACE\"; next=0; for flag in \"$@\"; do if [ \"$next\" -eq 1 ]; then cp \"$TEST_ARCHIVE\" \"$flag\"; exit; fi; [ \"$flag\" != \"-o\" ] || next=1; done;;',
         'esac; done',
         'echo unexpected-curl >>"$TEST_TRACE"; exit 1',
       ].join("\n"));
