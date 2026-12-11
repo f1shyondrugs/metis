@@ -10,18 +10,66 @@ export function isClaudeCliConnection(connection: { providerKey: string; authTyp
   return connection.providerKey === "claude-code" && connection.authType === "local";
 }
 
-export function claudeCliSubscriptionStatus(output: string, profile: string, now = Date.now()): boolean {
+/**
+ * Why the login check did not confirm a Claude.ai subscription. Only `logged-out`, `expired`,
+ * `wrong-method` and `wrong-profile` mean the user must sign in again; every other cause is a
+ * runtime or CLI problem that signing in cannot fix.
+ */
+export type ClaudeCliLoginCause =
+  | "logged-out" | "expired" | "wrong-method" | "wrong-profile"
+  | "spawn-failed" | "timeout" | "output-too-large" | "invalid-output" | "cli-failed";
+export type ClaudeCliLoginVerdict = { ok: true } | { ok: false; cause: ClaudeCliLoginCause };
+
+/** Pure classification of one `claude auth status` result (no I/O). Never inspects stderr. */
+export function classifyClaudeCliStatus(output: string, profile: string, now = Date.now(), exitCode: number | null = 0): ClaudeCliLoginVerdict {
+  let status: Record<string, unknown> | null;
   try {
-    const status = JSON.parse(output);
-    if (status?.loggedIn !== true || status.authMethod !== "claude.ai" ||
-        status.apiProvider !== "firstParty" || status.configDirectory !== profile) return false;
-    if (status.loginExpiresAt == null) return true;
-    const expires = typeof status.loginExpiresAt === "number"
-      ? (status.loginExpiresAt < 1e12 ? status.loginExpiresAt * 1000 : status.loginExpiresAt)
-      : Date.parse(status.loginExpiresAt);
-    return Number.isFinite(expires) && expires > now;
+    const parsed: unknown = JSON.parse(output);
+    status = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
   } catch {
-    return false;
+    status = null;
+  }
+  // Output that is not a status object means the CLI itself failed (old CLI without `auth status`,
+  // crashed runtime, wrong binary), not that the user is signed out.
+  if (!status || typeof status.loggedIn !== "boolean") {
+    return { ok: false, cause: exitCode === 0 ? "invalid-output" : "cli-failed" };
+  }
+  if (status.loggedIn !== true) return { ok: false, cause: "logged-out" };
+  if (status.authMethod !== "claude.ai" || status.apiProvider !== "firstParty") return { ok: false, cause: "wrong-method" };
+  if (status.configDirectory !== profile) return { ok: false, cause: "wrong-profile" };
+  if (status.loginExpiresAt != null) {
+    const raw = status.loginExpiresAt;
+    const expires = typeof raw === "number" ? (raw < 1e12 ? raw * 1000 : raw) : typeof raw === "string" ? Date.parse(raw) : NaN;
+    if (!Number.isFinite(expires) || expires <= now) return { ok: false, cause: "expired" };
+  }
+  return exitCode === 0 ? { ok: true } : { ok: false, cause: "cli-failed" };
+}
+
+export function claudeCliSubscriptionStatus(output: string, profile: string, now = Date.now()): boolean {
+  return classifyClaudeCliStatus(output, profile, now).ok;
+}
+
+const NO_FALLBACK = "No API billing fallback was attempted.";
+const SIGN_IN_AGAIN = "Open its Claude Code sign-in in Settings → Providers.";
+const REVIEW = "Ask your server operator to review Claude Code diagnostics in provider settings.";
+/** User-safe, secret-free message per cause. The first four are sign-in problems; the rest are not. */
+export const claudeCliLoginFailureMessages: Readonly<Record<ClaudeCliLoginCause, string>> = {
+  "logged-out": `No active Claude.ai subscription login was verified for this connection. ${SIGN_IN_AGAIN} ${NO_FALLBACK}`,
+  expired: `No active Claude.ai subscription login was verified for this connection because the saved login has expired. ${SIGN_IN_AGAIN} ${NO_FALLBACK}`,
+  "wrong-method": `No active Claude.ai subscription login was verified for this connection because it is signed in with an API key or another provider instead of a Claude.ai subscription. ${SIGN_IN_AGAIN} ${NO_FALLBACK}`,
+  "wrong-profile": `No active Claude.ai subscription login was verified for this connection because the CLI reported a different login profile. ${SIGN_IN_AGAIN} ${NO_FALLBACK}`,
+  "spawn-failed": `The Claude Code login check could not start the CLI or its runtime, so signing in again will not help. ${REVIEW} ${NO_FALLBACK}`,
+  timeout: `The Claude Code login check did not finish within 8 seconds, so signing in again will not help. The host may be overloaded or the Claude runtime may be stopped. Retry shortly; if it keeps happening, ${REVIEW.charAt(0).toLowerCase()}${REVIEW.slice(1)} ${NO_FALLBACK}`,
+  "output-too-large": `The Claude Code CLI returned an unexpectedly large login status, so signing in again will not help. It may not match this Metis release. ${REVIEW} ${NO_FALLBACK}`,
+  "invalid-output": `The Claude Code CLI returned an unreadable login status, so signing in again will not help. It may not match this Metis release. ${REVIEW} ${NO_FALLBACK}`,
+  "cli-failed": `The Claude Code CLI failed while checking the login, so signing in again will not help. The installed CLI may be outdated or broken. ${REVIEW} ${NO_FALLBACK}`,
+};
+
+/** Thrown by the login check; `cause` names the concrete failed step. */
+export class ClaudeCliLoginError extends Error {
+  constructor(readonly loginCause: ClaudeCliLoginCause, readonly exitCode?: number) {
+    super(claudeCliLoginFailureMessages[loginCause]);
+    this.name = "ClaudeCliLoginError";
   }
 }
 
@@ -86,23 +134,30 @@ export async function assertClaudeCliSubscription(runtime: CliProfile, signal?: 
   }, [runtime.profile]);
   child.stdin.end();
   child.stderr.resume();
-  const active = await new Promise<boolean>((resolve) => {
+  const verdict = await new Promise<ClaudeCliLoginVerdict & { exitCode?: number }>((resolve) => {
     let output = "";
+    let settled = false;
+    const settle = (value: ClaudeCliLoginVerdict & { exitCode?: number }) => {
+      if (!settled) { settled = true; resolve(value); }
+    };
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       if (output.length + chunk.length > 16_384) {
         child.kill();
-        resolve(false);
+        settle({ ok: false, cause: "output-too-large" });
         return;
       }
       output += chunk;
     });
-    child.once("error", () => resolve(false));
-    child.once("close", (code) => resolve(code === 0 && claudeCliSubscriptionStatus(output, runtime.profile)));
+    // A timeout aborts the spawned process, which surfaces as an error event: report the real reason.
+    child.once("error", () => settle({ ok: false, cause: timeout.aborted ? "timeout" : "spawn-failed" }));
+    child.once("close", (code) => {
+      if (timeout.aborted && !output) return settle({ ok: false, cause: "timeout" });
+      const result = classifyClaudeCliStatus(output, runtime.profile, Date.now(), code);
+      settle(result.ok ? result : { ...result, ...(code === null ? {} : { exitCode: code }) });
+    });
   });
   signal?.throwIfAborted();
-  if (!active) {
-    throw new Error("No active Claude.ai subscription login was verified for this connection. Open its Claude Code sign-in in Settings → Providers. No API billing fallback was attempted.");
-  }
+  if (!verdict.ok) throw new ClaudeCliLoginError(verdict.cause, verdict.exitCode);
 }
 
 export function testClaudeCliSubscription(ownerId: string, connectionId: string) {
