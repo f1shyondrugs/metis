@@ -143,4 +143,4 @@ You are responsible for your own deployment, backups, credentials and compliance
 
 ## License
 
-Metis is released under the [MIT License](./LICENSE).
+Metis is released under the [MIT License](./LICENSE). Its free to
