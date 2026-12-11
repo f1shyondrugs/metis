@@ -54,6 +54,7 @@ export function hostPreflightWarnings({platform=process.platform,controllersFile
   try{if(/^(?:no|false)$/i.test(String(timedatectl()).trim()))warnings.push({code:"CLOCK_UNSYNCHRONIZED",message:CLOCK_UNSYNCHRONIZED_MESSAGE});}catch{}
   return warnings;
 }
+export function shortCause(error,max=200){ return String(error?.message||error||"unknown error").replace(/[\u0000-\u001f\u007f]+/g," ").replace(/(authorization|token|password|secret|credential)[^\s,;]*/gi,"[redacted]").replace(/\s+/g," ").trim().slice(0,max); }
 export function assertSystemdAvailable({platform=process.platform,exists=fs.existsSync}={}){
   if(platform!=="linux"||exists("/run/systemd/system"))return;
   throw Object.assign(Error("systemd is not running on this host (container, WSL or another init system), but the native updater stops and starts Metis through systemctl. Nothing was stopped or changed. Run the update on a systemd host, or replace the build and restart the Metis services with your own supervisor."),{code:"SYSTEMD_MISSING"});
@@ -227,7 +228,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
   let old = null;
   let previousRelease = [null, null];
   const stage=path.join(releases,"staging-"+randomUUID());
-  let target,changed=false,stopped=false;
+  let target,changed=false,stopped=false,stopping=false;
   const save=phase=>{atomicJson(journal,{schemaVersion:1,installRoot,phase,previousPointer:old,target:target?path.basename(target):null,updatedAt:new Date().toISOString()});record(phase);};
   try{
     old = fs.existsSync(pointer) ? JSON.parse(fs.readFileSync(pointer, "utf8")) : null;
@@ -257,7 +258,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
     fs.chmodSync(stage,0o755);
     fs.renameSync(stage,target);save("prepared");
     // All download/extraction/native checks finish before touching any service.
-    stopped=true;await manager.stop();save("stopped");
+    stopping=true;await manager.stop();stopped=true;save("stopped");
     await manager.snapshot?.();
     changed=true;
     atomicJson(pointer,{schemaVersion:1,active:path.basename(target),previous:old?.active||null});
@@ -267,6 +268,8 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
     save("complete");
     return{active:target,previous:old?.active?path.join(releases,old.active):installRoot,manifest};
   }catch(error){
+    // A failed stop keeps its own error: the rollback would only repeat the failing stop. Best-effort restart in case some services already stopped.
+    if(stopping&&!stopped){try{await manager.start();}catch{}}
     if(stopped){
       try{
         await manager.stop();
@@ -274,7 +277,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
         await manager.start();
         if(!await manager.health(...previousRelease))throw Error("Rollback health check failed");
         save("rolled-back");changed=false;
-      }catch(rollbackError){save("rollback-failed");throw new AggregateError([error,rollbackError],"Native update failed and rollback needs recovery");}
+      }catch(rollbackError){save("rollback-failed");throw new AggregateError([error,rollbackError],"Native update failed ("+shortCause(error)+") and rollback needs recovery ("+shortCause(rollbackError)+")");}
     }
     if(target && !changed)fs.rmSync(target,{recursive:true,force:true});
     throw error;

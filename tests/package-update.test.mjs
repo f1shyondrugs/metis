@@ -9,7 +9,7 @@ import {scheduledUpdateScript} from "../scripts/package-windows-task.mjs";
 import { once } from "node:events";
 import { spawn,spawnSync,execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase } from "../scripts/package-update-core.mjs";
+import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase,shortCause } from "../scripts/package-update-core.mjs";
 import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
 const {resolveService}=require("../scripts/run-installed-service.cjs");
@@ -194,6 +194,38 @@ test("bad health restores old pointer before restarting and verifies rollback",a
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.root,".metis-release.json"))),old);
     assert.deepEqual(f.events,["preflight","stop","start","new-health","stop","start","old-health"]);
   }finally{f.close();}
+});
+test("failed service stop keeps the original error and removes the new slot",async()=>{
+  const f=await fixture();try{
+    const { pointer: old } = seedPrevious(f);
+    atomicJson(path.join(f.root,".metis-release.json"),old);
+    const slots=()=>fs.readdirSync(path.join(f.root,".metis-releases")).sort();
+    const before=slots();
+    f.manager.stop=async()=>{f.events.push("stop");throw Error("systemctl stop metis-ai.service failed: unit is masked");};
+    let caught;
+    await activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager}).catch(error=>{caught=error;});
+    assert.ok(caught&&!(caught instanceof AggregateError),"the original error must not be wrapped in a rollback failure");
+    assert.match(caught.message,/unit is masked/);
+    assert.deepEqual(slots(),before,"the new slot must be removed");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.root,".metis-release.json"))),old);
+    assert.deepEqual(f.events,["preflight","stop","start"],"no second stop, only a best-effort restart");
+  }finally{f.close();}
+});
+test("failed rollback names both the update cause and the rollback cause",async()=>{
+  const f=await fixture();try{
+    const { pointer: old, root } = seedPrevious(f);
+    atomicJson(path.join(f.root,".metis-release.json"),old);
+    f.manager.health=async target=>target!==root?false:false;
+    let caught;
+    await activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager}).catch(error=>{caught=error;});
+    assert.ok(caught instanceof AggregateError);
+    assert.match(caught.message,/New native release failed health checks/);
+    assert.match(caught.message,/Rollback health check failed/);
+  }finally{f.close();}
+});
+test("shortCause strips control characters and secret-looking tokens and truncates",()=>{
+  const text=shortCause(Error("boom\n\u0000 token=abc123 Authorization:Bearer-xyz "+"x".repeat(500)),120);
+  assert.ok(text.length<=120);assert.ok(!/abc123|Bearer-xyz|\n/.test(text));assert.match(text,/^boom /);
 });
 test("interrupted activation recovers the durable old pointer before new staging",async()=>{
   const f=await fixture();try{
