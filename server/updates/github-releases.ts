@@ -1,5 +1,8 @@
 import { execFile } from "node:child_process";
-import { access, readFile, mkdtemp, rm, writeFile, cp, rename } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { access, readFile, mkdtemp, rm, cp, rename } from "node:fs/promises";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -517,6 +520,93 @@ export async function checkForUpdate(
   };
 }
 
+export const DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000;
+export const DOWNLOAD_IDLE_TIMEOUT_MS = 60_000;
+
+export class UpdateDownloadError extends Error {
+  readonly code = "UPDATE_DOWNLOAD_INCOMPLETE";
+}
+
+export type DownloadArchiveOptions = {
+  connectTimeoutMs?: number;
+  idleTimeoutMs?: number;
+  expectedSize?: number;
+};
+
+/**
+ * Streams an update archive to disk. There is deliberately no total timeout (packages reach hundreds of MB on slow
+ * links); the download aborts only when no response starts or no byte arrives within the idle window. A partial file
+ * is always removed.
+ */
+export async function downloadArchive(
+  fetcher: typeof fetch,
+  url: string,
+  file: string,
+  what: string,
+  options: DownloadArchiveOptions = {},
+): Promise<number> {
+  const connectMs = options.connectTimeoutMs ?? DOWNLOAD_CONNECT_TIMEOUT_MS;
+  const idleMs = options.idleTimeoutMs ?? DOWNLOAD_IDLE_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stalled: UpdateDownloadError | undefined;
+  let bytes = 0;
+  const arm = (phase: "connect" | "idle", ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const seconds = Math.max(1, Math.round(ms / 1000));
+      const detail = phase === "connect"
+        ? `${what} timed out: the server did not start sending within ${seconds} s`
+        : `${what} stalled: no data received for ${seconds} s (${bytes} bytes received)`;
+      stalled = new UpdateDownloadError(`${detail}. The partial file was discarded; check your network and retry.`);
+      controller.abort(stalled);
+    }, ms);
+  };
+  try {
+    arm("connect", connectMs);
+    const response = await fetcher(url, {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/octet-stream" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`${what} failed (${response.status}).`);
+    if (!response.body) throw new Error(`${what} failed: the response was empty.`);
+    arm("idle", idleMs);
+    const counter = new Transform({
+      transform(chunk, _encoding, done) {
+        bytes += chunk.length;
+        arm("idle", idleMs);
+        done(null, chunk);
+      },
+    });
+    await pipeline(
+      Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
+      counter,
+      createWriteStream(file, { flags: "w", mode: 0o600 }),
+      { signal: controller.signal },
+    );
+    const announced = Number(response.headers?.get?.("content-length"));
+    const wanted = options.expectedSize && options.expectedSize > 0
+      ? options.expectedSize
+      : !response.headers?.get?.("content-encoding") && Number.isSafeInteger(announced) && announced > 0 ? announced : 0;
+    if (wanted && bytes !== wanted) {
+      throw new UpdateDownloadError(`${what} is incomplete (${bytes} of ${wanted} bytes). The partial file was discarded; check your network and retry.`);
+    }
+    return bytes;
+  } catch (error) {
+    await rm(file, { force: true });
+    throw stalled ?? error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function withDownloadCode(wrapped: Error, original: unknown): Error {
+  const code = original && typeof original === "object" ? (original as { code?: unknown }).code : undefined;
+  if (code === "UPDATE_DOWNLOAD_INCOMPLETE") Object.assign(wrapped, { code });
+  return wrapped;
+}
+
 export function releaseBundleAsset(release: GithubRelease) {
   const tag = normalizeReleaseTag(release.tag_name);
   if (!tag) return null;
@@ -544,12 +634,9 @@ export async function prepareNativeReleaseUpdate(
   try {
     operation = "downloading the verified release bundle";
     log(operation);
-    const response = await fetcher(asset.browser_download_url, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/octet-stream" },
-      cache: "no-store",
+    await downloadArchive(fetcher, asset.browser_download_url, archive, "Release bundle download", {
+      expectedSize: asset.size,
     });
-    if (!response.ok) throw new Error(`Release bundle download failed (${response.status}).`);
-    await writeFile(archive, Buffer.from(await response.arrayBuffer()));
     const source = path.join(stage, "source");
     operation = "creating the temporary update workspace";
     log(operation);
@@ -595,7 +682,7 @@ export async function prepareNativeReleaseUpdate(
       ? String((error as { stderr?: unknown }).stderr || "").trim()
       : "";
     log(`${operation} failed: ${message}`);
-    throw new Error(`${operation} failed: ${message}${stderr ? ` — ${stderr.slice(-1200)}` : ""}`);
+    throw withDownloadCode(new Error(`${operation} failed: ${message}${stderr ? ` — ${stderr.slice(-1200)}` : ""}`), error);
   } finally {
     await rm(stage, { recursive: true, force: true });
   }
@@ -619,12 +706,7 @@ export async function prepareNativeCommitUpdate(
   try {
     operation = `downloading master commit ${sha.slice(0, 12)}`;
     log(operation);
-    const response = await fetcher(`https://github.com/f1shyondrugs/metis-ai/archive/${sha}.tar.gz`, {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/octet-stream" },
-      cache: "no-store",
-    });
-    if (!response.ok) throw new Error(`Master commit download failed (${response.status}).`);
-    await writeFile(archive, Buffer.from(await response.arrayBuffer()));
+    await downloadArchive(fetcher, `https://github.com/f1shyondrugs/metis-ai/archive/${sha}.tar.gz`, archive, "Master commit download");
     const source = path.join(stage, "source");
     operation = "creating the temporary update workspace";
     log(operation);
@@ -656,7 +738,7 @@ export async function prepareNativeCommitUpdate(
     const message = error instanceof Error ? error.message : String(error);
     const stderr = error && typeof error === "object" && "stderr" in error ? String((error as { stderr?: unknown }).stderr || "").trim() : "";
     log(`${operation} failed: ${message}`);
-    throw new Error(`${operation} failed: ${message}${stderr ? ` — ${stderr.slice(-1200)}` : ""}`);
+    throw withDownloadCode(new Error(`${operation} failed: ${message}${stderr ? ` — ${stderr.slice(-1200)}` : ""}`), error);
   } finally {
     await rm(stage, { recursive: true, force: true });
   }

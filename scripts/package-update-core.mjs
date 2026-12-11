@@ -73,28 +73,43 @@ export function explainClaudeProvisionFailure(error){
   if(!/needs operator provisioning/.test(String(error?.message)))return error;
   return Object.assign(Error("This update needs the Claude helper to be prepared by an operator with root rights, and the updater does not escalate privileges on its own. Nothing was stopped or changed. Run 'sudo bash metis-install.sh --prepare-claude' in a terminal on this server (it prepares only Claude and does not update the app), then start this update again. Details: docs/CLAUDE-NATIVE-INSTALL.md.",{cause:error}),{code:"CLAUDE_PROVISION_REQUIRED"});
 }
-export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes=2*1024**3,attempts=3,expectedSize}={}){
+export const DOWNLOAD_CONNECT_TIMEOUT_MS=30*1000;
+export const DOWNLOAD_IDLE_TIMEOUT_MS=60*1000;
+function downloadStalled(phase,seconds,bytes,wanted){
+  const progress=bytes?" ("+bytes+(wanted?" of "+wanted:"")+" bytes received)":"";
+  const what=phase==="connect"?"Download timed out: GitHub did not start sending the package within "+seconds+" s":"Download stalled: no data received for "+seconds+" s"+progress;
+  return Object.assign(Error(what+". The partial file was discarded and the running version was not changed. Check your network and retry."),{code:"UPDATE_DOWNLOAD_INCOMPLETE",retry:true});
+}
+export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes=2*1024**3,attempts=3,expectedSize,connectTimeoutMs=DOWNLOAD_CONNECT_TIMEOUT_MS,idleTimeoutMs=DOWNLOAD_IDLE_TIMEOUT_MS,retryDelayMs=1000}={}){
   if(!/^[a-f0-9]{64}$/i.test(expected))throw Error("Missing package SHA256");
   if(new URL(url).protocol!=="https:")throw Error("HTTPS is required for release assets");
   for(let attempt=1;attempt<=attempts;attempt++){
+    // No total timeout: a 788 MB package on a slow line may take long. Only a missing response or a silent stream aborts.
+    const controller=new AbortController();let timer,stalled,bytes=0,wanted=0;
+    const arm=(phase,ms)=>{clearTimeout(timer);timer=setTimeout(()=>{stalled=downloadStalled(phase,Math.max(1,Math.round(ms/1000)),bytes,wanted);controller.abort(stalled);},ms);};
     try{
-      const response=await fetcher(url,{signal:AbortSignal.timeout(10*60*1000),redirect:"follow"});
+      arm("connect",connectTimeoutMs);
+      const response=await fetcher(url,{signal:controller.signal,redirect:"follow"});
       if(!response.ok){const error=Object.assign(new Error("Release asset HTTP "+response.status),{retry:response.status===429||response.status>=500});throw error;}
       if(!response.body)throw Error("Empty package response");
-      const hash=createHash("sha256");let bytes=0;
-      const guard=new Transform({transform(chunk,_,done){bytes+=chunk.length;if(bytes>maxBytes)return done(Error("Package download exceeds limit"));hash.update(chunk);done(null,chunk);}});
-      await pipeline(Readable.fromWeb(response.body),guard,fs.createWriteStream(file,{flags:"wx",mode:0o600}));
       const announced=Number(response.headers?.get?.("content-length"));const encoded=response.headers?.get?.("content-encoding");
-      const wanted=Number.isSafeInteger(expectedSize)&&expectedSize>0?expectedSize:(!encoded&&Number.isSafeInteger(announced)&&announced>0?announced:0);
-      if(wanted&&bytes!==wanted)throw Object.assign(Error("The package download is incomplete ("+bytes+" of "+wanted+" bytes). The partial file was discarded and the running version was not changed."),{retry:true});
+      wanted=Number.isSafeInteger(expectedSize)&&expectedSize>0?expectedSize:(!encoded&&Number.isSafeInteger(announced)&&announced>0?announced:0);
+      const hash=createHash("sha256");
+      const guard=new Transform({transform(chunk,_,done){bytes+=chunk.length;arm("idle",idleTimeoutMs);if(bytes>maxBytes)return done(Error("Package download exceeds limit"));hash.update(chunk);done(null,chunk);}});
+      arm("idle",idleTimeoutMs);
+      await pipeline(Readable.fromWeb(response.body),guard,fs.createWriteStream(file,{flags:"wx",mode:0o600}),{signal:controller.signal});
+      clearTimeout(timer);
+      if(wanted&&bytes!==wanted)throw Object.assign(Error("The package download is incomplete ("+bytes+" of "+wanted+" bytes). The partial file was discarded and the running version was not changed."),{retry:true,code:"UPDATE_DOWNLOAD_INCOMPLETE"});
       if(hash.digest("hex").toLowerCase()!==expected.toLowerCase())throw Error("Package SHA256 mismatch");
       return;
-    }catch(error){
+    }catch(caught){
+      clearTimeout(timer);
+      const error=stalled||caught;
       fs.rmSync(file,{force:true});
       const retry=error.retry||["ETIMEDOUT","ECONNRESET","EAI_AGAIN","ENOTFOUND","UND_ERR_CONNECT_TIMEOUT"].includes(error.cause?.code||error.code)||error.name==="TimeoutError";
       if(!retry||attempt===attempts)throw error;
-      await new Promise(resolve=>setTimeout(resolve,attempt*1000));
-    }
+      await new Promise(resolve=>setTimeout(resolve,attempt*retryDelayMs));
+    }finally{clearTimeout(timer);}
   }
 }
 export async function extractVerifiedPackage(archive,destination,{maxBytes=12*1024**3,maxEntries=500000}={}){

@@ -125,7 +125,7 @@ try{
   }catch{record("cleanup-deferred");}
   console.log("Metis AI installed successfully.");
 }catch(error){
-  const code=["CLAUDE_PROVISION_REQUIRED","SYSTEMD_MISSING","UPDATE_OFFLINE","UPDATE_RATE_LIMITED","UPDATE_NOT_FOUND","UPDATE_LOOKUP_FAILED"].includes(error.code)?error.code:error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT","BUBBLEWRAP_PREFLIGHT_FAILED"].includes(error.code)?error.code:"UPDATE_FAILED";
+  const code=["CLAUDE_PROVISION_REQUIRED","SYSTEMD_MISSING","UPDATE_OFFLINE","UPDATE_RATE_LIMITED","UPDATE_NOT_FOUND","UPDATE_LOOKUP_FAILED","UPDATE_DOWNLOAD_INCOMPLETE"].includes(error.code)?error.code:error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":/SHA256|checksum/.test(error.message)?"INTEGRITY_CHECK_FAILED":/health/i.test(error.message)?"HEALTH_CHECK_FAILED":/space|ENOSPC/.test(error.message)?"DISK_FULL":/prebuilt package|platform/.test(error.message)?"ASSET_UNAVAILABLE":["EACCES","EPERM","ENOSPC","ENOENT","BUBBLEWRAP_PREFLIGHT_FAILED"].includes(error.code)?error.code:"UPDATE_FAILED";
   record("failed",code);
   console.error("Native package update failed: "+(error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED":error.message));
   process.exitCode=1;

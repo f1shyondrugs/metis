@@ -247,3 +247,36 @@ test("free-space preflight names required and available space before any downloa
   assert.doesNotThrow(()=>assertFreeSpaceForPackage("/data",undefined,{statfs:()=>{throw Error("must not be called");}}));
   assert.doesNotThrow(()=>assertFreeSpaceForPackage("/data",gib,{statfs:()=>{throw Error("unsupported");}}));
 });
+
+function stallingBody(first){
+  let timer;
+  return new ReadableStream({start(c){c.enqueue(first);},cancel(){clearTimeout(timer);}});
+}
+test("a stalled package download aborts after the idle window with UPDATE_DOWNLOAD_INCOMPLETE and leaves no partial file",async()=>{
+  const f=await fixture();try{
+    const output=path.join(f.home,"download");
+    const started=Date.now();
+    await assert.rejects(downloadVerified("https://example.test/package",output,"0".repeat(64),{attempts:1,idleTimeoutMs:80,fetcher:async()=>new Response(stallingBody(new Uint8Array(4)))}),
+      error=>error.code==="UPDATE_DOWNLOAD_INCOMPLETE"&&/Download stalled: no data received for \d+ s \(4 of \d+ bytes received|Download stalled: no data received/.test(error.message)&&/Check your network and retry/.test(error.message));
+    assert.ok(Date.now()-started<5000);
+    assert.ok(!fs.existsSync(output));
+  }finally{f.close();}
+});
+test("a download whose server never answers times out in the connect phase",async()=>{
+  const f=await fixture();try{
+    const output=path.join(f.home,"download");
+    await assert.rejects(downloadVerified("https://example.test/package",output,"0".repeat(64),{attempts:1,connectTimeoutMs:60,fetcher:(url,init)=>new Promise((_,reject)=>init.signal.addEventListener("abort",()=>reject(init.signal.reason)))}),
+      error=>error.code==="UPDATE_DOWNLOAD_INCOMPLETE"&&/did not start sending/.test(error.message));
+    assert.ok(!fs.existsSync(output));
+  }finally{f.close();}
+});
+test("a slow but steady download is never aborted by a total timeout",async()=>{
+  const f=await fixture();try{
+    const bytes=Buffer.from("slow-but-steady-package");
+    const digest=createHash("sha256").update(bytes).digest("hex");
+    const output=path.join(f.home,"download");
+    const body=new ReadableStream({async start(c){for(const b of bytes){await new Promise(r=>setTimeout(r,15));c.enqueue(Uint8Array.of(b));}c.close();}});
+    await downloadVerified("https://example.test/package",output,digest,{attempts:1,idleTimeoutMs:200,fetcher:async()=>new Response(body)});
+    assert.deepEqual(fs.readFileSync(output),bytes);
+  }finally{f.close();}
+});

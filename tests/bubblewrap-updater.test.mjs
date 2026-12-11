@@ -53,6 +53,7 @@ for (const [platform,scenario,expected] of [
   put(installed,"scripts/package-update-core.mjs",`
     import fs from "node:fs";
     export const packageAssetName=()=>"test.tgz",acquireUpdateLock=()=>()=>{},downloadVerified=async()=>{};
+    export const assertFreeSpaceForPackage=async()=>{},assertSystemdAvailable=()=>{},fetchUpdateResource=async(label,url,init)=>globalThis.fetch(url,init),explainClaudeProvisionFailure=(e)=>e;
     export const waitForPackageHealth=snapshot,snapshotDatabase=snapshot;
     function snapshot(){throw Error("unexpected service operation")}
     export const atomicJson=(p,data)=>fs.writeFileSync(p,JSON.stringify(data));
