@@ -16,7 +16,9 @@
 </div>
 
 <p align="center">
-  <img src="./public/works-on-my-machine.svg" alt="Works on my machine" width="280">
+  <a href="https://blog.codinghorror.com/the-works-on-my-machine-certification-program/">
+    <img src="./public/works-on-my-machine.png" alt="Official Works On My Machine Certification Badge" width="280">
+  </a>
 </p>
 
 > [!TIP]
