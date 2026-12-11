@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { buildSkillContext } from "../server/skills/skill-context";
 import { isAlwaysOnSkill, listInstalledSkills, projectSkillSettings, skillsCatalogPrompt } from "../server/skills/skills";
-import {spawnSync as spawnSync} from "node:child_process";
 const pythonMissing = ((r) => (r.error || r.status !== 0))(spawnSync("python3", ["--version"])) ? "python3 is not available on this host" : false;
 
 test("Skill Creator content is injected on every turn and explicit overrides remain effective", () => {
