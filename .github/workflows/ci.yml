@@ -166,3 +166,140 @@ jobs:
         run: pnpm build
       - name: Server start against an empty data dir (health check)
         run: node scripts/smoke-server-start.mjs --timeout 240
+
+  # Installer matrix: runs install/linux.sh inside plain (unprivileged, systemd-less)
+  # containers of many distributions. See tests/installer-matrix/README.md.
+  # Containers never get --privileged, host ports or the Docker socket. Cases that
+  # need a real init system are reported as SKIPPED, never as passed.
+  # arm64 (QEMU emulation) and alpine (musl) are best-effort and cannot block master.
+  installer-matrix:
+    name: installer-matrix (${{ matrix.distro }}${{ matrix.platform != '' && format(' {0}', matrix.platform) || '' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.platform != '' && 90 || 45 }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: ubuntu-22.04, platform: "", experimental: false }
+          - { distro: ubuntu-24.04, platform: "", experimental: false }
+          - { distro: debian-12, platform: "", experimental: false }
+          - { distro: debian-11, platform: "", experimental: false }
+          - { distro: fedora, platform: "", experimental: false }
+          - { distro: rocky-9, platform: "", experimental: false }
+          - { distro: arch, platform: "", experimental: false }
+          - { distro: alpine, platform: "", experimental: true }
+          - { distro: debian-12, platform: linux/arm64, experimental: true }
+          - { distro: ubuntu-24.04, platform: linux/arm64, experimental: true }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up QEMU (arm64 emulation, CI runner only)
+        if: matrix.platform != ''
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Show Docker version
+        run: docker version --format '{{.Server.Version}}'
+      - name: Installer matrix (${{ matrix.distro }})
+        env:
+          METIS_MATRIX_PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -o pipefail
+          label="${METIS_MATRIX_PLATFORM:+$(printf '%s' "$METIS_MATRIX_PLATFORM" | tr '/' '-')}"
+          bash scripts/test-installer-matrix.sh \
+            --distro "${{ matrix.distro }}" \
+            --installer "after=install/linux.sh" \
+            --results "test-results/installer-matrix/${{ matrix.distro }}${label:+-$label}"
+      - name: Job summary
+        if: always()
+        run: |
+          for f in test-results/installer-matrix/*/summary.md; do
+            [ -f "$f" ] && { echo "### $f"; cat "$f"; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          true
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-matrix-${{ matrix.distro }}${{ matrix.platform != '' && '-arm64' || '' }}
+          path: test-results/installer-matrix
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Remove matrix containers and images
+        if: always()
+        run: |
+          ids="$(docker ps -a --filter 'name=metis-matrix-' -q)"
+          [ -z "$ids" ] || docker rm -f $ids
+          imgs="$(docker images --filter 'label=metis-matrix=1' -q)"
+          [ -z "$imgs" ] || docker rmi -f $imgs
+          true
+
+  # Real installer run on a host with a real systemd (GitHub-hosted Ubuntu).
+  # Installs the current public release into a temporary directory under a
+  # job-specific service name and port, checks /api/system/version, then removes
+  # only what this job created. Needs outbound network (GitHub release assets).
+  installer-real-systemd:
+    name: installer-real-systemd (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    env:
+      MX_SERVICE: metis-ci-${{ github.run_id }}
+      MX_PORT: "3177"
+      MX_MCP_PORT: "8797"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preconditions (real systemd as PID 1)
+        run: |
+          test "$(ps -p 1 -o comm=)" = systemd
+          systemctl is-system-running --wait || true
+          ! systemctl cat "$MX_SERVICE.service" >/dev/null 2>&1
+      - name: Record host state before install
+        run: |
+          mkdir -p "$RUNNER_TEMP/mx"
+          systemctl list-unit-files --no-legend 'metis*' | awk '{print $1}' | sort > "$RUNNER_TEMP/mx/units-before.txt" || true
+          dpkg-query -W -f='${Package}\n' | sort > "$RUNNER_TEMP/mx/pkgs-before.txt"
+      - name: Install the current public release
+        run: |
+          set -o pipefail
+          bash install/linux.sh --non-interactive \
+            --install-dir "$RUNNER_TEMP/mx/install" \
+            --data-dir "$RUNNER_TEMP/mx/data" \
+            --agent-cwd "$RUNNER_TEMP/mx/agent" \
+            --service-name "$MX_SERVICE" \
+            --port "$MX_PORT" --mcp-port "$MX_MCP_PORT" \
+            2>&1 | tee "$RUNNER_TEMP/mx/install.log"
+      - name: Services are active and the version endpoint answers
+        run: |
+          for u in "$MX_SERVICE" "$MX_SERVICE-worker" "$MX_SERVICE-mcp"; do
+            echo "$u: $(systemctl is-active "$u.service")"
+          done
+          systemctl is-active "$MX_SERVICE.service"
+          out="$(curl -fsS "http://127.0.0.1:$MX_PORT/api/system/version")"
+          echo "$out"
+          printf '%s' "$out" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d, dict) and d, d'
+      - name: Uninstall (only what this job created)
+        if: always()
+        run: |
+          if [ -e "$RUNNER_TEMP/mx/install/.metis-ai-install.json" ] || systemctl cat "$MX_SERVICE.service" >/dev/null 2>&1; then
+            bash install/linux.sh uninstall --install-dir "$RUNNER_TEMP/mx/install" --service-name "$MX_SERVICE" --remove-data --yes
+          fi
+      - name: Nothing of this job is left behind
+        if: always()
+        run: |
+          ! systemctl cat "$MX_SERVICE.service" >/dev/null 2>&1
+          ! ls /etc/systemd/system/ | grep -F "$MX_SERVICE" 
+          test ! -e "$RUNNER_TEMP/mx/install"
+          systemctl list-unit-files --no-legend 'metis*' | awk '{print $1}' | sort > "$RUNNER_TEMP/mx/units-after.txt" || true
+          diff "$RUNNER_TEMP/mx/units-before.txt" "$RUNNER_TEMP/mx/units-after.txt"
+      - name: Upload install log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-real-systemd-${{ matrix.os }}
+          path: ${{ runner.temp }}/mx/install.log
+          if-no-files-found: ignore
+          retention-days: 14
