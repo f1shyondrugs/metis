@@ -115,6 +115,20 @@ confirm_install() {
   [[ -z "$answer" || "$answer" =~ ^([Yy][Ee][Ss]|[Yy])$ ]]
 }
 
+# Abort early (or only warn under --dry-run) when systemd is not PID 1: the
+# installer registers Metis as systemd services, and a bare `systemctl` binary
+# without /run/systemd/system (container, WSL, minimal image) cannot run them.
+require_systemd() {
+  local runtime_dir="${1:-/run/systemd/system}" message
+  [[ -d "$runtime_dir" ]] && return 0
+  message="SYSTEMD_MISSING: systemd is not running on this host (container, WSL or another init system), but the installer registers Metis as systemd services. Nothing was changed. Run the installer on a systemd host. ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+  if (( dry_run )); then
+    printf 'Warning: %s\n' "$message" >&2
+    return 0
+  fi
+  die "$message"
+}
+
 run_privileged() {
   if [[ "$(id -u)" -eq 0 ]]; then
     "$@"
@@ -375,6 +389,8 @@ while [[ $# -gt 0 ]]; do
     *) die "Unknown option: $1 (use --help for usage)" ;;
   esac
 done
+
+require_systemd
 
 
 read_tty_line() {

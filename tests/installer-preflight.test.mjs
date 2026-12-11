@@ -136,6 +136,36 @@ test("install_node: a 32-bit userland under a 64-bit kernel stops with the clear
   assert.doesNotMatch(result.stderr, /curl-called/);
 }));
 
+test("systemd preflight: missing systemd aborts with SYSTEMD_MISSING and an untouched host", () => fixture(({ dir, exec }) => {
+  const script = (dry, target) => `dry_run=${dry}\n${body("require_systemd")}\nrequire_systemd "${target}"\necho continued`;
+  const missing = exec(script(0, path.join(dir, "no-systemd")));
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /SYSTEMD_MISSING/);
+  assert.match(missing.stderr, /Nothing was changed/);
+  assert.match(missing.stderr, /systemd host/);
+  assert.doesNotMatch(missing.stdout, /continued/);
+  const present = exec(script(0, dir));
+  assert.equal(present.status, 0); assert.match(present.stdout, /continued/);
+  const dry = exec(script(1, path.join(dir, "no-systemd")));
+  assert.equal(dry.status, 0);
+  assert.match(dry.stderr, /Warning: SYSTEMD_MISSING/);
+  assert.match(dry.stdout, /continued/);
+}));
+test("systemd preflight: runs after option parsing and before any network or package work", () => {
+  const call = source.indexOf("\nrequire_systemd\n");
+  assert.ok(call > 0, "require_systemd call");
+  for (const later of ["api.github.com/repos", "ensure_bubblewrap installer", "install_prebuilt_package linux", "detect_existing_service"]) {
+    const index = source.indexOf(later, call);
+    assert.ok(index > call, later + " must come after the systemd preflight");
+  }
+});
+test("claude preparation: a host without systemd fails with a concrete message instead of a traceback", () => {
+  const python = readFileSync(path.join(root, "scripts/claude-native-install.py"), "utf8");
+  assert.match(python, /except FileNotFoundError:\s+raise SystemExit\(SYSTEMD_MISSING_MESSAGE\)/);
+  assert.match(python, /SYSTEMD_MISSING: \/usr\/bin\/systemctl is not available/);
+  assert.match(python, /Run --prepare-claude/);
+});
+
 test("installer copy: public/install/linux.sh is byte-identical to install/linux.sh", () => {
   const publicCopy = readFileSync(path.join(root, "public/install/linux.sh"));
   assert.ok(publicCopy.equals(readFileSync(path.join(root, "install/linux.sh"))),

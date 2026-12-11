@@ -31,6 +31,12 @@ FILES = ("bridge.py", "runtime.py", "claude")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LC_ALL": "C"}
 
 
+SYSTEMD_MISSING_MESSAGE = (
+    "Error: SYSTEMD_MISSING: /usr/bin/systemctl is not available, so Claude preparation cannot read the Metis "
+    "systemd units. This host does not run systemd (container, WSL or another init system). Run --prepare-claude "
+    "or the installer on a systemd host.")
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -501,11 +507,18 @@ def provision(args):
         if args.action == "provision":
             for suffix in (".service", "-worker.service"):
                 unit = service + suffix
-                state = subprocess.run(["/usr/bin/systemctl", "show", "--all", "-p", "LoadState",
-                                        "--value", unit], capture_output=True, text=True, env=ENV)
+                try:
+                    state = subprocess.run(["/usr/bin/systemctl", "show", "--all", "-p", "LoadState",
+                                            "--value", unit], capture_output=True, text=True, env=ENV)
+                except FileNotFoundError:
+                    raise SystemExit(SYSTEMD_MISSING_MESSAGE) from None
                 if state.stdout.strip() == "not-found":
                     continue  # installer registers host units after preflight
-                require(state.returncode == 0 and state.stdout.strip() == "loaded", "Cannot resolve " + unit)
+                if state.returncode != 0 or state.stdout.strip() != "loaded":
+                    raise SystemExit("Error: UPDATE_FAILED: Cannot resolve the systemd unit " + unit
+                                     + ". Claude preparation reads the installed Metis units through systemd, which is "
+                                     "not usable on this host (no running systemd, e.g. a container or WSL). Run "
+                                     "--prepare-claude or the installer on a systemd host.")
                 explicit = {"METIS_CLAUDE_CLI_SIGN_IN_URL", "METIS_CLAUDE_CLI_ENROLL_SOCKET", "METIS_CLAUDE_CODE_CLI"}
                 settings = shlex.split(command("/usr/bin/systemctl", "show", "-p", "Environment", "--value", unit))
                 if any(k in explicit and v.strip() for k, _, v in (s.partition("=") for s in settings)):
