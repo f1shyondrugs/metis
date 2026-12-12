@@ -115,6 +115,43 @@ confirm_install() {
   [[ -z "$answer" || "$answer" =~ ^([Yy][Ee][Ss]|[Yy])$ ]]
 }
 
+# Detect a musl libc host (Alpine and friends). `ldd --version` is the primary
+# signal because Debian/Ubuntu can ship /lib/ld-musl-* next to glibc; the
+# loader files only decide when ldd is unavailable. The optional argument is a
+# root prefix for the file checks (used by tests).
+host_uses_musl() {
+  local root="${1:-}" out="" f
+  [[ -e "$root/etc/alpine-release" ]] && return 0
+  if command -v ldd >/dev/null 2>&1; then
+    out="$(ldd --version 2>&1 || true)"
+    case "$out" in
+      *[Mm]usl*) return 0 ;;
+      *GNU*|*GLIBC*|*glibc*) return 1 ;;
+    esac
+  fi
+  for f in "$root"/lib/ld-musl-*.so.1 "$root"/usr/lib/ld-musl-*.so.1; do
+    [[ -e "$f" ]] || continue
+    for f in "$root"/lib/ld-linux-*.so.* "$root"/lib64/ld-linux-*.so.* "$root"/usr/lib/ld-linux-*.so.* "$root"/usr/lib64/ld-linux-*.so.*; do
+      [[ -e "$f" ]] && return 1
+    done
+    return 0
+  done
+  return 1
+}
+
+# Abort early (or only warn under --dry-run) on musl hosts such as Alpine: the
+# Metis release package ships glibc binaries and the services need systemd.
+require_glibc() {
+  local message
+  host_uses_musl "${1:-}" || return 0
+  message="UNSUPPORTED_LIBC: Alpine/musl is not supported because the Metis package ships glibc binaries and needs systemd; use Debian, Ubuntu, Fedora, Rocky or Arch. Nothing was changed. ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
+  if (( dry_run )); then
+    printf 'Warning: %s\n' "$message" >&2
+    return 0
+  fi
+  die "$message"
+}
+
 # Abort early (or only warn under --dry-run) when systemd is not PID 1: the
 # installer registers Metis as systemd services, and a bare `systemctl` binary
 # without /run/systemd/system (container, WSL, minimal image) cannot run them.
@@ -460,6 +497,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+require_glibc
 require_systemd
 
 

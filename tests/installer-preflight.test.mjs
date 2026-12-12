@@ -159,6 +159,55 @@ test("systemd preflight: runs after option parsing and before any network or pac
     assert.ok(index > call, later + " must come after the systemd preflight");
   }
 });
+test("libc preflight: Alpine/musl aborts with UNSUPPORTED_LIBC and an untouched host, dry-run only warns", () => fixture(({ dir, stub, exec }) => {
+  const lib = (dry, rootDir) => `dry_run=${dry}\n${body("host_uses_musl")}\n${body("require_glibc")}\nrequire_glibc "${rootDir}"\necho continued`;
+  const alpine = path.join(dir, "alpine");
+  mkdirSync(path.join(alpine, "etc"), { recursive: true });
+  writeFileSync(path.join(alpine, "etc/alpine-release"), "3.20.0\n");
+  stub("ldd", 'echo "musl libc (x86_64)" >&2; exit 1\n');
+  const real = exec(lib(0, alpine));
+  assert.equal(real.status, 1);
+  assert.match(real.stderr, /UNSUPPORTED_LIBC/);
+  assert.match(real.stderr, /Alpine\/musl is not supported/);
+  assert.match(real.stderr, /glibc binaries and needs systemd/);
+  assert.match(real.stderr, /Debian, Ubuntu, Fedora, Rocky or Arch/);
+  assert.match(real.stderr, /Nothing was changed/);
+  assert.match(real.stderr, /\(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\)/);
+  assert.doesNotMatch(real.stdout, /continued/);
+  const dry = exec(lib(1, alpine));
+  assert.equal(dry.status, 0);
+  assert.match(dry.stderr, /Warning: UNSUPPORTED_LIBC/);
+  assert.match(dry.stdout, /continued/);
+}));
+test("libc preflight: glibc hosts pass, even with musl loader files next to glibc; musl is found by ldd or loader files", () => fixture(({ dir, stub, exec }) => {
+  const lib = (rootDir) => `dry_run=0\n${body("host_uses_musl")}\n${body("require_glibc")}\nrequire_glibc "${rootDir}"\necho continued`;
+  const debian = path.join(dir, "debian");
+  mkdirSync(path.join(debian, "lib"), { recursive: true });
+  writeFileSync(path.join(debian, "lib/ld-musl-x86_64.so.1"), "");
+  stub("ldd", 'echo "ldd (Debian GLIBC 2.36-9) 2.36"\n');
+  const glibc = exec(lib(debian));
+  assert.equal(glibc.status, 0); assert.match(glibc.stdout, /continued/);
+  const viaLdd = path.join(dir, "plain");
+  mkdirSync(viaLdd);
+  stub("ldd", 'echo "musl libc (aarch64)" >&2; exit 1\n');
+  const musl = exec(lib(viaLdd));
+  assert.equal(musl.status, 1); assert.match(musl.stderr, /UNSUPPORTED_LIBC/);
+  const loaderOnly = path.join(dir, "loader");
+  mkdirSync(path.join(loaderOnly, "lib"), { recursive: true });
+  writeFileSync(path.join(loaderOnly, "lib/ld-musl-x86_64.so.1"), "");
+  stub("ldd", "exit 127\n");
+  const byFile = exec(lib(loaderOnly));
+  assert.equal(byFile.status, 1); assert.match(byFile.stderr, /UNSUPPORTED_LIBC/);
+  const noSignal = exec(lib(viaLdd));
+  assert.equal(noSignal.status, 0); assert.match(noSignal.stdout, /continued/);
+}));
+test("libc preflight: runs after option parsing, before the systemd check and before any network or package work", () => {
+  const call = source.indexOf("\nrequire_glibc\nrequire_systemd\n");
+  assert.ok(call > 0, "require_glibc call directly before require_systemd");
+  for (const later of ["api.github.com/repos", "ensure_bubblewrap installer", "install_prebuilt_package linux", "detect_existing_service"]) {
+    assert.ok(source.indexOf(later, call) > call, later + " must come after the libc preflight");
+  }
+});
 test("claude preparation: a host without systemd fails with a concrete message instead of a traceback", () => {
   const python = readFileSync(path.join(root, "scripts/claude-native-install.py"), "utf8");
   assert.match(python, /except FileNotFoundError:\s+raise SystemExit\(SYSTEMD_MISSING_MESSAGE\)/);

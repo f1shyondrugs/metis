@@ -295,12 +295,11 @@
       }
     },
     "g-unsupported-libc": {
-      "title": "musl/Alpine is rejected with a concrete message",
+      "title": "musl/Alpine is rejected early with UNSUPPORTED_LIBC and a concrete message",
       "user": "tester",
       "mode": "nosystemd",
       "api": "fixture",
       "args": [
-        "--dry-run",
         "--non-interactive"
       ],
       "only": [
@@ -322,7 +321,10 @@
         "forbid": [
           "Traceback"
         ],
-        "nothing_changed": true
+        "nothing_changed": true,
+        "match": [
+          "UNSUPPORTED_LIBC"
+        ]
       }
     },
     "x-real-install": {
@@ -390,7 +392,7 @@
       "distro": "*",
       "variant": "*",
       "case": "a-dry-report",
-      "any": "fail:D-DRYRUN-NO-REPORT"
+      "before": "fail:D-DRYRUN-NO-REPORT"
     },
     {
       "distro": "*",
@@ -432,13 +434,37 @@
       "distro": "alpine",
       "variant": "*",
       "case": "g-unsupported-libc",
-      "any": "fail:D-ALPINE-NO-MUSL-MSG"
+      "before": "fail:D-ALPINE-NO-MUSL-MSG"
     },
     {
       "distro": "alpine",
       "variant": "*",
       "case": "b-real-nosystemd",
       "before": "fail:D-APK-BWRAP-MISLEADING"
+    },
+    {
+      "distro": "alpine",
+      "variant": "nobash",
+      "case": "g-unsupported-libc",
+      "after": "skip:Alpine ohne bash: der Runner startet install/linux.sh per 'bash', die Shell meldet 'bash: not found' bevor Installercode laeuft; Einstiegshinweis nur in der Doku (Grenze der bash-Strategie)"
+    },
+    {
+      "distro": "alpine",
+      "variant": "*",
+      "case": "b-real-nosystemd",
+      "after": "skip:abgeloest durch g-unsupported-libc: auf Alpine meldet der Installer jetzt UNSUPPORTED_LIBC vor SYSTEMD_MISSING"
+    },
+    {
+      "distro": "alpine",
+      "variant": "*",
+      "case": "c-offline",
+      "after": "skip:abgeloest durch g-unsupported-libc: auf Alpine bricht der Installer jetzt vor Netz-/Plattenpruefung mit UNSUPPORTED_LIBC ab; die Pruefung ist auf glibc-Distributionen abgedeckt"
+    },
+    {
+      "distro": "alpine",
+      "variant": "*",
+      "case": "d-lowdisk",
+      "after": "skip:abgeloest durch g-unsupported-libc: auf Alpine bricht der Installer jetzt vor Netz-/Plattenpruefung mit UNSUPPORTED_LIBC ab; die Pruefung ist auf glibc-Distributionen abgedeckt"
     }
   ]
 }
