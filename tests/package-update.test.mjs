@@ -1,3 +1,4 @@
+import http from "node:http";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
@@ -218,6 +219,34 @@ test("waitForPackageHealth reports why the probe failed",async()=>{
   assert.equal(ok,false);
   assert.equal(causes.length,1);
   assert.ok(causes[0]&&causes[0].length>0);
+});
+test("several failed services are all named with their service in the final message",async()=>{
+  const manifest={tag,commit:"a".repeat(40)};
+  const json=(response,status,body)=>{response.writeHead(status,{"content-type":"application/json"});response.end(JSON.stringify(body));};
+  let state={status:503,body:{worker:{ok:false},mcp:{ok:false}}};
+  const server=http.createServer((request,response)=>{
+    if(request.url==="/api/status")return json(response,state.status,state.body);
+    if(request.url==="/api/system/version")return json(response,200,{release:manifest});
+    response.end('<script src="/_next/static/app.js"></script>');
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const probe=async()=>{const causes=[];assert.equal(await waitForPackageHealth(server.address().port,manifest,{attempts:1,report:cause=>causes.push(cause)}),false);assert.equal(causes.length,1);return causes[0];};
+  const f=await fixture();
+  try{
+    const all="app: /api/status returned HTTP 503; worker: worker is not healthy; mcp: MCP gateway is not healthy";
+    assert.equal(await probe(),all);
+    state={status:200,body:{worker:{ok:false},mcp:{ok:false}}};
+    assert.equal(await probe(),"worker: worker is not healthy; mcp: MCP gateway is not healthy");
+    state={status:502,body:{}};
+    assert.equal(await probe(),"app: /api/status returned HTTP 502","no service claims without service details");
+    const { pointer: old, root } = seedPrevious(f);
+    atomicJson(path.join(f.root,".metis-release.json"),old);
+    f.manager.health=async target=>{if(target===root)return true;f.manager.healthCause=all;return false;};
+    let caught;
+    await activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager}).catch(error=>{caught=error;});
+    assert.ok(caught.message.includes("("+all+")"),caught.message);
+    assert.match(caught.message,/previous version was restored/);
+  }finally{server.close();server.closeAllConnections();f.close();}
 });
 test("failed service stop keeps the original error and removes the new slot",async()=>{
   const f=await fixture();try{

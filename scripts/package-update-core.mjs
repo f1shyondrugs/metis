@@ -190,24 +190,32 @@ export async function waitForPackageHealth(port, manifest, { attempts = 60, repo
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid web port");
   const origin = "http://127.0.0.1:" + port;
   const get = pathname => fetch(origin + pathname, { signal: AbortSignal.timeout(3000), redirect: "error" });
-  let cause = "no health probe ran";
+  let causes = [["app", "no health probe ran"]];
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const [status, version, home] = await Promise.all([get("/api/status"), get("/api/system/version"), get("/")]);
-      const state = await status.json(), identity = await version.json(), html = await home.text();
+      const state = await status.json().catch(() => null), identity = await version.json().catch(() => null), html = await home.text();
       const asset = html.match(/\/_next\/static\/[^"'<>\s]+\.js/)?.[0];
-      if (status.ok && state.worker?.ok && state.mcp?.ok && version.ok && home.ok && asset &&
+      if (status.ok && state?.worker?.ok && state.mcp?.ok && version.ok && identity && home.ok && asset &&
           (!manifest || (identity.release?.tag === manifest.tag && identity.release?.commit === manifest.commit))) {
         const script = await get(asset);
         if (script.ok && (await script.arrayBuffer()).byteLength > 0) return true;
-        cause = "front-end asset returned HTTP " + script.status;
+        causes = [["app", "front-end asset returned HTTP " + script.status]];
       } else {
-        cause = !status.ok ? "/api/status returned HTTP " + status.status : !state.worker?.ok ? "worker is not healthy" : !state.mcp?.ok ? "MCP gateway is not healthy" : !asset ? "home page has no front-end asset" : manifest && identity.release?.tag !== manifest.tag ? "running release tag differs from the update" : "running release identity differs from the update";
+        // One cause per service, so a broken worker or gateway is not hidden behind the first web app failure.
+        const app = !status.ok ? "/api/status returned HTTP " + status.status : !state ? "/api/status returned no JSON"
+          : !version.ok ? "/api/system/version returned HTTP " + version.status : !identity ? "/api/system/version returned no JSON"
+          : !home.ok ? "home page returned HTTP " + home.status : !asset ? "home page has no front-end asset"
+          : manifest && identity.release?.tag !== manifest.tag ? "running release tag differs from the update"
+          : manifest && identity.release?.commit !== manifest.commit ? "running release identity differs from the update" : null;
+        // An error status without service details says nothing about worker or gateway.
+        const reported = service => state && (status.ok || state[service]) && !state[service]?.ok;
+        causes = [app && ["app", app], reported("worker") && ["worker", "worker is not healthy"], reported("mcp") && ["mcp", "MCP gateway is not healthy"]].filter(Boolean);
       }
-    } catch (error) { cause = "health probe failed: " + (error?.cause?.code || error?.code || error?.name || "error"); /* Startup and rollback can briefly refuse connections. */ }
+    } catch (error) { causes = [["app", "health probe failed: " + (error?.cause?.code || error?.code || error?.name || "error")]]; /* Startup and rollback can briefly refuse connections. */ }
     if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 1000));
   }
-  report(cause);
+  report(causes.slice(0, 3).map(([service, cause]) => service + ": " + shortCause(cause, 80)).join("; "));
   return false;
 }
 
@@ -300,7 +308,8 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
     atomicJson(pointer,{schemaVersion:1,active:path.basename(target),previous:old?.active||null});
     save("activated");
     await manager.start();
-    if(!await manager.health(target,manifest))throw Error("New native release failed health checks"+(manager.healthCause?" ("+shortCause(manager.healthCause)+")":""));
+    manager.healthCause=undefined;
+    if(!await manager.health(target,manifest))throw Error("New native release failed health checks"+(manager.healthCause?" ("+shortCause(manager.healthCause,300)+")":""));
     save("complete");
     return{active:target,previous:old?.active?path.join(releases,old.active):installRoot,manifest};
   }catch(error){
@@ -314,7 +323,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
         if(!await manager.health(...previousRelease))throw Error("Rollback health check failed");
         save("rolled-back");changed=false;
         error.message+="; the previous version was restored";
-      }catch(rollbackError){save("rollback-failed");throw new AggregateError([error,rollbackError],"Native update failed ("+shortCause(error)+") and rollback needs recovery ("+shortCause(rollbackError)+")");}
+      }catch(rollbackError){save("rollback-failed");throw new AggregateError([error,rollbackError],"Native update failed ("+shortCause(error,300)+") and rollback needs recovery ("+shortCause(rollbackError)+")");}
     }
     if(target && !changed)fs.rmSync(target,{recursive:true,force:true});
     throw error;
