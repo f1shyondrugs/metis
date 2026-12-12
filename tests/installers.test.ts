@@ -542,8 +542,9 @@ test("installers merge a previous .env on replace and upgrade", () => {
 
 test("README documents the bootstrap one-liner rather than curling platform scripts into bash", () => {
   const readme = readFileSync(path.join(root, "README.md"), "utf8");
-  assert.match(readme, /\/bin\/bash -c "\$\(curl -fsSL https:\/\/github\.com\/f1shyondrugs\/metis-ai\/releases\/latest\/download\/metis-install\.sh\)"/);
-  assert.match(readme, /irm https:\/\/github\.com\/f1shyondrugs\/metis-ai\/releases\/latest\/download\/metis-install\.ps1 \| iex/);
+  // GitHub renamed the repository to "metis"; the old "metis-ai" URLs redirect there.
+  assert.match(readme, /\/bin\/bash -c "\$\(curl -fsSL https:\/\/github\.com\/f1shyondrugs\/metis(?:-ai)?\/releases\/latest\/download\/metis-install\.sh\)"/);
+  assert.match(readme, /irm https:\/\/github\.com\/f1shyondrugs\/metis(?:-ai)?\/releases\/latest\/download\/metis-install\.ps1 \| iex/);
   assert.doesNotMatch(readme, /install\/linux\.sh \| bash/);
   assert.doesNotMatch(readme, /install\/macos\.sh \| bash/);
   assert.doesNotMatch(readme, /install\/windows\.ps1 \| iex/);
