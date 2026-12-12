@@ -23,7 +23,8 @@ export async function GET(req: Request) {
       message: failed.length
         ? `Claude readiness check found ${failed.length} failing check(s): ${failed.join(", ")}`
         : "Claude readiness check passed",
-      context: { route: "claude-readiness", mode: report.mode, ready: report.ready, failed },
+      context: { route: "claude-readiness", mode: report.mode, ready: report.ready, failed,
+        causes: Object.fromEntries(report.checks.flatMap((item) => (item.cause ? [[item.id, item.cause]] : []))) },
     });
     return Response.json(report, { headers: cache });
   } catch (error) {

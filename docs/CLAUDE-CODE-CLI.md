@@ -199,6 +199,13 @@ is configured.
 | prepared | `service-name`, `systemd`, `python3`, `curl`, `bridge`, `socket` (present, owner, mode), `health` (control socket answers and the sandboxed CLI starts), `registry` |
 | explicit | `isolation`, `account`, `cli-path`, `cli-version` (against v2.1.268), `portal-url`, `portal-socket` |
 
+In a prepared installation `bridge.py`, `runtime.py` and `claude` are symlinks
+into a generation directory (`current -> gen-<sha256>`). That is the normal
+layout. `bridge` follows the links and passes only if the target is a regular
+file and the file and its directories are root-owned and not writable by group
+or others. Otherwise it names the reason: missing, broken symlink, wrong owner
+or wrong permissions.
+
 ### In the Settings UI
 
 Host administrators also see the same checks in Settings -> Providers -> Claude

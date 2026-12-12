@@ -30,8 +30,12 @@ const ok = (stdout = "") => ({ code: 0, stdout, stderr: "", timedOut: false });
 const HOST_TOOLS = ["/usr/bin/uname", "/usr/bin/getconf", "/usr/bin/dpkg", "/usr/bin/timedatectl"];
 const BASE_TOOLS = ["/usr/bin/bwrap", "/usr/bin/python3", "/usr/bin/curl", "/usr/bin/systemctl"];
 
+// The runtime helper is only trusted below directories that root alone can change.
+const INSTALL_DIRS = ["/", "/usr", "/usr/local", "/usr/local/lib", "/usr/local/lib/metis-claude-native", path.posix.dirname(BRIDGE)];
+
 function preparedFiles(): Record<string, Info> {
   return {
+    ...Object.fromEntries(INSTALL_DIRS.map((directory) => [directory, info("dir")])),
     "/run/systemd/system": info("dir"),
     [BRIDGE]: info("file", { mode: 0o644 }),
     [SOCKET]: info("socket", { uid: 1000, mode: 0o600 }),

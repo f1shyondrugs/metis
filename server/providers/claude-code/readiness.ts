@@ -16,11 +16,12 @@ import { preparedClaudeHealth, validPreparedServiceName, type PreparedHealth } f
  */
 export const MIN_CLAUDE_CLI_VERSION = "2.1.268";
 
-export type ReadinessCheck = { id: string; ok: boolean; detail: string; hint?: string; advisory?: boolean };
+/** `cause` is a short machine code for the server log; it never contains values from the host. */
+export type ReadinessCheck = { id: string; ok: boolean; detail: string; hint?: string; advisory?: boolean; cause?: string };
 export type ReadinessMode = "prepared" | "external" | "unsupported";
 export type ReadinessReport = { generatedAt: string; mode: ReadinessMode; ready: boolean; checks: ReadinessCheck[] };
 
-export type FileInfo = { kind: "file" | "dir" | "socket" | "other"; uid: number; mode: number; mtimeMs: number };
+export type FileInfo = { kind: "file" | "dir" | "socket" | "symlink" | "other"; uid: number; mode: number; mtimeMs: number };
 export type RunResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean; error?: string; signal?: string };
 
 export type ReadinessProbes = {
@@ -268,6 +269,65 @@ function healthHint(cause: Extract<PreparedHealth, { ok: false }>["cause"], serv
   }
 }
 
+type FileProblem = { cause: string; detail: string; fix?: string };
+
+/** `/`, ..., `directory`. */
+function directoryChain(directory: string): string[] {
+  const parent = path.dirname(directory);
+  return parent === directory ? [directory] : [...directoryChain(parent), directory];
+}
+
+/** First directory on the way that somebody other than root could use to swap what lies below it. */
+function directoryProblem(p: ReadinessProbes, directory: string): FileProblem | null {
+  for (const entry of directoryChain(directory)) {
+    const info = p.stat(entry);
+    if (!info || info.kind !== "dir") return { cause: "directory-invalid", detail: `${entry} is not a readable directory` };
+    if (info.uid !== 0) return { cause: "directory-owner", detail: `directory ${entry} is not root-owned (uid ${info.uid})`, fix: `sudo chown root:root ${entry}` };
+    if (info.mode & 0o022) return { cause: "directory-writable", detail: `directory ${entry} is writable by group/others (mode ${info.mode.toString(8)})`, fix: `sudo chmod go-w ${entry}` };
+  }
+  return null;
+}
+
+/**
+ * The installer links the runtime helper to `current/<name>`, inside a generation directory, so a symlink is the
+ * normal state. Follow it and require what scripts/claude-native-install.py requires: a regular file that only root
+ * can change, reached only through directories that only root can change.
+ */
+function installedFileProblem(p: ReadinessProbes, file: string): FileProblem | null {
+  const entry = p.stat(file);
+  if (!entry) return { cause: "missing", detail: "is missing" };
+  const link = entry.kind === "symlink";
+  let target = file;
+  let info: FileInfo = entry;
+  if (link) {
+    if (entry.uid !== 0) return { cause: "symlink-owner", detail: `is not usable: the symlink itself is not root-owned (uid ${entry.uid})` };
+    const resolved = p.realpath(file);
+    const resolvedInfo = resolved ? p.stat(resolved) : null;
+    if (!resolved || !resolvedInfo) return { cause: "symlink-broken", detail: "is a broken symlink: its target is missing or not accessible" };
+    target = resolved;
+    info = resolvedInfo;
+  }
+  if (info.kind !== "file") {
+    return { cause: link ? "symlink-target-type" : "not-a-file", detail: link ? `is not usable: symlink target is not a regular file (${target})` : "is not a regular file" };
+  }
+  if (info.uid !== 0) {
+    return { cause: link ? "symlink-target-owner" : "owner", fix: `sudo chown root:root ${target}`,
+      detail: link ? `is not usable: symlink target not root-owned (${target}, uid ${info.uid})` : `is not root-owned (uid ${info.uid})` };
+  }
+  if (info.mode & 0o022) {
+    const mode = info.mode.toString(8);
+    return { cause: link ? "symlink-target-writable" : "writable", fix: `sudo chmod go-w ${target}`,
+      detail: link ? `is not usable: symlink target writable by group/others (${target}, mode ${mode})` : `is writable by group/others (mode ${mode})` };
+  }
+  // The directory holding the link decides who can repoint it; the target's directories decide who can replace it.
+  const parents = [p.realpath(path.dirname(file)) ?? path.dirname(file), ...(link ? [path.dirname(target)] : [])];
+  for (const parent of parents) {
+    const problem = directoryProblem(p, parent);
+    if (problem) return { ...problem, detail: `is not usable: ${problem.detail}` };
+  }
+  return null;
+}
+
 async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[], facts: SystemFacts) {
   const service = validPreparedServiceName(p.env.AI_CHAT_SERVICE_NAME);
   out.push(service
@@ -300,10 +360,13 @@ async function preparedChecks(p: ReadinessProbes, out: ReadinessCheck[], facts: 
     out.push(skipped("bridge", "service-name"), skipped("socket", "service-name"), skipped("health", "service-name"));
   } else {
     const bridge = `/usr/local/lib/metis-claude-native/${service}/bridge.py`;
-    bridgeOk = p.stat(bridge)?.kind === "file";
-    out.push(bridgeOk ? check("bridge", true, "Runtime helper is installed.")
-      : check("bridge", false, `The runtime helper ${bridge} is missing.`,
-        `Run \`${INSTALL}\` (add \`--service-name ${service}\` if your service uses a custom name). Servers updated before this runtime existed need this once.`));
+    const problem = installedFileProblem(p, bridge);
+    bridgeOk = !problem;
+    out.push(!problem ? check("bridge", true, "Runtime helper is installed.")
+      : { ...check("bridge", false, `The runtime helper ${bridge} ${problem.detail}.`,
+        problem.cause === "missing"
+          ? `Run \`${INSTALL}\` (add \`--service-name ${service}\` if your service uses a custom name). Servers updated before this runtime existed need this once.`
+          : `Only root must be able to change the runtime helper. ${problem.fix ? `Run \`${problem.fix}\`, or re-provision` : "Re-provision"} with \`${INSTALL}\`.`), cause: problem.cause });
 
     const socket = `/run/metis-claude-${service}/control.sock`;
     const info = p.stat(socket);
@@ -463,7 +526,7 @@ export function failedReadinessChecks(report: ReadinessReport): string[] {
 }
 
 function fileKind(stat: Stats): FileInfo["kind"] {
-  return stat.isSocket() ? "socket" : stat.isDirectory() ? "dir" : stat.isFile() ? "file" : "other";
+  return stat.isSymbolicLink() ? "symlink" : stat.isSocket() ? "socket" : stat.isDirectory() ? "dir" : stat.isFile() ? "file" : "other";
 }
 
 export function defaultProbes(): ReadinessProbes {

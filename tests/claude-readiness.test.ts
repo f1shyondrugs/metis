@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import cp from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -28,8 +28,12 @@ const HEALTHY = { ok: true } as const;
 const info = (kind: Info["kind"], extra: Partial<Info> = {}): Info => ({ kind, uid: 0, mode: 0o755, mtimeMs: NOW - 86_400_000 * 30, ...extra });
 
 // A healthy, fully prepared Linux host. Every test overrides only what it breaks.
+// The runtime helper is only trusted below directories that root alone can change.
+const INSTALL_DIRS = ["/", "/usr", "/usr/local", "/usr/local/lib", "/usr/local/lib/metis-claude-native", path.posix.dirname(BRIDGE)];
+
 function preparedFiles(): Record<string, Info> {
   return {
+    ...Object.fromEntries(INSTALL_DIRS.map((directory) => [directory, info("dir")])),
     "/run/systemd/system": info("dir"),
     [BRIDGE]: info("file", { mode: 0o644 }),
     [SOCKET]: info("socket", { uid: 1000, mode: 0o600 }),
@@ -510,4 +514,149 @@ test("preparedClaudeHealth times out a silent runtime and names the cause", asyn
   if (!health.ok) assert.equal(health.cause, "timeout");
   assert.match(preparedClaudeFailureReason(), /did not answer in time/);
   process.env.AI_CHAT_SERVICE_NAME = SERVICE;
+});
+
+// The installer leaves bridge.py as `bridge.py -> current/bridge.py`, `current -> gen-<sha256>`. These cases build that
+// layout on the real filesystem and run the real lstat/realpath probes on it, rooted in a temporary directory.
+// Ownership is faked (the suite does not run as root); kinds, link targets and modes are the real ones.
+const HOME = path.posix.dirname(BRIDGE);
+
+async function installTree(owners: Record<string, number> = {}) {
+  const { claudeReadiness, defaultProbes } = await load();
+  const fsRoot = realpathSync(mkdtempSync(path.join(root, "tree-")));
+  const at = (virtual: string) => path.join(fsRoot, virtual);
+  const dir = (virtual: string) => {
+    mkdirSync(at(virtual), { recursive: true });
+    for (let current = virtual; current !== "/"; current = path.posix.dirname(current)) chmodSync(at(current), 0o755);
+  };
+  const file = (virtual: string, mode = 0o444) => {
+    dir(path.posix.dirname(virtual));
+    writeFileSync(at(virtual), "# fixture\n");
+    chmodSync(at(virtual), mode);
+  };
+  const link = (virtual: string, target: string) => {
+    dir(path.posix.dirname(virtual));
+    symlinkSync(target, at(virtual));
+  };
+  dir(HOME);
+  const real = defaultProbes();
+  const fake = fakeProbes();
+  const inTree = (virtual: string) => virtual === "/" || virtual.startsWith("/usr/local");
+  const probes = fakeProbes({
+    stat: (virtual) => {
+      if (!inTree(virtual)) return fake.stat(virtual);
+      const found = real.stat(at(virtual));
+      return found && { ...found, uid: owners[virtual] ?? 0 };
+    },
+    realpath: (virtual) => {
+      if (!inTree(virtual)) return virtual;
+      const found = real.realpath(at(virtual));
+      return found && `/${path.relative(fsRoot, found)}`;
+    },
+  });
+  const report = async () => {
+    const result = await claudeReadiness(probes);
+    return { bridge: byId(result, "bridge"), health: byId(result, "health"), ready: result.ready };
+  };
+  return { at, dir, file, link, report };
+}
+
+const GENERATION = `${HOME}/gen-fixture`;
+const TARGET = `${GENERATION}/bridge.py`;
+
+async function installedLayout(owners: Record<string, number> = {}) {
+  const tree = await installTree(owners);
+  tree.file(TARGET);
+  tree.link(`${HOME}/current`, "gen-fixture");
+  tree.link(BRIDGE, "current/bridge.py");
+  return tree;
+}
+
+async function assertRejected(tree: Awaited<ReturnType<typeof installTree>>, cause: string, reason: RegExp) {
+  const { bridge, health, ready } = await tree.report();
+  assert.equal(bridge.ok, false, cause);
+  assert.equal(bridge.cause, cause);
+  assert.match(bridge.detail, reason);
+  assert.equal(health.ok, false, "health must not run a rejected helper");
+  assert.equal(ready, false);
+  return bridge;
+}
+
+test("runtime helper: a regular root-owned file passes", async () => {
+  const tree = await installTree();
+  tree.file(BRIDGE, 0o644);
+  const { bridge, ready } = await tree.report();
+  assert.equal(bridge.ok, true, bridge.detail);
+  assert.equal(bridge.cause, undefined);
+  assert.equal(ready, true);
+});
+
+test("runtime helper: the installer's symlink into a generation directory passes", async () => {
+  const tree = await installedLayout();
+  const { bridge, health, ready } = await tree.report();
+  assert.equal(bridge.ok, true, bridge.detail);
+  assert.equal(health.ok, true, health.detail);
+  assert.equal(ready, true);
+});
+
+test("runtime helper: a missing file is still reported as missing", async () => {
+  const bridge = await assertRejected(await installTree(), "missing", /bridge\.py is missing\.$/);
+  assert.match(bridge.hint ?? "", /--prepare-claude/);
+});
+
+test("runtime helper: a broken symlink is not reported as missing", async () => {
+  const tree = await installTree();
+  tree.link(BRIDGE, "current/bridge.py");
+  const bridge = await assertRejected(tree, "symlink-broken", /is a broken symlink/);
+  assert.doesNotMatch(bridge.detail, /is missing\.$/);
+});
+
+test("runtime helper: a symlink target owned by another user fails", async () => {
+  const bridge = await assertRejected(await installedLayout({ [TARGET]: 1000 }), "symlink-target-owner", /symlink target not root-owned \(.*gen-fixture\/bridge\.py, uid 1000\)/);
+  assert.match(bridge.hint ?? "", /sudo chown root:root /);
+});
+
+test("runtime helper: a group- or world-writable symlink target fails", async () => {
+  for (const mode of [0o464, 0o446]) {
+    const tree = await installedLayout();
+    chmodSync(tree.at(TARGET), mode);
+    const bridge = await assertRejected(tree, "symlink-target-writable", /symlink target writable by group\/others/);
+    assert.match(bridge.hint ?? "", /sudo chmod go-w /);
+  }
+});
+
+test("runtime helper: a symlink owned by another user fails", async () => {
+  await assertRejected(await installedLayout({ [BRIDGE]: 1000 }), "symlink-owner", /the symlink itself is not root-owned/);
+});
+
+test("runtime helper: a symlink to a directory fails", async () => {
+  const tree = await installTree();
+  tree.dir(GENERATION);
+  tree.link(BRIDGE, "gen-fixture");
+  await assertRejected(tree, "symlink-target-type", /symlink target is not a regular file/);
+});
+
+test("runtime helper: every directory on the link and target paths must be root-only", async () => {
+  for (const directory of ["/usr/local", HOME, GENERATION]) {
+    const writable = await installedLayout();
+    chmodSync(writable.at(directory), 0o775);
+    const bridge = await assertRejected(writable, "directory-writable", /is writable by group\/others \(mode 775\)/);
+    assert.ok(bridge.detail.includes(`directory ${directory} is`), bridge.detail);
+    await assertRejected(await installedLayout({ [directory]: 1000 }), "directory-owner", /is not root-owned \(uid 1000\)/);
+  }
+  // A target outside the install directory is judged by its own path, not by the link's.
+  const outside = await installTree();
+  outside.file("/usr/local/share/elsewhere/bridge.py");
+  chmodSync(outside.at("/usr/local/share/elsewhere"), 0o777);
+  outside.link(BRIDGE, "../../../share/elsewhere/bridge.py");
+  await assertRejected(outside, "directory-writable", /directory \/usr\/local\/share\/elsewhere is writable/);
+});
+
+test("runtime helper: regular files keep their own owner and mode reasons", async () => {
+  const foreign = await installTree({ [BRIDGE]: 1000 });
+  foreign.file(BRIDGE, 0o644);
+  await assertRejected(foreign, "owner", /bridge\.py is not root-owned \(uid 1000\)/);
+  const writable = await installTree();
+  writable.file(BRIDGE, 0o666);
+  await assertRejected(writable, "writable", /bridge\.py is writable by group\/others \(mode 666\)/);
 });
