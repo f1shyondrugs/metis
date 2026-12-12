@@ -4,7 +4,7 @@ import { rememberAssistantOrigin } from "@/server/chats/assistant-origin-store";
 import { assistantOriginId } from "@/shared/domain/devices/desktop-assistant";
 import { materializeUploads } from "@/server/workspaces/file-upload-store";
 import { getAuthenticatedUser, isAuthenticated } from "@/server/auth/auth";
-import { captureApiError } from "@/server/runtime/error-logs";
+import { reportSubmitFailure } from "@/server/chats/chat-submit-failure";
 import { isChatWaitingForUser } from "@/server/agents/user-input-resume";
 import { enqueueJob, getActiveJob, getJobForMessageId } from "@/server/db/db-jobs";
 import {
@@ -61,9 +61,10 @@ export async function submitChat(req: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   let body: ChatBody = {};
+  let ownerId: string | undefined;
   try {
     const actor = await getAuthenticatedUser(req);
-    const ownerId = actor?.id;
+    ownerId = actor?.id;
     body = (await req.json().catch(() => ({}))) as ChatBody;
     const chatId = body.chatId?.trim();
     const message = body.message?.trim() || "";
@@ -333,9 +334,10 @@ export async function submitChat(req: Request) {
       { status: 202 },
     );
   } catch (error) {
-    // Submission input, cookies and errors derived from payloads must not enter logs.
-    captureApiError("/api/chat", new Error("Could not send message"));
-    return Response.json({ error: "Could not send message" }, { status: 500 });
+    // Submission input and cookies must not enter logs; the report strips quoted input.
+    const chatId = typeof body?.chatId === "string" ? body.chatId.trim() : undefined;
+    const { code, correlationId } = reportSubmitFailure(error, { stage: "submit", chatId, userId: ownerId, body });
+    return Response.json({ error: `Could not send message (${code}, reference ${correlationId})`, code, correlationId }, { status: 500 });
   }
 }
 

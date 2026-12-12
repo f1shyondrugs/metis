@@ -2,6 +2,7 @@ import { Worker } from "node:worker_threads";
 import { databasePath, getDatabase } from "@/server/db/sqlite";
 import { pageIsReady } from "@/server/chats/chat-page-store";
 import { resolveServerSourcePath } from "@/server/runtime/server-source-path";
+import { ChatWorkerBusyError, flushSubmitFailures } from "./chat-submit-failure";
 
 // Submission writes and legacy/backfill work share this bounded serial worker.
 // A single thread and bounded queue keep a burst of cold chats from exhausting RAM.
@@ -20,7 +21,7 @@ function rejectAll(error:Error) {
  tasks.clear();worker=undefined;
 }
 function dispatch(chatId:string,extra:Record<string,unknown>={}) {
- if(tasks.size>=16)return Promise.reject(new Error("Chat history preparation is busy. Retry shortly."));
+ if(tasks.size>=16)return Promise.reject(new ChatWorkerBusyError());
  if(idle)clearTimeout(idle);
  if(!worker){
   worker=new Worker(resolveServerSourcePath("server/chats/chat-page-worker.mjs"),{
@@ -30,6 +31,7 @@ function dispatch(chatId:string,extra:Record<string,unknown>={}) {
    if(reply.id===undefined)return;
    const task=tasks.get(reply.id);if(!task)return;
    tasks.delete(reply.id);
+   flushSubmitFailures();
    if(reply.error){const error=new Error(reply.error);error.name=reply.errorName || "Error";task.reject(error);}else task.resolve(reply.value);
    stopIdle();
   });
