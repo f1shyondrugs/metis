@@ -38,7 +38,7 @@ Version requirements:
 - **Node.js**: `>=22` (`engines` in `package.json`). Native packages ship their own Node (default 22.16.0, `METIS_NODE_VERSION`); only a source checkout uses the system Node.
 - **pnpm**: 9.x (`packageManager` pins 9.15.4; CI uses the same). Needed only for source checkouts and development.
 - **Older libc / OS**: an older libc than the build host can fail the native preflight. The updater then stops without touching running services.
-- **Docker**: there is **no supported Docker installation** (`install/linux.sh --docker` exits with "Docker installation is no longer available"; the repository has no Dockerfile or compose file). Containers are only useful as a disposable test environment (see section 6) and are not migrated automatically.
+- **Docker**: supported as a separate install type with limits, see [DOCKER.md](DOCKER.md). `install/linux.sh --docker` does not install it; it exits and points to `install/docker.sh`. Tested on x86_64 Linux only; no image is published yet. The containers in section 6 are a test environment for the native installer and are unrelated.
 
 ## 2. Prerequisites per install type
 
@@ -72,7 +72,9 @@ Version requirements:
 - The source/commit install is an explicit developer option of the installers; it is not the stable path.
 
 ### Docker
-Not supported as an install type; see section 1.
+- Docker and the Compose plugin preinstalled, and a user who can reach the daemon.
+- `install/docker.sh --image <ref>`; about 8 GB free disk for the first install.
+- Details and what does not work in the container: [DOCKER.md](DOCKER.md).
 
 ## 3. Providers per platform
 
