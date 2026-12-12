@@ -14,7 +14,7 @@ function fixture(t) {
   // Redirect fixed host facts only in the temporary copy. No host PATH fallback.
   writeFileSync(script, installer.replaceAll('/usr/bin/bwrap', '$HOME/bwrap').replace('(( EUID == 0 ))', '(( TEST_UID == 0 ))'));
   const mock = (name, body) => writeFileSync(join(bin, name), '#!/bin/bash\n' + body + '\n', { mode: 0o755 });
-  for (const name of ['env','grep','realpath','awk','sed','head','dirname','cat','chmod'])
+  for (const name of ['env','grep','realpath','awk','sed','head','dirname','cat','chmod','mktemp','tee','rm','date'])
     symlinkSync('/usr/bin/' + name, join(bin, name));
   const log = join(dir, 'log'); writeFileSync(log, '');
   const calls = () => readFileSync(log, 'utf8').trim();

@@ -47,6 +47,7 @@ Version requirements:
 - Bootstrap (`install.sh`) needs `curl`, `sha256sum` or `shasum`, and `/bin/bash`. It resolves the release through the GitHub API, downloads `SHA256SUMS`, and verifies the platform package before extraction. No Git, pnpm, compiler or JS dependency install on the host.
 - systemd with permission to create system units (root or sudo).
 - `bubblewrap` at `/usr/bin/bwrap`: the installer tries to install it through apt, dnf, yum or pacman when it is missing (`server-requirements.json` lists `bubblewrap` and `claude-code` for Linux).
+- Arch Linux: the installer never runs a partial upgrade (`pacman -Sy <package>`). It installs with `pacman -S --needed --noconfirm`; if the package database is stale it stops with `PACKAGE_DB_STALE` and asks you to run `sudo pacman -Syu` first.
 - Unprivileged user namespaces must be allowed for provider sandboxing (see section 4). Ubuntu 24.04 restricts them by default via AppArmor.
 - `/usr/bin/python3` for Claude staging and the credential/console services.
 - Free ports: web 3100, MCP 8787 (configurable via `--port`, `--mcp-port`).

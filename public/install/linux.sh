@@ -43,6 +43,25 @@ if [[ $# == 6 || $# == 7 ]] && [[ ${1:-} == --stage-claude-release ]]; then
   shift; stage_claude_release "$@"; exit
 fi
 
+# Never refreshes the package database: `pacman -Sy <pkg>` is an unsupported partial upgrade.
+# Defined before `die` because --ensure-bubblewrap runs early.
+pacman_install() { # [runner...] -- package...
+  local -a runner=()
+  while [[ "$1" != -- ]]; do runner+=("$1"); shift; done
+  shift
+  local log status=0
+  log="$(mktemp)" || return 1
+  "${runner[@]}" env LC_ALL=C pacman -S --needed --noconfirm "$@" < /dev/null 2>&1 | tee "$log" >&2 || status=${PIPESTATUS[0]}
+  if (( status )) && grep -qE 'target not found|returned error: 404|database file for .* does not exist' "$log"; then
+    rm -f "$log"
+    printf 'Error: PACKAGE_DB_STALE: pacman could not install %s because the package database is stale. Run `sudo pacman -Syu` first, then run the installer again. Nothing was changed by pacman; no partial upgrade was performed. (%s)\n' \
+      "$*" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >&2
+    exit 1
+  fi
+  rm -f "$log"
+  return "$status"
+}
+
 ensure_bubblewrap() {
   [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] && return 0
   local guidance="Install the bubblewrap package as root, verify /usr/bin/bwrap is executable, then retry."
@@ -65,7 +84,8 @@ ensure_bubblewrap() {
   elif command -v yum >/dev/null; then
     package_cmd=(yum install -y bubblewrap)
   elif command -v pacman >/dev/null; then
-    package_cmd=(pacman -S --needed --noconfirm bubblewrap)
+    package_cmd=(pacman_install "${runner[@]}" -- bubblewrap)
+    runner=()
   else
     echo "$guidance" >&2; return 1
   fi
@@ -244,7 +264,7 @@ install_system_package() {
   elif command -v yum >/dev/null 2>&1; then
     run_privileged yum install -y "$package"
   elif command -v pacman >/dev/null 2>&1; then
-    run_privileged pacman -Sy --noconfirm "$package"
+    pacman_install run_privileged -- "$package"
   else
     return 1
   fi
@@ -302,7 +322,7 @@ ensure_native_build_tools() {
   elif command -v yum >/dev/null 2>&1; then
     run_privileged yum install -y gcc-c++ make python3
   elif command -v pacman >/dev/null 2>&1; then
-    run_privileged pacman -Sy --noconfirm base-devel python
+    pacman_install run_privileged -- base-devel python
   else
     die "make and a C++ compiler are required. On Debian/Ubuntu run: apt-get install -y build-essential"
   fi

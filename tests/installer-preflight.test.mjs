@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -300,4 +300,37 @@ test("dry-run detection line: only printed under --dry-run, after the preflights
   const call = source.indexOf("if (( dry_run )); then host_detection_line; fi");
   assert.ok(source.indexOf("\nrequire_systemd\n") < call, "after require_systemd");
   assert.ok(source.indexOf("api.github.com/repos", call) > call, "before the release lookup");
+});
+
+test('pacman installs never partially upgrade and report a stale database', () => {
+  assert.doesNotMatch(source.replace(/^\s*#.*$/gm, ''), /pacman\s+-S[a-z]*[yu]\s+(--|\$|")/);
+  fixture(({ stub, exec, dir }) => {
+    stub('pacman', 'echo "$*" >> "$STUB_LOG"; if [ -n "$PACMAN_FAIL" ]; then echo "$PACMAN_FAIL" >&2; exit 1; fi');
+    // Isolated PATH: the functions probe apt-get/dnf/yum first, so no real package manager may be reachable.
+    for (const tool of ['env', 'mktemp', 'tee', 'grep', 'rm', 'date']) {
+      symlinkSync(['/usr/bin', '/bin'].map((d) => path.join(d, tool)).find((file) => existsSync(file)), path.join(dir, 'bin', tool));
+    }
+    stub('make', 'exit 0'); // no compiler, so ensure_native_build_tools still installs
+    const log = path.join(dir, 'pacman.log');
+    const run = (call, fail = '') => exec(`set -Eeuo pipefail; export STUB_LOG='${log}' PACMAN_FAIL='${fail}'; pm=pacman; run_privileged() { "$@"; };
+${body('pacman_install')}
+${body('install_system_package')}
+${body('ensure_native_build_tools')}
+${call}; echo "continued $?"`, { PATH: path.join(dir, 'bin') });
+    assert.match(run('install_system_package git').stdout, /continued 0/);
+    assert.match(run('ensure_native_build_tools').stdout, /continued 0/);
+    assert.equal(readFileSync(log, 'utf8'), '-S --needed --noconfirm git\n-S --needed --noconfirm base-devel python\n');
+    for (const cause of ['error: target not found: git', 'error: failed retrieving file: The requested URL returned error: 404']) {
+      for (const call of ['install_system_package git', 'ensure_native_build_tools', 'install_system_package python >&2 || true']) {
+        const r = run(call, cause);
+        assert.equal(r.status, 1);
+        assert.doesNotMatch(r.stdout, /continued/);
+        assert.match(r.stderr, /PACKAGE_DB_STALE: .*sudo pacman -Syu.*Nothing was changed.*\(\d{4}-\d\d-\d\dT[\d:]+Z\)/);
+      }
+    }
+    const other = run('install_system_package git || echo failed', 'error: could not lock database');
+    assert.match(other.stdout, /failed/);
+    assert.doesNotMatch(other.stderr, /PACKAGE_DB_STALE/);
+    assert.doesNotMatch(readFileSync(log, 'utf8'), /-S[a-z]*[yu]/);
+  });
 });
