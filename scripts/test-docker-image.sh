@@ -102,7 +102,7 @@ if [[ -z $PACKAGE ]]; then
   version=$(cd "$WORK/src" && node -p 'require("./package.json").version')
   build="set -e
 pnpm install --frozen-lockfile --config.node-linker=hoisted
-METIS_RELEASE_COMMIT=$commit METIS_RELEASE_VERSION=$version pnpm build
+METIS_RELEASE_TAG=v$version METIS_RELEASE_COMMIT=$commit METIS_RELEASE_VERSION=$version pnpm build
 node scripts/prepare-native-runtime.mjs
 pnpm prune --prod --config.node-linker=hoisted
 node -e \"require('node:sqlite');require('node-pty');require.resolve('tsx')\"
