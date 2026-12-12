@@ -140,6 +140,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
+    env:
+      # The macOS runner has 7 GB RAM and Node's default heap (about 2 GB) is too
+      # small for `next build`.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
