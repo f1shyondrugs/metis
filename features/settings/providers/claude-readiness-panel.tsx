@@ -98,7 +98,7 @@ export function ClaudeReadinessPanel() {
         <ul className="divide-y divide-border/50 rounded-md border border-border/60 px-3">
           {state.report.checks.map(check => <CheckRow key={check.id} check={check} />)}
         </ul>
-        <p className="text-muted-foreground">Mode: {state.report.mode === "prepared" ? "prepared native runtime" : "explicit CLI configuration"}. These checks only read state; they never change the server.</p>
+        <p className="text-muted-foreground">Mode: {state.report.mode === "prepared" ? "prepared native runtime" : state.report.mode === "unsupported" ? "not supported here" : "explicit CLI configuration"}. These checks only read state; they never change the server.</p>
       </> : null}
       <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void run()}>
         <RefreshCw aria-hidden="true" className={cn("size-3.5", loading && "animate-spin motion-reduce:animate-none")} /> {loading ? "Checking…" : "Run checks again"}

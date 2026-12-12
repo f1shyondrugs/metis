@@ -1,4 +1,6 @@
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
+import { CONTAINER_FEATURE_UNSUPPORTED, isContainerRuntime } from "@/shared/contracts/container-runtime";
+import { logContainerUnsupported } from "@/server/runtime/container-runtime";
 import { preparedClaudeSelected, spawnPreparedClaude } from "./prepared-runtime";
 import path from "node:path";
 import { nativeIsolationEnabled } from "@/server/devices/native-isolation-policy";
@@ -85,7 +87,7 @@ export function configuredClaudeCli(): string {
     accessSync(executable, constants.X_OK);
     return executable;
   } catch {
-    throw new Error("Claude Code CLI is unavailable. Install Anthropic's executable in a trusted system directory.");
+    throw new Error(isContainerRuntime() ? CONTAINER_FEATURE_UNSUPPORTED.claudeCli : "Claude Code CLI is unavailable. Install Anthropic's executable in a trusted system directory.");
   }
 }
 
@@ -95,6 +97,10 @@ function containsPath(root: string, value: string): boolean {
 }
 
 export function claudeCliProfile(ownerId: string, connectionId: string) {
+  if (isContainerRuntime()) {
+    logContainerUnsupported("Claude Code CLI sign-in", CONTAINER_FEATURE_UNSUPPORTED.code);
+    throw new Error(CONTAINER_FEATURE_UNSUPPORTED.claudeCli);
+  }
   const scope = nativeRuntimeScope();
   if (process.platform !== "linux" || !nativeIsolationEnabled() || !scope || scope.owner !== ownerId) {
     throw new Error("Claude Code CLI requires an isolated runtime for this Metis account.");

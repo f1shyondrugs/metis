@@ -10,6 +10,7 @@ Entry files:
 - `tool-display/`: how tool calls are displayed in chat (`action`, `canvas-preview`, `enrichment`, `format`, `headline`, `layout`, `message-merge`, `payload`, `status`).
 - `tool-call-display.ts`: barrel over `tool-display/*`; existing imports keep working.
 - `calendar/`: calendar contracts.
+- `container-runtime.ts`: detects the container image (`METIS_RUNTIME=docker`) and holds its "not available here" messages.
 
 Conventions:
 

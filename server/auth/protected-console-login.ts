@@ -1,5 +1,7 @@
 import { browserLoginRequest } from "../workspaces/browser-login-client";
 import { consoleTargetInfo, savedLoginSummaries, type SavedLogin } from "../../shared/contracts/credential-vault";
+import { CONTAINER_FEATURE_UNSUPPORTED, isContainerRuntime } from "../../shared/contracts/container-runtime";
+import { logContainerUnsupported } from "../runtime/container-runtime";
 import { type ProtectedLoginReply } from "./protected-login-contract";
 
 type ConsoleLogin = {
@@ -51,6 +53,10 @@ export function consoleVaultDescription(vaultStatus: VaultStatus) {
 
 export async function prepareProtectedConsole(owner: string, chat: string, input: ConsoleLogin, request = browserLoginRequest):
   Promise<{ status: ConsoleStatus; vaultStatus: VaultStatus; sessionId?: string; message?: string; secureInput?: ProtectedLoginReply["secureInput"] }> {
+  if (isContainerRuntime()) {
+    logContainerUnsupported("protected console login", CONTAINER_FEATURE_UNSUPPORTED.code);
+    return { status: "console_policy_blocked", vaultStatus: "vault_unavailable", message: CONTAINER_FEATURE_UNSUPPORTED.protectedLogin };
+  }
   // Separate availability from an empty list, and retain the broker's exact
   // owner/chat/target/host-key match for actual credential reuse.
   const saved = await listSavedLoginSummaries(owner, chat, request).catch(() => null);

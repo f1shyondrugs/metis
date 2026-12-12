@@ -2,7 +2,7 @@
 // GET /api/providers/claude-readiness (never trust the wire shape) and derives what the panel renders.
 
 export type ReadinessCheck = { id: string; ok: boolean; detail: string; hint?: string; advisory?: boolean };
-export type ReadinessReport = { generatedAt: string; mode: "prepared" | "explicit"; ready: boolean; checks: ReadinessCheck[] };
+export type ReadinessReport = { generatedAt: string; mode: "prepared" | "external" | "unsupported" | "explicit"; ready: boolean; checks: ReadinessCheck[] };
 
 export type ReadinessLoad =
   | { kind: "idle" }
@@ -21,7 +21,7 @@ function text(value: unknown, max = MAX_TEXT) {
 export function parseReadinessReport(raw: unknown): ReadinessReport | null {
   if (!raw || typeof raw !== "object") return null;
   const source = raw as Record<string, unknown>;
-  if (source.mode !== "prepared" && source.mode !== "explicit") return null;
+  if (source.mode !== "prepared" && source.mode !== "external" && source.mode !== "unsupported" && source.mode !== "explicit") return null;
   if (!Array.isArray(source.checks) || source.checks.length > MAX_CHECKS) return null;
   const checks: ReadinessCheck[] = [];
   for (const item of source.checks) {

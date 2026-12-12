@@ -1,3 +1,5 @@
+import { logContainerUnsupported } from "@/server/runtime/container-runtime";
+import { CONTAINER_UPDATE_UNSUPPORTED, isContainerRuntime } from "@/shared/contracts/container-runtime";
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
 import { isHostAdmin } from "@/server/auth/user-access";
 import { getUpdateSchedule, isUpdateScheduleTime, nextUpdateAt, saveUpdateSchedule } from "@/server/updates/update-schedule";
@@ -21,6 +23,10 @@ export async function GET(req: Request) {
 export async function PUT(req: Request) {
   const denied = await admin(req);
   if (denied) return denied;
+  if (isContainerRuntime()) {
+    logContainerUnsupported("scheduled update", CONTAINER_UPDATE_UNSUPPORTED.code);
+    return Response.json({ code: CONTAINER_UPDATE_UNSUPPORTED.code, error: CONTAINER_UPDATE_UNSUPPORTED.message }, { status: 409 });
+  }
   const body: unknown = await req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return Response.json({ error: "Invalid update schedule." }, { status: 400 });

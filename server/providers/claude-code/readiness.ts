@@ -1,3 +1,4 @@
+import { CONTAINER_FEATURE_UNSUPPORTED, isContainerRuntime } from "@/shared/contracts/container-runtime";
 import { execFile } from "node:child_process";
 import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
@@ -429,6 +430,14 @@ async function externalChecks(p: ReadinessProbes, out: ReadinessCheck[], facts: 
 }
 
 export async function claudeReadiness(p: ReadinessProbes = defaultProbes()): Promise<ReadinessReport> {
+  if (isContainerRuntime(p.env)) {
+    return {
+      generatedAt: new Date(p.now()).toISOString(),
+      mode: "unsupported",
+      ready: false,
+      checks: [check("container-runtime", false, CONTAINER_FEATURE_UNSUPPORTED.claudeCli, "Use the native installer for Claude Code CLI sign-in.")],
+    };
+  }
   const checks: ReadinessCheck[] = [platformCheck(p)];
   let mode: ReadinessMode = "unsupported";
   if (p.platform === "linux") {

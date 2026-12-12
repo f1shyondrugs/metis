@@ -14,7 +14,9 @@ import {prepareMcpInput} from "@/server/runtime/mcp-protected-input";
 import {credentialField, loginReferences} from "@/shared/contracts/credential-reference";
 import {parseProtectedLoginReply,type ProtectedLoginReply} from "@/server/auth/protected-login-contract";
 import {consoleVaultDescription,prepareProtectedConsole} from "@/server/auth/protected-console-login";
-import { protectedLoginFailure } from "@/server/auth/protected-login-errors";
+import { ProtectedLoginError, protectedLoginFailure } from "@/server/auth/protected-login-errors";
+import { logContainerUnsupported } from "@/server/runtime/container-runtime";
+import { CONTAINER_FEATURE_UNSUPPORTED, isContainerRuntime } from "@/shared/contracts/container-runtime";
 import { assertOrdinaryQuestionSafe } from "@/packages/mcp-gateway/src/policy/credential-question-policy.mjs";
 import { sleepModeActive } from "@/server/runtime/sleep-mode-policy";
 import type { Chat } from "@/server/db/types";
@@ -71,6 +73,10 @@ export async function prepareMcpQuestion(ctx: McpQuestionContext): Promise<Respo
       secureBrowserInput=prepared.secureInput;
       input=normalizeAskUserInput({title:"Enter console password securely",description:`${secureBrowserInput.origin}\n${consoleVaultDescription(prepared.vaultStatus)}`,questions:[{key:"secure_login",type:"text",question:"Protected login",required:false}],responseTemplate:"Password entered securely in the console."});
     }else if(raw.browserLogin) {
+      if (isContainerRuntime()) {
+        logContainerUnsupported("protected browser login", CONTAINER_FEATURE_UNSUPPORTED.code);
+        return Response.json(protectedLoginFailure(new ProtectedLoginError("isolation_required")), { status: 409 });
+      }
       const login=z.object({browserLogin:z.object({tabId:z.string().max(200).optional(),selector:z.string().max(500).optional(),usernameSelector:z.string().max(500).optional(),emailSelector:z.string().max(500).optional(),fields:z.array(z.enum(credentialField)).min(1).max(3).optional(),replace:z.boolean().optional(),credentialId:z.string().uuid().optional(),credentialRefs:z.array(z.string().max(220)).min(1).max(3).optional()}).strict()}).strict().parse(raw).browserLogin;
       const {credentialRefs,...loginArgs}=login;
       const referenceId=credentialRefs?loginReferences(credentialRefs,"browser",login.fields??["password"]):undefined;

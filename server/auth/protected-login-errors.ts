@@ -1,3 +1,4 @@
+import { CONTAINER_FEATURE_UNSUPPORTED, isContainerRuntime } from "../../shared/contracts/container-runtime";
 // Only these fixed diagnostics may cross the private-browser boundary.
 // Never expose Playwright exceptions, selectors, URLs, request bodies or values.
 const messages = {
@@ -37,7 +38,7 @@ export class ProtectedLoginError extends Error {
   readonly code: ProtectedLoginCode;
   constructor(code?: unknown) {
     const safeCode = knownCode(code);
-    super(messages[safeCode]);
+    super(safeCode === "isolation_required" && isContainerRuntime() ? CONTAINER_FEATURE_UNSUPPORTED.protectedLogin : messages[safeCode]);
     this.name = "ProtectedLoginError";
     this.code = safeCode;
   }

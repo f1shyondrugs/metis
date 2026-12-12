@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GitBranch, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { formatUpdateInstalledLabel } from "@/shared/domain/settings/update-display";
+import { CONTAINER_UPDATE_COMMAND } from "@/shared/contracts/container-runtime";
 import { UpdateLogsDialog } from "@/features/settings/sections/update-logs-dialog";
 import { UpdateVersionDialog } from "@/features/settings/sections/update-version-dialog";
 import { UpdateInstallConfirmation } from "@/features/settings/sections/update-install-confirmation";
@@ -54,6 +55,17 @@ export function UpdateChannelNav({ isHostAdmin }: { isHostAdmin: boolean }) {
   }, [channel, isHostAdmin]);
 
   if (!isHostAdmin) return null;
+  if (state?.status === "container") {
+    return (
+      <div className="mt-3 border-t border-border/60 pt-3 md:mt-auto md:pt-4" data-slot="update-channel-nav">
+        <div className="flex items-center gap-2 px-2 text-xs font-medium text-foreground">
+          <RefreshCw className="size-3.5 text-muted-foreground" />
+          Updates
+        </div>
+        <p className="mt-1 px-2 text-xs text-muted-foreground">Update by pulling a new container image.</p>
+      </div>
+    );
+  }
   const available = Boolean(state?.updateAvailable);
   const label = available
     ? channel === "releases"
@@ -345,6 +357,22 @@ export function UpdateSettingsPanel({
 
   if (!isHostAdmin) {
     return <p className="text-sm text-muted-foreground">Updates are available to host administrators.</p>;
+  }
+  if (state?.status === "container") {
+    return (
+      <div className="max-w-2xl space-y-6">
+        <div>
+          <h3 className="text-sm font-medium">Updates</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            This server runs as a container. Update by pulling a new image:
+          </p>
+          <code className="mt-2 block overflow-x-auto rounded-md border border-border/60 bg-muted px-3 py-2 text-xs">{CONTAINER_UPDATE_COMMAND}</code>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Installed: {formatUpdateInstalledLabel("releases", state?.currentRef || state?.currentManifest?.commit, state?.currentManifest?.tag || state?.currentManifest?.version)}
+          </p>
+        </div>
+      </div>
+    );
   }
   const available = Boolean(state?.updateAvailable);
   const checkFailed = state?.status === "check-failed";
