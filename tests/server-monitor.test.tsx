@@ -32,7 +32,9 @@ test("background timer collects and saves without any monitor read", async () =>
   try {
     await sampler.start();
     await sampler.start();
-    await delay(90);
+    // Watch the file, never the sampler. A loaded machine skips ticks, so wait for three saves with a deadline.
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline && await readFile(filePath, "utf8").then(text => JSON.parse(text).history.length, () => 0) < 3) await delay(5);
     await sampler.stop();
     const saved = JSON.parse(await readFile(filePath, "utf8"));
     assert.ok(count >= 3, String(count));
