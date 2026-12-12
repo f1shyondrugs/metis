@@ -41,7 +41,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        # node-pty ships no Linux prebuild and a restored pnpm store cache can leave its
+        # build script unrun, so build it explicitly and fail here if it cannot load.
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm rebuild node-pty
+          node -e "require('node-pty')"
       - name: Typecheck
         run: pnpm exec tsc --noEmit --pretty false
       - name: Architecture boundaries
