@@ -1,0 +1,77 @@
+# pacman install hooks for metis-server-bin. Secrets are never printed.
+
+_env=etc/metis/metis.env
+
+_log() {
+  printf '%s [metis-server-bin] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+}
+
+_random_hex() {
+  head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
+}
+
+# Fill a secret only when its line is present and empty. Existing values stay.
+_fill_secret() {
+  local key=$1 value
+  grep -q "^${key}=\$" "$_env" || return 0
+  value=$(_random_hex)
+  if [ "${#value}" -ne 64 ]; then
+    _log "SECRET_GENERATION_FAILED key=${key} cause=/dev/urandom-read"
+    return 1
+  fi
+  # The value goes to sed on stdin, not on the command line.
+  if printf 's/^%s=$/%s=%s/\n' "$key" "$key" "$value" | sed -i -f - "$_env"; then
+    _log "SECRET_GENERATED key=${key} file=/${_env}"
+  else
+    _log "SECRET_WRITE_FAILED key=${key} file=/${_env}"
+    return 1
+  fi
+}
+
+_configure() {
+  if [ ! -f "$_env" ]; then
+    _log "CONFIG_MISSING file=/${_env}"
+    return 1
+  fi
+  chmod 600 "$_env"
+  # A new key cannot decrypt data written with the old one. Never generate it
+  # when earlier configuration or a database is still around.
+  if grep -q '^AI_CHAT_SECRETS_KEY=$' "$_env" && { [ -e "${_env}.pacsave" ] || [ -e var/lib/metis/chat.sqlite ]; }; then
+    _log "SECRET_NOT_GENERATED key=AI_CHAT_SECRETS_KEY cause=existing-data"
+    echo "  Restore AI_CHAT_SECRETS_KEY in /${_env} from /${_env}.pacsave or your backup before starting Metis."
+  else
+    _fill_secret AI_CHAT_SECRETS_KEY
+  fi
+  _fill_secret MCP_BEARER_TOKEN
+}
+
+post_install() {
+  _configure
+  cat <<'MSG'
+
+  Metis server is installed but not started. This package is a draft.
+
+  1. Review /etc/metis/metis.env (root only). Back up AI_CHAT_SECRETS_KEY:
+     without it, stored provider credentials cannot be decrypted.
+  2. Create the service user and directories if pacman hooks have not yet:
+       sudo systemd-sysusers && sudo systemd-tmpfiles --create metis-server.conf
+  3. sudo systemctl enable --now metis-ai metis-ai-worker metis-ai-mcp
+  4. Open http://127.0.0.1:3100 and enter the setup token:
+       sudo cat /var/lib/metis/setup-token
+
+  Updates come from pacman.
+
+MSG
+}
+
+post_upgrade() {
+  _configure
+  echo "  Restart to load the new version: sudo systemctl restart metis-ai metis-ai-worker metis-ai-mcp"
+  if [ -e "${_env}.pacnew" ]; then
+    echo "  Merge new settings from /${_env}.pacnew into /${_env}."
+  fi
+}
+
+pre_remove() {
+  _log "REMOVE data in /var/lib/metis is kept"
+}
