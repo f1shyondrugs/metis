@@ -2,7 +2,7 @@
 
 One container runs the web app, the worker and the MCP gateway. Data lives in one named volume.
 
-**No image is published yet and there is no default image.** You have to name one with `--image` (or `METIS_IMAGE`), see [Building an image](#building-an-image).
+The installer attached to a release as `metis-docker.sh` already names that release's image. The copy in the repository (`install/docker.sh`) has no default image: name one with `--image` (or `METIS_IMAGE`), see [Building an image](#building-an-image).
 
 ## Requirements
 
@@ -13,6 +13,16 @@ One container runs the web app, the worker and the MCP gateway. Data lives in on
 - Memory: the container is limited to 4 GB by default.
 
 ## Install
+
+One command, no arguments, with the installer of a release that has a container image:
+
+```bash
+/bin/bash -c "$(curl -fsSL <URL des Release-Assets metis-docker.sh>)"
+```
+
+It installs the image of exactly that release, pinned by digest. `--image` and `METIS_IMAGE` still take precedence.
+
+With your own image, use the script from the repository:
 
 ```bash
 /bin/bash -c "$(curl -fsSL <URL of install/docker.sh>)" metis-docker --image <registry>/<image>:<tag>
@@ -59,7 +69,7 @@ In-app updates are disabled in the container. If your image reference is a movin
 cd ~/metis-docker && docker compose pull && docker compose up -d
 ```
 
-If it names a fixed version, run the installer again with the new `--image`. Running the installer again is safe: it keeps `.env` and the volume. If `compose.yaml` changed, the old file is kept as `compose.yaml.previous`.
+If it names a fixed version, run the installer again with the new `--image`. An install that uses the release default updates by running the newer release's `metis-docker.sh`. Running the installer again is safe: it keeps `.env` and the volume. If `compose.yaml` changed, the old file is kept as `compose.yaml.previous`.
 
 ## Backup and restore
 

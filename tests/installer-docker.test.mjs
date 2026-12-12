@@ -47,8 +47,8 @@ function fixture(run) {
   stub("curl", `#!/bin/bash\nprintf 'curl %s\\n' "$*" >>"$STUB_STATE/calls"\nexit 1\n`);
   stub("ss", `#!/bin/bash\n[[ -z "\${STUB_PORT_BUSY:-}" ]] || echo "LISTEN 0 128"\n`);
   stub("df", `#!/bin/bash\nprintf 'Filesystem 1M-blocks Used Available\\n/dev/stub 0 0 %s\\n' "\${STUB_FREE_MIB:-100000}"\n`);
-  const install = (args = [], env = {}, pathValue = `${bin}:/usr/bin:/bin`) => {
-    const result = spawnSync("/bin/bash", [installer, "--dir", target, ...args], {
+  const install = (args = [], env = {}, pathValue = `${bin}:/usr/bin:/bin`, script = installer) => {
+    const result = spawnSync("/bin/bash", [script, "--dir", target, ...args], {
       encoding: "utf8",
       input: "",
       env: { PATH: pathValue, HOME: home, STUB_STATE: state, ...env },
@@ -249,5 +249,64 @@ test("docker installer: a changed compose.yaml is kept as a backup and foreign p
     writeFileSync(path.join(target, "compose.yaml"), "name: metis\n# edited\n");
     assert.equal(install(["--image", image]).status, 0);
     assert.equal(read("compose.yaml.previous"), "name: metis\n# edited\n");
+  });
+});
+
+const stampScript = path.join(root, "scripts/stamp-docker-installer.sh");
+const stampedRef = `registry.example.invalid/acme/metis:v1.2.3@sha256:${"a".repeat(64)}`;
+const stamp = (args) => {
+  const result = spawnSync("/bin/bash", [stampScript, ...args], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" }, timeout: 60_000 });
+  return { ...result, output: `${result.stdout}${result.stderr}` };
+};
+
+test("docker installer stamp: the release copy installs its own image without arguments", () => {
+  fixture(({ directory, install, read }) => {
+    const stamped = path.join(directory, "metis-docker.sh");
+    const before = readFileSync(installer, "utf8");
+    const result = stamp([stampedRef, installer, stamped]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.stderr, /^\d{4}-\d\d-\d\dT[\d:]+Z \[stamp-docker\] OK output=/m);
+    assert.equal(readFileSync(installer, "utf8"), before);
+    assert.equal(readFileSync(stamped, "utf8"), before.replace('DEFAULT_IMAGE=""', `DEFAULT_IMAGE="${stampedRef}"`));
+
+    const bare = install([], {}, undefined, stamped);
+    assert.equal(bare.status, 0, bare.output);
+    assert.ok(read(".env").includes(`METIS_IMAGE=${stampedRef}\n`), read(".env"));
+    assert.match(read(".env"), /^METIS_IMAGE_SOURCE=release$/m);
+
+    for (const [args, env] of [[["--image", image], {}], [[], { METIS_IMAGE: image }]]) {
+      const overridden = install(args, env, undefined, stamped);
+      assert.equal(overridden.status, 0, overridden.output);
+      assert.ok(read(".env").includes(`METIS_IMAGE=${image}\n`), read(".env"));
+    }
+  });
+});
+
+test("docker installer stamp: --dry-run writes nothing and unusable input is refused", () => {
+  fixture(({ directory }) => {
+    const out = path.join(directory, "metis-docker.sh");
+    const dry = stamp(["--dry-run", stampedRef, installer, out]);
+    assert.equal(dry.status, 0, dry.output);
+    assert.match(dry.stderr, /DRY_RUN/);
+    assert.equal(existsSync(out), false);
+
+    const digest = `@sha256:${"a".repeat(64)}`;
+    for (const ref of [
+      "registry.example.invalid/acme/metis:v1.2.3",
+      `registry.example.invalid/acme/metis${digest}`,
+      `metis:v1.2.3${digest}`,
+      `registry.example.invalid/acme/metis:v1"$(id)${digest}`,
+      `registry.example.invalid/acme/metis:v1.2.3@sha256:${"a".repeat(63)}`,
+    ]) {
+      const refused = stamp([ref, installer, out]);
+      assert.equal(refused.status, 1, ref);
+      assert.match(refused.stderr, /IMAGE_REF_INVALID/);
+      assert.equal(existsSync(out), false);
+    }
+
+    assert.match(stamp([stampedRef, path.join(directory, "missing.sh"), out]).stderr, /INPUT_MISSING/);
+    assert.match(stamp([stampedRef, installer, installer]).stderr, /OUTPUT_IS_INPUT/);
+    assert.equal(stamp([stampedRef, installer, out]).status, 0);
+    assert.match(stamp([stampedRef, out, path.join(directory, "again.sh")]).stderr, /PLACEHOLDER_MISSING/);
   });
 });

@@ -158,6 +158,11 @@ jobs:
       IMAGE: ${{ needs.prepare.outputs.image }}
       LATEST: ${{ needs.prepare.outputs.latest }}
     steps:
+      # Must stay first: a checkout empties the workspace.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: docker-digest-*
@@ -222,6 +227,15 @@ jobs:
           [[ "$(wc -l < "release/$file")" -eq 2 ]] || { log "ERROR PLATFORMS_INCOMPLETE: expected linux/amd64 and linux/arm64."; exit 1; }
           (cd release && sha256sum "$file" > "$file.sha256")
           log "OK file=$file"
+      # The release copy of install/docker.sh installs this exact image without arguments.
+      - name: Stamp the installer with this image
+        shell: bash
+        env:
+          DIGEST: ${{ steps.manifest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          bash scripts/stamp-docker-installer.sh "$IMAGE:$TAG@$DIGEST" install/docker.sh release/metis-docker.sh
+          (cd release && sha256sum metis-docker.sh > metis-docker.sh.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: docker-release-assets
@@ -240,7 +254,7 @@ jobs:
         with:
           name: docker-release-assets
           path: release
-      - name: Attach the digest list to the release
+      - name: Attach the digest list and installer to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
