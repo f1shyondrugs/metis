@@ -2490,7 +2490,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
             jumpToChatQuote, isResearchRunning, transcriptModelLabel, openTranscriptDiff,
             setActiveSubagent, setActiveRawTool, openTranscriptWorkspace, buildPlan,
             setActiveAttachment, requestFork: chatFork.requestFork, setInput, setComposerSyncNonce, retryMessage,
-            startEditing, setRevertTarget,
+            startEditing, setRevertTarget, openChatLogs,
           }}
           refs={{
             activeChatIdRef, editTextareaRef, textareaRef,

@@ -63,6 +63,7 @@ type TranscriptMessageListProps = {
     retryMessage: (message: import("@/shared/contracts/chat-client").Msg) => Promise<void>;
     startEditing: (message: import("@/shared/contracts/chat-client").Msg) => void;
     setRevertTarget: React.Dispatch<React.SetStateAction<import("@/shared/contracts/chat-client").Msg | null>>;
+    openChatLogs: (id: string) => unknown;
   };
   refs: {
     activeChatIdRef: React.RefObject<string | null>;
@@ -97,6 +98,7 @@ type RowActions = {
   openWorkspace: (tool: ToolData, savedWorkspaceId?: string) => void;
   buildPlan: (tool: ToolData, plan: { title: string; content: string; workspaceLink?: string }, options?: { multiAgent?: boolean }) => void;
   openAttachment: (attachment: Attachment) => void;
+  viewLogs: (chatId: string) => void;
   applySuggestion: (event: React.MouseEvent, suggestion: Suggestion) => void;
   requestFork: (message: Msg, trigger: HTMLButtonElement) => void;
   retryMessage: (message: Msg) => void;
@@ -154,6 +156,7 @@ function useRowActions(latest: React.RefObject<TranscriptMessageListProps>): Row
       retryMessage: message => void actions().retryMessage(message),
       startEditing: message => actions().startEditing(message),
       setRevertTarget: message => actions().setRevertTarget(message),
+      viewLogs: chatId => void actions().openChatLogs(chatId),
     };
   }, [latest]);
 }
@@ -293,7 +296,7 @@ const TranscriptMessageRow = memo(function TranscriptMessageRow({
                         jumpToChatQuote={actions.jumpToChatQuote}
                       />
                     ) : m.role === "system" ? (
-                      <ErrorMessageCard message={m.errorMessage || m.content} />
+                      <ErrorMessageCard message={m.errorMessage || m.content} onViewLogs={activeChatId ? () => actions.viewLogs(activeChatId) : undefined} />
                     ) : (
                       <AssistantMessageBody
                         message={m}
@@ -313,6 +316,7 @@ const TranscriptMessageRow = memo(function TranscriptMessageRow({
                         onOpenWorkspace={actions.openWorkspace}
                         onBuildPlan={actions.buildPlan}
                         onOpenAttachment={actions.openAttachment}
+                        onViewLogs={actions.viewLogs}
                       />
                     )}
                     {sourceLinks.length ? <MessageSources sources={sourceLinks} /> : null}

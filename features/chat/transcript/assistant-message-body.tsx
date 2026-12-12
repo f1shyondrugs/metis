@@ -43,6 +43,7 @@ type Props = {
   onOpenWorkspace: NonNullable<ToolGroupProps["onOpenWorkspace"]>;
   onBuildPlan: NonNullable<ToolGroupProps["onBuildPlan"]>;
   onOpenAttachment: (attachment: MsgAttachment) => void;
+  onViewLogs?: (chatId: string) => void;
 };
 
 function noteBrainUpdate(tool: ToolPart) {
@@ -59,7 +60,7 @@ function noteBrainUpdate(tool: ToolPart) {
 export const AssistantMessageBody = memo(function AssistantMessageBody({
   message: m, activeChatId, researchTrackByTool, isResearchRunning, modelLabel,
   bornAt, toolBirths, workspaces, hostnames, editedFilesStreaming, buildDisabled,
-  onOpenDiff, onOpenSubagent, onOpenRaw, onOpenWorkspace, onBuildPlan, onOpenAttachment,
+  onOpenDiff, onOpenSubagent, onOpenRaw, onOpenWorkspace, onBuildPlan, onOpenAttachment, onViewLogs,
 }: Props) {
   const diffSourceId = m.transcriptSourceId || m.id;
   const openDiff = useCallback((tool: ToolCallData) => onOpenDiff(tool, diffSourceId), [onOpenDiff, diffSourceId]);
@@ -194,7 +195,7 @@ export const AssistantMessageBody = memo(function AssistantMessageBody({
         />
       ))}
       <AssistantImageGallery images={responseImages} />
-      {m.errorMessage ? <ErrorMessageCard message={m.errorMessage} /> : null}
+      {m.errorMessage ? <ErrorMessageCard message={m.errorMessage} onViewLogs={onViewLogs && activeChatId ? () => onViewLogs(activeChatId) : undefined} /> : null}
     </div>
   );
 });

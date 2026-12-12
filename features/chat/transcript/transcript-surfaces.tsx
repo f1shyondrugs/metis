@@ -2,9 +2,10 @@
 
 import { copyText } from "@/shared/ui/copy-text";
 import { toast } from "sonner";
-import { CircleAlert, LoaderCircle } from "lucide-react";
+import { CircleAlert, FileClock, LoaderCircle } from "lucide-react";
 import type { ToolPart } from "@/shared/contracts/chat-client";
 import { cn } from "@/shared/ui/utils";
+import { Button } from "@/shared/ui/button";
 
 export function formatCompletedAt(value: string) {
   const date = new Date(value);
@@ -35,7 +36,7 @@ export function formatToolPayload(value?: string) {
   }
 }
 
-export function ErrorMessageCard({ message }: { message: string }) {
+export function ErrorMessageCard({ message, onViewLogs }: { message: string; onViewLogs?: () => void }) {
   return (
     <section
       role="alert"
@@ -52,6 +53,12 @@ export function ErrorMessageCard({ message }: { message: string }) {
           <p className="mt-1 whitespace-pre-wrap break-words text-sm text-red-950/90 dark:text-red-100/90">
             {message}
           </p>
+          {onViewLogs ? (
+            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onViewLogs}>
+              <FileClock className="size-3.5" aria-hidden="true" />
+              View logs
+            </Button>
+          ) : null}
         </div>
       </div>
     </section>

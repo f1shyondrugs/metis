@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
 const { AssistantMessageBody } = require("../features/chat/transcript/assistant-message-body") as typeof import("../features/chat/transcript/assistant-message-body");
 const { UserMessageBody } = require("../features/chat/transcript/user-message-body") as typeof import("../features/chat/transcript/user-message-body");
+const { ErrorMessageCard } = require("../features/chat/transcript/transcript-surfaces") as typeof import("../features/chat/transcript/transcript-surfaces");
 const { DesktopAssistantMessage } = require("../features/devices/desktop-assistant-message") as typeof import("../features/devices/desktop-assistant-message");
 
 Object.assign(globalThis, { React });
@@ -141,4 +142,30 @@ test("assistant body retains intermediate activity and the final answer in order
   assert.match(html, /assistant-message-text/);
   assert.match(html, /data-agent-quote-text/);
   assert.match(html, /Working\.[\s\S]*data-tool-call-group[\s\S]*Final answer\./);
+});
+
+test("a failed run offers View logs for its own chat, and only when there is an error", () => {
+  const opened: string[] = [];
+  const render = (message: Msg, activeChatId: string | null = "chat") => renderToStaticMarkup(<AssistantMessageBody
+    message={message} activeChatId={activeChatId} researchTrackByTool={new Map()}
+    isResearchRunning={() => false} modelLabel={id => id} toolBirths={new Map()}
+    workspaces={[]} hostnames={{}} editedFilesStreaming={false} buildDisabled={false}
+    onOpenDiff={noop} onOpenSubagent={noop} onOpenRaw={noop} onOpenWorkspace={noop}
+    onBuildPlan={noop} onOpenAttachment={noop} onViewLogs={id => opened.push(id)}
+  />);
+  const failed: Msg = { id: "failed", role: "assistant", content: "", errorMessage: "Provider request failed" };
+  assert.match(render(failed), /<button[^>]*type="button"[^>]*>.*View logs<\/button>/s);
+  assert.doesNotMatch(render({ id: "ok", role: "assistant", content: "Done" }), /View logs/);
+  assert.doesNotMatch(render(failed, null), /View logs/);
+
+  const clicks: React.ReactElement<{ onClick?: () => void }>[] = [];
+  const collect = (node: React.ReactNode) => React.Children.forEach(node, child => {
+    if (!React.isValidElement<{ onClick?: () => void; children?: React.ReactNode }>(child)) return;
+    if (child.props.onClick) clicks.push(child);
+    collect(child.props.children);
+  });
+  collect(ErrorMessageCard({ message: "boom", onViewLogs: () => opened.push("chat") }));
+  assert.equal(clicks.length, 1);
+  clicks[0].props.onClick?.();
+  assert.deepEqual(opened, ["chat"]);
 });
