@@ -80,6 +80,8 @@ echo "Running release checks as $(git config user.name) <$(git config user.email
 gate "typecheck" pnpm -s typecheck
 gate "architecture and test wiring" pnpm -s test:architecture
 gate "no unwired tests" node scripts/list-unwired-tests.mjs
+# Read-only for the tree: rebuilds the A/B updater's credential staging in TMPDIR and type-checks it.
+gate "credential staging closure (A/B updater)" bash scripts/verify-credential-staging.sh
 gate "updater and installer tests" node --test tests/package-update.test.mjs tests/update-failure-modes.test.mjs tests/installer-preflight.test.mjs tests/release-gate.test.mjs
 gate "release and update manifest tests" pnpm exec tsx --test tests/release-manifest.test.ts tests/github-releases.test.ts tests/update-schedule.test.ts tests/installers.test.ts
 gate "release contract" pnpm -s test:release

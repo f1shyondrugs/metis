@@ -45,6 +45,22 @@ port migration: update the matching enrolled reverse-proxy upstream and check
 the selected MCP endpoint first. Protected credential and console services
 use Unix sockets, not TCP ports.
 
+## Before an A/B update
+
+The direct A/B updater (kept outside the repository) copies only a fixed file
+allowlist plus `services/browser-login/` and type-checks that copy. An import that
+leaves this set stops the update at credential staging, after the build. Before
+running `update <git-ref>`, check a clean checkout of exactly that commit (with
+`node_modules` installed):
+
+```bash
+bash scripts/verify-credential-staging.sh
+```
+
+Continue only on exit code 0. The script writes only to a temporary directory.
+If the updater's `MODULAR_CREDENTIAL_FILES` list changes, update the copy in
+this script and in `tests/credential-staging-closure.test.mjs`.
+
 ## MCP gateway
 
 The gateway module is `packages/mcp-gateway/`.

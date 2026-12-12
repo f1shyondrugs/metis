@@ -40,6 +40,11 @@ function createFixture(version = "9.9.9") {
   writeFileSync(path.join(work, "package.json"), JSON.stringify({ name: "fixture", version }) + "\n");
   writeFileSync(path.join(work, "CHANGELOG.md"), `# Changelog\n\n## v${version} — 2026-12-11\n\n- fixture\n`);
   copyFileSync(releaseScript, path.join(work, "scripts", "release.sh"));
+  // release.sh runs this through bash, so it is stubbed in the fixture repository, not on PATH.
+  writeFileSync(
+    path.join(work, "scripts", "verify-credential-staging.sh"),
+    `echo "bash scripts/verify-credential-staging.sh" >> "${log}"\n[[ "\${FAIL_STEP:-}" != "credential-staging" ]]\n`,
+  );
   git(work, "add", "-A");
   git(work, "commit", "-m", "Initial fixture");
   git(work, "push", "-u", "origin", "master");
@@ -90,6 +95,7 @@ test("dry run passes every gate in order and creates no tag", () => {
       "pnpm -s typecheck",
       "pnpm -s test:architecture",
       "node scripts/list-unwired-tests.mjs",
+      "bash scripts/verify-credential-staging.sh",
       "node --test tests/package-update.test.mjs tests/update-failure-modes.test.mjs tests/installer-preflight.test.mjs tests/release-gate.test.mjs",
       "pnpm exec tsx --test tests/release-manifest.test.ts tests/github-releases.test.ts tests/update-schedule.test.ts tests/installers.test.ts",
       "pnpm -s test:release",
@@ -137,6 +143,21 @@ test("a gate failure stops later gates from running", () => {
     fixture.env.FAIL_STEP = "typecheck";
     fixture.release("v9.9.9");
     assert.equal(fixture.calls().trim(), "pnpm -s typecheck");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("a failing credential staging check stops the release before the build", () => {
+  const fixture = createFixture();
+  try {
+    fixture.env.FAIL_STEP = "credential-staging";
+    const result = fixture.release("v9.9.9");
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Release gate failed: credential staging closure/);
+    assert.ok(fixture.calls().trim().endsWith("bash scripts/verify-credential-staging.sh"));
+    assert.equal(fixture.localTags(), "");
+    assert.equal(fixture.remoteTags(), "");
   } finally {
     fixture.cleanup();
   }
