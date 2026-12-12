@@ -143,7 +143,7 @@ image_build() { docker build --progress=plain --build-arg PACKAGE_FILE="$name" -
 log IMAGE_BUILD "package=$name log=$WORK/image-build.log"
 if image_build "$digest" -t "$IMAGE" >"$WORK/image-build.log" 2>&1; then
   size=$(docker image inspect -f '{{.Size}}' "$IMAGE")
-  ok image-build "sha256 verified, size=$((size / 1024 / 1024))MiB"
+  ok image-build "sha256 verified, compressed size=$((size / 1024 / 1024))MiB"
 else
   tail -n 15 "$WORK/image-build.log"
   fail image-build "see $WORK/image-build.log"
@@ -189,7 +189,8 @@ wait_healthy() {
 }
 
 if wait_healthy; then
-  ok healthy "first start ${waited}s"
+  unpacked=$(docker exec "$cid" du -sxm / 2>/dev/null | cut -f1 || true)
+  ok healthy "first start ${waited}s, unpacked filesystem ${unpacked:-unknown}MiB"
 else
   fail healthy "not healthy after 360s"
   die "container never became healthy"
