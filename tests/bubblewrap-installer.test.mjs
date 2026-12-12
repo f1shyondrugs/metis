@@ -14,7 +14,7 @@ function fixture(t) {
   // Redirect fixed host facts only in the temporary copy. No host PATH fallback.
   writeFileSync(script, installer.replaceAll('/usr/bin/bwrap', '$HOME/bwrap').replace('(( EUID == 0 ))', '(( TEST_UID == 0 ))'));
   const mock = (name, body) => writeFileSync(join(bin, name), '#!/bin/bash\n' + body + '\n', { mode: 0o755 });
-  for (const name of ['env','grep','realpath','awk','sed','head','dirname','cat','chmod','mktemp','tee','rm','date'])
+  for (const name of ['env','grep','realpath','awk','sed','head','dirname','cat','chmod','mktemp','tee','rm','date','uname','ls','mkdir'])
     symlinkSync('/usr/bin/' + name, join(bin, name));
   const log = join(dir, 'log'); writeFileSync(log, '');
   const calls = () => readFileSync(log, 'utf8').trim();
@@ -25,6 +25,8 @@ function fixture(t) {
   mock('curl', `case "\${!#}" in
     */commits/*) echo '"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"' ;;
     */tags/*) echo '{"name":"SHA256SUMS"}' ;;
+    # The stable path checks the release checksum before it installs packages.
+    *.sha256) name="\${!#}"; name="\${name##*/}"; echo "${'a'.repeat(64)}  \${name%.sha256}" ;;
     *) exit 92 ;; esac`);
   mock('systemctl', `case "$1" in
     cat) [[ -n "$REGISTERED" ]] ;; is-active) echo active ;; show) echo "$REGISTERED" ;;
