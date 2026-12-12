@@ -23,6 +23,7 @@ The Linux installer is exercised in disposable Docker containers by `tests/insta
 | Rocky Linux 9 | tested (Docker, without systemd, only the variant with `python3`); support level best-effort | the variant without `python3` cannot be built, because `dnf` depends on `python3` |
 | Alpine (musl) | **not supported** | the installer stops early with `UNSUPPORTED_LIBC`; the Metis package ships glibc binaries and needs systemd. Nothing is changed. |
 | All other Linux distributions | best-effort, not tested | the installer works from `os-release` and the available package manager (`apt-get`, `dnf`, `yum`, `pacman`) |
+| Arch Linux package (`metis-server-bin`) | AUR draft in [`packaging/aur`](../packaging/aur/README.md) (unpublished) | not part of the matrix |
 
 `install/linux.sh --dry-run` prints one `Detected:` line (distro, architecture, package manager, systemd state, missing packages) so you can see what the installer found before anything is changed.
 
