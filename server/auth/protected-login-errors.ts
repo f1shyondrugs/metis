@@ -1,4 +1,12 @@
-import { CONTAINER_FEATURE_UNSUPPORTED, isContainerRuntime } from "../../shared/contracts/container-runtime";
+// Local mirror of shared/contracts/container-runtime. The A/B updater type-checks the credential service
+// from a fixed file allowlist that does not include it (scripts/verify-credential-staging.sh).
+// tests/credential-staging-closure.test.mjs keeps condition and message in step with the original.
+export function inContainerRuntime(): boolean {
+  return process.env.METIS_RUNTIME === "docker";
+}
+export const CONTAINER_PROTECTED_LOGIN_MESSAGE =
+  "Protected logins, SSH/sudo logins and vault reuse are not supported in the Metis container. Use the native installer for them. Never enter credentials through ordinary chat or ask_user.";
+
 // Only these fixed diagnostics may cross the private-browser boundary.
 // Never expose Playwright exceptions, selectors, URLs, request bodies or values.
 const messages = {
@@ -38,7 +46,7 @@ export class ProtectedLoginError extends Error {
   readonly code: ProtectedLoginCode;
   constructor(code?: unknown) {
     const safeCode = knownCode(code);
-    super(safeCode === "isolation_required" && isContainerRuntime() ? CONTAINER_FEATURE_UNSUPPORTED.protectedLogin : messages[safeCode]);
+    super(safeCode === "isolation_required" && inContainerRuntime() ? CONTAINER_PROTECTED_LOGIN_MESSAGE : messages[safeCode]);
     this.name = "ProtectedLoginError";
     this.code = safeCode;
   }
