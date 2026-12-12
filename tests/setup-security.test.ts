@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import test, { mock } from "node:test";
+import fs, { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), "metis-setup-security-"));
 Object.assign(process.env, {
@@ -37,6 +38,14 @@ test("real setup route: operator-only bootstrap, one-time consumption, authoriza
     assert.deepEqual(body.osUsers, []);
     assert.equal(body.suggestedOsUsername, "");
     assert.equal(JSON.stringify(body).includes(dataDir), false);
+  });
+
+  await t.test("a failed token creation leaves no file behind, so the next start recovers", () => {
+    const failure = mock.method(fs, "writeFileSync", () => { throw new Error("ENOSPC"); });
+    syncBuiltinESMExports();
+    try { assert.throws(() => tokens.initializeSetupToken(), /ENOSPC/); }
+    finally { failure.mock.restore(); syncBuiltinESMExports(); }
+    assert.equal(existsSync(tokens.setupTokenFile), false);
   });
 
   await t.test("startup creates a persistent 256-bit mode-600 secret without returning it", () => {

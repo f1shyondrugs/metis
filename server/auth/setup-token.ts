@@ -58,14 +58,26 @@ export function initializeSetupToken() {
     if (!configuredToken()) {
       mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
       let fd: number | undefined;
+      let written = false;
       try {
         fd = openSync(setupTokenFile, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
         if (process.platform === "win32") secureWindowsSetupToken(setupTokenFile, true);
         else fchmodSync(fd, 0o600);
         writeFileSync(fd, randomBytes(32).toString("base64url") + "\n");
+        written = true;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      } finally { if (fd !== undefined) closeSync(fd); }
+      } finally {
+        if (fd !== undefined) {
+          closeSync(fd);
+          // An empty or half-secured file would block every later start. Only
+          // the file this call created (O_EXCL) is removed.
+          if (!written) {
+            removeSetupTokenFile();
+            console.error(`[setup] Could not create ${setupTokenFile}; removed the incomplete file so the next start can retry.`);
+          }
+        }
+      }
       fileToken();
     }
     return { required: true, tokenFile: configuredToken() ? null : setupTokenFile };
