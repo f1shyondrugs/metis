@@ -11,6 +11,28 @@ This page states what is supported where, what each install type needs, and what
 | Windows | x64 | prebuilt native package | native background host, Start menu / Installed Apps entry "Metis AI" | Supported by the installer; end-to-end coverage on real hardware is **unverified** here. |
 | Other (BSD, musl/Alpine, armv7, 32-bit, non-systemd Linux) | – | none | – | Not supported. The installer stops with "No prebuilt Metis package for <arch>" or "unsupported OS"; no local build is started. |
 
+### Linux distributions (Docker test matrix)
+
+The Linux installer is exercised in disposable Docker containers by `tests/installer-matrix` (runner: `scripts/test-installer-matrix.sh --all`, details in `tests/installer-matrix/README.md`). The containers run **without systemd**, so the matrix proves the installer's detection, early aborts and error messages, not a complete install. "Tested" below means exactly that.
+
+| Distribution | Status | What the matrix covers |
+| --- | --- | --- |
+| Ubuntu 22.04, Ubuntu 24.04 | tested (Docker, without systemd) | `--dry-run` detection report, `SYSTEMD_MISSING` early abort, offline, low-disk and busy-port cases, missing `python3` and `USER` |
+| Debian 12 (Raspberry Pi OS Bookworm base), Debian 11 | tested (Docker, without systemd) | same cases as above |
+| Fedora (latest), Arch Linux (latest) | tested (Docker, without systemd); support level best-effort | same cases, package-manager branches `dnf` / `pacman` |
+| Rocky Linux 9 | tested (Docker, without systemd, only the variant with `python3`); support level best-effort | the variant without `python3` cannot be built, because `dnf` depends on `python3` |
+| Alpine (musl) | **not supported** | the installer stops early with `UNSUPPORTED_LIBC`; the Metis package ships glibc binaries and needs systemd. Nothing is changed. |
+| All other Linux distributions | best-effort, not tested | the installer works from `os-release` and the available package manager (`apt-get`, `dnf`, `yum`, `pacman`) |
+
+`install/linux.sh --dry-run` prints one `Detected:` line (distro, architecture, package manager, systemd state, missing packages) so you can see what the installer found before anything is changed.
+
+**Not tested by the matrix** (do not read "tested" above as covering these):
+- A real install, start, update and rollback with a running systemd. The matrix marks `x-real-install` as skipped on every distribution; only the CI job `installer-real-systemd` (GitHub runner) and `scripts/verify-clean-install.sh` (section 6) cover it, and neither was run on the development host.
+- arm64: only the CI jobs with `--platform linux/arm64` under QEMU emulation (best-effort, non-blocking); no local run.
+- macOS and Windows installers (see section 6, "Only verifiable on real machines").
+- Raspberry Pi hardware (memory, cgroup controllers, kernel flags; see section 4).
+- Alpine with a bash-less base image: `bash: not found` appears before the installer code runs; this row is skipped in the matrix and `UNSUPPORTED_LIBC` is covered by the `py` variant and `tests/installer-preflight.test.mjs`.
+
 Version requirements:
 
 - **Node.js**: `>=22` (`engines` in `package.json`). Native packages ship their own Node (default 22.16.0, `METIS_NODE_VERSION`); only a source checkout uses the system Node.
@@ -145,7 +167,7 @@ Goal: prove "fresh machine → installer → start → health → update → rol
 - **verify** (ubuntu-22.04, ubuntu-24.04): typecheck, architecture test, wiring check, stable test subset, release contract, `bash -n` of the installers, build, and a final non-blocking stage "full" that runs every test group via `scripts/run-tests.mjs`.
 - **platform-smoke** (macos-latest, windows-latest, non-blocking): installer `--help`/`--dry-run`, path and quoting tests, build, and `scripts/smoke-server-start.mjs` (start the server against an empty temporary data directory on a free port and poll `/api/system/version`).
 
-CI does **not** run the real installer, systemd, launchd, the Windows service layer, A/B updates or provider logins. These need a real machine or VM.
+Two further jobs cover the Linux installer: `installer-matrix` (Docker containers per distribution, including best-effort arm64 and Alpine) and `installer-real-systemd` (real systemd on a runner). They are described in `tests/installer-matrix/README.md`; their results are not reproduced here. Apart from those jobs, CI does **not** run the real installer, systemd, launchd, the Windows service layer, A/B updates or provider logins. These need a real machine or VM.
 
 ### Procedure (any disposable Linux target with systemd)
 1. Provision a fresh target: a VM, an `systemd-nspawn` rootfs, or a container that runs systemd as PID 1. Use a distribution you want to certify (for example Ubuntu 22.04, Ubuntu 24.04, Debian 12, Fedora, Arch).
@@ -187,5 +209,5 @@ Exit codes: `0` all steps passed, `1` a step failed, `2` usage error, `3` no run
 ### Only verifiable on real machines
 - macOS (arm64 and x64): launchd host, `~/Applications` install, update and rollback, Claude/Codex CLI paths.
 - Windows 11 x64: PowerShell bootstrap, per-user registry entries, service host, uninstall scope, port checks, Codex shims.
-- Ubuntu 24.04 with default AppArmor restrictions, Debian, Fedora and Arch for the package-manager branch that installs `bubblewrap`.
+- Ubuntu 24.04 with default AppArmor restrictions, and a full install on Debian, Fedora and Arch for the package-manager branch that installs `bubblewrap` (the Docker matrix reaches only the early steps because it has no systemd).
 - linux-arm64 (including a Raspberry Pi) for the arm64 package and memory behaviour.

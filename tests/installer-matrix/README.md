@@ -62,19 +62,31 @@ Cases (`expected.json` → `cases`):
 | case | what it checks |
 |---|---|
 | `a-dry-user`, `a-dry-root` | `--dry-run --non-interactive` as a sudo user and as root exits 0 |
-| `a-dry-report` | dry run reports distro, architecture, package manager and planned packages |
+| `a-dry-report` | dry run prints the `Detected: distro=…; arch=…; package manager=…; systemd=…; missing packages=…` line |
 | `b-real-nosystemd` | real run in a container without systemd: early concrete abort and **nothing changed** (checked with `docker diff`) |
 | `c-offline` | `--network none`: concrete offline message |
 | `d-lowdisk` | small tmpfs: concrete "not enough disk space" message, nothing changed |
 | `e-port` | port 3100 already taken inside the container: concrete message |
 | `f-nouser` | `env -u USER` dry run: no `unbound variable` |
 | `f-static` | static check of the installer for unguarded `$USER` (pseudo distro `_static`) |
-| `g-unsupported-libc` | Alpine/musl: a concrete "not supported" message |
+| `g-unsupported-libc` | Alpine/musl: a concrete `UNSUPPORTED_LIBC` message, nothing changed (see "Known limitation on Alpine") |
 | `x-real-install` | real install; needs real systemd, therefore always `SKIPPED` here |
 
 A containerised run without privileges cannot boot systemd as PID 1. Cases that
 need it are reported as **SKIPPED with the reason**, never as passed. The real
 systemd path is covered by the CI job `installer-real-systemd`.
+
+## Known limitation on Alpine
+
+The installer is a bash script (`#!/usr/bin/env bash`). The Alpine base image
+ships without bash, and the runner invokes the installer through `bash`. In the
+`nobash` variant the output is therefore `bash: not found` **before any installer
+code runs**; the `UNSUPPORTED_LIBC` message cannot appear there. That row is
+documented as `SKIPPED` for the `after` installer. The `UNSUPPORTED_LIBC` abort is
+covered by the `py` variant (bash installed) and by `tests/installer-preflight.test.mjs`.
+On Alpine, `UNSUPPORTED_LIBC` also comes before `SYSTEMD_MISSING`, so the
+`b-real-nosystemd`, `c-offline` and `d-lowdisk` rows are `SKIPPED` there (the same
+paths are covered on the glibc distros).
 
 ## Result statuses
 
