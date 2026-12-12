@@ -89,8 +89,7 @@ try{
   // Containers and non-systemd hosts fail here, before ~800 MB are downloaded.
   assertSystemdAvailable();
   record("lookup");
-  const response=await fetchUpdateResource("release metadata","https://api.github.com/repos/"+repo+"/releases/tags/"+encodeURIComponent(tag),{headers:{Accept:"application/vnd.github+json","User-Agent":"Metis-native-updater"},signal:AbortSignal.timeout(30000)});
-  const release=await response.json();
+  const release=await fetchUpdateResource("release metadata","https://api.github.com/repos/"+repo+"/releases/tags/"+encodeURIComponent(tag),{headers:{Accept:"application/vnd.github+json","User-Agent":"Metis-native-updater"},signal:AbortSignal.timeout(30000)},{read:response=>response.json()});
   const asset=release.assets?.find(asset=>asset.name===name);
   if(release.tag_name!==tag||release.draft||!asset)throw Error("No prebuilt package for this platform; no local build was started");
   const canonical=new URL(release.html_url);
@@ -107,8 +106,8 @@ try{
     const item=release.assets.find(asset=>asset.name===name+".sha256");
     if(!item || item.size>1024)throw Error("Release package checksum is missing or invalid");
     assertAssetOrigin(item.browser_download_url);
-    const response=await fetchUpdateResource("package checksum",item.browser_download_url,{signal:AbortSignal.timeout(30000)});
-    const text=await response.text();if(text.length>1024)throw Error("Invalid package checksum");
+    const text=await fetchUpdateResource("package checksum",item.browser_download_url,{signal:AbortSignal.timeout(30000)},{read:response=>response.text()});
+    if(text.length>1024)throw Error("Invalid package checksum");
     const match=/^([a-f0-9]{64})[ \t]+\*?([^\r\n]+)\r?\n?$/i.exec(text);
     if(match?.[2]!==name)throw Error("Checksum asset identity mismatch");checksum=match[1];
   }
@@ -132,4 +131,6 @@ try{
   record("failed",code,error.message);
   console.error("Native package update failed: "+(error instanceof AggregateError?"ROLLBACK_RECOVERY_REQUIRED: "+error.message:error.message));
   process.exitCode=1;
+  // A connection that broke inside undici can keep a socket alive; the failed runner must still end.
+  setTimeout(()=>process.exit(1),10000).unref();
 }finally{fs.rmSync(archive,{force:true});releaseRunnerLock();}

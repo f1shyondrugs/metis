@@ -443,3 +443,32 @@ test("the next update removes the slot left behind by a failed rollback",{skip:p
     assert.equal(records.filter(event=>event[0]==="orphan-removed").length,1);
   }finally{f.close();}
 });
+
+test("an assertion thrown outside any try/catch during a lookup or download becomes an update error",()=>{
+  // Child process: node:test installs its own uncaughtException handling.
+  const core=new URL("../scripts/package-update-core.mjs",import.meta.url).href;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"metis-escaped-"));
+  try{
+    const script=`
+      import { downloadVerified,fetchUpdateResource } from ${JSON.stringify(core)};
+      const fetcher=()=>{setImmediate(()=>{throw Object.assign(Error("assert(!this.paused)"),{code:"ERR_ASSERTION"});});return new Promise(()=>{});};
+      const results=[];
+      const report=error=>results.push({code:error.code,message:error.message});
+      await fetchUpdateResource("release metadata","https://updates.example.test/r?sig=abc",{},{fetcher}).catch(report);
+      await downloadVerified("https://updates.example.test/p?sig=abc",${JSON.stringify(path.join(dir,"p.tar.gz"))},"0".repeat(64),{fetcher,attempts:1}).catch(report);
+      results.push({listeners:process.listenerCount("uncaughtException")});
+      console.log(JSON.stringify(results));`;
+    const child=spawnSync(process.execPath,["--input-type=module","-e",script],{encoding:"utf8",timeout:60000});
+    assert.equal(child.status,0,child.stderr);
+    const [lookup,download,after]=JSON.parse(child.stdout.trim().split("\n").at(-1));
+    assert.equal(lookup.code,"UPDATE_LOOKUP_FAILED");
+    assert.equal(download.code,"UPDATE_DOWNLOAD_INCOMPLETE");
+    for(const error of [lookup,download]){
+      assert.match(error.message,/ERR_ASSERTION: assert\(!this\.paused\)/);
+      assert.match(error.message,/running version was not changed/);
+      assert.doesNotMatch(error.message,/sig=abc|\n\s+at /);
+    }
+    assert.equal(after.listeners,0);
+    assert.ok(!fs.existsSync(path.join(dir,"p.tar.gz")));
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

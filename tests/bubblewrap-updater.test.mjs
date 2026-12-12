@@ -54,7 +54,7 @@ for (const [platform,scenario,expected] of [
   put(installed,"scripts/package-update-core.mjs",`
     import fs from "node:fs";
     export const packageAssetName=()=>"test.tgz",acquireUpdateLock=()=>()=>{},downloadVerified=async()=>{};
-    export const assertFreeSpaceForPackage=async()=>{},assertSystemdAvailable=()=>{${scenario==="systemd-missing"?`fs.appendFileSync(${JSON.stringify(trace)},"systemd\\n");throw Object.assign(Error("SYSTEMD_MISSING: systemd is not running"),{code:"SYSTEMD_MISSING"});`:""}},hostPreflightWarnings=()=>[],fetchUpdateResource=async(label,url,init)=>globalThis.fetch(url,init),explainClaudeProvisionFailure=(e)=>e;
+    export const assertFreeSpaceForPackage=async()=>{},assertSystemdAvailable=()=>{${scenario==="systemd-missing"?`fs.appendFileSync(${JSON.stringify(trace)},"systemd\\n");throw Object.assign(Error("SYSTEMD_MISSING: systemd is not running"),{code:"SYSTEMD_MISSING"});`:""}},hostPreflightWarnings=()=>[],fetchUpdateResource=async(label,url,init,{read}={})=>{const response=await globalThis.fetch(url,init);return read?read(response):response;},explainClaudeProvisionFailure=(e)=>e;
     export const waitForPackageHealth=snapshot,snapshotDatabase=snapshot;
     export const shortCause=(e)=>String(e?.message||e);
     function snapshot(){throw Error("unexpected service operation")}

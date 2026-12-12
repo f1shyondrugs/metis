@@ -76,11 +76,34 @@ function describeFetchFailure(what,error,response){
   const detail=timedOut?"the request timed out":String(error?.cause?.code||error?.cause?.message||error?.message||"unknown network error").replace(/(authorization|token|password|secret)[^\s,;]*/gi,"[redacted]");
   return fail("UPDATE_OFFLINE","Could not reach GitHub to fetch the "+what+" ("+detail+"). Check this server's internet connection, DNS and proxy settings, then try again.");
 }
-export async function fetchUpdateResource(what,url,init,{fetcher=fetch}={}){
-  let response;
-  try{response=await fetcher(url,init);}catch(error){throw describeFetchFailure(what,error);}
-  if(!response.ok)throw describeFetchFailure(what,undefined,response);
-  return response;
+// undici can throw from inside its socket handlers (seen on Node 22: AssertionError assert(!this.paused)), where no
+// try/catch reaches it. Only lookups and downloads run under this guard: nothing has been stopped or changed yet.
+async function guardTransport(controller,task){
+  let onEscaped;
+  const escaped=new Promise((_,reject)=>{onEscaped=error=>{reject(error);controller.abort(error);};process.on("uncaughtException",onEscaped);});
+  try{return await Promise.race([task(),escaped]);}
+  finally{process.removeListener("uncaughtException",onEscaped);}
+}
+// Code and message of the underlying failure, without URL query strings (release asset URLs are signed).
+function transportCause(error){
+  const cause=error?.cause||error;
+  const text=[typeof cause?.code==="string"?cause.code:"",cause?.message||String(cause||"unknown error")].filter(Boolean).join(": ");
+  return shortCause(text.replace(/\?[^\s)"']+/g,"?[redacted]"),120);
+}
+export async function fetchUpdateResource(what,url,init,{fetcher=fetch,read}={}){
+  const controller=new AbortController();
+  const signal=init?.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
+  try{
+    return await guardTransport(controller,async()=>{
+      let response;
+      try{response=await fetcher(url,{...init,signal});}catch(error){throw describeFetchFailure(what,error);}
+      if(!response.ok)throw describeFetchFailure(what,undefined,response);
+      return read?await read(response):response;
+    });
+  }catch(error){
+    if(error?.code?.startsWith?.("UPDATE_"))throw error;
+    throw Object.assign(Error("GitHub could not provide the "+what+" ("+transportCause(error)+"). The running version was not changed. Try again in a few minutes.",{cause:error}),{code:"UPDATE_LOOKUP_FAILED"});
+  }
 }
 export function explainClaudeProvisionFailure(error){
   if(!/needs operator provisioning/.test(String(error?.message)))return error;
@@ -101,26 +124,32 @@ export async function downloadVerified(url,file,expected,{fetcher=fetch,maxBytes
     const controller=new AbortController();let timer,stalled,bytes=0,wanted=0;
     const arm=(phase,ms)=>{clearTimeout(timer);timer=setTimeout(()=>{stalled=downloadStalled(phase,Math.max(1,Math.round(ms/1000)),bytes,wanted);controller.abort(stalled);},ms);};
     try{
-      arm("connect",connectTimeoutMs);
-      const response=await fetcher(url,{signal:controller.signal,redirect:"follow"});
-      if(!response.ok){const error=Object.assign(new Error("Release asset HTTP "+response.status),{retry:response.status===429||response.status>=500});throw error;}
-      if(!response.body)throw Error("Empty package response");
-      const announced=Number(response.headers?.get?.("content-length"));const encoded=response.headers?.get?.("content-encoding");
-      wanted=Number.isSafeInteger(expectedSize)&&expectedSize>0?expectedSize:(!encoded&&Number.isSafeInteger(announced)&&announced>0?announced:0);
-      const hash=createHash("sha256");
-      const guard=new Transform({transform(chunk,_,done){bytes+=chunk.length;arm("idle",idleTimeoutMs);if(bytes>maxBytes)return done(Error("Package download exceeds limit"));hash.update(chunk);done(null,chunk);}});
-      arm("idle",idleTimeoutMs);
-      await pipeline(Readable.fromWeb(response.body),guard,fs.createWriteStream(file,{flags:"wx",mode:0o600}),{signal:controller.signal});
-      clearTimeout(timer);
-      if(wanted&&bytes!==wanted)throw Object.assign(Error("The package download is incomplete ("+bytes+" of "+wanted+" bytes). The partial file was discarded and the running version was not changed."),{retry:true,code:"UPDATE_DOWNLOAD_INCOMPLETE"});
-      const actual=hash.digest("hex").toLowerCase();if(actual!==expected.toLowerCase())throw Error("Package SHA256 mismatch (expected "+expected.toLowerCase().slice(0,12)+"…, actual "+actual.slice(0,12)+"…). The running version was not changed.");
+      await guardTransport(controller,async()=>{
+        arm("connect",connectTimeoutMs);
+        const response=await fetcher(url,{signal:controller.signal,redirect:"follow"});
+        if(!response.ok){const error=Object.assign(new Error("Release asset HTTP "+response.status),{retry:response.status===429||response.status>=500});throw error;}
+        if(!response.body)throw Error("Empty package response");
+        const announced=Number(response.headers?.get?.("content-length"));const encoded=response.headers?.get?.("content-encoding");
+        wanted=Number.isSafeInteger(expectedSize)&&expectedSize>0?expectedSize:(!encoded&&Number.isSafeInteger(announced)&&announced>0?announced:0);
+        const hash=createHash("sha256");
+        const guard=new Transform({transform(chunk,_,done){bytes+=chunk.length;arm("idle",idleTimeoutMs);if(bytes>maxBytes)return done(Error("Package download exceeds limit"));hash.update(chunk);done(null,chunk);}});
+        arm("idle",idleTimeoutMs);
+        await pipeline(Readable.fromWeb(response.body),guard,fs.createWriteStream(file,{flags:"wx",mode:0o600}),{signal:controller.signal});
+        clearTimeout(timer);
+        if(wanted&&bytes!==wanted)throw Object.assign(Error("The package download is incomplete ("+bytes+" of "+wanted+" bytes). The partial file was discarded and the running version was not changed."),{retry:true,code:"UPDATE_DOWNLOAD_INCOMPLETE"});
+        const actual=hash.digest("hex").toLowerCase();if(actual!==expected.toLowerCase())throw Error("Package SHA256 mismatch (expected "+expected.toLowerCase().slice(0,12)+"…, actual "+actual.slice(0,12)+"…). The running version was not changed.");
+      });
       return;
     }catch(caught){
       clearTimeout(timer);
       const error=stalled||caught;
       fs.rmSync(file,{force:true});
       const retry=error.retry||["ETIMEDOUT","ECONNRESET","EAI_AGAIN","ENOTFOUND","UND_ERR_CONNECT_TIMEOUT"].includes(error.cause?.code||error.code)||error.name==="TimeoutError";
-      if(!retry||attempt===attempts)throw error;
+      if(!retry||attempt===attempts){
+        // Coded errors, checksum mismatches and local file errors keep their own classification.
+        if(error.code?.startsWith?.("UPDATE_")||/SHA256/.test(error.message)||["EACCES","EPERM","ENOSPC","ENOENT","EROFS","EEXIST","EDQUOT","EIO","EMFILE"].includes(error.code))throw error;
+        throw Object.assign(Error("The package download failed ("+transportCause(error)+"). The partial file was discarded and the running version was not changed. Check your network and retry.",{cause:error}),{code:"UPDATE_DOWNLOAD_INCOMPLETE"});
+      }
       await new Promise(resolve=>setTimeout(resolve,attempt*retryDelayMs));
     }finally{clearTimeout(timer);}
   }
