@@ -42,6 +42,7 @@ Output and housekeeping:
   --rmi                    afterwards remove the metis-matrix-* images built by this tool
   --api-fixture FILE       answer the release-metadata lookups from FILE instead of
                            fetching it once from the public GitHub API
+                           (set GITHUB_TOKEN to avoid the anonymous rate limit)
   --no-fixture             never use a fixture (every case talks to the real API)
   -h, --help               this text
 
@@ -52,6 +53,24 @@ EOF
 
 log() { printf '[matrix] %s\n' "$*" >&2; }
 die() { printf '[matrix] ERROR: %s\n' "$*" >&2; exit 2; }
+
+# One release lookup on the host. GITHUB_TOKEN (optional) lifts the shared
+# 60 requests/h/IP limit. It goes to curl on stdin, so it never shows up in the
+# process list, in logs or inside a container: only the JSON answer is shared.
+fetch_auth="anonymous"
+fetch_status="no repository slug"
+fetch_release_metadata() {
+  local slug="$1" out="$2" code="" rc=0 config=""
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    fetch_auth="with GITHUB_TOKEN"
+    config="header = \"Authorization: Bearer $GITHUB_TOKEN\""
+  fi
+  code="$(printf '%s\n' "$config" | curl --config - -sSL --max-time 30 --retry 2 \
+    -H 'Accept: application/vnd.github+json' -o "$out" -w '%{http_code}' \
+    "https://api.github.com/repos/$slug/releases/latest" 2>/dev/null)" || rc=$?
+  fetch_status="HTTP ${code:-none}, curl exit $rc"
+  [[ $rc -eq 0 && "$code" == 200 ]] && grep -q '"tag_name"' "$out"
+}
 
 SEL=()
 INST_LABELS=()
@@ -179,13 +198,11 @@ if [[ $NO_FIXTURE -eq 0 ]]; then
   else
     # the repository slug comes from the installer itself, never from this test
     slug="$(sed -n 's|^UPSTREAM_REPO_URL="https://github.com/\(.*\)\.git"|\1|p' "${INST_PATHS[0]}" | head -n1)"
-    if [[ -n "$slug" ]] && curl -fsSL --max-time 30 -H 'Accept: application/vnd.github+json' \
-        "https://api.github.com/repos/$slug/releases/latest" -o "$RUNDIR/api-release.json" 2>/dev/null \
-        && grep -q '"tag_name"' "$RUNDIR/api-release.json"; then
-      log "release metadata fetched once; cases with api=fixture reuse it"
+    if [[ -n "$slug" ]] && fetch_release_metadata "$slug" "$RUNDIR/api-release.json"; then
+      log "release metadata fetched once ($fetch_auth); cases with api=fixture reuse it"
     else
       rm -f "$RUNDIR/api-release.json"
-      log "WARNING: could not fetch the release metadata; cases fall back to the real API (60 requests/h/IP limit, results may be rate-limit artifacts)"
+      log "WARNING: could not fetch the release metadata ($fetch_auth, $fetch_status, $(date -u +%Y-%m-%dT%H:%M:%SZ)); cases fall back to the real API (60 requests/h/IP limit, results may be rate-limit artifacts)"
     fi
   fi
   [[ -f "$RUNDIR/api-release.json" ]] && chmod 0644 "$RUNDIR/api-release.json"

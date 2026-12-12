@@ -212,6 +212,9 @@ jobs:
       - name: Installer matrix (${{ matrix.distro }})
         env:
           METIS_MATRIX_PLATFORM: ${{ matrix.platform }}
+          # Read-only job token for the single release lookup on the runner; the
+          # containers only receive the JSON answer.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           label="${METIS_MATRIX_PLATFORM:+$(printf '%s' "$METIS_MATRIX_PLATFORM" | tr '/' '-')}"
