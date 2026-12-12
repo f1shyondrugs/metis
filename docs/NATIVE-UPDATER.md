@@ -49,6 +49,8 @@ For the prepared native runtime, see [Linux Claude provisioning and first-hop re
 4. Atomically replace `.metis-release.json`, start the named services and verify app/worker/gateway health, actual served release identity and browser assets.
 5. On failure restore the old code pointer, restart and verify the previous package's release identity (or service health for a legacy source rollback). A durable transaction journal recovers interrupted activation on the next attempt. An unprovably stale lock is never stolen. Keep the active and previous release; referenced/recent versions are deferred by the shared retention helper.
 
+Before staging, the next update also removes slot and staging directories an earlier run left in `.metis-releases` (for example after a failed rollback). It keeps the active and previous release, the target of an unfinished transaction, anything younger than one hour or used by a live process, symlinks and unknown names, and deletes nothing when the release pointer or process state cannot be read. Each removal is recorded as `orphan-removed` with the directory and reason; anything deferred as `cleanup-deferred`.
+
 The package's Next configuration is emitted as JavaScript in CI before pruning development tools. It does not ship a TypeScript Next configuration that could trigger a compiler installation on the host; the packaged startup smoke test also checks that package/lock files remain unchanged.
 
 The old source installation remains untouched as the first rollback target. Application data and `.env` stay outside package releases. Code rollback does not blindly restore user data: the SQLite snapshot is preserved for explicit recovery if a migration makes old code incompatible. Rollback failure is reported as recovery-required, never success.
@@ -99,7 +101,7 @@ Non-blocking warnings (printed, recorded as diagnostics phase `host-warning`, th
 
 The updater (`package-update-core`) checks systemd before the download. On a SHA-256 mismatch it names the first 12 hex characters of the expected and actual hash and states that the running version was not changed.
 
-When the new release fails its health check, the updater rolls back and puts a short, secret-free cause (for example `/api/status returned HTTP 503`) into the error message and the run events (`detail`), together with the sentence that the previous version was restored.
+When the new release fails its health check, the updater rolls back and puts a short, secret-free cause (for example `/api/status returned HTTP 503`) into the error message and the run events (`detail`), together with the sentence that the previous version was restored. If several services fail, up to three causes are listed by service name (`app: …; worker: …; mcp: …`); the stored diagnostic detail is capped at 200 characters.
 
 ## Error codes
 
@@ -109,9 +111,9 @@ When the new release fails its health check, the updater rolls back and puts a s
 | `UPDATE_OFFLINE` | GitHub is unreachable. | Check internet, DNS and proxy, then retry. |
 | `UPDATE_RATE_LIMITED` | GitHub rate limit reached. | Wait for the stated time, then retry. |
 | `UPDATE_NOT_FOUND` | HTTP 404: the release was removed or is not published yet. | Check the version; retry once the release is published. |
-| `UPDATE_LOOKUP_FAILED` | Another HTTP error from the release lookup. | Retry in a few minutes. |
+| `UPDATE_LOOKUP_FAILED` | Another HTTP error from the release lookup, or an unexpected transport error while reading release metadata or the checksum. The message names the cause without URL query strings. | Retry in a few minutes. The running version is unchanged. |
 | `CLAUDE_PROVISION_REQUIRED` | The Claude helper must be prepared by a root operator. | Run `sudo bash metis-install.sh --prepare-claude` on the server, then repeat the update (see `docs/CLAUDE-NATIVE-INSTALL.md`). |
-| `UPDATE_DOWNLOAD_INCOMPLETE` | The download was truncated or stalled (connect timeout 30 s, idle timeout 60 s, 3 attempts). The partial file is discarded. | Retry. The running version is unchanged. |
+| `UPDATE_DOWNLOAD_INCOMPLETE` | The download was truncated or stalled (connect timeout 30 s, idle timeout 60 s, 3 attempts), or it failed with an unexpected error, including one thrown inside the HTTP library (the message names the cause). The partial file is discarded. | Retry. The running version is unchanged. |
 
 ## Verification boundaries
 
