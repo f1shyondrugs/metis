@@ -581,7 +581,7 @@ export function revertChatNotes(chatId: string, ownerId: string | undefined, cut
        WHERE n.chat_id = ? AND n.scope = 'chat'
          AND (? IS NULL OR n.owner_id = ?)
          AND a.created_at > ?
-       ORDER BY a.created_at DESC`,
+       ORDER BY a.created_at DESC, a.rowid DESC`,
     ).all(chatId, ownerId ?? null, ownerId ?? null, cutoff) as Array<{
       id: string;
       noteId: string;

@@ -234,6 +234,8 @@ test("chat rewinds preserve workspace tree moves and promote surviving children 
   notes.updateNote(root.id, { ownerId: owner, archived: true });
   const transient = notes.createNote({ ownerId: owner, chatId: chat.id, scope: "chat" });
   const survivor = notes.createNote({ ownerId: owner, parentId: transient.id, scope: "global" });
+  // A fast machine writes several activities within one millisecond; the rewind must still restore the oldest state.
+  modules[0].getDatabase().prepare("UPDATE note_activities SET created_at = ? WHERE note_id = ? AND created_at > ?").run(new Date().toISOString(), child.id, cutoff);
   notes.revertChatNotes(chat.id, owner, cutoff);
   const restored = notes.getNote(child.id, owner)!;
   assert.equal(restored.content, "before");
