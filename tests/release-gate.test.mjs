@@ -274,6 +274,26 @@ test("a gate that modifies tracked files aborts the release", () => {
   }
 });
 
+test("the next-env.d.ts rewrite of the build does not abort the release", () => {
+  const fixture = createFixture();
+  try {
+    writeFileSync(path.join(fixture.work, "next-env.d.ts"), "committed\n");
+    git(fixture.work, "add", "next-env.d.ts");
+    git(fixture.work, "commit", "-m", "Track next-env.d.ts");
+    git(fixture.work, "push", "origin", "master");
+    writeFileSync(
+      path.join(fixture.root, "bin", "pnpm"),
+      `#!/usr/bin/env bash\nif [[ "$*" == "-s build" ]]; then echo rewritten > next-env.d.ts; fi\nexit 0\n`,
+    );
+    chmodSync(path.join(fixture.root, "bin", "pnpm"), 0o755);
+    const result = fixture.release("v9.9.9", "--dry-run");
+    assert.equal(result.status, 0, result.output);
+    assert.equal(readFileSync(path.join(fixture.work, "next-env.d.ts"), "utf8"), "committed\n");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("a stable release needs its CHANGELOG section, a prerelease does not", () => {
   const fixture = createFixture();
   try {

@@ -131,7 +131,15 @@ gate "credential staging closure (A/B updater)" bash scripts/verify-credential-s
 gate "updater and installer tests" node --test tests/package-update.test.mjs tests/update-failure-modes.test.mjs tests/installer-preflight.test.mjs tests/release-gate.test.mjs
 gate "release and update manifest tests" pnpm exec tsx --test tests/release-manifest.test.ts tests/github-releases.test.ts tests/update-schedule.test.ts tests/installers.test.ts
 gate "release contract" pnpm -s test:release
-gate "production build" pnpm -s build
+# `next build` rewrites the generated route-types path in next-env.d.ts. The tree was
+# verified clean above, so restore that one file; every other change still aborts below.
+build_production() {
+  local rc=0
+  pnpm -s build || rc=$?
+  git diff --quiet -- next-env.d.ts || git checkout -q -- next-env.d.ts
+  return "$rc"
+}
+gate "production build" build_production
 
 # The checks must not have modified the tracked tree or moved master.
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "The checks modified tracked files; release aborted." >&2; exit 1; }
