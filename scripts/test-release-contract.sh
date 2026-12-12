@@ -71,4 +71,9 @@ bash scripts/stamp-docker-installer.sh --dry-run \
   install/docker.sh "$work_dir/metis-docker.sh"
 [[ ! -e "$work_dir/metis-docker.sh" ]]
 cmp install/docker.sh public/install/docker.sh
+bash scripts/stamp-docker-installer.sh --dry-run \
+  "registry.example.invalid/acme/metis:${release_tag}@sha256:$(printf 'a%.0s' {1..64})" \
+  install/docker.ps1 "$work_dir/metis-docker.ps1"
+[[ ! -e "$work_dir/metis-docker.ps1" ]]
+cmp install/docker.ps1 public/install/docker.ps1
 echo "DOCKER_INSTALLER_STAMPABLE_OK"

@@ -305,18 +305,20 @@ const dockerDigest = `sha256:${"a".repeat(64)}`;
 function dockerAssets(fixture, { imageTag = "v9.9.9", listDigest = dockerDigest } = {}) {
   const dir = path.join(fixture.root, "assets");
   mkdirSync(dir);
-  const stamped = run("bash", [
-    path.join(repositoryRoot, "scripts", "stamp-docker-installer.sh"),
-    `registry.example.invalid/acme/metis:${imageTag}@${dockerDigest}`,
-    path.join(repositoryRoot, "install", "docker.sh"),
-    path.join(dir, "metis-docker.sh"),
-  ]);
-  assert.equal(stamped.status, 0, stamped.output);
+  for (const [source, asset] of [["docker.sh", "metis-docker.sh"], ["docker.ps1", "metis-docker.ps1"]]) {
+    const stamped = run("bash", [
+      path.join(repositoryRoot, "scripts", "stamp-docker-installer.sh"),
+      `registry.example.invalid/acme/metis:${imageTag}@${dockerDigest}`,
+      path.join(repositoryRoot, "install", source),
+      path.join(dir, asset),
+    ]);
+    assert.equal(stamped.status, 0, stamped.output);
+  }
   writeFileSync(
     path.join(dir, "metis-docker-v9.9.9.digests.txt"),
     ["amd64", "arm64"].map((arch) => `sha256:${"b".repeat(64)} linux/${arch} ${listDigest}\n`).join(""),
   );
-  for (const name of ["metis-docker.sh", "metis-docker-v9.9.9.digests.txt"]) {
+  for (const name of ["metis-docker.sh", "metis-docker.ps1", "metis-docker-v9.9.9.digests.txt"]) {
     const sum = createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex");
     writeFileSync(path.join(dir, `${name}.sha256`), `${sum}  ${name}\n`);
   }
@@ -347,6 +349,16 @@ test("--check-docker fails on missing, altered or mismatching container assets",
     ["DOCKER_CHECKSUM", {}, (dir) => writeFileSync(path.join(dir, "metis-docker.sh"), "altered\n")],
     ["DOCKER_TAG_MISMATCH", { imageTag: "v9.9.8" }, () => {}],
     ["DOCKER_DIGEST_MISMATCH", { listDigest: `sha256:${"c".repeat(64)}` }, () => {}],
+    ["DOCKER_ASSET_MISSING", {}, (dir) => rmSync(path.join(dir, "metis-docker.ps1"))],
+    ["DOCKER_ASSET_MISSING", {}, (dir) => rmSync(path.join(dir, "metis-docker.ps1.sha256"))],
+    ["DOCKER_CHECKSUM", {}, (dir) => writeFileSync(path.join(dir, "metis-docker.ps1"), "altered\n")],
+    // A correctly checksummed Windows installer that was stamped with another image.
+    ["DOCKER_INSTALLER_MISMATCH", {}, (dir) => {
+      const file = path.join(dir, "metis-docker.ps1");
+      const other = readFileSync(file, "utf8").replace(dockerDigest, `sha256:${"d".repeat(64)}`);
+      writeFileSync(file, other);
+      writeFileSync(`${file}.sha256`, `${createHash("sha256").update(other).digest("hex")}  metis-docker.ps1\n`);
+    }],
   ];
   for (const [code, options, damage] of cases) {
     const fixture = createFixture();

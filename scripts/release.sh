@@ -19,8 +19,8 @@ Pre-stages use prerelease tags (vX.Y.Z-rc.N) from the same green master.
 
 The container image is built after publication (docker-image.yml), so it is not
 a gate. Once that workflow is done, --check-docker downloads the published
-metis-docker.sh and digest list and checks that they match the release tag. It
-runs no gate and never creates, pushes or uploads anything.
+metis-docker.sh, metis-docker.ps1 and digest list and checks that they match the
+release tag. It runs no gate and never creates, pushes or uploads anything.
 EOF
 }
 
@@ -54,9 +54,10 @@ if [[ "$check_docker" == 1 ]]; then
   digests="metis-docker-$tag.digests.txt"
   gh release download "$tag" --dir "$assets" \
     --pattern metis-docker.sh --pattern metis-docker.sh.sha256 \
+    --pattern metis-docker.ps1 --pattern metis-docker.ps1.sha256 \
     --pattern "$digests" --pattern "$digests.sha256" ||
     docker_fail DOCKER_DOWNLOAD_FAILED "could not download the container image assets"
-  for name in metis-docker.sh "$digests"; do
+  for name in metis-docker.sh metis-docker.ps1 "$digests"; do
     [[ -f "$assets/$name" && -f "$assets/$name.sha256" ]] ||
       docker_fail DOCKER_ASSET_MISSING "$name or $name.sha256 is not attached to the release"
     # The checksum file must name this asset, not some other file.
@@ -71,6 +72,8 @@ if [[ "$check_docker" == 1 ]]; then
     docker_fail DOCKER_IMAGE_MISSING "metis-docker.sh has no digest-pinned default image"
   [[ "$reference" == *:"$tag" ]] ||
     docker_fail DOCKER_TAG_MISMATCH "metis-docker.sh installs $reference"
+  grep -qxF -- "\$DefaultImage = '$image'" "$assets/metis-docker.ps1" ||
+    docker_fail DOCKER_INSTALLER_MISMATCH "metis-docker.ps1 does not install the same image as metis-docker.sh"
   awk -v digest="$digest" '$3 != digest { bad = 1 } { seen[$2] = 1 }
     END { exit !(NR == 2 && !bad && seen["linux/amd64"] && seen["linux/arm64"]) }' "$assets/$digests" ||
     docker_fail DOCKER_DIGEST_MISMATCH "$digests does not list linux/amd64 and linux/arm64 for $digest"

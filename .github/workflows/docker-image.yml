@@ -227,8 +227,8 @@ jobs:
           [[ "$(wc -l < "release/$file")" -eq 2 ]] || { log "ERROR PLATFORMS_INCOMPLETE: expected linux/amd64 and linux/arm64."; exit 1; }
           (cd release && sha256sum "$file" > "$file.sha256")
           log "OK file=$file"
-      # The release copy of install/docker.sh installs this exact image without arguments.
-      - name: Stamp the installer with this image
+      # The release copies of the installers install this exact image without arguments.
+      - name: Stamp the installers with this image
         shell: bash
         env:
           DIGEST: ${{ steps.manifest.outputs.digest }}
@@ -236,6 +236,8 @@ jobs:
           set -euo pipefail
           bash scripts/stamp-docker-installer.sh "$IMAGE:$TAG@$DIGEST" install/docker.sh release/metis-docker.sh
           (cd release && sha256sum metis-docker.sh > metis-docker.sh.sha256)
+          bash scripts/stamp-docker-installer.sh "$IMAGE:$TAG@$DIGEST" install/docker.ps1 release/metis-docker.ps1
+          (cd release && sha256sum metis-docker.ps1 > metis-docker.ps1.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: docker-release-assets
@@ -254,7 +256,7 @@ jobs:
         with:
           name: docker-release-assets
           path: release
-      - name: Attach the digest list and installer to the release
+      - name: Attach the digest list and installers to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

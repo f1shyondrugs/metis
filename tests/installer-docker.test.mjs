@@ -342,3 +342,22 @@ test("docker installer stamp: --dry-run writes nothing and unusable input is ref
     assert.match(stamp([stampedRef, out, path.join(directory, "again.sh")]).stderr, /PLACEHOLDER_MISSING/);
   });
 });
+
+test("docker installer stamp: the Windows release copy carries the same image", () => {
+  fixture(({ directory }) => {
+    const source = path.join(root, "install/docker.ps1");
+    const out = path.join(directory, "metis-docker.ps1");
+    const before = readFileSync(source, "utf8");
+    const result = stamp([stampedRef, source, out]);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.stderr, /\[stamp-docker\] OK output=/);
+    assert.equal(readFileSync(source, "utf8"), before);
+    assert.equal(readFileSync(out, "utf8"), before.replace("$DefaultImage = ''", () => `$DefaultImage = '${stampedRef}'`));
+
+    const again = path.join(directory, "again.ps1");
+    assert.match(stamp([stampedRef, out, again]).stderr, /PLACEHOLDER_MISSING/);
+    const refused = stamp([`registry.example.invalid/acme/metis:v1'$(x)@sha256:${"a".repeat(64)}`, source, again]);
+    assert.match(refused.stderr, /IMAGE_REF_INVALID/);
+    assert.equal(existsSync(again), false);
+  });
+});
