@@ -3,6 +3,8 @@ name: Docker image
 # Builds the container image from the verified Linux release packages of a published
 # release and publishes it as one multi-arch manifest. Registry and repository come from
 # the repository variables METIS_REGISTRY and METIS_IMAGE_REPOSITORY; there is no default.
+# The manifest and platform images are signed keyless with cosign (GitHub OIDC), carry an
+# SBOM and build provenance, and their digests are attached to the release.
 on:
   release:
     types: [published]
@@ -49,6 +51,8 @@ jobs:
           [[ "$REGISTRY" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || fail REGISTRY_INVALID "METIS_REGISTRY must be a host name with an optional port, without scheme or path."
           [[ "$REPOSITORY" =~ ^[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)*$ ]] || fail REPOSITORY_INVALID "METIS_IMAGE_REPOSITORY must be a lower-case repository path."
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail TAG_INVALID "Expected a release tag like v1.2.3."
+          # The signing identity names the Git ref, so every image is signed from its own tag.
+          [[ "$GITHUB_REF" == "refs/tags/$TAG" ]] || fail REF_MISMATCH "Run this workflow from the tag itself: gh workflow run docker-image.yml --ref $TAG -f tag=$TAG"
           draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)" || fail RELEASE_MISSING "No published release for $TAG."
           [[ "$draft" == false ]] || fail RELEASE_DRAFT "Release $TAG is still a draft."
           prerelease="$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)"
@@ -121,6 +125,7 @@ jobs:
           log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
           log "BUILD start arch=$ARCH tag=$TAG"
           docker buildx build --platform "linux/$ARCH" \
+            --provenance mode=max --sbom=true \
             --build-arg "PACKAGE_FILE=$PACKAGE_FILE" \
             --build-arg "PACKAGE_SHA256=$PACKAGE_SHA256" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
@@ -144,6 +149,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       IMAGE: ${{ needs.prepare.outputs.image }}
@@ -175,3 +184,70 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { log "ERROR DIGEST_MISSING: no manifest digest for $IMAGE:$TAG"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           log "PUBLISHED tag=$TAG latest=$LATEST digest=$digest run=$GITHUB_RUN_ID"
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign the manifest and every platform image
+        shell: bash
+        env:
+          DIGEST: ${{ steps.manifest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          cosign sign --yes --recursive "$IMAGE@$DIGEST" || { log "ERROR SIGN_FAILED: $IMAGE@$DIGEST is published but unsigned."; exit 1; }
+          log "SIGNED digest=$DIGEST"
+      # SBOM and provenance from BuildKit are part of the signed manifest. The additional GitHub
+      # attestation is not available for every private repository plan, so it only runs when public.
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ needs.prepare.outputs.image }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true
+      - name: Note the skipped GitHub attestation
+        if: ${{ github.event.repository.private }}
+        run: echo "::warning::$(date -u +%FT%TZ) ATTESTATION_SKIPPED private repository; BuildKit provenance and SBOM are attached to the image."
+      - name: Write the digest list
+        shell: bash
+        env:
+          DIGEST: ${{ steps.manifest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          mkdir release
+          file="metis-docker-$TAG.digests.txt"
+          # One line per platform: platform image digest, platform, manifest digest.
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | jq -r --arg index "$DIGEST" '
+            .manifests[] | select(.platform.os == "linux" and (.platform.architecture == "amd64" or .platform.architecture == "arm64"))
+            | "\(.digest) linux/\(.platform.architecture) \($index)"' > "release/$file"
+          [[ "$(wc -l < "release/$file")" -eq 2 ]] || { log "ERROR PLATFORMS_INCOMPLETE: expected linux/amd64 and linux/arm64."; exit 1; }
+          (cd release && sha256sum "$file" > "$file.sha256")
+          log "OK file=$file"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-release-assets
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  assets:
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    # Only this job may change the release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-release-assets
+          path: release
+      - name: Attach the digest list to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum --check ./*.sha256)
+          gh release upload "$TAG" release/* --clobber
+          printf '%s [docker-image] ATTACHED tag=%s run=%s\n' "$(date -u +%FT%TZ)" "$TAG" "$GITHUB_RUN_ID"

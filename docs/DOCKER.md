@@ -119,6 +119,29 @@ Use the [native installer](../install/linux.sh) if you need any of these:
 - In-app updates.
 - systemd and system services.
 
+## Verifying an image
+
+Release images are signed keyless with [cosign](https://docs.sigstore.dev/) by the
+`Docker image` workflow of the source repository. The release also carries
+`metis-docker-<tag>.digests.txt` (platform digest, platform, manifest digest) and its `.sha256`.
+
+```bash
+sha256sum --check metis-docker-<tag>.digests.txt.sha256
+
+IMAGE=<registry>/<repository>
+DIGEST=sha256:<manifest digest from the third column>
+SOURCE_REPOSITORY_URL=<URL of the source repository>
+OIDC_ISSUER=<issuer URL that the CI provider documents for its OIDC tokens>
+
+cosign verify "$IMAGE@$DIGEST" \
+  --certificate-identity-regexp "^${SOURCE_REPOSITORY_URL//./\\.}/\\.github/workflows/docker-image\\.yml@refs/tags/v" \
+  --certificate-oidc-issuer "$OIDC_ISSUER"
+```
+
+Do not run an image whose verification fails. The image also carries an SBOM and build
+provenance, which `docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json .SBOM}}'`
+and `--format '{{json .Provenance}}'` print.
+
 ## Building an image
 
 `docker/Dockerfile` installs a Linux release package; it does not build Metis. The package must come from a revision that includes Docker support, older releases do not.
