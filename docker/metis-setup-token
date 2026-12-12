@@ -1,0 +1,18 @@
+#!/bin/sh
+# Prints the first-account setup token on request: docker compose exec metis metis-setup-token
+set -eu
+file="${CHAT_DATA_DIR:-/data}/setup-token"
+
+fail() {
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [metis-setup-token] $1: $2" >&2
+  exit 1
+}
+
+if [ -n "${AI_CHAT_SETUP_TOKEN:-}" ]; then
+  fail TOKEN_FROM_ENV "the setup token was set with AI_CHAT_SETUP_TOKEN; use that value"
+fi
+if [ ! -e "$file" ]; then
+  fail TOKEN_MISSING "$file does not exist. It is removed once the first account was created (sign in instead); before that, wait until the container is healthy"
+fi
+[ -r "$file" ] || fail TOKEN_UNREADABLE "$file is not readable by this user; run the command without -u"
+cat "$file"
