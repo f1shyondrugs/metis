@@ -4,6 +4,26 @@ All notable Metis AI releases are documented here. `pnpm release` pushes the tag
 GitHub Actions publishes the release only after all five native server packages
 pass validation.
 
+## v1.0.38 — 2026-12-12
+
+- Fix API providers such as LM Studio rejecting requests: tool schemas sent to them keep an object root.
+- Failed runs now show the provider's HTTP status and reason, and chat submission failures report the real cause instead of "busy". The run error has a **View logs** button.
+- The provider setup dialog shows a base URL field.
+- Add a container install: a one-command Docker installer for Linux, Windows PowerShell and macOS, and a multi-arch image built after each release. It works only once a release has published the image (repository variables must be set); Windows and macOS were not tested on real machines.
+- Linux installer: print the setup token command at the end, stop early on Alpine/musl with a clear message, report missing requirements clearly, and no longer run partial upgrades on Arch.
+- Native updates: remove orphaned release slots before the next update, name every failed service after a failed health check, map transport errors to update codes, and block in-app updates on pacman-managed installations.
+- Fewer "database is locked" errors: locked notification writes are retried and repeated log lines are aggregated.
+- Add an unpublished AUR package draft (`metis-server-bin`) in the repository.
+- Open every sub-agent as a normal chat, show when an agent is waiting for its sub-chats, and let the delegating agent pick a model for each sub-chat.
+- Live answers are no longer rendered twice. Claude Code usage is counted per turn and per concrete model.
+- Choose which limit the footer gauge shows; the quota tooltip has a usage pace card. A cancelled voice message can be restored.
+- Agents find every page you can see in Notebooks, note search returns matching lines, and chat titles are kept current.
+- Claude Code: a read-only readiness check with named failure reasons, a diagnostics panel for host admins, clearer sign-in errors and extra Raspberry Pi checks.
+- Installer and updater check architecture, disk space, systemd and truncated or stalled downloads, and report readable errors.
+- Legacy databases with unreadable rows start again, and Office previews no longer need the `unzip` tool.
+- Saved credential references are passed through protected adapters.
+- Internal restructuring of large modules and many more tests.
+
 ## v1.0.37 — 2026-12-09
 
 - Includes everything tagged as v1.0.36, which was never published because a native-install test fixture still expected the old installer arguments. The installer itself was correct.
