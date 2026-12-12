@@ -49,7 +49,7 @@ export function liveProcessReferences() {
 export function pruneManagedReleases({
   root, active, previous, pattern, requiredFiles,
   minAgeMs = 24 * 60 * 60 * 1000, now = Date.now(),
-  references = liveProcessReferences(),
+  references = liveProcessReferences(), keep = [], onRemove = () => {},
 }) {
   const result = { removed: [], skipped: [] };
   root = path.resolve(root);
@@ -63,7 +63,7 @@ export function pruneManagedReleases({
     return { ...result, reason: "Active release is invalid" };
   }
   if (previous && !directChild(previous)) return { ...result, reason: "Previous release is outside the root" };
-  const protectedPaths = new Set([active, previous].filter(Boolean).map(value => path.resolve(value)));
+  const protectedPaths = new Set([active, previous, ...keep].filter(Boolean).map(value => path.resolve(value)));
   const normalize = value => process.platform === "win32" ? value.toLowerCase().replaceAll("/", "\\") : value;
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     const candidate = path.join(root, entry.name);
@@ -81,6 +81,7 @@ export function pruneManagedReleases({
     if (current.ino !== info.ino || current.dev !== info.dev || !current.isDirectory()) continue;
     fs.rmSync(candidate, { recursive: true });
     result.removed.push(entry.name);
+    onRemove(entry.name);
   }
   return result;
 }

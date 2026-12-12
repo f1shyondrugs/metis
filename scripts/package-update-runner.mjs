@@ -18,7 +18,7 @@ const name=packageAssetName(tag);
 const diagnostic=path.join(data,"metis-package-diagnostics.json");
 const events=[];
 let verifiedChecksum;
-function record(phase,code,detail){events.push({time:new Date().toISOString(),phase,...(code?{code}:{}),...(detail?{detail:shortCause(detail)}:{})});atomicJson(diagnostic,{schemaVersion:1,tag,platform:process.platform,arch:process.arch,events:events.slice(-100)});console.log("Package update: "+phase);}
+function record(phase,code,detail){events.push({time:new Date().toISOString(),phase,...(code?{code}:{}),...(detail?{detail:shortCause(detail)}:{})});atomicJson(diagnostic,{schemaVersion:1,tag,platform:process.platform,arch:process.arch,events:events.slice(-100)});console.log("Package update: "+phase+(phase==="orphan-removed"?" ("+shortCause(detail)+")":""));}
 async function command(executable,args){await run(executable,args,{cwd:root,timeout:60000,windowsHide:true,maxBuffer:256*1024});}
 const units=[service+".service",service+"-worker.service",service+"-mcp.service"];
 const uid=typeof process.getuid==="function"?process.getuid():null;

@@ -9,7 +9,7 @@ import {scheduledUpdateScript} from "../scripts/package-windows-task.mjs";
 import { once } from "node:events";
 import { spawn,spawnSync,execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase,shortCause,waitForPackageHealth } from "../scripts/package-update-core.mjs";
+import { hostPreflightWarnings,activatePackage,assertFreeSpaceForPackage,requiredUpdateBytes,extractVerifiedPackage,downloadVerified,packageAssetName,atomicJson,acquireUpdateLock,snapshotDatabase,shortCause,waitForPackageHealth, removeOrphanedSlots, ORPHAN_SLOT_MIN_AGE_MS } from "../scripts/package-update-core.mjs";
 import { createRequire } from "node:module";
 const require=createRequire(import.meta.url);
 const {resolveService}=require("../scripts/run-installed-service.cjs");
@@ -361,4 +361,56 @@ test("host preflight stays silent when the probes are unavailable or the host is
   assert.deepEqual(hostPreflightWarnings({platform:"linux",readFile:()=>"memory",timedatectl:()=>""}),[]);
   assert.deepEqual(hostPreflightWarnings({platform:"darwin",readFile:()=>"pids",timedatectl:()=>"no"}),[]);
   assert.deepEqual(hostPreflightWarnings({platform:"win32"}),[]);
+});
+
+function makeSlot(releases,name,ageMs=2*ORPHAN_SLOT_MIN_AGE_MS){
+  const directory=path.join(releases,name);
+  fs.mkdirSync(directory,{recursive:true});
+  fs.writeFileSync(path.join(directory,"package-manifest.json"),"{}");
+  const time=new Date(Date.now()-ageMs);
+  fs.utimesSync(directory,time,time);
+  return directory;
+}
+test("orphan cleanup removes only old, unreferenced slots and logs each removal",()=>{
+  const home=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"metis-orphan-")));
+  try{
+    const releases=path.join(home,".metis-releases"),outside=path.join(home,"outside");
+    const active=makeSlot(releases,"v1.0.0-active"),previous=makeSlot(releases,"v0.9.0-previous");
+    const target=makeSlot(releases,"v1.1.0-journal"),young=makeSlot(releases,"v1.2.0-young",0),busy=makeSlot(releases,"v1.3.0-busy");
+    const orphan=makeSlot(releases,"v1.4.0-orphan"),staging=makeSlot(releases,"staging-00000000-0000-4000-8000-000000000000");
+    const other=makeSlot(releases,"backups");
+    makeSlot(outside,"v9.0.0-external");
+    fs.symlinkSync(path.join(outside,"v9.0.0-external"),path.join(releases,"v9.0.0-link"));
+    fs.symlinkSync(path.join(outside,"v9.0.0-external"),path.join(orphan,"escape"));
+    const time=new Date(Date.now()-2*ORPHAN_SLOT_MIN_AGE_MS);fs.utimesSync(orphan,time,time);
+    const events=[];
+    const options={releases,pointer:{active:path.basename(active),previous:path.basename(previous)},journal:{phase:"rollback-failed",target:path.basename(target)},record:(...event)=>events.push(event),references:[busy+"/server.mjs"]};
+    for(const unsure of [{references:null},{pointer:null},{pointer:{active:"../outside"}}]){
+      assert.deepEqual(removeOrphanedSlots({...options,...unsure}).removed,[]);
+    }
+    assert.ok(fs.existsSync(orphan)&&fs.existsSync(staging));
+    const result=removeOrphanedSlots(options);
+    assert.deepEqual(result.removed.sort(),[path.basename(staging),path.basename(orphan)].sort());
+    for(const kept of [active,previous,target,young,busy,other,path.join(releases,"v9.0.0-link"),path.join(outside,"v9.0.0-external","package-manifest.json")])assert.ok(fs.existsSync(kept),kept);
+    assert.deepEqual(events.map(event=>event[0]),["orphan-removed","orphan-removed"]);
+    assert.ok(events.every(event=>/: left by an earlier update/.test(event[2])));
+  }finally{fs.rmSync(home,{recursive:true,force:true});}
+});
+test("the next update removes the slot left behind by a failed rollback",{skip:process.platform!=="linux"},async()=>{
+  const f=await fixture();try{
+    const { pointer: old, root } = seedPrevious(f);
+    atomicJson(path.join(f.root,".metis-release.json"),old);
+    f.manager.health=async()=>false;
+    await assert.rejects(activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager}),AggregateError);
+    const releases=path.dirname(root);
+    const left=fs.readdirSync(releases).filter(name=>name.startsWith(tag+"-"));
+    assert.equal(left.length,1);
+    const time=new Date(Date.now()-2*ORPHAN_SLOT_MIN_AGE_MS);fs.utimesSync(path.join(releases,left[0]),time,time);
+    const records=[];
+    f.manager.health=async()=>true;
+    const result=await activatePackage({installRoot:f.root,dataDir:f.data,tag,archive:f.archive,manager:f.manager,record:(...event)=>records.push(event)});
+    assert.ok(!fs.existsSync(path.join(releases,left[0])),"orphaned slot must be removed");
+    assert.ok(fs.existsSync(result.active)&&fs.existsSync(root));
+    assert.equal(records.filter(event=>event[0]==="orphan-removed").length,1);
+  }finally{f.close();}
 });

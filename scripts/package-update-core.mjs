@@ -5,6 +5,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as tar from "tar";
+import { liveProcessReferences, pruneManagedReleases } from "../public/install/release-retention.mjs";
 
 export const packageAssetName=(tag,platform=process.platform,arch=process.arch)=>{
   if(!/^v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(tag)||!["linux","darwin","win32"].includes(platform)||!["x64","arm64"].includes(arch))throw Error("Unsupported native release target");
@@ -222,6 +223,26 @@ function readPreviousRelease(releases, pointer, platform, arch) {
   return [root, validatePackage(root, { tag, platform, arch })];
 }
 
+// Longer than any extraction and preflight, so a younger directory may still belong to a running update.
+export const ORPHAN_SLOT_MIN_AGE_MS=60*60*1000;
+// Removes slot and staging directories that an earlier run left behind (for example after a failed rollback).
+// Call only while holding the update lock. Anything doubtful stays: no readable pointer, unknown process state,
+// pointer or unfinished-journal targets, young or in-use directories, symlinks and unknown names.
+export function removeOrphanedSlots({releases,pointer,journal,record=()=>{},minAgeMs=ORPHAN_SLOT_MIN_AGE_MS,now=Date.now(),references=liveProcessReferences()}){
+  const result={removed:[],skipped:[]};
+  const slot=name=>typeof name==="string"&&/^v[0-9][A-Za-z0-9_.-]+$/.test(name);
+  if(!slot(pointer?.active)||(pointer.previous&&!slot(pointer.previous)))return{...result,reason:"No valid release pointer"};
+  const unfinished=journal&&!["complete","rolled-back","preparing"].includes(journal.phase);
+  const keep=unfinished&&typeof journal.target==="string"?[path.join(releases,journal.target)]:[];
+  for(const [pattern,requiredFiles] of [[/^v[0-9][A-Za-z0-9_.-]+$/,["package-manifest.json"]],[/^staging-[a-f0-9-]{36}$/,[]]]){
+    const pruned=pruneManagedReleases({root:releases,active:path.join(releases,pointer.active),previous:pointer.previous?path.join(releases,pointer.previous):null,keep,pattern,requiredFiles,minAgeMs,now,references,
+      onRemove:name=>{result.removed.push(name);record("orphan-removed",undefined,name+": left by an earlier update, not the active, previous or an unfinished release, not in use");}});
+    if(pruned.reason)return{...result,reason:pruned.reason};
+    result.skipped.push(...pruned.skipped);
+  }
+  return result;
+}
+
 export async function activatePackage({installRoot,dataDir,tag,archive,manager,platform=process.platform,arch=process.arch,record=()=>{}}){
   installRoot=fs.realpathSync(installRoot);
   const releases=path.join(installRoot,".metis-releases");
@@ -231,6 +252,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
   const pointer=path.join(installRoot,".metis-release.json");
   const journal=path.join(dataDir,"metis-package-transaction.json");
   let old = null;
+  let lastJournal = null;
   let previousRelease = [null, null];
   const stage=path.join(releases,"staging-"+randomUUID());
   let target,changed=false,stopped=false,stopping=false;
@@ -240,6 +262,7 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
     // A previous interrupted activation must be recovered before another request.
     if(fs.existsSync(journal)){
       const previous=JSON.parse(fs.readFileSync(journal,"utf8"));
+      lastJournal=previous;
       if(!["complete","rolled-back","preparing"].includes(previous.phase)){
         if(previous.installRoot!==installRoot||previous.schemaVersion!==1)throw Error("Update journal target mismatch");
         const rollback=previous.previousPointer;
@@ -249,10 +272,18 @@ export async function activatePackage({installRoot,dataDir,tag,archive,manager,p
         await manager.start();
         if(!await manager.health(...rollbackRelease))throw Error("Interrupted-update rollback health check failed");
         old=rollback;record("recovered");
+        lastJournal={...previous,phase:"rolled-back"};
       }
     }
     previousRelease = readPreviousRelease(releases, old, platform, arch);
     packageAssetName(tag,platform,arch);
+    if(old){
+      try{
+        const cleaned=removeOrphanedSlots({releases,pointer:old,journal:lastJournal,record});
+        const kept=cleaned.reason||(cleaned.skipped.length?"Kept recent or in-use directories: "+cleaned.skipped.join(", "):"");
+        if(kept)record("cleanup-deferred",undefined,kept);
+      }catch(cleanupError){record("cleanup-deferred",undefined,shortCause(cleanupError));}
+    }
     save("preparing");
     await extractVerifiedPackage(archive,stage);
     const manifest=validatePackage(stage,{tag,platform,arch});
