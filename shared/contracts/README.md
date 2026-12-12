@@ -11,6 +11,7 @@ Entry files:
 - `tool-call-display.ts`: barrel over `tool-display/*`; existing imports keep working.
 - `calendar/`: calendar contracts.
 - `container-runtime.ts`: detects the container image (`METIS_RUNTIME=docker`) and holds its "not available here" messages.
+- `package-managed.ts`: detects a package-manager installation (`METIS_UPDATE_MANAGED_BY=pacman`) and blocks in-app updates there.
 
 Conventions:
 

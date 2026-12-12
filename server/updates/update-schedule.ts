@@ -1,5 +1,5 @@
 import { getDatabase } from "@/server/db/sqlite";
-import { CONTAINER_UPDATE_UNSUPPORTED, isContainerRuntime } from "../../shared/contracts/container-runtime";
+import { externalUpdateBlock } from "../../shared/contracts/package-managed";
 import { config } from "@/server/runtime/config";
 import { logError } from "@/server/runtime/error-logs";
 import { checkForUpdate, resolveGithubRepo } from "@/server/updates/github-releases";
@@ -145,7 +145,7 @@ export async function runUpdateScheduleTick(overrides: Partial<UpdateScheduleTic
   const deps: UpdateScheduleTickDeps = { ...DEFAULT_DEPS, ...overrides };
   let schedule: UpdateSchedule;
   let runKey = "";
-  if (isContainerRuntime()) return "disabled";
+  if (externalUpdateBlock()) return "disabled";
   try {
     schedule = getUpdateSchedule();
     if (!schedule.enabled) return "disabled";
@@ -228,8 +228,9 @@ export async function runUpdateScheduleTick(overrides: Partial<UpdateScheduleTic
 }
 
 export function startUpdateScheduler() {
-  if (isContainerRuntime()) {
-    logScheduler("info", `${CONTAINER_UPDATE_UNSUPPORTED.code}: the update scheduler stays off in the container runtime.`, { code: CONTAINER_UPDATE_UNSUPPORTED.code });
+  const blocked = externalUpdateBlock();
+  if (blocked) {
+    logScheduler("info", `${blocked.code}: the update scheduler stays off. ${blocked.message}`, { code: blocked.code });
     return;
   }
   if (timer) return;

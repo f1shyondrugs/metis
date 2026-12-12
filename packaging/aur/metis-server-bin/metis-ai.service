@@ -12,6 +12,8 @@ EnvironmentFile=/etc/metis/metis.env
 Environment=HOME=/var/lib/metis/home
 Environment=SHELL=/bin/bash
 Environment=NODE_ENV=production
+# pacman owns the installed files; the in-app updater must not replace them.
+Environment=METIS_UPDATE_MANAGED_BY=pacman
 Environment=NEXT_DIST_DIR=.next
 Environment=METIS_NODE_BIN=/opt/metis-server/.runtime/node
 Environment=PATH=/opt/metis-server/.runtime:/opt/metis-server/node_modules/.bin:/usr/local/bin:/usr/bin:/bin

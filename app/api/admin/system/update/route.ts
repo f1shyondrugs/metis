@@ -16,8 +16,8 @@ import {
 import { loadReleaseManifest } from "@/server/updates/release-manifest";
 import { buildUpdateJobRange } from "@/server/updates/update-history";
 import { resolveUpdateJob, startInstallerUpdateJob } from "@/server/updates/update-job";
-import { logContainerUnsupported } from "@/server/runtime/container-runtime";
-import { CONTAINER_UPDATE_COMMAND, CONTAINER_UPDATE_UNSUPPORTED, isContainerRuntime } from "@/shared/contracts/container-runtime";
+import { logUpdateBlocked } from "@/server/runtime/container-runtime";
+import { externalUpdateBlock } from "@/shared/contracts/package-managed";
 
 async function rangeForUpdate(channel: UpdateChannel, target: { tag?: string; commit?: string }) {
   const [manifest, head] = await Promise.all([
@@ -80,10 +80,11 @@ export async function GET(req: Request) {
       }
       return response;
     }
-    if (isContainerRuntime()) {
+    const blocked = externalUpdateBlock();
+    if (blocked) {
       const { currentRef, currentManifest } = await loadLocalUpdateIdentity(config.root);
       return Response.json(
-        { status: "container", updateAvailable: false, currentRef, currentManifest, message: CONTAINER_UPDATE_UNSUPPORTED.message, command: CONTAINER_UPDATE_COMMAND },
+        { status: blocked.status, updateAvailable: false, currentRef, currentManifest, message: blocked.message, command: blocked.command },
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
@@ -106,9 +107,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const access = await requireHostAdmin(req, "Only host administrators can update Metis.");
   if ("response" in access) return access.response;
-  if (isContainerRuntime()) {
-    logContainerUnsupported("in-app update", CONTAINER_UPDATE_UNSUPPORTED.code);
-    return Response.json({ status: "container", code: CONTAINER_UPDATE_UNSUPPORTED.code, error: CONTAINER_UPDATE_UNSUPPORTED.message }, { status: 409 });
+  const blocked = externalUpdateBlock();
+  if (blocked) {
+    logUpdateBlocked("in-app update", blocked);
+    return Response.json({ status: blocked.status, code: blocked.code, error: blocked.message }, { status: 409 });
   }
 
   let requestedTag: string | undefined;

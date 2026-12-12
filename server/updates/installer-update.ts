@@ -1,5 +1,5 @@
 import { assertRootPackageCode } from "./linux-package-trust";
-import { isContainerRuntime } from "../../shared/contracts/container-runtime";
+import { externalUpdateBlock } from "../../shared/contracts/package-managed";
 import { launchWindowsUpdateTask } from "../../scripts/package-windows-task.mjs";
 import { existsSync } from "node:fs";
 import { execFile, spawn } from "node:child_process";
@@ -193,7 +193,7 @@ export function readInstallerUpdateLog(dataDir: string, limit = 80, jobId?: stri
 }
 
 export async function installerUpdateIsRunning(serviceName: string, platform: NodeJS.Platform = process.platform) {
-  if (platform !== "linux" || isContainerRuntime()) return false;
+  if (platform !== "linux" || externalUpdateBlock()) return false;
   const unit = installerUpdateUnitName(serviceName);
   try {
     const { stdout } = await execFileAsync("systemctl", ["show", "-p", "ActiveState", "--value", unit], {

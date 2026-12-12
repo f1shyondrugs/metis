@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { CONTAINER_UPDATE_UNSUPPORTED, isContainerRuntime } from "../../shared/contracts/container-runtime";
-import { logContainerUnsupported } from "../runtime/container-runtime";
+import { externalUpdateBlock } from "../../shared/contracts/package-managed";
+import { logUpdateBlocked } from "../runtime/container-runtime";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { config } from "@/server/runtime/config";
@@ -210,9 +210,10 @@ async function startUpdateJob(
 let startingJob: Promise<UpdateJob> | undefined;
 
 export function startInstallerUpdateJob(input: InstallerUpdateInput, range?: UpdateJobRange): Promise<UpdateJob> {
-  if (isContainerRuntime()) {
-    logContainerUnsupported("in-app update", CONTAINER_UPDATE_UNSUPPORTED.code);
-    return Promise.reject(new Error(CONTAINER_UPDATE_UNSUPPORTED.message));
+  const blocked = externalUpdateBlock();
+  if (blocked) {
+    logUpdateBlocked("in-app update", blocked);
+    return Promise.reject(new Error(blocked.message));
   }
   if (startingJob) return startingJob;
   startingJob = withUpdateStartLock(() => startExclusiveInstallerUpdate(input, range)).finally(() => { startingJob = undefined; });
