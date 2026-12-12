@@ -6,8 +6,11 @@ import test from "node:test";
 import { usesMappedLinuxFileAccess } from "../shared/contracts/os-file-access.mjs";
 
 test("file editor API creates exclusively, reports conflicts, renames, saves and enforces workspace access", async () => {
-  const root = mkdtempSync(path.join(userInfo().uid === 0 ? userInfo().homedir : tmpdir(), "metis-file-editor-test-")); // root is only accepted inside its own home
-  Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: root, AI_CHAT_ALLOW_ROOT_AGENTS: "true", AI_CHAT_INTERNAL_URL: "http://127.0.0.1:9/api/internal/mcp-question", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
+  const base = mkdtempSync(path.join(userInfo().uid === 0 ? userInfo().homedir : tmpdir(), "metis-file-editor-test-")); // root is only accepted inside its own home
+  // Accounts without their own mapping fall back to AGENT_CWD, which must not overlap the owner's workspace.
+  const root = path.join(base, "workspace"), fallback = path.join(base, "default");
+  mkdirSync(root); mkdirSync(fallback);
+  Object.assign(process.env, { CHAT_DATA_DIR: root, CHAT_DB_PATH: path.join(root, "chat.sqlite"), AGENT_CWD: fallback, AI_CHAT_ALLOW_ROOT_AGENTS: "true", AI_CHAT_INTERNAL_URL: "http://127.0.0.1:9/api/internal/mcp-question", METIS_AI_BOOTSTRAP_PASSWORD: "", CHAT_LEGACY_HEADER_AUTH: "false" });
   const { createUser, authenticateUser } = await import("../server/auth/auth");
   const { getDatabase } = await import("../server/db/sqlite");
   const { POST } = await import("../app/api/remote/route");
@@ -113,5 +116,5 @@ test("file editor API creates exclusively, reports conflicts, renames, saves and
     const playable=await preview(token,media,{range:"bytes=1-3"});
     assert.equal(playable.status,206);assert.equal(playable.headers.get("content-type"),"video/mp4");
     assert.deepEqual(Buffer.from(await playable.arrayBuffer()),Buffer.from([1,2,3]));
-  } finally { db.close(); rmSync(root, { recursive:true, force:true }); }
+  } finally { db.close(); rmSync(base, { recursive:true, force:true }); }
 });
