@@ -1,0 +1,38 @@
+# Metis as one container: app, worker and MCP gateway behind a small supervisor.
+# Settings come from .env next to this file (see .env.example). The secrets the
+# server needs are created inside the data volume on first start.
+name: metis
+
+services:
+  metis:
+    image: ${METIS_IMAGE:?set METIS_IMAGE}
+    restart: unless-stopped
+    ports:
+      # Loopback only. LAN access needs an explicit METIS_BIND.
+      - "${METIS_BIND:-127.0.0.1}:${METIS_PORT:-3100}:3100"
+    environment:
+      AI_CHAT_PUBLIC_URL: ${METIS_PUBLIC_URL:-}
+      METIS_STARTUP_TIMEOUT_SECONDS: ${METIS_STARTUP_TIMEOUT_SECONDS:-300}
+    volumes:
+      - metis-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /run
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${METIS_MEMORY_LIMIT:-4g}
+    # 0 means no CPU limit.
+    cpus: ${METIS_CPU_LIMIT:-0}
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "/opt/metis-docker/healthcheck.mjs"]
+      interval: 15s
+      timeout: 10s
+      start_period: 180s
+      retries: 3
+
+volumes:
+  metis-data:
