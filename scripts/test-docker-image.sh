@@ -4,8 +4,10 @@
 #   METIS_RUN_DOCKER_TESTS=1 scripts/test-docker-image.sh [metis-server-<tag>-linux-<arch>.tar.gz]
 #
 # Without a package argument one is built from the committed HEAD (about 20 min,
-# needs Node 22 and pnpm on PATH). Only Docker objects of the compose project
-# "metis-docker-smoke" are created, and they are removed again at the end.
+# needs Node 22 and pnpm on PATH). Only Docker objects of the compose projects
+# "metis-docker-smoke" and "metis-docker-smoke-installer" are created, and they
+# are removed again at the end. The second project is install/docker.sh running
+# against the image built here.
 #
 #   METIS_DOCKER_TEST_DIR   scratch directory (default: a new temporary one)
 #   METIS_BUILD_WRAPPER     command that runs the package build string (default: bash -c)
@@ -26,7 +28,8 @@ log() { printf '%s [docker-smoke] %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1"
 
 CHECKS=(image-build checksum-reject healthy version-api index-200 setup-token account
   restart-persistence worker-crash-restart main-kill-restart uid-10001 read-only
-  isolation mcp-loopback no-secrets-in-logs no-erofs graceful-stop)
+  isolation mcp-loopback no-secrets-in-logs no-erofs graceful-stop installer)
+INSTALLER_PROJECT=$PROJECT-installer
 declare -A RESULT DETAIL
 ok() { RESULT[$1]=OK; DETAIL[$1]=${*:2}; log CHECK_OK "$1 ${*:2}"; }
 fail() { RESULT[$1]=FAIL; DETAIL[$1]=${*:2}; log CHECK_FAILED "$1 ${*:2}"; }
@@ -37,10 +40,15 @@ done
 docker compose version >/dev/null 2>&1 || { log MISSING_TOOL "docker compose"; exit 2; }
 
 # Never touch objects that were there before this run.
-label="label=com.docker.compose.project=$PROJECT"
-if [[ -n $(docker ps -aq --filter "$label")$(docker volume ls -q --filter "$label")$(docker network ls -q --filter "$label") ]] \
-  || docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  log LEFTOVERS "objects of project $PROJECT or image $IMAGE already exist; remove them first"
+for project in "$PROJECT" "$INSTALLER_PROJECT"; do
+  label="label=com.docker.compose.project=$project"
+  if [[ -n $(docker ps -aq --filter "$label")$(docker volume ls -q --filter "$label")$(docker network ls -q --filter "$label") ]]; then
+    log LEFTOVERS "objects of project $project already exist; remove them first"
+    exit 2
+  fi
+done
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  log LEFTOVERS "image $IMAGE already exists; remove it first"
   exit 2
 fi
 
@@ -54,6 +62,11 @@ WORK=$(mktemp -d "$BASE/run.XXXXXX") || exit 2
 chmod 700 "$WORK"
 
 compose() { docker compose --env-file /dev/null -p "$PROJECT" -f "$ROOT/docker/compose.yaml" "$@"; }
+# The project the installer created: its own compose.yaml and .env, not ours.
+installer_compose() {
+  env -u METIS_IMAGE -u METIS_PORT -u METIS_BIND docker compose --env-file "$WORK/install/.env" \
+    -p "$INSTALLER_PROJECT" -f "$WORK/install/compose.yaml" "$@"
+}
 
 redacted_logs() { docker logs --tail "${1:-30}" "$cid" 2>&1 | sed -E 's/[A-Za-z0-9_+\/-]{32,}/[redacted]/g'; }
 
@@ -62,6 +75,11 @@ cleanup() {
   if [[ ${METIS_DOCKER_TEST_KEEP:-} == 1 ]]; then
     log KEPT "project=$PROJECT image=$IMAGE workdir=$WORK"
   else
+    # Before the image goes away: the installer's containers use it.
+    if [[ -f $WORK/install/compose.yaml ]]; then
+      installer_compose down --volumes --remove-orphans --timeout 30 >"$WORK/installer-down.log" 2>&1 \
+        || log CLEANUP_FAILED "installer compose down, see $WORK/installer-down.log"
+    fi
     if [[ -n ${METIS_IMAGE:-} ]]; then
       compose down --volumes --remove-orphans --timeout 30 >"$WORK/down.log" 2>&1 \
         || log CLEANUP_FAILED "compose down, see $WORK/down.log"
@@ -388,6 +406,56 @@ if [[ $code == 0 ]] && ((took < 30)) && tail -n 5 "$WORK/stop-container.log" | g
   ok graceful-stop "exit 0 after ${took}s"
 else
   fail graceful-stop "exit=$code after ${took}s"
+fi
+
+# ------------------------------------------------------------- installer
+# install/docker.sh against the local image: first run, then a second run
+# without --image/--port that has to keep .env, volume and setup token.
+port2=$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+case $port2 in 3100 | 8779 | 8787 | "$port") die "no usable free port for the installer run: $port2" ;; esac
+url2="http://127.0.0.1:$port2"
+volume2=${INSTALLER_PROJECT}_metis-data
+installer() {
+  env -u METIS_IMAGE -u METIS_PORT -u METIS_BIND COMPOSE_PROJECT_NAME="$INSTALLER_PROJECT" \
+    bash "$ROOT/install/docker.sh" --dir "$WORK/install" --non-interactive "$@"
+}
+problems=""
+log INSTALLER "first run port=$port2"
+installer --image "$IMAGE" --port "$port2" >"$WORK/installer.log" 2>&1 || problems+=" first-run-rc=$?"
+code=$(request "$url2/api/system/version")
+[[ $code == 200 ]] || problems+=" version-status=$code"
+bindings=$(docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' \
+  "$(installer_compose ps -q metis)" 2>/dev/null)
+[[ ${bindings% } == "127.0.0.1:$port2" ]] || problems+=" bindings=${bindings:-none}"
+created=$(docker volume inspect -f '{{.CreatedAt}}' "$volume2" 2>/dev/null)
+[[ -n $created ]] || problems+=" no-volume"
+token=$(installer_compose exec -T metis metis-setup-token 2>"$WORK/installer-token.err" | tr -d '\r\n')
+[[ $token =~ ^[A-Za-z0-9_-]{40,}$ ]] || problems+=" token-length=${#token}"
+cp "$WORK/install/.env" "$WORK/installer-env.first" 2>/dev/null || problems+=" no-env-file"
+log INSTALLER "second run"
+installer >"$WORK/installer-second.log" 2>&1 || problems+=" second-run-rc=$?"
+grep -q 'START .*update=yes' "$WORK/installer-second.log" || problems+=" second-run-not-an-update"
+cmp -s "$WORK/installer-env.first" "$WORK/install/.env" || problems+=" env-changed"
+[[ $(docker volume inspect -f '{{.CreatedAt}}' "$volume2" 2>/dev/null) == "$created" ]] || problems+=" volume-replaced"
+second=$(installer_compose exec -T metis metis-setup-token 2>>"$WORK/installer-token.err" | tr -d '\r\n')
+[[ -n $token && $second == "$token" ]] || problems+=" token-changed"
+if [[ -n $token ]]; then
+  installer_compose logs --no-color >"$WORK/installer-container.log" 2>&1
+  for file in "$WORK/installer.log" "$WORK/installer-second.log" "$WORK/install/install.log" \
+    "$WORK/installer-container.log"; do
+    if [[ ! -s $file ]]; then
+      problems+=" empty:${file##*/}"
+    elif grep -qF -f <(printf '%s\n' "$token") "$file"; then
+      problems+=" token-in:${file##*/}"
+      : >"$file"
+    fi
+  done
+fi
+unset token second
+if [[ -z $problems ]]; then
+  ok installer "healthy on 127.0.0.1:$port2, second run kept .env, volume and token; token in no log"
+else
+  fail installer "${problems# } (see $WORK/installer*.log)"
 fi
 
 report
