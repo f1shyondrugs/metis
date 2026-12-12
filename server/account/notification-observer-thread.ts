@@ -2,13 +2,15 @@ import { Worker } from "node:worker_threads";
 import { config } from "../runtime/config";
 import { notificationDatabase } from "./notification-store";
 import { readyNotificationSessions, sendQueuedNotification } from "./notification-remote";
+import type { ObserverHealthOptions, ObserverLog } from "./notification-observer-health";
 
 type Options = {
   intervalMs?: number;
   restartMs?: number;
   stopTimeoutMs?: number;
+  health?: ObserverHealthOptions;
   onReady?: () => void;
-  onError?: (message: string) => void;
+  onLog?: (log: ObserverLog) => void;
 };
 
 /** SQLite polling stays in the worker; authenticated sockets stay in the parent. */
@@ -20,19 +22,24 @@ export function startNotificationObserver(options: Options = {}) {
   let stopped = false;
   let inFlight = 0;
   let stopping: Promise<void> | undefined;
-  const report = options.onError ?? ((message: string) => console.warn("[notifications] Observer failed", message));
+  const report = options.onLog ?? (({ level, message, context }: ObserverLog) =>
+    console[level](`[notifications] Observer ${message}`, JSON.stringify(context)));
+  // A crashed worker cannot write its own log; its successor persists this entry.
+  let previousFailure: ObserverLog | undefined;
+  let crashCause: string | undefined;
   function launch() {
     if (stopped) return;
     const current = new Worker(new URL("./notification-observer-worker.mjs", import.meta.url), {
-      workerData: { databasePath: config.databasePath, intervalMs: options.intervalMs ?? 1000 },
+      workerData: { databasePath: config.databasePath, intervalMs: options.intervalMs ?? 1000, health: options.health, previousFailure },
       execArgv: [],
     });
     worker = current;
     current.unref();
     current.on("message", message => {
+      // Also reported while stopping: the worker flushes its summary then.
+      if (message.type === "log") return report(message.log);
       if (stopped || worker !== current) return;
       if (message.type === "ready") options.onReady?.();
-      else if (message.type === "warning") report(message.error);
       else if (message.type === "snapshot") {
         current.postMessage({ type: "result", id: message.id, value: readyNotificationSessions() });
       } else if (message.type === "send") {
@@ -49,11 +56,19 @@ export function startNotificationObserver(options: Options = {}) {
           });
       }
     });
-    current.on("error", error => report(error.message));
+    current.on("error", error => {
+      crashCause = error.message;
+      report({ level: "error", message: `failed: ${error.message}`, context: { cause: error.message, at: new Date().toISOString() } });
+    });
     current.on("exit", code => {
       if (worker === current) worker = undefined;
       if (!stopped) {
-        report(`Worker exited (${code}); restarting`);
+        previousFailure = {
+          level: "error",
+          message: `failed: worker exited (${code}); restarting`,
+          context: { exitCode: code, cause: crashCause, at: new Date().toISOString() },
+        };
+        report(previousFailure);
         restart = setTimeout(launch, options.restartMs ?? 1000);
         restart.unref();
       }
