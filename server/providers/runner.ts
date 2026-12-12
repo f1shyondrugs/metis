@@ -4,6 +4,7 @@ import { commitPendingModelSwitch, hasPendingModelSwitch } from "@/server/provid
 import { requestTaskContinuation } from "@/server/runtime/task-continuation";
 import { researchContinuationForJob } from "@/server/agents/research-completion";
 import { requestProviderRetry, runWithProviderRetries } from "@/server/providers/provider-retry-runner";
+import { providerHttpFailure } from "@/server/providers/provider-error-message";
 import {
   appendMessage,
   getChat,
@@ -637,15 +638,21 @@ async function runAlternativeProviderAttempt(
     const interrupted = durableStatus === "interrupted";
     const cancelled = abortCause === "cancelled" || durableStatus === "cancelled";
     const runtimeFailure = abortCause === "stalled" || abortCause === "lease_lost";
+    // HTTP errors from API providers carry their reason in the response, not in error.message.
+    const httpFailure = cancelled || interrupted || runtimeFailure
+      ? null
+      : providerHttpFailure(error, definition.name, credential.secret ? [credential.secret] : []);
     const message = cancelled
       ? "Provider run cancelled."
       : interrupted
         ? "Provider run interrupted."
         : runtimeFailure
           ? abortDetail || "Provider run stopped after losing runtime progress."
-          : error instanceof Error
-            ? error.message
-            : "Provider run failed.";
+          : httpFailure
+            ? httpFailure.message
+            : error instanceof Error
+              ? error.message
+              : "Provider run failed.";
     const interruptedTools = tools.filter(tool => tool.status === "running");
     finalizeAlternativeTools(tools);
     if (!cancelled && !interrupted && abortCause !== "lease_lost") {
@@ -677,11 +684,17 @@ async function runAlternativeProviderAttempt(
         chatId: job.chatId,
         userId: job.userId || undefined,
         message: `Provider run failed (${definition.key}): ${message}`,
-        stack: error instanceof Error ? error.stack : undefined,
+        // The first stack lines repeat the unredacted provider message; keep only the frames for HTTP errors.
+        stack: error instanceof Error
+          ? httpFailure ? error.stack?.split("\n").filter((line) => /^\s+at /.test(line)).join("\n") : error.stack
+          : undefined,
         context: {
           jobId: job.id,
           provider: definition.key,
           modelId: parsed.modelId,
+          ...(httpFailure
+            ? { code: "PROVIDER_HTTP_ERROR", httpStatus: httpFailure.status, providerResponse: httpFailure.response }
+            : {}),
           ...(leaseFailureContext ? { lease: leaseFailureContext } : {}),
         },
       });
