@@ -62,6 +62,16 @@ package() {
     }
   ' "${_root}/package-manifest.json" "${_tag}" "${_arch}"
 
+  # The release tarball records symlinks as mode 755. Linux always creates them
+  # as 777, so `pacman -Qkk` would report every one of them. Recreate them so the
+  # package metadata matches what gets installed.
+  local _link _target
+  while IFS= read -r -d '' _link; do
+    _target="$(readlink "${_link}")"
+    rm "${_link}"
+    ln -s "${_target}" "${_link}"
+  done < <(find "${_root}" -type l -print0)
+
   # /opt is package-owned and read-only at runtime; writable state lives in /var.
   rm -rf "${_root}/data" "${_root}/.next/cache"
   ln -s /var/lib/metis "${_root}/data"
