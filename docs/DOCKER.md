@@ -152,6 +152,8 @@ Do not run an image whose verification fails. The image also carries an SBOM and
 provenance, which `docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json .SBOM}}'`
 and `--format '{{json .Provenance}}'` print.
 
+Maintainers, once before the first image release: set the repository variables `METIS_REGISTRY` and `METIS_IMAGE_REPOSITORY` (the workflow signs in with `GITHUB_TOKEN`, so only GitHub Container Registry works). After the first publish, make the package public in its settings; a private package cannot be pulled by the one-line install without a registry login.
+
 Maintainers: after the workflow of a release has finished, `pnpm release <tag> --check-docker` downloads the published installer and digest list and checks them against the tag. It changes nothing.
 
 ## Building an image
