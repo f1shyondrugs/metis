@@ -64,3 +64,11 @@ bash scripts/release-install-notes.sh "$release_tag" f1shyondrugs/metis-ai > "$w
 grep -F "bash metis-install.sh --version $release_tag" "$work_dir/install-notes.md"
 ! grep -Ei "master|-- --version|download/latest|docker|ghcr" "$work_dir/install-notes.md"
 echo "PINNED_RELEASE_INSTRUCTIONS_OK"
+
+# docker-image.yml stamps this file after publication; a lost placeholder must fail before the release.
+bash scripts/stamp-docker-installer.sh --dry-run \
+  "registry.example.invalid/acme/metis:${release_tag}@sha256:$(printf 'a%.0s' {1..64})" \
+  install/docker.sh "$work_dir/metis-docker.sh"
+[[ ! -e "$work_dir/metis-docker.sh" ]]
+cmp install/docker.sh public/install/docker.sh
+echo "DOCKER_INSTALLER_STAMPABLE_OK"

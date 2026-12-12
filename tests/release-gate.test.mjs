@@ -4,6 +4,7 @@
 // check green, --dry-run free of side effects.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -58,6 +59,10 @@ function createFixture(version = "9.9.9") {
   "auth status") exit 0 ;;
   "repo view") echo "fixture-owner/fixture" ;;
   "api user") echo "fixture-owner" ;;
+  "release download")
+    echo "gh $*" >> "${log}"
+    while [[ $# -gt 0 && "$1" != "--dir" ]]; do shift; done
+    cp "\${ASSETS_DIR:?}"/* "$2"/ ;;
   *) exit 3 ;;
 esac`);
   // pnpm and node record every gate and can be told to fail one of them.
@@ -291,5 +296,67 @@ test("a stable release needs its CHANGELOG section, a prerelease does not", () =
     assert.equal(result.status, 0, result.output);
   } finally {
     prerelease.cleanup();
+  }
+});
+
+const dockerDigest = `sha256:${"a".repeat(64)}`;
+
+// Builds the two release assets the way docker-image.yml does, with the real stamp script.
+function dockerAssets(fixture, { imageTag = "v9.9.9", listDigest = dockerDigest } = {}) {
+  const dir = path.join(fixture.root, "assets");
+  mkdirSync(dir);
+  const stamped = run("bash", [
+    path.join(repositoryRoot, "scripts", "stamp-docker-installer.sh"),
+    `registry.example.invalid/acme/metis:${imageTag}@${dockerDigest}`,
+    path.join(repositoryRoot, "install", "docker.sh"),
+    path.join(dir, "metis-docker.sh"),
+  ]);
+  assert.equal(stamped.status, 0, stamped.output);
+  writeFileSync(
+    path.join(dir, "metis-docker-v9.9.9.digests.txt"),
+    ["amd64", "arm64"].map((arch) => `sha256:${"b".repeat(64)} linux/${arch} ${listDigest}\n`).join(""),
+  );
+  for (const name of ["metis-docker.sh", "metis-docker-v9.9.9.digests.txt"]) {
+    const sum = createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex");
+    writeFileSync(path.join(dir, `${name}.sha256`), `${sum}  ${name}\n`);
+  }
+  fixture.env.ASSETS_DIR = dir;
+  return dir;
+}
+
+test("--check-docker accepts matching assets and neither runs gates nor changes tags", () => {
+  const fixture = createFixture();
+  try {
+    dockerAssets(fixture);
+    for (const extra of [[], ["--dry-run"]]) {
+      const result = fixture.release("v9.9.9", "--check-docker", ...extra);
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, /\[release-docker\] OK image=registry\.example\.invalid\/acme\/metis:v9\.9\.9@sha256:/);
+    }
+    assert.match(fixture.calls(), /^(gh release download v9\.9\.9 .*\n){2}$/);
+    assert.equal(fixture.localTags(), "");
+    assert.equal(fixture.remoteTags(), "");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("--check-docker fails on missing, altered or mismatching container assets", () => {
+  const cases = [
+    ["DOCKER_ASSET_MISSING", {}, (dir) => rmSync(path.join(dir, "metis-docker.sh.sha256"))],
+    ["DOCKER_CHECKSUM", {}, (dir) => writeFileSync(path.join(dir, "metis-docker.sh"), "altered\n")],
+    ["DOCKER_TAG_MISMATCH", { imageTag: "v9.9.8" }, () => {}],
+    ["DOCKER_DIGEST_MISMATCH", { listDigest: `sha256:${"c".repeat(64)}` }, () => {}],
+  ];
+  for (const [code, options, damage] of cases) {
+    const fixture = createFixture();
+    try {
+      damage(dockerAssets(fixture, options));
+      const result = fixture.release("v9.9.9", "--check-docker");
+      assert.equal(result.status, 1, `${code}: ${result.output}`);
+      assert.match(result.output, new RegExp(`ERROR ${code}:`));
+    } finally {
+      fixture.cleanup();
+    }
   }
 });

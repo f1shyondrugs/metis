@@ -152,6 +152,8 @@ Do not run an image whose verification fails. The image also carries an SBOM and
 provenance, which `docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json .SBOM}}'`
 and `--format '{{json .Provenance}}'` print.
 
+Maintainers: after the workflow of a release has finished, `pnpm release <tag> --check-docker` downloads the published installer and digest list and checks them against the tag. It changes nothing.
+
 ## Building an image
 
 `docker/Dockerfile` installs a Linux release package; it does not build Metis. The package must come from a revision that includes Docker support, older releases do not.

@@ -4,6 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage: pnpm release vX.Y.Z[-prerelease] [--dry-run]
+       pnpm release vX.Y.Z[-prerelease] --check-docker
 
 Release gate. Pushes an annotated release tag only when ALL of these hold:
   - the checkout is a clean `master` that equals origin/master
@@ -15,15 +16,22 @@ together after every platform passes.
 
 Pre-stages use prerelease tags (vX.Y.Z-rc.N) from the same green master.
 --dry-run runs every check but creates no tag and pushes nothing.
+
+The container image is built after publication (docker-image.yml), so it is not
+a gate. Once that workflow is done, --check-docker downloads the published
+metis-docker.sh and digest list and checks that they match the release tag. It
+runs no gate and never creates, pushes or uploads anything.
 EOF
 }
 
 tag=""
 dry_run=0
+check_docker=0
 for argument in "$@"; do
   case "$argument" in
     -h|--help) usage; exit 0 ;;
     --dry-run) dry_run=1 ;;
+    --check-docker) check_docker=1 ;;
     -*) echo "Unknown option: $argument" >&2; usage >&2; exit 2 ;;
     *) [[ -z "$tag" ]] || { echo "Only one release tag may be given." >&2; exit 2; }; tag="$argument" ;;
   esac
@@ -35,6 +43,41 @@ fi
 
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid release tag: $tag" >&2; exit 2; }
 expected_version="${tag#v}"
+
+# --- Optional post-release check of the container image assets (read-only). ---
+docker_log() { printf '%s [release-docker] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+docker_fail() { docker_log "ERROR $1: $2 (tag=$tag)" >&2; exit 1; }
+if [[ "$check_docker" == 1 ]]; then
+  command -v gh >/dev/null || { echo "gh CLI is required" >&2; exit 2; }
+  assets="$(mktemp -d)"
+  trap 'rm -rf -- "$assets"' EXIT
+  digests="metis-docker-$tag.digests.txt"
+  gh release download "$tag" --dir "$assets" \
+    --pattern metis-docker.sh --pattern metis-docker.sh.sha256 \
+    --pattern "$digests" --pattern "$digests.sha256" ||
+    docker_fail DOCKER_DOWNLOAD_FAILED "could not download the container image assets"
+  for name in metis-docker.sh "$digests"; do
+    [[ -f "$assets/$name" && -f "$assets/$name.sha256" ]] ||
+      docker_fail DOCKER_ASSET_MISSING "$name or $name.sha256 is not attached to the release"
+    # The checksum file must name this asset, not some other file.
+    [[ "$(awk '{print $2}' "$assets/$name.sha256")" == "$name" ]] &&
+      (cd "$assets" && sha256sum --check --status "$name.sha256") ||
+      docker_fail DOCKER_CHECKSUM "$name does not match its .sha256"
+  done
+  image="$(sed -n 's/^DEFAULT_IMAGE="\(.*\)"$/\1/p' "$assets/metis-docker.sh")"
+  reference="${image%@*}"
+  digest="${image##*@}"
+  [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] ||
+    docker_fail DOCKER_IMAGE_MISSING "metis-docker.sh has no digest-pinned default image"
+  [[ "$reference" == *:"$tag" ]] ||
+    docker_fail DOCKER_TAG_MISMATCH "metis-docker.sh installs $reference"
+  awk -v digest="$digest" '$3 != digest { bad = 1 } { seen[$2] = 1 }
+    END { exit !(NR == 2 && !bad && seen["linux/amd64"] && seen["linux/arm64"]) }' "$assets/$digests" ||
+    docker_fail DOCKER_DIGEST_MISMATCH "$digests does not list linux/amd64 and linux/arm64 for $digest"
+  docker_log "OK image=$image"
+  exit 0
+fi
+
 package_version="$(node -p 'require("./package.json").version')"
 [[ "$package_version" == "$expected_version" ]] || { echo "package.json is $package_version but the tag is $tag" >&2; exit 2; }
 
@@ -99,3 +142,4 @@ fi
 git tag -a "$tag" -m "Metis AI $tag"
 git push --atomic origin HEAD:master "$tag"
 echo "Pushed ${tag}; native-packages.yml publishes only after every platform succeeds."
+echo "When docker-image.yml has finished, run: pnpm release ${tag} --check-docker"
