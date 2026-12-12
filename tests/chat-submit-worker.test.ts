@@ -80,14 +80,29 @@ test("HTTP submission stays responsive under write lock, preserves 202/idempoten
   const notifications=await import("../server/account/notification-store");
   assert.equal(notifications.getNotificationFeed(a.owner,0).notifications.length,0);
   assert.equal(store.listChatsForUser(a.owner).length,1);
-  let ticks = 0, settled = false;
-  const timer = setInterval(() => ticks++, 10);
+  // A main thread waiting for the SQLite writer stalls for the whole busy_timeout.
+  const { timeout: busyTimeout } = db.prepare("PRAGMA busy_timeout").get() as { timeout: number };
+  // Observe the real hand-off to the submission thread instead of guessing how long it takes.
+  const posted = t.mock.method(Worker.prototype, "postMessage");
+  const dispatched = () => posted.mock.calls.filter(call => (call.arguments[0] as { operation?: string }).operation === "submit").length;
+  let ticks = 0, settled = false, longestStall = 0;
+  const started = performance.now();
+  let last = started;
+  const stall = () => longestStall = Math.max(longestStall, performance.now() - last);
+  const timer = setInterval(() => { stall(); last = performance.now(); ticks++; }, 10);
   const pending = submit().then(response => { settled = true; return response; });
   const queued: Promise<unknown>[] = [];
   try {
-    await new Promise(resolve => setTimeout(resolve, 250));
-    assert.equal(settled, false, "submission must wait for the SQLite writer");
-    assert.ok(ticks >= 10, "main-thread timer must remain responsive");
+    // At least 250 ms, then until ten ticks were counted: a starved CPU may need longer for both.
+    while (!settled && performance.now() - started < busyTimeout
+      && (performance.now() - started < 250 || ticks < 10 || !dispatched())) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    stall();
+    const seen = `ticks=${ticks} longestStall=${Math.round(longestStall)}ms busyTimeout=${busyTimeout}ms dispatched=${dispatched()}`;
+    assert.equal(settled, false, "submission must wait for the SQLite writer: " + seen);
+    assert.equal(dispatched(), 1, "submission must reach the worker: " + seen);
+    assert.ok(ticks >= 10 && longestStall < busyTimeout / 2, "main-thread timer must remain responsive: " + seen);
     assert.equal(await (await fetch(base + "/ping")).text(), "pong");
     const { submitChatOffThread } = await import("../server/chats/chat-page-loader");
     for (let i = 0; i < 15; i++) queued.push(submitChatOffThread({
