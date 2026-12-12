@@ -9,6 +9,8 @@ This page states what is supported where, what each install type needs, and what
 | Linux (glibc, systemd) | x64, arm64 | prebuilt native package | systemd (`<service>.service` + `<service>-worker.service`) | Primary target. Linux x64 packages are built on Ubuntu 22.04, arm64 on Ubuntu 24.04. |
 | macOS | arm64, x64 | prebuilt native package | launchd (app under `~/Applications`) | Supported by the installer; end-to-end coverage on real hardware is **unverified** here. |
 | Windows | x64 | prebuilt native package | native background host, Start menu / Installed Apps entry "Metis AI" | Supported by the installer; end-to-end coverage on real hardware is **unverified** here. |
+| Windows (Docker Desktop, WSL2) | x64 | Docker container, `install/docker.ps1` | Docker Desktop (container restart policy) | **untested**, Docker Desktop required |
+| macOS (Docker Desktop) | arm64, x64 | Docker container, `install/docker.sh` | Docker Desktop (container restart policy) | **untested**, Docker Desktop required |
 | Other (BSD, musl/Alpine, armv7, 32-bit, non-systemd Linux) | – | none | – | Not supported. The installer stops with "No prebuilt Metis package for <arch>" or "unsupported OS"; no local build is started. |
 
 ### Linux distributions (Docker test matrix)
@@ -39,7 +41,7 @@ Version requirements:
 - **Node.js**: `>=22` (`engines` in `package.json`). Native packages ship their own Node (default 22.16.0, `METIS_NODE_VERSION`); only a source checkout uses the system Node.
 - **pnpm**: 9.x (`packageManager` pins 9.15.4; CI uses the same). Needed only for source checkouts and development.
 - **Older libc / OS**: an older libc than the build host can fail the native preflight. The updater then stops without touching running services.
-- **Docker**: supported as a separate install type with limits, see [DOCKER.md](DOCKER.md). `install/linux.sh --docker` does not install it; it exits and points to `install/docker.sh`. Tested on x86_64 Linux only; no image is published yet. The containers in section 6 are a test environment for the native installer and are unrelated.
+- **Docker**: supported as a separate install type with limits, see [DOCKER.md](DOCKER.md). `install/linux.sh --docker` does not install it; it exits and points to `install/docker.sh`. Windows uses `install/docker.ps1`. Tested on x86_64 Linux only; Docker Desktop on Windows and macOS is untested; no image is published yet. The containers in section 6 are a test environment for the native installer and are unrelated.
 
 ## 2. Prerequisites per install type
 
@@ -75,7 +77,8 @@ Version requirements:
 
 ### Docker
 - Docker and the Compose plugin preinstalled, and a user who can reach the daemon.
-- `install/docker.sh --image <ref>`; about 8 GB free disk for the first install.
+- Windows and macOS: Docker Desktop, running (Windows: WSL2 backend, virtualization, Linux containers). **Untested.**
+- `install/docker.sh --image <ref>` (Windows: `install\docker.ps1 -Image <ref>`); about 8 GB free disk for the first install.
 - Details and what does not work in the container: [DOCKER.md](DOCKER.md).
 
 ## 3. Providers per platform
