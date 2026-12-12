@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { tool, jsonSchema, type ToolSet } from "ai";
 import { config } from "@/server/runtime/config";
-import { sanitizeJsonSchema } from "@/server/providers/tool-schema";
+import { sanitizeJsonSchema, withInputConstraint } from "@/server/providers/tool-schema";
 import { DEVICE_TOOL_DESCRIPTIONS } from "@/packages/mcp-gateway/src/tools/devices/device-routing.mjs";
 
 /**
@@ -406,7 +406,7 @@ export async function mcpBridgeTools(
       return text || result || "";
     };
     tools[definition.name] = tool({
-      description: (DEVICE_TOOL_DESCRIPTIONS[definition.name] || definition.description || definition.name).slice(0, 500),
+      description: withInputConstraint(DEVICE_TOOL_DESCRIPTIONS[definition.name] || definition.description || definition.name, definition.inputSchema).slice(0, 500),
       inputSchema: jsonSchema(schema as Parameters<typeof jsonSchema>[0]),
       execute: bridgedExecute,
     } as never) as ToolSet[string];
@@ -446,7 +446,7 @@ export async function mcpBridgeHttpTools(
       return text || result || "";
     };
     tools[definition.name] = tool({
-      description: (DEVICE_TOOL_DESCRIPTIONS[definition.name] || definition.description || definition.name).slice(0, 500),
+      description: withInputConstraint(DEVICE_TOOL_DESCRIPTIONS[definition.name] || definition.description || definition.name, definition.inputSchema).slice(0, 500),
       inputSchema: jsonSchema(schema as Parameters<typeof jsonSchema>[0]),
       execute: bridgedExecute,
     } as never) as ToolSet[string];

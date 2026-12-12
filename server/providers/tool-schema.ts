@@ -3,7 +3,10 @@ export function sanitizeJsonSchema(input: unknown, depth = 0): Record<string, un
   if (depth > 8) {
     return { type: "object", properties: {}, additionalProperties: false };
   }
-  const raw = asRecord(input);
+  let raw = asRecord(input);
+  // A tool's parameters must be an object for OpenAI-compatible servers (LM Studio,
+  // vLLM, ...); a bare oneOf/anyOf is rejected with HTTP 400.
+  if (hasAlternatives(raw) && (depth === 0 || isObjectSchema(raw))) raw = mergeObjectAlternatives(raw);
   const type = typeof raw.type === "string" ? raw.type : undefined;
   if (Array.isArray(raw.anyOf)) {
     return { anyOf: raw.anyOf.map((item) => sanitizeJsonSchema(item, depth + 1)) };
@@ -42,6 +45,76 @@ export function sanitizeJsonSchema(input: unknown, depth = 0): Record<string, un
     next.description = raw.description.slice(0, 500);
   }
   return next;
+}
+
+const ALTERNATIVE_KEYS = ["anyOf", "oneOf", "allOf"] as const;
+
+function hasAlternatives(raw: Record<string, unknown>) {
+  return ALTERNATIVE_KEYS.some((key) => Array.isArray(raw[key]));
+}
+
+function isObjectSchema(raw: Record<string, unknown>) {
+  return raw.type === "object" || Boolean(raw.properties);
+}
+
+function requiredNames(raw: Record<string, unknown>) {
+  return Array.isArray(raw.required)
+    ? raw.required.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+/**
+ * Folds object alternatives into one object schema: properties are the union,
+ * required is what every alternative (allOf: any part) demands. The exclusivity
+ * itself stays enforced by the tool's own server-side validation.
+ */
+function mergeObjectAlternatives(raw: Record<string, unknown>, depth = 0): Record<string, unknown> {
+  const own = asRecord(raw.properties);
+  const variants = new Map<string, unknown[]>();
+  const required = new Set(requiredNames(raw));
+  for (const key of ALTERNATIVE_KEYS) {
+    const list = raw[key];
+    if (!Array.isArray(list) || depth > 8) continue;
+    const parts = list.map((item) => mergeObjectAlternatives(asRecord(item), depth + 1));
+    for (const part of parts) {
+      for (const [name, value] of Object.entries(asRecord(part.properties))) {
+        const seen = variants.get(name) ?? [];
+        if (!seen.some((other) => JSON.stringify(other) === JSON.stringify(value))) seen.push(value);
+        variants.set(name, seen);
+      }
+    }
+    const lists = parts.map(requiredNames);
+    const demanded = key === "allOf"
+      ? lists.flat()
+      : (lists[0] ?? []).filter((name) => lists.every((other) => other.includes(name)));
+    for (const name of demanded) required.add(name);
+  }
+  const properties: Record<string, unknown> = { ...own };
+  for (const [name, values] of variants) {
+    // A definition on the object itself wins over the stubs inside alternatives.
+    if (!(name in own)) properties[name] = values.length === 1 ? values[0] : { anyOf: values };
+  }
+  return { type: "object", properties, required: [...required], description: raw.description };
+}
+
+/**
+ * Flattening removes the schema-level "either/or" rule, so tell the model in the
+ * tool description instead.
+ */
+export function withInputConstraint(description: string, schema: unknown) {
+  const raw = asRecord(schema);
+  if (description.includes("Input constraint")) return description;
+  const root = new Set(requiredNames(raw));
+  for (const key of ["oneOf", "anyOf"] as const) {
+    const list = raw[key];
+    if (!Array.isArray(list) || list.length < 2) continue;
+    const groups = list.map((item) => requiredNames(asRecord(item)).filter((name) => !root.has(name)));
+    if (groups.some((group) => !group.length)) continue;
+    const quantifier = key === "oneOf" ? "exactly one of" : "at least one of";
+    const choices = groups.map((group) => `(${group.join(", ")})`).join(" or ");
+    return `Input constraint: Provide parameters for ${quantifier}: ${choices}. ${description}`;
+  }
+  return description;
 }
 
 export function stripRawToolMarkup(text: string) {
