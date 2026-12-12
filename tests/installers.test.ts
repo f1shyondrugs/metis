@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const installerDir = path.join(root, "public", "install");
+// linux.sh and macos.sh run under /bin/bash, which a Windows runner does not have.
+const unixInstallerSkip = process.platform === "win32" && "Unix installers need /bin/bash";
 
 test("all platform installers and uninstallers are published", () => {
   for (const file of [
@@ -57,7 +59,7 @@ test("installer sources do not contain this deployment's machine path", () => {
   }
 });
 
-test("removed installation options and legacy directories stop before mutations", () => {
+test("removed installation options and legacy directories stop before mutations", { skip: unixInstallerSkip }, () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), "metis-native-only-"));
   try {
     for (const file of ["linux.sh", "macos.sh"]) {
@@ -366,7 +368,7 @@ test("interactive installers ask for the install directory before making changes
   assert.ok(windows.includes('$InstallDir = Ask "Installation directory" $InstallDir'));
 });
 
-test("installers honor an explicit install directory in non-interactive dry-runs", () => {
+test("installers honor an explicit install directory in non-interactive dry-runs", { skip: unixInstallerSkip }, () => {
   // The stable dry-run validates the release against the GitHub API and probes the host service manager.
   // Stub both so the contract under test (install/data dir) cannot depend on network, rate limits or host state.
   const scratch = mkdtempSync(path.join(os.tmpdir(), "metis-installer-dryrun-"));
@@ -526,7 +528,8 @@ test("installers merge a previous .env on replace and upgrade", () => {
         "",
       ].join("\n"),
     );
-    const merged = execFileSync("awk", ["-v", `preserved=${oldPath}`, awkProgram, newPath], { encoding: "utf8" });
+    // Relative names: awk -v would read the backslashes of a Windows path as escapes.
+    const merged = execFileSync("awk", ["-v", "preserved=old.env", awkProgram, "new.env"], { cwd: dir, encoding: "utf8" });
     assert.match(merged, /AI_CHAT_SECRETS_KEY="oldsecret"/);
     assert.match(merged, /MCP_BEARER_TOKEN="oldtoken"/);
     assert.match(merged, /CUSTOM_KEY="keepme"/);
@@ -608,7 +611,7 @@ test("native installers synchronize provider CLIs after locked dependencies", ()
   assert.match(script, /updateIfInstalled\("cursor-agent"\)/);
 });
 
-test("linux and macos installers start when HOME is unset", () => {
+test("linux and macos installers start when HOME is unset", { skip: unixInstallerSkip }, () => {
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH || "/usr/bin:/bin", NODE_ENV: "test" };
   for (const file of ["linux.sh", "macos.sh"]) {
     const output = execFileSync("/bin/bash", [path.join(root, "install", file), "--help"], {
