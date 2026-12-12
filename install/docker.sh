@@ -233,8 +233,14 @@ METIS_COMPOSE_EOF
 }
 
 set_env() {
-  local key="$1" value="$2" next="$env_file.next"
-  { [[ ! -f "$env_file" ]] || sed "/^$key=/d" "$env_file"; printf '%s=%s\n' "$key" "$value"; } >"$next"
+  local next="$env_file.next"
+  [[ -f "$env_file" ]] || : >"$env_file"
+  # Replace in place so added settings keep their position and a last line without newline stays intact.
+  METIS_KEY="$1" METIS_VALUE="$2" awk '
+    BEGIN { prefix = ENVIRON["METIS_KEY"] "="; line = prefix ENVIRON["METIS_VALUE"] }
+    index($0, prefix) == 1 { if (!done) print line; done = 1; next }
+    { print }
+    END { if (!done) print line }' "$env_file" >"$next"
   mv "$next" "$env_file"
 }
 
