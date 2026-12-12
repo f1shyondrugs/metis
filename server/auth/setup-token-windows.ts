@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 
 // POSIX modes do not protect Windows files; check the native DACL.
 export function windowsSetupTokenAclScript(file: string, protect: boolean) {
@@ -31,10 +32,20 @@ export function windowsSetupTokenAclScript(file: string, protect: boolean) {
     "Write-Output 'SETUP_TOKEN_ACL_PRIVATE'",
   ].join("\n");
 }
+// PowerShell 7 hands its PSModulePath down to powershell.exe 5.1, which then cannot load Get-Acl.
+export function windowsPowerShellEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...source };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === "psmodulepath") delete env[key];
+  env.PSModulePath = [
+    path.win32.join(source.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "Modules"),
+    path.win32.join(source.ProgramFiles || "C:\\Program Files", "WindowsPowerShell", "Modules"),
+  ].join(";");
+  return env;
+}
 export function secureWindowsSetupToken(file: string, protect = false) {
   const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand",
     Buffer.from(windowsSetupTokenAclScript(file, protect), "utf16le").toString("base64")], {
-    encoding: "utf8", timeout: 15_000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8", timeout: 15_000, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: windowsPowerShellEnv(),
   });
   if (output.trim() !== "SETUP_TOKEN_ACL_PRIVATE") throw new Error("Could not verify private setup token ACL.");
 }
