@@ -92,16 +92,18 @@ jobs:
         run: pnpm build
       - name: Built Claude terminal route
         run: node tests/claude-terminal-built-route.cjs
-      # The full stage also runs the native isolation tests as a normal user. They
-      # need bubblewrap, which the Linux installer adds for real installations.
-      # Ubuntu 24.04 also blocks unprivileged user namespaces; lift that on this
-      # throwaway runner only. The sysctl does not exist on 22.04.
-      - name: Sandbox tools for the full stage
+      # The full stage also runs browser, PDF export and native isolation tests.
+      # A clean runner has neither the test browser nor bubblewrap (the Linux
+      # installer adds bubblewrap for real installations). Ubuntu 24.04 also
+      # blocks unprivileged user namespaces; lift that on this throwaway runner
+      # only. The sysctl does not exist on 22.04.
+      - name: System tools for the full stage
         continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          pnpm exec playwright install --with-deps chromium
       # Stage "full": runs EVERY test group via scripts/run-tests.mjs (it does not
       # stop at the first red group) and prints duration and failures per group.
       # It is continue-on-error because several groups are still red on master
