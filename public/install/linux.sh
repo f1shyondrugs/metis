@@ -152,6 +152,38 @@ require_glibc() {
   die "$message"
 }
 
+# One machine-readable line for --dry-run, printed right after the preflights
+# (before any network access), so the detection result is visible even when the
+# release lookup fails. Values are generic labels only: no user names, paths,
+# hostnames or environment values.
+host_detection_line() {
+  local release_file="${1:-/etc/os-release}" systemd_dir="${2:-/run/systemd/system}"
+  local distro="unknown" version="" arch pm="none" systemd="no" missing="" line
+  if [[ -r "$release_file" ]]; then
+    while IFS= read -r line; do
+      case "$line" in
+        ID=*) distro="${line#ID=}"; distro="${distro//\"/}"; distro="${distro//\'/}" ;;
+        VERSION_ID=*) version="${line#VERSION_ID=}"; version="${version//\"/}"; version="${version//\'/}" ;;
+      esac
+    done < "$release_file"
+  fi
+  [[ "$distro" =~ ^[A-Za-z0-9._-]+$ ]] || distro="unknown"
+  [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || version=""
+  arch="$(uname -m 2>/dev/null || true)"
+  [[ "$arch" =~ ^[A-Za-z0-9_]+$ ]] || arch="unknown"
+  if command -v apt-get >/dev/null 2>&1; then pm="apt"
+  elif command -v dnf >/dev/null 2>&1; then pm="dnf"
+  elif command -v yum >/dev/null 2>&1; then pm="yum"
+  elif command -v pacman >/dev/null 2>&1; then pm="pacman"
+  elif command -v apk >/dev/null 2>&1; then pm="apk"
+  fi
+  [[ -d "$systemd_dir" ]] && systemd="yes"
+  command -v python3 >/dev/null 2>&1 || missing="python3"
+  [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap ]] || missing="${missing:+$missing,}bubblewrap"
+  printf 'Detected: distro=%s%s; arch=%s; package manager=%s; systemd=%s; missing packages=%s (%s)\n' \
+    "$distro" "${version:+-$version}" "$arch" "$pm" "$systemd" "${missing:-none}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
 # Abort early (or only warn under --dry-run) when systemd is not PID 1: the
 # installer registers Metis as systemd services, and a bare `systemctl` binary
 # without /run/systemd/system (container, WSL, minimal image) cannot run them.
@@ -499,6 +531,7 @@ done
 
 require_glibc
 require_systemd
+if (( dry_run )); then host_detection_line; fi
 
 
 read_tty_line() {

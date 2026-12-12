@@ -275,3 +275,29 @@ test("installer copy: public/install/linux.sh is byte-identical to install/linux
   assert.ok(publicCopy.equals(readFileSync(path.join(root, "install/linux.sh"))),
     "run: cp install/linux.sh public/install/linux.sh");
 });
+test("dry-run detection line: reports distro, arch, package manager, systemd and missing packages without paths or secrets", () => fixture(({ dir, stub, exec }) => {
+  const osRelease = path.join(dir, "os-release");
+  writeFileSync(osRelease, 'NAME="Debian GNU/Linux"\nID=debian\nVERSION_ID="12"\nSECRET_TOKEN=do-not-print\n');
+  const systemdDir = path.join(dir, "systemd");
+  mkdirSync(systemdDir);
+  stub("apt-get", "exit 0\n");
+  const lib = body("host_detection_line");
+  const withSystemd = exec(`${lib}\nhost_detection_line "${osRelease}" "${systemdDir}"`, { PATH: `${path.join(dir, "bin")}:/usr/bin:/bin` });
+  assert.equal(withSystemd.status, 0);
+  assert.match(withSystemd.stdout, /^Detected: distro=debian-12; arch=[A-Za-z0-9_]+; package manager=apt; systemd=yes; missing packages=[a-z0-9, ]+ \(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\)\n$/);
+  assert.doesNotMatch(withSystemd.stdout, /do-not-print|SECRET|\/tmp|\/root|\/home/);
+  const noSystemd = exec(`${lib}\nhost_detection_line "${osRelease}" "${path.join(dir, "absent")}"`);
+  assert.match(noSystemd.stdout, /systemd=no;/);
+  const unknown = exec(`${lib}\nhost_detection_line "${path.join(dir, "none")}" "${systemdDir}"`);
+  assert.match(unknown.stdout, /distro=unknown;/);
+  const hostile = path.join(dir, "hostile");
+  writeFileSync(hostile, "ID=$(touch pwned)\n");
+  const injected = exec(`${lib}\nhost_detection_line "${hostile}" "${systemdDir}"`);
+  assert.match(injected.stdout, /distro=unknown;/);
+}));
+test("dry-run detection line: only printed under --dry-run, after the preflights and before any network lookup", () => {
+  assert.match(source, /if \(\( dry_run \)\); then host_detection_line; fi/);
+  const call = source.indexOf("if (( dry_run )); then host_detection_line; fi");
+  assert.ok(source.indexOf("\nrequire_systemd\n") < call, "after require_systemd");
+  assert.ok(source.indexOf("api.github.com/repos", call) > call, "before the release lookup");
+});
