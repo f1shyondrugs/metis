@@ -1,3 +1,4 @@
+import { createServer } from "node:net";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -46,7 +47,8 @@ function fixture(run) {
   stub("docker", dockerStub);
   stub("curl", `#!/bin/bash\nprintf 'curl %s\\n' "$*" >>"$STUB_STATE/calls"\nexit 1\n`);
   stub("ss", `#!/bin/bash\n[[ -z "\${STUB_PORT_BUSY:-}" ]] || echo "LISTEN 0 128"\n`);
-  stub("df", `#!/bin/bash\nprintf 'Filesystem 1M-blocks Used Available\\n/dev/stub 0 0 %s\\n' "\${STUB_FREE_MIB:-100000}"\n`);
+  // df reports KiB (-Pk); the recorded arguments show which directory was measured.
+  stub("df", `#!/bin/bash\necho "df $*" >>"$STUB_STATE/calls"\nprintf 'Filesystem 1024-blocks Used Available\\n/dev/stub 0 0 %s\\n' "$(( \${STUB_FREE_MIB:-100000} * 1024 ))"\n`);
   const install = (args = [], env = {}, pathValue = `${bin}:/usr/bin:/bin`, script = installer) => {
     const result = spawnSync("/bin/bash", [script, "--dir", target, ...args], {
       encoding: "utf8",
@@ -74,7 +76,7 @@ test("docker installer: a fresh install writes compose.yaml, non-secret settings
   fixture(({ target, install, read, calls }) => {
     const result = install(["--image", image]);
     assert.equal(result.status, 0, result.output);
-    assert.match(result.stdout, /Detected: docker=29\.7\.2; compose=5\.4\.0; arch=\S+; dir=\S+; port=3100/);
+    assert.match(result.stdout, /Detected: docker=29\.7\.2; compose=5\.4\.0; os=Linux; arch=\S+; dir=\S+; port=3100/);
     assert.match(result.stdout, /HEALTHY /);
     assert.match(result.stdout, /Metis is running: http:\/\/127\.0\.0\.1:3100/);
     assert.match(result.stdout, /docker compose exec metis metis-setup-token/);
@@ -152,6 +154,36 @@ test("docker installer: a busy port and a full disk stop before any change", () 
     const local = install(["--image", image], { STUB_FREE_MIB: "100" });
     assert.equal(local.status, 0, local.output);
   });
+});
+
+test("docker installer: on macOS it measures the home directory and probes the port without ss", async () => {
+  // The probe is a real connection, so use a port this test owns; the kernel
+  // accepts it even while spawnSync blocks the event loop.
+  const server = createServer((socket) => socket.destroy());
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = String(server.address().port);
+  const close = () => new Promise((resolve) => server.close(resolve));
+  try {
+    fixture(({ stub, install, calls }) => {
+      stub("uname", `#!/bin/bash\n[[ "\${1:-}" == -m ]] && echo arm64 || echo Darwin\n`);
+      const busy = install(["--image", image, "--port", port, "--dry-run"]);
+      assertFailure(busy, "PORT_IN_USE");
+    });
+    await close();
+    fixture(({ stub, install, calls }) => {
+      stub("uname", `#!/bin/bash\n[[ "\${1:-}" == -m ]] && echo arm64 || echo Darwin\n`);
+      // ss is not a macOS tool, so a stray one on PATH must not decide about the port.
+      const result = install(["--image", image, "--port", port, "--dry-run"], { STUB_PORT_BUSY: "1" });
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.stdout, /os=Darwin; arch=arm64;/);
+      assert.match(calls(), /^df -Pk \S*home\S*$/m);
+      const full = install(["--image", image, "--port", port], { STUB_FREE_MIB: "100" });
+      assertFailure(full, "LOW_DISK");
+      assert.match(full.stderr, /100 MiB free in \S*home\S*,/);
+    });
+  } finally {
+    if (server.listening) await close();
+  }
 });
 
 test("docker installer: a failed pull reports IMAGE_PULL_FAILED without claiming nothing changed", () => {

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Install or update Metis as a single container with Docker Compose.
+# Runs on Linux and on macOS with Docker Desktop, so it keeps to Bash 3.2 and
+# to options that both GNU and BSD tools understand.
 # Docker and the Compose plugin must already be installed; this script installs
 # nothing on the host. Secrets are created inside the data volume by the
 # container. Running it again pulls the image and recreates the container; the
@@ -133,8 +135,9 @@ if ! daemon="$(docker version --format '{{.Server.Version}}' 2>&1)"; then
   fail DOCKER_UNAVAILABLE "The Docker daemon is not reachable: $(printf '%s' "$daemon" | tail -n 1 | cut -c1-200). Start Docker, or run as an account that may use it."
 fi
 
-printf 'Detected: docker=%s; compose=%s; arch=%s; dir=%s; port=%s (%s)\n' \
-  "${daemon//[^A-Za-z0-9._+-]/}" "${compose_version//[^A-Za-z0-9._+-]/}" "$(uname -m)" \
+os="$(uname -s)"
+printf 'Detected: docker=%s; compose=%s; os=%s; arch=%s; dir=%s; port=%s (%s)\n' \
+  "${daemon//[^A-Za-z0-9._+-]/}" "${compose_version//[^A-Za-z0-9._+-]/}" "$os" "$(uname -m)" \
   "$install_dir" "$port" "$(timestamp)"
 
 compose() {
@@ -154,7 +157,8 @@ port_busy() {
   [[ "$host" != "0.0.0.0" && "$host" != "[::]" ]] || host="127.0.0.1"
   host="${host#[}"
   host="${host%]}"
-  if command -v ss >/dev/null 2>&1; then
+  # ss exists on Linux only; elsewhere a connection attempt shows a listener.
+  if [[ "$os" == Linux ]] && command -v ss >/dev/null 2>&1; then
     ss -Hltn "sport = :$port" 2>/dev/null | grep -q .
     return
   fi
@@ -167,13 +171,19 @@ if [[ -z "$existing" || "$port" != "$saved_port" ]] && port_busy "$bind"; then
 fi
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then
-  docker_root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
-  # Docker Desktop keeps its data in a VM, so that path may not exist here.
-  while [[ -n "$docker_root" && "$docker_root" != / && ! -d "$docker_root" ]]; do docker_root="${docker_root%/*}"; done
+  if [[ "$os" == Darwin ]]; then
+    # Docker Desktop for Mac keeps its disk image below the home directory.
+    disk_dir="${HOME:-/}"
+  else
+    disk_dir="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+    # Docker Desktop keeps its data in a VM, so that path may not exist here.
+    while [[ -n "$disk_dir" && "$disk_dir" != / && ! -d "$disk_dir" ]]; do disk_dir="${disk_dir%/*}"; done
+  fi
   need_mib=$(( image_size_mib * 2 + disk_reserve_mib ))
-  free_mib="$(df -Pm "${docker_root:-/}" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+  # -P -k is the form GNU and BSD df agree on; convert KiB to MiB.
+  free_mib="$(df -Pk "${disk_dir:-/}" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1024 }')"
   if [[ "$free_mib" =~ ^[0-9]+$ ]] && (( free_mib < need_mib )); then
-    fail LOW_DISK "${free_mib} MiB free in ${docker_root:-/}, about ${need_mib} MiB are needed. Free some space and run this again."
+    fail LOW_DISK "${free_mib} MiB free in ${disk_dir:-/}, about ${need_mib} MiB are needed. Free some space and run this again."
   fi
 fi
 
