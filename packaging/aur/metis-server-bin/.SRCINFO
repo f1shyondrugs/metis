@@ -15,7 +15,7 @@ pkgbase = metis-server-bin
 	depends = python
 	depends = systemd
 	optdepends = git: agent work on repositories
-	optdepends = npm: installing additional skills from the catalog (not bundled)
+	optdepends = npm: installing and updating provider CLI/SDK runtimes and catalog skills (not bundled)
 	provides = metis-server=0.0.0
 	conflicts = metis-server
 	noextract = metis-server-v0.0.0-linux-x64.tar.gz

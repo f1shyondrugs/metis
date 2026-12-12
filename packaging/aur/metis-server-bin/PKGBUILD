@@ -17,7 +17,7 @@ url="${_forge}/${_repo}"
 license=('MIT')
 depends=('bash' 'bubblewrap' 'coreutils' 'gcc-libs' 'glibc' 'python' 'systemd')
 optdepends=('git: agent work on repositories'
-            'npm: installing additional skills from the catalog (not bundled)')
+            'npm: installing and updating provider CLI/SDK runtimes and catalog skills (not bundled)')
 provides=("metis-server=${pkgver}")
 conflicts=('metis-server')
 backup=('etc/metis/metis.env')
