@@ -1,0 +1,8 @@
+d /etc/metis                    0755 root  root  -
+d /var/lib/metis                0750 metis metis -
+d /var/lib/metis/home           0700 metis metis -
+d /var/lib/metis/workspace      0700 metis metis -
+d /var/lib/metis/mcp-state      0700 metis metis -
+d /var/lib/metis/skill-root     0700 metis metis -
+d /var/cache/metis              0750 metis metis -
+d /var/cache/metis/next         0750 metis metis -

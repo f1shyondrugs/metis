@@ -1,0 +1,39 @@
+[Unit]
+Description=Metis AI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=metis
+Group=metis
+WorkingDirectory=/opt/metis-server
+EnvironmentFile=/etc/metis/metis.env
+Environment=HOME=/var/lib/metis/home
+Environment=SHELL=/bin/bash
+Environment=NODE_ENV=production
+Environment=NEXT_DIST_DIR=.next
+Environment=METIS_NODE_BIN=/opt/metis-server/.runtime/node
+Environment=PATH=/opt/metis-server/.runtime:/opt/metis-server/node_modules/.bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/opt/metis-server/.runtime/node /usr/lib/metis-server/seed-skills.mjs /opt/metis-server ${AI_CHAT_SKILL_ROOT}
+ExecStart=/opt/metis-server/.runtime/node /opt/metis-server/scripts/run-installed-service.cjs app
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/metis /var/cache/metis
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
