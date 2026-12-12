@@ -1,0 +1,177 @@
+name: Docker image
+
+# Builds the container image from the verified Linux release packages of a published
+# release and publishes it as one multi-arch manifest. Registry and repository come from
+# the repository variables METIS_REGISTRY and METIS_IMAGE_REPOSITORY; there is no default.
+on:
+  release:
+    types: [published]
+  # Releases published by another workflow with GITHUB_TOKEN raise no `release` event,
+  # so native-packages.yml starts this workflow through workflow_dispatch.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z or vX.Y.Z-rc.N)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-image-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      registry: ${{ steps.check.outputs.registry }}
+      image: ${{ steps.check.outputs.image }}
+      latest: ${{ steps.check.outputs.latest }}
+    steps:
+      - name: Validate tag, release and registry settings
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          REGISTRY: ${{ vars.METIS_REGISTRY }}
+          REPOSITORY: ${{ vars.METIS_IMAGE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          fail() { log "ERROR $1: $2"; echo "::error::$1: $2"; exit 1; }
+          [[ -n "$REGISTRY" ]] || fail REGISTRY_MISSING "Set the repository variable METIS_REGISTRY (Settings, Secrets and variables, Actions, Variables)."
+          [[ -n "$REPOSITORY" ]] || fail REPOSITORY_MISSING "Set the repository variable METIS_IMAGE_REPOSITORY (Settings, Secrets and variables, Actions, Variables)."
+          [[ "$REGISTRY" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || fail REGISTRY_INVALID "METIS_REGISTRY must be a host name with an optional port, without scheme or path."
+          [[ "$REPOSITORY" =~ ^[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)*$ ]] || fail REPOSITORY_INVALID "METIS_IMAGE_REPOSITORY must be a lower-case repository path."
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail TAG_INVALID "Expected a release tag like v1.2.3."
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)" || fail RELEASE_MISSING "No published release for $TAG."
+          [[ "$draft" == false ]] || fail RELEASE_DRAFT "Release $TAG is still a draft."
+          prerelease="$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)"
+          latest=false
+          # :latest follows the newest stable release only, so rebuilding an older tag never moves it back.
+          if [[ "$prerelease" == false && "$TAG" != *-* ]]; then
+            newest="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" || fail LATEST_UNKNOWN "Could not read the latest release."
+            [[ "$newest" != "$TAG" ]] || latest=true
+          fi
+          {
+            echo "tag=$TAG"
+            echo "registry=$REGISTRY"
+            echo "image=$REGISTRY/$REPOSITORY"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+          log "OK tag=$TAG prerelease=$prerelease latest=$latest run=$GITHUB_RUN_ID"
+
+  build:
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, arch: amd64, package_arch: x64 }
+          - { os: ubuntu-24.04-arm, arch: arm64, package_arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      IMAGE: ${{ needs.prepare.outputs.image }}
+      ARCH: ${{ matrix.arch }}
+      PACKAGE_ARCH: ${{ matrix.package_arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+      - name: Download and verify the release package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          file="metis-server-$TAG-linux-$PACKAGE_ARCH.tar.gz"
+          mkdir context
+          gh release download "$TAG" --pattern "$file" --pattern "$file.sha256" --dir context
+          digest="$(awk 'NR==1 {print $1}' "context/$file.sha256")"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || { log "ERROR CHECKSUM_INVALID: $file.sha256 holds no SHA-256."; exit 1; }
+          (cd context && printf '%s  %s\n' "$digest" "$file" | sha256sum --check -) || { log "ERROR CHECKSUM_MISMATCH: $file"; exit 1; }
+          rm "context/$file.sha256"
+          cp docker/Dockerfile docker/entrypoint.mjs docker/healthcheck.mjs docker/metis-setup-token context/
+          echo "PACKAGE_FILE=$file" >> "$GITHUB_ENV"
+          echo "PACKAGE_SHA256=$digest" >> "$GITHUB_ENV"
+          log "OK package=$file sha256=$digest"
+      - uses: docker/setup-buildx-action@v3
+      - name: Sign in to the registry
+        shell: bash
+        env:
+          REGISTRY: ${{ needs.prepare.outputs.registry }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push by digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          log "BUILD start arch=$ARCH tag=$TAG"
+          docker buildx build --platform "linux/$ARCH" \
+            --build-arg "PACKAGE_FILE=$PACKAGE_FILE" \
+            --build-arg "PACKAGE_SHA256=$PACKAGE_SHA256" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file metadata.json \
+            context
+          digest="$(jq -r '."containerimage.digest"' metadata.json)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { log "ERROR DIGEST_MISSING: the build reported no image digest."; exit 1; }
+          mkdir digest
+          printf '%s\n' "$digest" > "digest/$ARCH"
+          log "BUILD done arch=$ARCH digest=$digest"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-digest-${{ matrix.arch }}
+          path: digest/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      IMAGE: ${{ needs.prepare.outputs.image }}
+      LATEST: ${{ needs.prepare.outputs.latest }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: docker-digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - name: Sign in to the registry
+        shell: bash
+        env:
+          REGISTRY: ${{ needs.prepare.outputs.registry }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the multi-arch manifest
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          tags=(--tag "$IMAGE:$TAG")
+          if [[ "$LATEST" == true ]]; then tags+=(--tag "$IMAGE:latest"); fi
+          docker buildx imagetools create "${tags[@]}" \
+            "$IMAGE@$(cat digests/amd64)" "$IMAGE@$(cat digests/arm64)"
+          digest="$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { log "ERROR DIGEST_MISSING: no manifest digest for $IMAGE:$TAG"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          log "PUBLISHED tag=$TAG latest=$LATEST digest=$digest run=$GITHUB_RUN_ID"

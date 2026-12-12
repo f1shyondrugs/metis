@@ -86,6 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -119,3 +120,12 @@ jobs:
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true || { echo "Refusing to replace a published release"; exit 1; }
           gh release upload "$TAG" native-dist/*.tar.gz native-dist/*.tar.gz.sha256 native-dist/metis-*.sh native-dist/metis-*.ps1 native-dist/SHA256SUMS --clobber
           gh release edit "$TAG" --draft=false
+      - name: Start the container image workflow
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A release published with GITHUB_TOKEN raises no `release` event; workflow_dispatch does.
+          if ! gh workflow run docker-image.yml --ref "$TAG" -f "tag=$TAG"; then
+            echo "::warning::$(date -u +%FT%TZ) DOCKER_DISPATCH_FAILED tag=$TAG: the release is published; start 'Docker image' manually."
+          fi
