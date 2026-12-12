@@ -18,7 +18,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:mode=1777
-      - /run
+      - /run:mode=0755,uid=10001,gid=10001
     cap_drop:
       - ALL
     security_opt:
