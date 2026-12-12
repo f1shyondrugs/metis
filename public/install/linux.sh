@@ -516,7 +516,7 @@ while [[ $# -gt 0 ]]; do
     --version) [[ $# -ge 2 ]] || die "--version requires a value"; release_version="$2"; shift 2 ;;
     --commit) [[ $# -ge 2 ]] || die "--commit requires a value"; commit_sha="$2"; shift 2 ;;
     --native) force_native=1; shift ;;
-    --docker) die "Docker installation is no longer available. Use the native installer." ;;
+    --docker) die "This installer is native only. For Docker, run install/docker.sh instead: /bin/bash -c \"\$(curl -fsSL <URL of install/docker.sh>)\" metis-docker --image <image reference>" ;;
     --replace-existing) replace_existing=1; shift ;;
     --prepare-claude) prepare_only=1; non_interactive=1; shift ;;
     --non-interactive) non_interactive=1; shift ;;

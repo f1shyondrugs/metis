@@ -64,7 +64,8 @@ test("removed installation options and legacy directories stop before mutations"
       const script = path.join(installerDir, file);
       const rejected = spawnSync("/bin/bash", [script, "--docker", "--dry-run"], { encoding: "utf8" });
       assert.notEqual(rejected.status, 0);
-      assert.match(rejected.stdout + rejected.stderr, /no longer available/);
+      // Linux points to the separate Docker installer; macOS has no container path.
+      assert.match(rejected.stdout + rejected.stderr, file === "linux.sh" ? /run install\/docker\.sh instead/ : /no longer available/);
       const dir = path.join(temp, file);
       mkdirSync(dir);
       const manifest = JSON.stringify({ installMethod: "docker", dataDir: "keep-me" });
