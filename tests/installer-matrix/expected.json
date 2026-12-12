@@ -465,6 +465,12 @@
       "variant": "*",
       "case": "d-lowdisk",
       "after": "skip:abgeloest durch g-unsupported-libc: auf Alpine bricht der Installer jetzt vor Netz-/Plattenpruefung mit UNSUPPORTED_LIBC ab; die Pruefung ist auf glibc-Distributionen abgedeckt"
+    },
+    {
+      "distro": "alpine",
+      "variant": "*",
+      "case": "e-port",
+      "after": "skip:abgeloest durch g-unsupported-libc: auf Alpine bricht der Installer jetzt vor der Portpruefung mit UNSUPPORTED_LIBC ab; die Portpruefung ist auf glibc-Distributionen abgedeckt"
     }
   ]
 }

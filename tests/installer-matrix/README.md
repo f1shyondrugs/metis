@@ -85,7 +85,7 @@ code runs**; the `UNSUPPORTED_LIBC` message cannot appear there. That row is
 documented as `SKIPPED` for the `after` installer. The `UNSUPPORTED_LIBC` abort is
 covered by the `py` variant (bash installed) and by `tests/installer-preflight.test.mjs`.
 On Alpine, `UNSUPPORTED_LIBC` also comes before `SYSTEMD_MISSING`, so the
-`b-real-nosystemd`, `c-offline` and `d-lowdisk` rows are `SKIPPED` there (the same
+`b-real-nosystemd`, `c-offline`, `d-lowdisk` and `e-port` rows are `SKIPPED` there (the same
 paths are covered on the glibc distros).
 
 ## Result statuses
