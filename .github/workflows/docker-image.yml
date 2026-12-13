@@ -3,8 +3,9 @@ name: Docker image
 # Builds the container image from the verified Linux release packages of a published
 # release and publishes it as one multi-arch manifest. Registry and repository come from
 # the repository variables METIS_REGISTRY and METIS_IMAGE_REPOSITORY; there is no default.
-# The manifest and platform images are signed keyless with cosign (GitHub OIDC), carry an
-# SBOM and build provenance, and their digests are attached to the release.
+# The manifest and platform images are signed keyless with cosign (GitHub OIDC) in two
+# signature formats (legacy and Sigstore bundle, so cosign 2 and cosign 3 both verify them),
+# carry an SBOM and build provenance, and their digests are attached to the release.
 on:
   release:
     types: [published]
@@ -189,7 +190,13 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { log "ERROR DIGEST_MISSING: no manifest digest for $IMAGE:$TAG"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           log "PUBLISHED tag=$TAG latest=$LATEST digest=$digest run=$GITHUB_RUN_ID"
+      # The cosign release is pinned: the installer's default release decides which signature
+      # format `cosign sign` writes, and that default changes between installer majors.
       - uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: v2.6.1
+      # Legacy signature format (cosign 2 default, `.sig` tag). Mandatory: a release is never
+      # left published without it.
       - name: Sign the manifest and every platform image
         shell: bash
         env:
@@ -199,6 +206,32 @@ jobs:
           log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
           cosign sign --yes --recursive "$IMAGE@$DIGEST" || { log "ERROR SIGN_FAILED: $IMAGE@$DIGEST is published but unsigned."; exit 1; }
           log "SIGNED digest=$DIGEST"
+      # Sigstore bundle signature (cosign 3 default format). Added next to the legacy signature so
+      # cosign 2 and cosign 3 can both verify the image. A failure here must not fail the release,
+      # because the legacy signature above is already in place; it is logged and shown as a warning.
+      - name: Add the Sigstore bundle signature
+        shell: bash
+        env:
+          DIGEST: ${{ steps.manifest.outputs.digest }}
+        run: |
+          set -uo pipefail
+          log() { printf '%s [docker-image] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+          warn() { log "WARN $*"; echo "::warning::$(date -u +%FT%TZ) $*"; }
+          if ! cosign sign --yes --recursive --new-bundle-format --use-signing-config "$IMAGE@$DIGEST"; then
+            warn "SIGN_BUNDLE_FAILED: $IMAGE@$DIGEST has the legacy signature only; cosign 3 needs --new-bundle-format=false to verify it."
+            exit 0
+          fi
+          log "SIGNED_BUNDLE digest=$DIGEST"
+          # Self-check of both formats against this very workflow run (identity pinned, issuer any HTTPS).
+          identity="$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+          for format in false true; do
+            if cosign verify "$IMAGE@$DIGEST" --new-bundle-format="$format" \
+                --certificate-identity "$identity" --certificate-oidc-issuer-regexp '^https://' >/dev/null; then
+              log "VERIFIED new_bundle_format=$format digest=$DIGEST"
+            else
+              warn "VERIFY_FAILED new_bundle_format=$format digest=$DIGEST identity=$identity"
+            fi
+          done
       # SBOM and provenance from BuildKit are part of the signed manifest. The additional GitHub
       # attestation is not available for every private repository plan, so it only runs when public.
       - name: Attest build provenance

@@ -230,6 +230,13 @@ cosign verify "$IMAGE@$DIGEST" \
   --certificate-oidc-issuer "$OIDC_ISSUER"
 ```
 
+Signature formats: cosign 2 verifies the command as written. cosign 3 expects the newer
+Sigstore bundle format by default. Images up to and including v1.0.38 carry only the legacy
+format, so with cosign 3 add `--new-bundle-format=false` to the `cosign verify` command above.
+Later releases also add the bundle format (their `Docker image` workflow log shows a
+`SIGNED_BUNDLE` line); if that line is missing, the image has the legacy signature only and
+needs the same flag with cosign 3.
+
 Do not run an image whose verification fails. The image also carries an SBOM and build
 provenance, which `docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json .SBOM}}'`
 and `--format '{{json .Provenance}}'` print.
