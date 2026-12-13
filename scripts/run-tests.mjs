@@ -97,6 +97,57 @@ function failedNames(output, limit = 8) {
   return names;
 }
 
+const TAIL_LINES = 60;
+const LINE_CHARS = 300;
+const DETAIL_LINES = 12;
+
+// CI logs may be public: mask anything that looks like a credential and cap line length.
+export function safeLine(line) {
+  return line
+    .replace(/\x1b\[[0-9;]*m/g, "")
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[A-Z0-9]{12,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)/g, "[redacted]")
+    .replace(/(\bBearer\s+)[^\s"']+/gi, "$1[redacted]")
+    .replace(/((?:password|passwd|secret|token|api[_-]?key|authorization|cookie)["']?\s*[:=]\s*["']?)(?!Bearer\b)[^\s"',}]+/gi, "$1[redacted]")
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1[redacted]@")
+    .slice(0, LINE_CHARS);
+}
+
+// Each failed test with the start of its error (TAP and spec reporter output).
+export function failureDetails(output, limit = 8) {
+  const lines = output.split(/\r?\n/);
+  const details = [];
+  const seen = new Set();
+  for (let index = 0; index < lines.length && details.length < limit; index++) {
+    const match = lines[index].match(/^\s*(?:✖|not ok \d+ -)\s+(.+?)(?:\s+\(\d[\d.]*ms\))?\s*$/);
+    if (!match || match[1] === "failing tests:") continue;
+    const block = [];
+    let parentOnly = false;
+    for (let next = index + 1; next < lines.length && block.length < DETAIL_LINES; next++) {
+      const line = lines[next];
+      if (/^\s*(?:\.\.\.$|✖|✔|ok \d|not ok \d|# )/.test(line)) break;
+      if (/^\s*stack:/.test(line)) break;
+      if (line.includes("subtestsFailed")) parentOnly = true;
+      if (/^\s*(?:$|---$|duration_ms:|type:|location:|failureType:|at )/.test(line)) continue;
+      block.push(safeLine(line.trim()));
+    }
+    const name = safeLine(match[1].trim());
+    if (parentOnly || seen.has(name)) continue;
+    seen.add(name);
+    details.push({ name, message: block });
+  }
+  return details;
+}
+
+export function redReport(output) {
+  const report = [];
+  for (const { name, message } of failureDetails(output)) {
+    report.push(`       * ${name}`, ...message.map((line) => `           ${line}`));
+  }
+  const tail = output.replace(/\n+$/, "").split(/\r?\n/).slice(-TAIL_LINES);
+  report.push(`       --- last ${tail.length} log lines ---`, ...tail.map((line) => `       | ${safeLine(line)}`), "       --- end of log excerpt ---");
+  return report;
+}
+
 function formatDuration(ms) {
   if (ms < 1000) return `${ms}ms`;
   const seconds = ms / 1000;
@@ -216,6 +267,7 @@ export async function main(argv = process.argv.slice(2)) {
     if (red) {
       for (const name of result.failed) console.log(`       - ${name}`);
       console.log(`       log: ${logFile}`);
+      if (!options.verbose) for (const line of redReport(run.output)) console.log(line);
     }
   }
 

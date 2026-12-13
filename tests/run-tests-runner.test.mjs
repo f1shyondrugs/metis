@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { expandGroups, parseCounts } from "../scripts/run-tests.mjs";
+import { expandGroups, parseCounts, redReport } from "../scripts/run-tests.mjs";
 
 const runner = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "run-tests.mjs");
 
@@ -67,4 +67,13 @@ test("runner runs every group after a red one and exits non-zero", () => {
 test("runner exits zero when every group is green", () => {
   const { status } = runFixture({ one: 'node -e "0"', two: 'node -e "0"' }, "one,two");
   assert.equal(status, 0);
+});
+
+test("a red group prints the failed assertion and a bounded, redacted log excerpt", () => {
+  const noise = Array.from({ length: 100 }, (_, index) => `noise ${index}`).join("\n");
+  const report = redReport(`${noise}\nnot ok 1 - breaks\n  ---\n  duration_ms: 1\n  error: 'boom token=abc123secret'\n  ...\n`);
+  const text = report.join("\n");
+  assert.match(text, /\* breaks\n\s+error: 'boom token=\[redacted\]/);
+  assert.doesNotMatch(text, /abc123secret|noise 40\n/);
+  assert.ok(report.filter((line) => line.startsWith("       | ")).length <= 60);
 });
