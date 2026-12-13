@@ -48,6 +48,35 @@ The check and insert share one SQLite transaction. No setup, migration, external
 service or project rule is required. Existing memories and manual management are
 left alone; project, chat and account visibility rules still apply.
 
+## Context compaction contract
+
+`shared/model-picker/compaction-policy.ts` is the only source of compaction
+rules. Every provider declares two fields, and the policy does the rest:
+
+| Field | Values | Meaning |
+| --- | --- | --- |
+| `contextOwner` | `metis`, `native` | Who holds and compacts the history. |
+| `contextUsage` | `last-request`, `input-tokens`, `none` | Where the size of the last request comes from. |
+
+Adapters declare them in `capabilities` (`server/providers/adapters`). Cursor has
+no adapter and uses `CURSOR_CONTEXT_CONTRACT`.
+
+- Effective window: user override, then provider telemetry, then catalog
+  estimate (marked as estimate), otherwise unknown. For native providers the
+  window reported by their runtime is the one actually applied.
+- Used tokens describe one request, never a sum over tool-loop steps or turns.
+  A value above the window is a telemetry error: it is logged, ignored for
+  compaction and shown as unknown.
+- Automatic compaction starts at 80% of the window and targets 60%. An unknown
+  window disables it; `/compact` still works.
+- When a compaction cannot get below the threshold, the chat says so instead of
+  repeating it. A running turn is never interrupted for compaction.
+- Each decision is logged with provider, model, used, window, source, threshold,
+  reason, trigger, chat and job ID. Message content and secrets are not logged.
+
+A new provider kind needs an entry in `server/providers/run-kind.ts` and these
+two fields. `tests/context-compaction-conformance.test.ts` fails otherwise.
+
 ## Verification
 
 Run with the installation's configured Node runtime (Node 22 or newer):

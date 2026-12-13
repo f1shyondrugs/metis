@@ -81,7 +81,7 @@ export function useSelectedModelContext({
   const contextBudget = contextDisplayBudget(selectedModel, modelParams, latestUsage);
   const contextEstimated = latestUsage?.estimated ?? true;
   const contextSelection = contextSelectionLabel(selectedModel, modelParams);
-  const contextCompacting = busy && contextPressure(contextUsed, contextBudget.total).compactRecommended;
+  const contextCompacting = busy && (contextEstimated || contextUsed <= contextBudget.total) && contextPressure(contextUsed, contextBudget.total).compactRecommended;
   const { snapshot: planUsageSnapshot, refresh: refreshPlanUsage } = usePlanUsageSnapshot(Boolean(authed));
   const selectedUsage = usageForSelectedProvider(planUsageSnapshot, {
     providerId: selectedModel.providerId,

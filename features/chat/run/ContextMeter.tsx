@@ -31,10 +31,12 @@ export const ContextMeter = memo(function ContextMeter({
   const budget = total > 0 ? effectiveContextBudget(total, mode) : 0;
   const pressure = contextPressure(usedTokens, budget);
 
-  if (!total || budget <= 0) {
+  // A count above the real window is broken telemetry; never render "434K/66K".
+  const implausible = total > 0 && usedTokens > total;
+  if (!total || budget <= 0 || implausible) {
     return (
       <div className={cn("flex items-center gap-2", compact && "text-xs")}>
-        <span className="text-muted-foreground/50">Context: unknown</span>
+        <span className="text-muted-foreground/50">{implausible ? "Context: usage unknown (implausible provider count)" : "Context: unknown"}</span>
       </div>
     );
   }
