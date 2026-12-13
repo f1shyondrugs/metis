@@ -171,7 +171,7 @@ Goal: prove "fresh machine → installer → start → health → update → rol
 
 ### What the CI covers
 `.github/workflows/ci.yml` runs on every push to `master` (and manually):
-- **verify** (ubuntu-22.04, ubuntu-24.04): typecheck, architecture test, wiring check, stable test subset, release contract, `bash -n` of the installers, build, and a final non-blocking stage "full" that runs every test group via `scripts/run-tests.mjs`.
+- **verify** (ubuntu-22.04, ubuntu-24.04): typecheck, architecture test, wiring check, stable test subset, release contract, `bash -n` of the installers, build, and a final blocking stage "full" that runs every test group via `scripts/run-tests.mjs`.
 - **platform-smoke** (macos-latest, windows-latest, non-blocking): installer `--help`/`--dry-run`, path and quoting tests, build, and `scripts/smoke-server-start.mjs` (start the server against an empty temporary data directory on a free port and poll `/api/system/version`).
 
 Two further jobs cover the Linux installer: `installer-matrix` (Docker containers per distribution, including best-effort arm64 and Alpine) and `installer-real-systemd` (real systemd on a runner). They are described in `tests/installer-matrix/README.md`; their results are not reproduced here. Apart from those jobs, CI does **not** run the real installer, systemd, launchd, the Windows service layer, A/B updates or provider logins. These need a real machine or VM.

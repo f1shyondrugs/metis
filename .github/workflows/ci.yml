@@ -98,7 +98,6 @@ jobs:
       # blocks unprivileged user namespaces; lift that on this throwaway runner
       # only. The sysctl does not exist on 22.04.
       - name: System tools for the full stage
-        continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap
@@ -106,11 +105,8 @@ jobs:
           pnpm exec playwright install --with-deps chromium
       # Stage "full": runs EVERY test group via scripts/run-tests.mjs (it does not
       # stop at the first red group) and prints duration and failures per group.
-      # It is continue-on-error because several groups are still red on master
-      # (see /work/metis-refactor/logs/BASELINE.md). Remove continue-on-error once
-      # the groups are green so this stage becomes a hard gate.
-      - name: Stage "full" - all test groups (known-red baseline, non-blocking)
-        continue-on-error: true
+      # It is a hard gate: all groups passed in CI run 49039525330.
+      - name: Stage "full" - all test groups (required)
         run: pnpm test
 
   # Browser-dependent regressions. The protected-login group is red in the
