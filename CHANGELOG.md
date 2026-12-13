@@ -23,6 +23,8 @@ pass validation.
 - Legacy databases with unreadable rows start again, and Office previews no longer need the `unzip` tool.
 - Saved credential references are passed through protected adapters.
 - Internal restructuring of large modules and many more tests.
+- Context compaction: one provider-neutral policy for all providers; fixes compaction on almost every prompt for OpenAI-compatible providers (LM Studio etc.) caused by summed tool-loop usage; consistent context meter; decisions are logged.
+- CI: the full test stage is now required; codex instruction-context test made stable; red test groups print their failures.
 
 ## v1.0.37 — 2026-12-09
 
