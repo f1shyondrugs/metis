@@ -282,10 +282,42 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mx"
           systemctl list-unit-files --no-legend 'metis*' | awk '{print $1}' | sort > "$RUNNER_TEMP/mx/units-before.txt" || true
           dpkg-query -W -f='${Package}\n' | sort > "$RUNNER_TEMP/mx/pkgs-before.txt"
+      # The hosted runners share one anonymous api.github.com rate limit (60/h per
+      # IP). Look the release up once with the read-only job token; the installer
+      # then gets that answer through the matrix curl shim (releases/latest and
+      # releases/tags/<tag>), so it needs no token and makes no anonymous call.
+      - name: Resolve the current public release with the job token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          slug=f1shyondrugs/metis-ai
+          json="$RUNNER_TEMP/mx/api-release.json"
+          tag=""
+          code=none
+          for wait in 5 15 0; do
+            code="$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" | curl --config - -sSL --max-time 30 \
+              -H 'Accept: application/vnd.github+json' -o "$json" -w '%{http_code}' \
+              "https://api.github.com/repos/$slug/releases/latest")" || true
+            if [ "$code" = 200 ]; then
+              tag="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "$json")" || tag=""
+              [ -z "$tag" ] || break
+            fi
+            sleep "$wait"
+          done
+          if [ -z "$tag" ]; then
+            echo "::error::Could not resolve the latest public release (HTTP status $code after 3 attempts)."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/mx/shim"
+          sed "s|/matrix/api-release.json|$json|g" tests/installer-matrix/curl-shim.sh > "$RUNNER_TEMP/mx/shim/curl"
+          chmod 0755 "$RUNNER_TEMP/mx/shim/curl"
+          echo "MX_RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "Release: $tag"
       - name: Install the current public release
         run: |
           set -o pipefail
-          bash install/linux.sh --non-interactive \
+          PATH="$RUNNER_TEMP/mx/shim:$PATH" bash install/linux.sh --non-interactive \
+            --version "$MX_RELEASE_TAG" \
             --install-dir "$RUNNER_TEMP/mx/install" \
             --data-dir "$RUNNER_TEMP/mx/data" \
             --agent-cwd "$RUNNER_TEMP/mx/agent" \

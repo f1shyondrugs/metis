@@ -137,7 +137,9 @@ it built; pulled base images stay until you remove them yourself.
   `continue-on-error`.
 - `installer-real-systemd` – on `ubuntu-22.04` and `ubuntu-24.04` with real systemd:
   real install into a temp dir on non-default ports, `GET /api/system/version`,
-  then uninstall of exactly what the job created.
+  then uninstall of exactly what the job created. The release
+  lookup happens once with the job token; the installer gets the answer through
+  the same `curl-shim.sh`, so shared runners do not hit the anonymous API limit.
 
 ## Optional hook in `scripts/run-tests.mjs`
 
