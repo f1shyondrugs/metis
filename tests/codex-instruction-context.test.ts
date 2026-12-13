@@ -6,7 +6,12 @@ import path from "node:path";
 import test from "node:test";
 import { createCodexInstructionFile } from "../server/providers/codex/instructions";
 
-test("real Codex keeps current base policy once across resume and applies corrections", { timeout: 30_000, skip: process.platform === "win32" }, async (t) => {
+// Each run starts a real Codex process. These limits only stop a hung process; they
+// are not a speed assertion, so keep them far above what a slow CI runner needs.
+const RUN_TIMEOUT_MS = Number(process.env.METIS_TEST_CODEX_RUN_TIMEOUT_MS) || 60_000;
+const TEST_TIMEOUT_MS = RUN_TIMEOUT_MS * 3 + 30_000;
+
+test("real Codex keeps current base policy once across resume and applies corrections", { timeout: TEST_TIMEOUT_MS, skip: process.platform === "win32" }, async (t) => {
   const { Codex } = await import("@openai/codex-sdk");
   const root = mkdtempSync(path.join(os.tmpdir(), "metis-native-context-"));
   const requests: Array<{ instructions: string; input: Array<{ role?: string; content?: unknown }> }> = [];
@@ -28,7 +33,7 @@ test("real Codex keeps current base policy once across resume and applies correc
     res.end();
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => { server.closeAllConnections(); server.close(); rmSync(root, { recursive: true, force: true }); });
+  t.after(() => { server.closeAllConnections(); server.close(); rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const address = server.address() as { port: number };
   const policyFiles: string[] = [];
   function client(policy: string) {
@@ -41,18 +46,22 @@ test("real Codex keeps current base policy once across resume and applies correc
       config: {
         model_provider: "fixture",
         model_providers: { fixture: { name: "Local fixture", base_url: "http://127.0.0.1:" + address.port + "/v1", wire_api: "responses", requires_openai_auth: false } },
-        model_instructions_file: policyFile, web_search: "disabled", features: { shell_tool: false },
+        model_instructions_file: policyFile, web_search: "disabled",
+        // Keep the run local and quick: without these, Codex contacts GitHub and telemetry
+        // hosts, snapshots the login shell and then waits seconds at shutdown.
+        analytics: { enabled: false }, otel: { metrics_exporter: "none" },
+        features: { shell_tool: false, plugins: false, shell_snapshot: false },
       },
     });
   }
   const options = { model: "fixture-model", workingDirectory: root, skipGitRepoCheck: true, sandboxMode: "danger-full-access" as const, approvalPolicy: "never" as const };
   const first = client("PERSISTENT_POLICY_MARKER").startThread(options);
-  await first.run("FIRST_TASK_MARKER", { signal: AbortSignal.timeout(8000) });
+  await first.run("FIRST_TASK_MARKER", { signal: AbortSignal.timeout(RUN_TIMEOUT_MS) });
   assert.ok(first.id);
   rmSync(policyFiles[0]);
-  await client("PERSISTENT_POLICY_MARKER").resumeThread(first.id!, options).run("SECOND_TASK_MARKER", { signal: AbortSignal.timeout(8000) });
+  await client("PERSISTENT_POLICY_MARKER").resumeThread(first.id!, options).run("SECOND_TASK_MARKER", { signal: AbortSignal.timeout(RUN_TIMEOUT_MS) });
   rmSync(policyFiles[1]);
-  await client("CORRECTED_POLICY_MARKER").resumeThread(first.id!, options).run("THIRD_TASK_MARKER", { signal: AbortSignal.timeout(8000) });
+  await client("CORRECTED_POLICY_MARKER").resumeThread(first.id!, options).run("THIRD_TASK_MARKER", { signal: AbortSignal.timeout(RUN_TIMEOUT_MS) });
   assert.equal(requests.length, 3);
   const second = JSON.stringify(requests[1].input);
   assert.equal(JSON.stringify(requests[1]).split("PERSISTENT_POLICY_MARKER").length - 1, 1);
