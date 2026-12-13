@@ -44,10 +44,11 @@ test("advanced options are host-only, allowlisted, atomic and revisioned", async
   assert.equal(baseline.revision, 0);
   assert.deepEqual(baseline.settings.browserTabs, {effective:2, source:"environment"});
   assert.deepEqual(baseline.settings.providerBufferedSeconds, {effective:120, source:"environment"});
+  assert.deepEqual(baseline.settings.workerMemoryFreeFloorMb, {effective:1024, source:"default"});
 
   const patch = {
     revision:0, overrides: {
-      browserTabs:1, pdfConcurrent:2, workerPollMs:750, workerMemoryMb:512, workerMaxJobSeconds:0,
+      browserTabs:1, pdfConcurrent:2, workerPollMs:750, workerMemoryMb:512, workerMemoryFreeFloorMb:2048, workerMaxJobSeconds:0,
       workerCrashRetries:0, providerIdleSeconds:240, providerBufferedSeconds:360, notes:false, browser:false,
     },
   };
@@ -55,7 +56,7 @@ test("advanced options are host-only, allowlisted, atomic and revisioned", async
   assert.equal((await route.PUT(req("PUT",admin,patch,null))).status, 403);
   assert.equal((await route.PUT(req("PUT",admin,patch,"https://other.invalid"))).status, 403);
   for (const overrides of [
-    {browserTabs:0}, {browserContexts:33}, {workerMaxJobSeconds:15}, {workerMemoryMb:63},
+    {browserTabs:0}, {browserContexts:33}, {workerMaxJobSeconds:15}, {workerMemoryMb:63}, {workerMemoryFreeFloorMb:127},
     {workerCrashRetries:2.5}, {notes:"false"}, {NODE_OPTIONS:"test"}, {MCP_BEARER_TOKEN:"test"},
   ]) {
     assert.equal((await route.PUT(req("PUT",admin,{revision:0,overrides}))).status, 400);
@@ -77,6 +78,8 @@ test("advanced options are host-only, allowlisted, atomic and revisioned", async
   next.release();
   assert.equal(settings.workerAdvancedOptions().workerPollMs.effective, 750);
   assert.equal(settings.workerAdvancedOptions().workerMemoryMb.effective, 512);
+  assert.equal(settings.workerAdvancedOptions().workerMemoryFreeFloorMb.effective, 2048);
+  assert.equal(settings.workerAdvancedOptions().workerMemoryFreeFloorMb.source, "override");
   assert.equal(settings.workerAdvancedOptions().workerCrashRetries.effective, 0);
   assert.equal(settings.workerAdvancedOptions().workerMaxJobSeconds.effective, 0);
   assert.deepEqual(streams.providerIdleTimeouts("buffered", settings.providerAdvancedEnvironment()), {
@@ -91,4 +94,20 @@ test("advanced options are host-only, allowlisted, atomic and revisioned", async
   assert.deepEqual((await reset.json()).settings.browserTabs, {effective:2,source:"environment"});
   assert.equal(settings.getAdvancedOptions().revision, 2);
   assert.equal(process.env.METIS_BROWSER_MAX_TABS, "2", "stored overrides do not write process.env");
+
+  // Every change and every rejected save is traceable in the central log (names and values only, no secrets).
+  const { queryErrorLogs } = await import("../server/runtime/error-logs");
+  const logs = queryErrorLogs({ source: "api", limit: 50 }).filter((row) => row.context?.route === "admin/system/server-variables");
+  const changed = logs.filter((row) => row.level === "info");
+  assert.equal(changed.length, 2, "one entry for the save and one for the reset");
+  const saveLog = changed.find((row) => row.context?.revision === 1)!;
+  assert.equal(saveLog.userId, host.id);
+  assert.match(saveLog.message, /workerMemoryFreeFloorMb automatic -> 2048/);
+  assert.deepEqual((saveLog.context!.changes as Array<{ name: string; from: unknown; to: unknown }>).find((c) => c.name === "workerMemoryFreeFloorMb"),
+    { name: "workerMemoryFreeFloorMb", from: null, to: 2048 });
+  const resetLog = changed.find((row) => row.context?.revision === 2)!;
+  assert.match(resetLog.message, /workerMemoryFreeFloorMb 2048 -> automatic/);
+  const conflict = logs.filter((row) => row.level === "warn");
+  assert.equal(conflict.length, 1);
+  assert.match(conflict[0].message, /revision 0 is outdated \(current 1\)/);
 });

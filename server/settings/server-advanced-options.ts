@@ -1,5 +1,6 @@
 import { getDatabase, transaction } from "@/server/db/sqlite";
 import { providerIdleTimeouts } from "@/server/providers/stream-guard";
+import { WORKER_MEMORY_DEFAULT_FREE_FLOOR_MB, WORKER_MEMORY_MIN_FREE_FLOOR_MB } from "@/server/runtime/worker-memory";
 import {
   advancedOptions, validAdvancedOverrides, type AdvancedOptionState, type AdvancedOverrides, type AdvancedSettingsSnapshot,
 } from "@/shared/contracts/server-advanced-options";
@@ -47,6 +48,18 @@ export function saveAdvancedOptions(revision: number, overrides: AdvancedOverrid
   });
 }
 
+export type AdvancedOptionChange = { name: string; from: number | boolean | null; to: number | boolean | null };
+
+/** Names and values of server variables that differ between two override sets (null = automatic). Values are numbers/booleans only. */
+export function advancedOptionChanges(previous: AdvancedOverrides, next: AdvancedOverrides): AdvancedOptionChange[] {
+  const names = [...new Set([...Object.keys(previous), ...Object.keys(next)])].sort();
+  return names.flatMap((name) => {
+    const from = (previous as Record<string, number | boolean | undefined>)[name] ?? null;
+    const to = (next as Record<string, number | boolean | undefined>)[name] ?? null;
+    return from === to ? [] : [{ name, from, to }];
+  });
+}
+
 function value<S extends number | boolean | null>(override: S | undefined, inherited: S, explicit = false) {
   return {
     effective: override ?? inherited,
@@ -71,14 +84,18 @@ export function browserAdvancedLimits(overrides = getAdvancedOptions().overrides
 export function workerAdvancedOptions(overrides = getAdvancedOptions().overrides, env = process.env) {
   const poll = Number(env.AI_CHAT_WORKER_POLL_MS);
   const memory = Number(env.AI_CHAT_WORKER_MEMORY_PER_JOB_MB);
+  const freeFloor = Number(env.AI_CHAT_WORKER_MEMORY_FREE_FLOOR_MB);
   const durationMs = Number(env.AI_CHAT_WORKER_MAX_JOB_MS);
   const retries = Number(env.AI_CHAT_WORKER_CRASH_RETRIES || 2);
   const validPoll = Number.isFinite(poll) && poll > 0;
   const validMemory = Number.isFinite(memory) && memory > 0;
+  const validFreeFloor = Number.isFinite(freeFloor) && freeFloor > 0;
   const validDuration = Number.isFinite(durationMs) && durationMs > 0;
   return {
     workerPollMs: value(overrides.workerPollMs as number | undefined, validPoll ? poll : 500, validPoll),
     workerMemoryMb: value(overrides.workerMemoryMb as number | undefined, validMemory ? Math.max(64, memory) : null, validMemory),
+    workerMemoryFreeFloorMb: value(overrides.workerMemoryFreeFloorMb as number | undefined,
+      validFreeFloor ? Math.max(WORKER_MEMORY_MIN_FREE_FLOOR_MB, freeFloor) : WORKER_MEMORY_DEFAULT_FREE_FLOOR_MB, validFreeFloor),
     workerMaxJobSeconds: value(overrides.workerMaxJobSeconds as number | undefined,
       validDuration ? Math.max(60_000, durationMs) / 1000 : 0, validDuration || env.AI_CHAT_WORKER_MAX_JOB_MS?.trim() === "0"),
     workerCrashRetries: value(overrides.workerCrashRetries as number | undefined,

@@ -6,7 +6,10 @@ import { checkEditedPublicBaseUrl } from "@/server/settings/public-base-check";
 import { getPublicBaseUrl, saveVerifiedPublicBaseUrl } from "@/server/settings/public-base-settings";
 import { resolvePublicBaseUrl } from "@/shared/sharing/public-base-url";
 import { validAdvancedOverrides } from "@/shared/contracts/server-advanced-options";
-import { advancedSettingsSnapshot, saveAdvancedOptions } from "@/server/settings/server-advanced-options";
+import { logError } from "@/server/runtime/error-logs";
+import {
+  advancedOptionChanges, advancedSettingsSnapshot, getAdvancedOptions, saveAdvancedOptions,
+} from "@/server/settings/server-advanced-options";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,8 +41,24 @@ export async function PUT(req: Request) {
       !("overrides" in body) || !validAdvancedOverrides(body.overrides)) {
     return json({ error: "One or more server options are invalid." }, 400);
   }
+  const previous = getAdvancedOptions();
   const saved = saveAdvancedOptions(body.revision, body.overrides);
-  if (!saved) return json({ error: "Settings changed in another session. Reload the latest values before saving.", code: "revision_conflict" }, 409);
+  if (!saved) {
+    logError({
+      level: "warn", source: "api", userId,
+      message: `Server variables not saved: revision ${body.revision} is outdated (current ${previous.revision})`,
+      context: { route: "admin/system/server-variables", sentRevision: body.revision, currentRevision: previous.revision },
+    });
+    return json({ error: "Settings changed in another session. Reload the latest values before saving.", code: "revision_conflict" }, 409);
+  }
+  const changes = advancedOptionChanges(previous.overrides, saved.overrides);
+  if (changes.length) {
+    logError({
+      level: "info", source: "api", userId,
+      message: `Server variables changed (revision ${previous.revision} -> ${saved.revision}): ${changes.map((change) => `${change.name} ${change.from ?? "automatic"} -> ${change.to ?? "automatic"}`).join(", ")}`,
+      context: { route: "admin/system/server-variables", previousRevision: previous.revision, revision: saved.revision, changes },
+    });
+  }
   return json(advancedSettingsSnapshot(saved));
 }
 

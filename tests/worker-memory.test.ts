@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission, type WorkerMemoryState } from "../server/runtime/worker-memory";
+import {
+  countStartingJobs, describeWorkerMemoryAdmission, readWorkerMemoryState, workerMemoryAdmission, workerMemoryFreeFloorBytes,
+  WORKER_MEMORY_DEFAULT_FREE_FLOOR_MB, WORKER_MEMORY_MIN_FREE_FLOOR_MB, type WorkerMemoryState,
+} from "../server/runtime/worker-memory";
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
 const state = (changes: Partial<WorkerMemoryState> = {}): WorkerMemoryState => ({
@@ -62,6 +65,51 @@ test("startup reservations expire so waiting parents leave headroom for child ag
   assert.equal(countStartingJobs([0, 10_000, 20_000], 60_000), 0);
   const parents = state({ constraints: [{ limitBytes: 6 * GiB, usedBytes: 2 * GiB }] });
   assert.ok(workerMemoryAdmission(parents, 0).additionalJobs > 0);
+});
+
+test("Metis may use all available host memory except a small free floor (default 1 GiB)", () => {
+  assert.equal(WORKER_MEMORY_DEFAULT_FREE_FLOOR_MB, 1024);
+  const host = (availableBytes: number) => state({ availableBytes, constraints: [] });
+  // The old fixed reserve of about 4 GiB would have allowed only 2 jobs here.
+  assert.equal(workerMemoryAdmission(host(6 * GiB), 0).additionalJobs, 5);
+  assert.equal(workerMemoryAdmission(host(6 * GiB), 0).freeFloorBytes, GiB);
+  assert.equal(workerMemoryAdmission(host(1.5 * GiB), 0).additionalJobs, 0);
+  assert.equal(workerMemoryAdmission(host(2.5 * GiB), 0).additionalJobs, 1);
+  assert.equal(workerMemoryAdmission(host(6 * GiB), 2).additionalJobs, 3);
+});
+
+test("the free floor is configurable, bounded and falls back for malformed values", () => {
+  const host = state({ availableBytes: 6 * GiB, constraints: [] });
+  assert.equal(workerMemoryAdmission(host, 0, undefined, "4096").additionalJobs, 2);
+  assert.equal(workerMemoryAdmission(host, 0, undefined, 512).additionalJobs, 5);
+  assert.equal(workerMemoryAdmission(host, 0, undefined, "512").freeFloorBytes, 512 * MiB);
+  for (const bad of ["", "0", "-5", "bad", "Infinity", null, undefined]) {
+    assert.equal(workerMemoryAdmission(host, 0, undefined, bad).freeFloorBytes, GiB);
+  }
+  // Below the minimum the floor is raised, never ignored.
+  assert.equal(WORKER_MEMORY_MIN_FREE_FLOOR_MB, 128);
+  assert.equal(workerMemoryAdmission(host, 0, undefined, "16").freeFloorBytes, 128 * MiB);
+  // An absurd floor cannot exceed half of the host, so a first job can still start.
+  assert.equal(workerMemoryFreeFloorBytes(32 * GiB, "999999"), 16 * GiB);
+  assert.ok(workerMemoryAdmission(state({ availableBytes: 20 * GiB, constraints: [] }), 0, undefined, "999999").additionalJobs > 0);
+  // The default floor is at most a quarter of a small host.
+  assert.equal(workerMemoryFreeFloorBytes(GiB), 256 * MiB);
+});
+
+test("admission reports the numbers and the reason that limited it", () => {
+  const limitedByWorker = workerMemoryAdmission(state(), 4);
+  assert.equal(limitedByWorker.additionalJobs, 0);
+  assert.equal(limitedByWorker.limitedBy, "worker memory limit");
+  assert.equal(limitedByWorker.startingJobs, 4);
+  assert.equal(limitedByWorker.pendingReservationBytes, 4 * GiB);
+  const hostState = state({ availableBytes: 1.5 * GiB, constraints: [] });
+  const limitedByHost = workerMemoryAdmission(hostState, 0);
+  assert.equal(limitedByHost.limitedBy, "host free memory floor");
+  assert.equal(limitedByHost.cgroupHeadroomBytes, null);
+  const line = describeWorkerMemoryAdmission(hostState, limitedByHost);
+  for (const part of ["host available 1536 MiB of 32768 MiB", "free floor 1024 MiB", "worker-limit headroom none", "additional jobs 0", "limited by host free memory floor"]) {
+    assert.ok(line.includes(part), `${part} missing in: ${line}`);
+  }
 });
 
 test("real memory reader returns finite host values and applicable cgroup limits", async () => {

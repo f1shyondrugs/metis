@@ -62,23 +62,82 @@ export async function readWorkerMemoryState(): Promise<WorkerMemoryState> {
   return state;
 }
 
-export function workerMemoryAdmission(state: WorkerMemoryState, startingJobs: number, perJobRaw = process.env.AI_CHAT_WORKER_MEMORY_PER_JOB_MB) {
+/** Host memory that stays free for other programs unless an operator sets another value. */
+export const WORKER_MEMORY_DEFAULT_FREE_FLOOR_MB = 1024;
+export const WORKER_MEMORY_MIN_FREE_FLOOR_MB = 128;
+
+/**
+ * Metis may use any memory the host reports as available, except a configurable
+ * floor that stays free for the rest of the system. A floor larger than half of a
+ * small host is clamped so a tiny installation can still start a job.
+ */
+export function workerMemoryFreeFloorBytes(totalBytes: number, freeFloorRaw?: string | number | null) {
+  const configured = Number(freeFloorRaw);
+  const explicit = freeFloorRaw !== undefined && freeFloorRaw !== null && `${freeFloorRaw}`.trim() !== "" && Number.isFinite(configured) && configured > 0;
+  const wanted = (explicit ? Math.max(WORKER_MEMORY_MIN_FREE_FLOOR_MB, configured) : WORKER_MEMORY_DEFAULT_FREE_FLOOR_MB) * MiB;
+  // Default floor: at most a quarter of a small host. Explicit floor: at most half of it.
+  return Math.min(wanted, totalBytes / (explicit ? 2 : 4));
+}
+
+export type WorkerMemoryAdmission = {
+  additionalJobs: number;
+  availableBytes: number;
+  perJobBytes: number;
+  freeFloorBytes: number;
+  /** Host memory above the free floor, after reserving memory for starting jobs. */
+  hostHeadroomBytes: number;
+  /** Smallest headroom of the worker's cgroup limits, or null when no limit applies. */
+  cgroupHeadroomBytes: number | null;
+  pendingReservationBytes: number;
+  startingJobs: number;
+  limitedBy: "host free memory floor" | "worker memory limit";
+};
+
+export function workerMemoryAdmission(
+  state: WorkerMemoryState,
+  startingJobs: number,
+  perJobRaw = process.env.AI_CHAT_WORKER_MEMORY_PER_JOB_MB,
+  freeFloorRaw: string | number | null | undefined = process.env.AI_CHAT_WORKER_MEMORY_FREE_FLOOR_MB,
+): WorkerMemoryAdmission {
   const total = Math.min(state.totalBytes, ...state.constraints.map(c => c.limitBytes));
   const configured = Number(perJobRaw);
   const perJobBytes = Number.isFinite(configured) && configured > 0
     ? Math.max(64 * MiB, configured * MiB)
     : Math.min(GiB, Math.max(128 * MiB, total / 4));
   const starting = Math.max(0, startingJobs);
-  const hostReserve = Math.min(state.totalBytes / 4, Math.max(256 * MiB, state.totalBytes * .15), 4 * GiB);
+  const freeFloorBytes = workerMemoryFreeFloorBytes(state.totalBytes, freeFloorRaw);
   // Reserve capacity for newly spawned jobs before their RSS has grown. Otherwise
   // a fast claim loop can admit every job against the same still-free RAM.
   // After startup, actual cgroup usage replaces the reservation. Long-lived
   // parents waiting for child agents must not monopolize hypothetical RAM.
-  const pendingReservation = starting * perJobBytes;
-  let availableBytes = state.availableBytes - hostReserve - pendingReservation;
+  const pendingReservationBytes = starting * perJobBytes;
+  const hostHeadroomBytes = state.availableBytes - freeFloorBytes - pendingReservationBytes;
+  let cgroupHeadroomBytes: number | null = null;
   for (const constraint of state.constraints) {
     const reserve = Math.min(constraint.limitBytes / 4, Math.max(128 * MiB, constraint.limitBytes * .1));
-    availableBytes = Math.min(availableBytes, constraint.limitBytes - constraint.usedBytes - pendingReservation - reserve);
+    const headroom = constraint.limitBytes - constraint.usedBytes - pendingReservationBytes - reserve;
+    cgroupHeadroomBytes = cgroupHeadroomBytes === null ? headroom : Math.min(cgroupHeadroomBytes, headroom);
   }
-  return { additionalJobs: Math.max(0, Math.floor(availableBytes / perJobBytes)), availableBytes, perJobBytes };
+  const availableBytes = cgroupHeadroomBytes === null ? hostHeadroomBytes : Math.min(hostHeadroomBytes, cgroupHeadroomBytes);
+  return {
+    additionalJobs: Math.max(0, Math.floor(availableBytes / perJobBytes)),
+    availableBytes,
+    perJobBytes,
+    freeFloorBytes,
+    hostHeadroomBytes,
+    cgroupHeadroomBytes,
+    pendingReservationBytes,
+    startingJobs: starting,
+    limitedBy: cgroupHeadroomBytes !== null && cgroupHeadroomBytes < hostHeadroomBytes ? "worker memory limit" : "host free memory floor",
+  };
+}
+
+const mib = (bytes: number) => `${Math.round(bytes / MiB)} MiB`;
+/** One traceable line with every number that drove an admission decision. */
+export function describeWorkerMemoryAdmission(state: WorkerMemoryState, admission: WorkerMemoryAdmission) {
+  const limit = admission.cgroupHeadroomBytes === null ? "none" : mib(admission.cgroupHeadroomBytes);
+  return `host available ${mib(state.availableBytes)} of ${mib(state.totalBytes)}, free floor ${mib(admission.freeFloorBytes)}, `
+    + `per job ${mib(admission.perJobBytes)}, starting ${admission.startingJobs} (${mib(admission.pendingReservationBytes)} reserved), `
+    + `host headroom ${mib(admission.hostHeadroomBytes)}, worker-limit headroom ${limit}, `
+    + `additional jobs ${admission.additionalJobs}, limited by ${admission.limitedBy}`;
 }

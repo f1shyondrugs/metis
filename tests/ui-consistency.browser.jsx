@@ -23,7 +23,7 @@ const realFetch=window.fetch.bind(window);
 const longTitle="Release checklist for an exceptionally long project name that should stay readable on small screens";
 const sample="# Release checklist\n\n- [x] Draft complete\n- [ ] Review navigation\n- [ ] Check sharing\n\n"+Array.from({length:35},(_,i)=>"Section "+(i+1)+": Keep this complete line readable and reachable.").join("\n\n");
 let fail=mode==="error",advancedOverrides={},advancedRevision=0;
-const fixtureAdvancedDefaults={browserContexts:3,browserTabs:6,browserStarts:1,pdfConcurrent:1,workerPollMs:500,workerMemoryMb:null,workerMaxJobSeconds:0,workerCrashRetries:2,providerIdleSeconds:180,providerBufferedSeconds:900,providerToolSeconds:1800};
+const fixtureAdvancedDefaults={browserContexts:3,browserTabs:6,browserStarts:1,pdfConcurrent:1,workerPollMs:500,workerMemoryMb:null,workerMemoryFreeFloorMb:1024,workerMaxJobSeconds:0,workerCrashRetries:2,providerIdleSeconds:180,providerBufferedSeconds:900,providerToolSeconds:1800};
 window.fetch=async(url,options={})=>{
  const p=String(url);
  if(p.startsWith("/__audit/"))return realFetch(url,options);

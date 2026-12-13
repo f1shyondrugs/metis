@@ -15,7 +15,7 @@ import {
   reconcileTerminalAutomationRuns,
 } from "@/server/automations/automations";
 import { parseWorkerConcurrency, waitForSchedulerTick } from "@/server/runtime/worker-scheduler";
-import { countStartingJobs, readWorkerMemoryState, workerMemoryAdmission } from "@/server/runtime/worker-memory";
+import { countStartingJobs, describeWorkerMemoryAdmission, readWorkerMemoryState, workerMemoryAdmission } from "@/server/runtime/worker-memory";
 import { logError } from "@/server/runtime/error-logs";
 import { workerAdvancedOptions } from "@/server/settings/server-advanced-options";
 import { persistWorkerFailureMessage } from "@/server/runtime/worker-failure";
@@ -394,12 +394,14 @@ async function main() {
     const pollMs = options.workerPollMs.effective;
     const perJobMb = options.workerMemoryMb.effective === null ? "" : String(options.workerMemoryMb.effective);
     const memory = await readWorkerMemoryState();
-    let admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()), perJobMb);
+    const freeFloorMb = String(options.workerMemoryFreeFloorMb.effective);
+    let admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()), perJobMb, freeFloorMb);
     const memoryBlocked = admission.additionalJobs === 0;
     if (memoryBlocked !== waitingForMemory) {
+      // Log every transition with the numbers that decided it (free floor source: Server Variables).
       console.log(memoryBlocked
-        ? "[ai-chat-worker] memory reserve reached; queued jobs remain pending"
-        : "[ai-chat-worker] memory available; accepting queued jobs");
+        ? `[ai-chat-worker] High RAM usage, waiting: queued jobs remain pending (${describeWorkerMemoryAdmission(memory, admission)})`
+        : `[ai-chat-worker] memory available; accepting queued jobs (${describeWorkerMemoryAdmission(memory, admission)})`);
       waitingForMemory = memoryBlocked;
     }
     syncQueuedMemoryWait(memoryBlocked);
@@ -448,7 +450,7 @@ async function main() {
         });
       active.add(task);
       starting.set(task, Date.now());
-      admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()), perJobMb);
+      admission = workerMemoryAdmission(memory, countStartingJobs(starting.values()), perJobMb, freeFloorMb);
     }
     syncQueuedMemoryWait(admission.additionalJobs === 0);
     await waitForSchedulerTick(active, concurrency, pollMs);

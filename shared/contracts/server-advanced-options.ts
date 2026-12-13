@@ -11,6 +11,7 @@ export const advancedOptions = {
   pdfConcurrent: { group: "Browser and PDF", label: "PDF exports at once", kind: "number", min: 1, max: 4 },
   workerPollMs: { group: "Worker", label: "Queue check interval", kind: "number", min: 250, max: 5000, unit: "ms" },
   workerMemoryMb: { group: "Worker", label: "Memory reserved per starting job", kind: "number", min: 64, max: 32768, unit: "MiB", help: "This reservation does not relax host memory limits." },
+  workerMemoryFreeFloorMb: { group: "Worker", label: "Minimum free host memory", kind: "number", min: 128, max: 32768, unit: "MiB", help: "Metis may use any other available host memory; this much always stays free for other programs. Default 1024 MiB." },
   workerMaxJobSeconds: { group: "Worker", label: "Maximum job duration", kind: "number", min: 0, max: 86400, unit: "s", minimumWhenEnabled: 60, help: "0 means no separate worker limit. Account and other limits still apply." },
   workerCrashRetries: { group: "Worker", label: "Retries after a worker crash", kind: "number", min: 0, max: 5 },
   providerIdleSeconds: { group: "Provider timeouts", label: "Streaming silence timeout", kind: "number", min: 60, max: 14400, unit: "s", help: "Also used for buffered providers when no buffered override is set." },

@@ -3,8 +3,14 @@
 The web service accepts durable jobs at `POST /api/runs`. Jobs and checkpoints
 live under `CHAT_DATA_DIR` (default: `data/`). The worker processes up to 25
 jobs in parallel at most (`AI_CHAT_WORKER_CONCURRENCY`). Actual admission also respects
-available host RAM and the worker's cgroup memory limits, reserving headroom for
-the application and OS. Newly started jobs reserve memory for 30 seconds before actual cgroup usage
+available host RAM and the worker's cgroup memory limits. Metis may use any
+host RAM that is available; only a small free floor always stays untouched for
+other programs. The floor defaults to 1024 MiB (`AI_CHAT_WORKER_MEMORY_FREE_FLOOR_MB`,
+minimum 128 MiB; the default is capped at a quarter and an explicit value at half
+of the host RAM) and can be changed in Settings → Admin → Server Variables as
+"Minimum free host memory". When a queued job has to wait, the worker log shows
+the numbers behind the decision (available RAM, free floor, per-job reservation,
+worker-limit headroom and which limit applied). Newly started jobs reserve memory for 30 seconds before actual cgroup usage
 replaces that estimate, so waiting parent agents leave headroom for children;
 under pressure, queued jobs wait and existing agents keep running. Optional
 `AI_CHAT_WORKER_MEMORY_PER_JOB_MB` overrides the adaptive per-job reservation
