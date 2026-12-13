@@ -29,10 +29,10 @@ jobs:
           - { os: ubuntu-22.04, platform: linux, arch: x64 }
           - { os: ubuntu-24.04-arm, platform: linux, arch: arm64 }
           - { os: macos-latest, platform: darwin, arch: arm64 }
-          - { os: macos-15-intel, platform: darwin, arch: x64 }
+          - { os: macos-15-intel, platform: darwin, arch: x64, timeout: 90 }
           - { os: windows-2022, platform: win32, arch: x64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.timeout || 45 }}
     env:
       METIS_RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
       NEXT_TELEMETRY_DISABLED: '1'
