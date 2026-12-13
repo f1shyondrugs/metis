@@ -1,7 +1,7 @@
 import { getChat, updateChat } from "@/server/db/db-store";
 import type { Chat, ProviderSessionBinding } from "@/server/db/types";
 import type { ProviderExecution } from "@/server/providers/run-kind";
-import { CONTEXT_COMPACT_RATIO } from "@/shared/model-picker/context-window";
+import { compactionThresholdTokens, plausibleContextTokens } from "@/shared/model-picker/compaction-policy";
 
 export function providerSessionKey(execution: ProviderExecution, connectionId: string) {
   return `${execution}:${connectionId}`;
@@ -19,10 +19,9 @@ export function providerSessionNeedsCompaction(
   binding: Pick<ProviderSessionBinding, "lastContextTokens"> | null | undefined,
   contextWindow: number | undefined,
 ) {
-  return typeof binding?.lastContextTokens === "number"
-    && typeof contextWindow === "number"
-    && contextWindow > 0
-    && binding.lastContextTokens / contextWindow >= CONTEXT_COMPACT_RATIO;
+  if (typeof contextWindow !== "number" || contextWindow <= 0) return false;
+  const used = plausibleContextTokens(binding?.lastContextTokens, contextWindow).used;
+  return used !== undefined && used >= compactionThresholdTokens(contextWindow);
 }
 
 export function nativeSessionNeedsManagedCompaction(

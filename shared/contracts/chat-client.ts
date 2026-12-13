@@ -30,7 +30,7 @@ export type RunMetadata = {
   totalProcessedTokens?: number;
   contextUsedTokens?: number;
   contextWindow?: number;
-  contextWindowSource?: "provider" | "runtime" | "stored-provider" | "registry" | "catalog" | "inferred" | "estimate";
+  contextWindowSource?: "provider" | "runtime" | "stored-provider" | "registry" | "catalog" | "inferred" | "estimate" | "user";
   maxOutputTokens?: number;
   compactsAutomatically?: boolean;
   autoCompactThreshold?: number;

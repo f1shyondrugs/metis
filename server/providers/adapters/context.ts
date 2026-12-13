@@ -3,6 +3,7 @@ import { type Chat, type ToolPart } from "@/server/db/db-store";
 import { type ProviderConnectionWithSecret } from "@/server/providers/provider-connections";
 import { type AgentJob } from "@/server/chats/jobs";
 import { type UserExecutionIdentity } from "@/server/auth/user-access";
+import { type CompactionDecision } from "@/shared/model-picker/compaction-policy";
 
 export type Usage = {
   inputTokens?: number;
@@ -36,6 +37,8 @@ export type ProviderContext = {
   }) => void;
   onStream: (data: Record<string, unknown>) => void;
   onCompaction: (event: CompactionEvent) => void;
+  /** Audit hook: every compaction decision, including skips. */
+  onCompactionDecision?: (decision: CompactionDecision) => void;
 };
 
 export function finalizeAlternativeTools(tools: ToolPart[]) {

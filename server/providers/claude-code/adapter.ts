@@ -517,6 +517,7 @@ export const claudeAdapter: ProviderAdapterShape = {
   key: "claude-agent",
   capabilities: {
     contextOwner: "native",
+    contextUsage: "last-request",
     persistentThreads: true,
     interruptibleTurns: true,
     interactiveRequests: true,

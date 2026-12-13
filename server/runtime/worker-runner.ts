@@ -34,6 +34,9 @@ import { getUserAgentCwd, getMcpServers } from "@/server/runtime/mcp";
 import { withEditedFileTracking } from "@/server/workspaces/file-edit-snapshot";
 import { appendRunEvent, enqueueJob, getJob, touchJob, updateJob } from "@/server/db/db-jobs";
 import { canonicalizeToolPart } from "@/server/providers/tool-events";
+import { compactionDecisionLogger } from "@/server/providers/compaction-log";
+import { contextTokensFromUsage, plausibleContextTokens } from "@/shared/model-picker/compaction-policy";
+import { CURSOR_CONTEXT_CONTRACT } from "@/server/providers/adapters/contract";
 import { logError } from "@/server/runtime/error-logs";
 import { isModelAllowed } from "@/server/providers/model-access";
 import { buildAttachmentPrompt } from "@/server/chats/uploads";
@@ -98,6 +101,9 @@ import {
   toolNameFromDelta,
   type ProvidedAttachment,
 } from "@/server/runtime/tool-events";
+
+// Named so log records are not mistaken for the run metadata literal.
+const CURSOR_LOG_PROVIDER = "cursor";
 
 const AGENT_INIT_TIMEOUT_MS = 90_000;
 const AGENT_INACTIVITY_TIMEOUT_MS = 5 * 60_000;
@@ -666,6 +672,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
             excludeMessageId: job.messageId,
             contextWindow,
             contextMode,
+            onDecision: compactionDecisionLogger({ chatId: job.chatId, userId: job.userId, jobId: job.id, providerId: CURSOR_LOG_PROVIDER, modelId: modelReference.modelId }),
             onCompaction: (event) => {
               const part: MessagePart = { ...event };
               const index = parts.findIndex((item) => item.type === "compaction");
@@ -1458,7 +1465,8 @@ async function runQueuedJobAttempt(job: AgentJob) {
                 inputTokens: usage.inputTokens,
                 contextUsedTokens: (() => {
                   const after = [...parts].reverse().find((item) => item.type === "compaction")?.afterTokens;
-                  return after ?? usage.inputTokens;
+                  // Implausible (summed) telemetry must not become the context size.
+                  return after ?? plausibleContextTokens(contextTokensFromUsage(CURSOR_CONTEXT_CONTRACT.contextUsage, usage), contextWindow).used;
                 })(),
               } : {}),
               ...(contextWindow ? { contextWindow } : {}),
@@ -1470,9 +1478,20 @@ async function runQueuedJobAttempt(job: AgentJob) {
         : {}),
     });
     if (!receivedTextDelta && text) emit("text", { text });
+    const rejectedContextTokens = plausibleContextTokens(usage?.inputTokens, contextWindow).rejected;
+    if (rejectedContextTokens) {
+      void logError({
+        level: "warn",
+        source: "worker",
+        chatId: job.chatId,
+        userId: job.userId,
+        message: "context telemetry rejected: more tokens than the window",
+        context: { jobId: job.id, providerId: CURSOR_LOG_PROVIDER, modelId: modelReference.modelId, usedTokens: rejectedContextTokens, window: contextWindow },
+      });
+    }
     if (typeof usage?.inputTokens === "number" || contextWindow) {
       emit("context", {
-        usedTokens: usage?.inputTokens,
+        usedTokens: plausibleContextTokens(contextTokensFromUsage(CURSOR_CONTEXT_CONTRACT.contextUsage, usage ?? {}), contextWindow).used,
         maxTokens: contextWindow,
         source: typeof usage?.inputTokens === "number" ? "provider" : "estimate",
         inputTokens: usage?.inputTokens,
@@ -1488,7 +1507,7 @@ async function runQueuedJobAttempt(job: AgentJob) {
       candidateCursor: agent.agentId,
       promoteCursor: true,
       modelId: requestedModelId,
-      ...(typeof usage?.inputTokens === "number" ? { lastContextTokens: usage.inputTokens } : {}),
+      ...(plausibleContextTokens(contextTokensFromUsage(CURSOR_CONTEXT_CONTRACT.contextUsage, usage ?? {}), contextWindow).used ? { lastContextTokens: usage!.inputTokens } : {}),
       ...(contextWindow ? { lastContextWindow: contextWindow } : {}),
     });
     const completionAgentId = agent.agentId;

@@ -166,6 +166,7 @@ export const antigravityAdapter: ProviderAdapterShape = {
   key: "antigravity-cli",
   capabilities: {
     contextOwner: "native",
+    contextUsage: "none",
     persistentThreads: true,
     interruptibleTurns: true,
     interactiveRequests: false,

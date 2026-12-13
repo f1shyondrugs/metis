@@ -107,7 +107,7 @@ export type ChatMessage = {
     configuredContextWindow?: number;
     reasoningEffort?: string;
     speedMode?: string;
-    contextWindowSource?: "provider" | "runtime" | "stored-provider" | "registry" | "catalog" | "inferred" | "estimate";
+    contextWindowSource?: "provider" | "runtime" | "stored-provider" | "registry" | "catalog" | "inferred" | "estimate" | "user";
     maxOutputTokens?: number;
     compactsAutomatically?: boolean;
     autoCompactThreshold?: number;

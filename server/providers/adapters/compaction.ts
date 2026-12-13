@@ -1,11 +1,14 @@
 import { tool, type ModelMessage } from "ai";
 import { type ToolPart } from "@/server/db/db-store";
+import { estimateContextTokens, type ContextMode } from "@/shared/model-picker/context-window";
 import {
-  CONTEXT_COMPACT_RATIO,
-  effectiveContextBudget,
-  estimateContextTokens,
-  type ContextMode,
-} from "@/shared/model-picker/context-window";
+  compactionTargetTokens,
+  compactionThresholdTokens,
+  decideCompaction,
+  ineffectiveCompactionMessage,
+  plausibleContextTokens,
+  type CompactionDecision,
+} from "@/shared/model-picker/compaction-policy";
 import { compress } from "@/server/providers";
 import { type CompactionEvent } from "@/server/providers/adapters/context";
 import { modelMessageText } from "@/server/providers/adapters/messages";
@@ -71,12 +74,13 @@ export function compactIfNeeded(
   reservedTokens = 0,
   /** /compact: compact now, even below the automatic threshold. */
   force = false,
+  /** Receives every decision, for logging. */
+  onDecision?: (decision: CompactionDecision) => void,
 ): ModelMessage[] {
   // System messages are authoritative input, never part of the recap or tail.
   const systemMessages = messages.filter((message) => message.role === "system");
   const conversation = messages.filter((message) => message.role !== "system");
-  if (!contextWindow || contextWindow <= 0 || conversation.length < 2)
-    return messages;
+  const window = contextWindow && contextWindow > 0 ? contextWindow : undefined;
   const systemTokens = systemMessages.reduce(
     (sum, message) => sum + estimateContextTokens(message),
     0,
@@ -86,13 +90,49 @@ export function compactIfNeeded(
     (sum, message) => sum + estimateContextTokens(message),
     0,
   );
-  const targetTokens = effectiveContextBudget(contextWindow, contextMode);
-  const budget = effectiveContextBudget(contextWindow, contextMode, protectedTokens);
-  const measured =
-    typeof measuredTokens === "number" && Number.isFinite(measuredTokens) && measuredTokens > 0
-      ? measuredTokens
-      : undefined;
+  const decision = decideCompaction({
+    window,
+    measuredTokens,
+    estimatedTokens: total + protectedTokens,
+    protectedTokens,
+    trigger: force ? "manual" : "auto",
+    // One compact per pressure wave. A recap is already canonical; compacting it
+    // again would drop the tail and break idempotency on the next runner step.
+    alreadyCompacted: conversation.some((message) =>
+      modelMessageText(message).includes(COMPACTION_MARKER),
+    ),
+  });
+  if (decision.action === "compact" && conversation.length < 2) {
+    onDecision?.({ ...decision, action: "skip", reason: "nothing_to_compact" });
+    return messages;
+  }
+  if (decision.action === "skip") {
+    onDecision?.(decision);
+    if (window && decision.reason === "protected_exceeds_threshold") {
+      onCompaction?.({
+        type: "compaction",
+        id: `context-compaction-${Date.now()}`,
+        name: "context_compaction",
+        kind: "compaction",
+        systemTriggered: true,
+        status: "error",
+        message: ineffectiveCompactionMessage(decision.usedTokens ?? 0, window, protectedTokens),
+      });
+    }
+    return messages;
+  }
+  // A measurement larger than the window is a telemetry error, never a size.
+  const measured = plausibleContextTokens(measuredTokens, window).used;
   const beforeTokens = Math.max(total + protectedTokens, measured ?? 0);
+  // Without a known window only a requested compaction gets here: halve history.
+  const targetTokens = window
+    ? compactionTargetTokens(window, contextMode)
+    : protectedTokens + Math.max(256, Math.floor(total * 0.5));
+  // Keep some room for history even when the fixed prompt eats the target.
+  const budget = Math.max(
+    targetTokens - protectedTokens,
+    Math.min(512, Math.floor((window ?? 5_120) * 0.1)),
+  );
   // Provider usage includes prompt material that is not fully represented by
   // the locally serialized transcript. When that measured value triggers the
   // compaction, translate the provider budget onto the local estimate scale;
@@ -104,19 +144,6 @@ export function compactIfNeeded(
   // A requested compaction must actually shrink the history: keep at most
   // half of the current footprint (recap plus recent tail).
   if (force) localBudget = Math.min(localBudget, Math.max(256, Math.floor(total * 0.5)));
-  const estimatePressure = (total + protectedTokens) / contextWindow >= CONTEXT_COMPACT_RATIO;
-  const measuredPressure = Boolean(measured && measured / contextWindow >= CONTEXT_COMPACT_RATIO);
-  if (!estimatePressure && !measuredPressure && !force) return messages;
-  // One compact per pressure wave. A recap is already canonical; compacting it
-  // again would drop the tail and break idempotency on the next runner step.
-  if (
-    !force &&
-    conversation.some((message) =>
-      modelMessageText(message).includes(COMPACTION_MARKER),
-    )
-  ) {
-    return messages;
-  }
 
   const source = conversation;
   const protectedTail: ModelMessage[] = [];
@@ -210,6 +237,12 @@ export function compactIfNeeded(
         : []),
     ];
   }
+  const afterTokens = protectedTokens + result.reduce(
+    (sum, message) => sum + estimateContextTokens(message),
+    0,
+  );
+  const ineffective = Boolean(window && afterTokens >= compactionThresholdTokens(window));
+  onDecision?.({ ...decision, afterTokens, ...(ineffective ? { ineffective } : {}) });
   onCompaction?.({
     type: "compaction",
     id: compactionId,
@@ -219,11 +252,11 @@ export function compactIfNeeded(
     status: "completed",
     beforeTokens,
     targetTokens,
-    afterTokens: protectedTokens + result.reduce(
-      (sum, message) => sum + estimateContextTokens(message),
-      0,
-    ),
+    afterTokens,
     removedMessages: oldMessages.length,
+    ...(ineffective && window
+      ? { message: ineffectiveCompactionMessage(afterTokens, window, protectedTokens) }
+      : {}),
   });
   return [...systemMessages, ...result];
 }
@@ -235,6 +268,7 @@ export function compactProviderMessages(
   onCompaction?: (event: CompactionEvent) => void,
   measuredTokens?: number,
   reservedTokens = 0,
+  onDecision?: (decision: CompactionDecision) => void,
 ): ModelMessage[] {
-  return compactIfNeeded(messages, contextWindow, contextMode, onCompaction, measuredTokens, reservedTokens);
+  return compactIfNeeded(messages, contextWindow, contextMode, onCompaction, measuredTokens, reservedTokens, false, onDecision);
 }

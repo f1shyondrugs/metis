@@ -1,5 +1,5 @@
 import { sanitizeModelParams, type ModelParameterModel, type ModelParamSelection } from "@/shared/model-picker/model-params";
-import { CONTEXT_COMPACT_RATIO } from "@/shared/model-picker/context-window";
+import { compactionThresholdTokens } from "@/shared/model-picker/compaction-policy";
 
 /** Per invocation, including resume; never writes account-wide config.toml. */
 export function codexContextConfig(model: ModelParameterModel | undefined, params?: ReadonlyArray<ModelParamSelection>): Record<string, number> {
@@ -10,6 +10,6 @@ export function codexContextConfig(model: ModelParameterModel | undefined, param
   if (!Number.isSafeInteger(tokens) || tokens < 1024) return {};
   return {
     model_context_window: tokens,
-    model_auto_compact_token_limit: Math.floor(tokens * CONTEXT_COMPACT_RATIO),
+    model_auto_compact_token_limit: compactionThresholdTokens(tokens),
   };
 }

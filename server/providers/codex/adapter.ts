@@ -441,6 +441,7 @@ export const codexAdapter: ProviderAdapterShape = {
   capabilities: {
     progressDelivery: "buffered",
     contextOwner: "native",
+    contextUsage: "last-request",
     persistentThreads: true,
     interruptibleTurns: true,
     interactiveRequests: false,

@@ -64,6 +64,7 @@ async function runAiSdk(context: ProviderContext): Promise<ProviderResult> {
     contextModeOf(effectiveModelParams(context.chat, context.job)),
     context.onCompaction,
     reservedTokens,
+      context.onCompactionDecision,
   );
   const guardStep = createAiSdkStepGuard();
   const withContext = btwAwareMessages(context);
@@ -176,6 +177,7 @@ async function runOAuthAiSdk(
       contextModeOf(effectiveModelParams(context.chat, context.job)),
       context.onCompaction,
       reservedTokens,
+      context.onCompactionDecision,
     );
     const guardStep = createAiSdkStepGuard();
     const withContext = btwAwareMessages(context);
@@ -232,6 +234,7 @@ export const aiSdkAdapter: ProviderAdapterShape = {
   key: "ai-sdk",
   capabilities: {
     contextOwner: "metis",
+    contextUsage: "last-request",
     persistentThreads: false,
     interruptibleTurns: true,
     interactiveRequests: false,

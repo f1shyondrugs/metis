@@ -1,3 +1,4 @@
+import type { ContextUsageSource } from "@/shared/model-picker/compaction-policy";
 import type { ToolPart } from "@/server/db/types";
 import type { MetisRuntimeEvent } from "@/server/runtime/events";
 import type { ProviderContext } from "./provider-support";
@@ -70,6 +71,8 @@ export type ProviderAdapterCapabilities = {
   /** Buffered SDKs may stay silent while generating a complete message/tool input. */
   readonly progressDelivery?: "buffered" | "continuous";
   readonly contextOwner: "native" | "metis";
+  /** How usage reports the context size; see shared/model-picker/compaction-policy.ts. */
+  readonly contextUsage: ContextUsageSource;
   readonly persistentThreads: boolean;
   readonly interruptibleTurns: boolean;
   readonly interactiveRequests: boolean;
@@ -77,6 +80,11 @@ export type ProviderAdapterCapabilities = {
   readonly nativeSubagents: boolean;
   readonly nativeContextTelemetry: boolean;
 };
+
+export type ProviderContextContract = Pick<ProviderAdapterCapabilities, "contextOwner" | "contextUsage">;
+
+/** Cursor runs on the worker path without an adapter, so it declares its contract here. */
+export const CURSOR_CONTEXT_CONTRACT: ProviderContextContract = { contextOwner: "native", contextUsage: "input-tokens" };
 
 export type ProviderAdapter = {
   readonly runTurn: (context: ProviderContext) => Promise<ProviderResult>;

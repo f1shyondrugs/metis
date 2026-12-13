@@ -1,5 +1,5 @@
 import type { CompactionEvent } from "@/server/providers/adapters/provider-support";
-import { CONTEXT_COMPACT_RATIO } from "@/shared/model-picker/context-window";
+import { compactionThresholdTokens } from "@/shared/model-picker/compaction-policy";
 import { asRecord as record } from "@/shared/utils/record";
 import { nonNegativeFiniteOrUndefined as num } from "@/shared/utils/number";
 
@@ -124,5 +124,5 @@ export const CLAUDE_MIN_AUTO_COMPACT_WINDOW = 100_000;
  */
 export function claudeAutoCompactWindow(contextWindow: number | undefined): number | undefined {
   if (typeof contextWindow !== "number" || !Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
-  return Math.min(2_000_000, Math.max(CLAUDE_MIN_AUTO_COMPACT_WINDOW, Math.floor(contextWindow * CONTEXT_COMPACT_RATIO)));
+  return Math.min(2_000_000, Math.max(CLAUDE_MIN_AUTO_COMPACT_WINDOW, compactionThresholdTokens(contextWindow)));
 }

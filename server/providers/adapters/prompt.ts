@@ -11,6 +11,7 @@ import {
 import { recoveryTranscript } from "@/server/providers/recovery-transcript";
 import { buildProviderPrompt } from "@/server/providers/prompt-context";
 import { chatTitleReminder, isDelegatedSubchat } from "@/server/chats/chat-title-reminder";
+import { type CompactionDecision } from "@/shared/model-picker/compaction-policy";
 import { COMPACTION_MARKER, compactIfNeeded } from "@/server/providers/adapters/compaction";
 import { type CompactionEvent, type ProviderContext } from "@/server/providers/adapters/context";
 import {
@@ -48,6 +49,7 @@ export function compactChatHistoryForPrompt(
     onCompaction?: (event: CompactionEvent) => void;
     maxChars?: number;
     measuredTokens?: number;
+    onDecision?: (decision: CompactionDecision) => void;
   } = {},
 ): { text: string; compacted: boolean } {
   const messages = chatToModelMessages(chat, options.excludeMessageId);
@@ -63,6 +65,7 @@ export function compactChatHistoryForPrompt(
     options.measuredTokens ?? lastMeasuredInputTokens(chat),
     0,
     Boolean(chat.sessionState?.forceCompaction),
+    options.onDecision,
   );
   let text = serializeModelMessagesForPrompt(next);
   const maxChars = options.maxChars ?? 120_000;
@@ -79,6 +82,7 @@ export function modelMessages(
   contextMode: ContextMode = "normal",
   onCompaction?: (event: CompactionEvent) => void,
   reservedTokens = 0,
+  onDecision?: (decision: CompactionDecision) => void,
 ): ModelMessage[] {
   // This run receives its own /btw entries at prepareStep, not a second time
   // from a freshly loaded transcript. Other runs keep their normal chat history.
@@ -95,6 +99,7 @@ export function modelMessages(
     lastMeasuredInputTokens(chat),
     reservedTokens,
     Boolean(chat.sessionState?.forceCompaction),
+    onDecision,
   );
 }
 
@@ -156,6 +161,7 @@ export function nativeRecoveryPrompt(context: ProviderContext, maxChars = 120_00
     contextWindow: resolvedContextWindow(context),
     contextMode: contextModeOf(effectiveModelParams(context.chat, context.job)),
     onCompaction: context.onCompaction,
+    onDecision: context.onCompactionDecision,
     maxChars: limit,
   });
   const history = recoveryTranscript(context.chat, context.job.messageId, limit);
@@ -178,6 +184,7 @@ export function providerConversationPrompt(context: ProviderContext): string {
     contextModeOf(effectiveModelParams(context.chat, context.job)),
     context.onCompaction,
     estimateContextTokens(providerPrompt(context.job)),
+    context.onCompactionDecision,
   );
   const history = messages
     .map((message) => `${message.role}: ${modelMessageText(message)}`)

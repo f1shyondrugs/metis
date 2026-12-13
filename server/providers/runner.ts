@@ -47,6 +47,13 @@ import { modeById } from "@/shared/contracts/modes";
 import { estimateProviderInputTokens } from "@/server/providers/adapters/provider-support";
 import { activeInFlightTool, providerIdleTimeouts } from "@/server/providers/stream-guard";
 import { providerAdvancedEnvironment } from "@/server/settings/server-advanced-options";
+import { compactionDecisionLogger } from "@/server/providers/compaction-log";
+import {
+  compactionThresholdTokens,
+  contextTokensFromUsage,
+  effectiveContextWindow,
+  plausibleContextTokens,
+} from "@/shared/model-picker/compaction-policy";
 import { logError } from "@/server/runtime/error-logs";
 import {
   compactMessagePartsForPersistence,
@@ -386,7 +393,16 @@ async function runAlternativeProviderAttempt(
       selectedModel || { id: parsed.modelId, providerId: definition.key }, runParams,
     );
     const runConfiguration = usageConfiguration(runParams, selectedContextWindow);
+    const logCompaction = compactionDecisionLogger({
+      chatId: job.chatId,
+      userId: job.userId,
+      jobId: job.id,
+      providerId: definition.key,
+      modelId: parsed.modelId,
+      windowSource: selectedModel?.contextWindowSource,
+    });
     if (chat.sessionState?.compactRequestedAt) {
+      logCompaction({ action: "compact", reason: "manual", trigger: "manual", window: selectedContextWindow });
       // /compact: every provider continuation is replaced by a compacted
       // context. Native sessions restart from a bounded recap; Metis-owned
       // history is compacted for this run even below the automatic threshold.
@@ -403,7 +419,19 @@ async function runAlternativeProviderAttempt(
         selectedModel || { id: parsed.modelId, providerId: definition.key },
         Array.isArray(job.modelParams) ? job.modelParams : chat.modelParams,
       );
-      if (binding?.lastKnownGoodCursor && nativeSessionNeedsManagedCompaction(execution, binding, contextWindow)) {
+      const needsFreshSession = Boolean(binding?.lastKnownGoodCursor) &&
+        nativeSessionNeedsManagedCompaction(execution, binding, contextWindow);
+      if (binding?.lastKnownGoodCursor) {
+        logCompaction({
+          action: needsFreshSession ? "compact" : "skip",
+          reason: !contextWindow ? "unknown_window" : needsFreshSession ? "threshold" : "below_threshold",
+          trigger: "auto",
+          window: contextWindow,
+          ...(contextWindow ? { threshold: compactionThresholdTokens(contextWindow) } : {}),
+          usedTokens: binding.lastContextTokens,
+        });
+      }
+      if (needsFreshSession) {
         emit("status", {
           status: "compacting",
           message: "Native provider context reached the compaction threshold; continuing in a fresh compacted session.",
@@ -423,6 +451,7 @@ async function runAlternativeProviderAttempt(
       onText,
       onTool,
       onCompaction,
+      onCompactionDecision: logCompaction,
       onThinking,
       onStream: (data) => {
         markProviderProgress();
@@ -534,20 +563,45 @@ async function runAlternativeProviderAttempt(
       typeof result.usage?.maxTokens === "number" && result.usage.maxTokens >= 32_768
         ? result.usage.maxTokens
         : undefined;
-    const contextWindow = runtimeWindow ?? selectedContextWindow;
-    const contextWindowSource = runtimeWindow
-      ? "runtime" as const
-      : selectedModel?.contextWindowSource || (selectedContextWindow ? "catalog" as const : undefined);
+    // A configured window governs Metis-owned history. Native providers report
+    // the window they actually applied, so their telemetry comes first.
+    const applied = effectiveContextWindow({
+      user: adapter.capabilities.contextOwner === "native" && runtimeWindow
+        ? undefined
+        : contextWindowForSelection(null, runParams),
+      provider: runtimeWindow,
+      estimate: selectedContextWindow,
+    });
+    const contextWindow = applied.window;
+    const contextWindowSource = applied.origin === "user"
+      ? "user" as const
+      : applied.origin === "provider"
+        ? "runtime" as const
+        : selectedModel?.contextWindowSource || (contextWindow ? "catalog" as const : undefined);
+    const measuredContext = plausibleContextTokens(
+      contextTokensFromUsage(adapter.capabilities.contextUsage, result.usage),
+      contextWindow,
+    );
+    if (measuredContext.rejected) {
+      logError({
+        level: "warn",
+        source: "worker",
+        chatId: job.chatId,
+        userId: job.userId,
+        message: "Implausible context telemetry discarded (larger than the context window)",
+        context: { jobId: job.id, providerId: definition.key, modelId: parsed.modelId, rejectedTokens: measuredContext.rejected, contextWindow, contextWindowSource },
+      });
+    }
     const compactionAfter = [...parts].reverse().find((item) => item.type === "compaction")?.afterTokens;
     const contextUsedTokens =
-      result.usage?.usedTokens ??
+      measuredContext.used ??
       compactionAfter ??
-      inputTokens;
+      plausibleContextTokens(estimateProviderInputTokens(chat, job, parsed.modelId), contextWindow).used;
     if (contextUsedTokens || contextWindow) {
       emit("context", {
         usedTokens: contextUsedTokens,
         maxTokens: contextWindow,
-        source: runtimeWindow ? "provider" : measuredInputTokens !== undefined ? "provider" : "estimate",
+        source: measuredContext.used !== undefined ? "provider" : "estimate",
         inputTokens: result.usage?.inputTokens,
         outputTokens: result.usage?.outputTokens,
         cachedInputTokens: result.usage?.cachedInputTokens,

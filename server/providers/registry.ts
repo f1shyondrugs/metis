@@ -14,6 +14,11 @@ const chatCapabilities = {
   subagents: false,
 } as const;
 
+// Local and OpenAI-compatible endpoints rarely report the loaded window reliably.
+const localContextParameter = { id: "context", displayName: "Context (tokens)", values: [],
+  customNumber: { min: 1024, max: Number.MAX_SAFE_INTEGER, step: 1, allowMagnitudeSuffix: true,
+    description: "The context size loaded on your server. Metis compacts at 80% of it. Leave automatic to use the reported model list." } };
+
 const compatibleCapabilities = {
   streaming: true,
   tools: true,
@@ -186,6 +191,7 @@ export const PROVIDERS: ProviderDefinition[] = [
     kind: "compatible",
     authTypes: ["local", "api_key"],
     defaultBaseUrl: "http://127.0.0.1:11434/v1",
+    configParameters: [localContextParameter],
     capabilities: compatibleCapabilities,
     models: [],
     setupHint: "Start Ollama on the machine running Metis, or enter an Ollama endpoint reachable from that machine. Localhost refers to the Metis host. Installed models are discovered from Ollama; local mode needs no key.",
@@ -196,6 +202,7 @@ export const PROVIDERS: ProviderDefinition[] = [
     description: "Any provider exposing an OpenAI-compatible chat endpoint.",
     kind: "compatible",
     authTypes: ["api_key", "local"],
+    configParameters: [localContextParameter],
     capabilities: compatibleCapabilities,
     models: [],
     setupHint: "Enter the provider's base URL and optional API key.",

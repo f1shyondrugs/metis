@@ -1,5 +1,5 @@
 import type { ProviderExecution } from "@/server/providers/run-kind";
-import type { ProviderAdapterShape } from "./contract";
+import { CURSOR_CONTEXT_CONTRACT, type ProviderAdapterShape, type ProviderContextContract } from "./contract";
 import { aiSdkAdapter } from "./ai-sdk";
 import { codexAdapter } from "../codex/adapter";
 import { claudeAdapter } from "../claude-code/adapter";
@@ -26,4 +26,9 @@ export function providerAdapterForExecution(
     throw new Error(`No provider adapter is available for ${execution}.`);
   }
   return adapter;
+}
+
+/** How an execution path feeds shared/model-picker/compaction-policy.ts. */
+export function providerContextContract(execution: ProviderExecution): ProviderContextContract | undefined {
+  return execution === "cursor-agent" ? CURSOR_CONTEXT_CONTRACT : adapters[execution]?.capabilities;
 }

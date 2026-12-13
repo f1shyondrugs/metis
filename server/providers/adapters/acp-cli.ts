@@ -22,6 +22,7 @@ type AcpCliAdapterConfig = {
 export function acpCliAdapter(config: AcpCliAdapterConfig): ProviderAdapterShape {
   const capabilities = {
     contextOwner: "metis",
+    contextUsage: "none",
     persistentThreads: false,
     interruptibleTurns: true,
     interactiveRequests: false,

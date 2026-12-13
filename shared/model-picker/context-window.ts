@@ -119,7 +119,7 @@ const CONTEXT_WINDOW_KEYS = [
   "max_input_tokens",
   "inputTokenLimit",
   "input_token_limit",
-  "max_context_length",
+  "loaded_context_length", "max_context_length",
   "context_length",
   "max_model_len",
   "maxModelLen",

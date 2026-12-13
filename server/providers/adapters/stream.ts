@@ -342,11 +342,21 @@ export async function consumeAiStream(
       throw providerErrorWithCause(providerError || message, providerErrorCause ?? error);
     }
     if (providerError) throw providerErrorWithCause(providerError, providerErrorCause);
-    accumulator.add(roundUsage);
+    // `usage` sums every tool step of this stream; only the last step is the
+    // size of a single request. Missing step data stays unmeasured.
+    let lastRequest;
+    try {
+      lastRequest = (await streamResult.steps)?.at(-1)?.usage;
+    } catch {
+      lastRequest = undefined;
+    }
+    accumulator.add(roundUsage, lastRequest);
     void rawText;
     return { executions, visibleText };
   };
 
+  // Every round compacts the full transcript again; announce it only once.
+  let compactionAnnounced = false;
   for (;;) {
     const round = await consumeRound(current);
     if (context.signal?.aborted) throw context.signal.reason;
@@ -404,9 +414,14 @@ export async function consumeAiStream(
       conversation,
       resolvedContextWindow(context),
       contextModeOf(effectiveModelParams(context.chat, context.job)),
-      undefined,
-      lastMeasuredInputTokens(context.chat),
+      compactionAnnounced ? undefined : (event) => {
+        context.onCompaction?.(event);
+        if (event.status !== "started") compactionAnnounced = true;
+      },
+      usage.usedTokens ?? lastMeasuredInputTokens(context.chat),
       reservedTokens,
+      false,
+      context.onCompactionDecision,
     );
     current = resumeEmbedded(compactedConversation);
   }
