@@ -10,6 +10,7 @@ import { ProviderLogo } from "@/shared/model-picker/provider-logo";
 import { cn } from "@/shared/ui/utils";
 import { CustomSelect } from "@/features/settings/navigation/settings-navigation-controls";
 import { Input } from "@/shared/ui/input";
+import { OAuthFlowPanel } from "./oauth-flow-panel";
 import { API_KEY_URLS } from "@/features/settings/providers/provider-connection-types";
 import { ClaudeCliSignIn } from "./claude-cli-sign-in";
 import { ClaudeReadinessPanel } from "./claude-readiness-panel";
@@ -221,50 +222,16 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
          </fieldset>
          {claudeCli && isHostAdmin ? <ClaudeReadinessPanel /> : null}
                 {oauthFlow ? (
-                  <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-3">
-                    <div>
-                      <p className="text-sm font-medium">
-                        OAuth: {oauthFlow.status}
-                      </p>
-                      {oauthFlow.instructions ? (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {oauthFlow.instructions}
-                        </p>
-                      ) : null}
-                    </div>
-                    {oauthFlow.authUrl ? (
-                      <a
-                        href={oauthFlow.authUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block break-all text-xs text-primary underline underline-offset-2"
-                      >
-                        Open OAuth authorization link
-                      </a>
-                    ) : null}
-                    {oauthFlow.userCode ? (
-                      <div className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          Device code
-                        </p>
-                        <p className="mt-1 select-all font-mono text-xl font-semibold tracking-[0.18em] text-foreground">
-                          {oauthFlow.userCode}
-                        </p>
-                      </div>
-                    ) : null}
-                    {oauthFlow.manualInputRequired ? (
-                      <div className="flex gap-2">
-                        <Input
-                          value={oauthCode}
-                          onChange={(event) => setOauthCode(event.target.value)}
-                          placeholder="Code or complete callback URL"
-                          aria-label="OAuth code or callback URL"
-                        />
-                        <Button type="button" onClick={() => void submitOAuthCode()} disabled={!oauthCode.trim()}>
-                          Submit
-                        </Button>
-                      </div>
-                    ) : null}
+                  <div className="space-y-3">
+                    <OAuthFlowPanel
+                      flow={oauthFlow}
+                      providerKey={oauthFlow.providerKey || providerDraft.providerKey}
+                      code={oauthCode}
+                      onCodeChange={setOauthCode}
+                      onSubmit={() => void submitOAuthCode()}
+                      onCancel={() => void provider.cancelProviderOAuth()}
+                      submitting={provider.oauthSubmitting}
+                    />
                     {oauthFlow.providerKey === "claude-code" ? (
                       <p className="text-xs text-amber-400">
                         Claude OAuth is an experimental personal-use flow and may conflict with Anthropic's current third-party usage restrictions.
@@ -274,9 +241,6 @@ export function ProviderConnectionsPane({ provider, backToSettings, setDeleteTar
                       <p className="text-xs text-amber-400">
                         Antigravity OAuth uses the official agy CLI remote-login flow and stores its token profile per connection.
                       </p>
-                    ) : null}
-                    {oauthFlow.error ? (
-                      <p className="text-xs text-red-400">{oauthFlow.error}</p>
                     ) : null}
                   </div>
                 ) : null}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import type { ProviderDefinition, ProviderConnection, OAuthFlow } from "@/shared/contracts/provider-connections";
 import { newProviderConnectionIdentity } from "@/features/settings/providers/provider-connection-draft";
 import { preferredAuthType, providerConnectionDraft } from "@/features/settings/providers/provider-connection-types";
 import { createLocalClaude } from "./claude-cli-launch";
+import { cancelOAuthRequest, submitOAuthInput } from "./oauth-client";
 import { toast } from "sonner";
 import type { Dispatch, SetStateAction } from "react";
 import type { SettingsPaneId } from "../navigation/settings-pane";
@@ -38,6 +39,13 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
   const [providerBusy, setProviderBusy] = useState(false);
   const [oauthFlow, setOauthFlow] = useState<OAuthFlow | null>(null);
   const [oauthCode, setOauthCode] = useState("");
+  const [oauthSubmitting, setOauthSubmitting] = useState(false);
+  // The sign-in that is still running on the server. Leaving the screen must release its callback port.
+  const activeOAuthFlowRef = useRef<string | null>(null);
+  useEffect(() => () => {
+    const id = activeOAuthFlowRef.current;
+    if (id) void cancelOAuthRequest(id);
+  }, []);
 
   const loadProviders = useCallback(async () => {
     const loadVersion = ++providerLoadVersionRef.current;
@@ -223,6 +231,7 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
       };
       if (!res.ok || !data.flow) throw new Error(data.error || "Failed to start OAuth login");
       setOauthFlow(data.flow);
+      activeOAuthFlowRef.current = data.flow.id;
 
       for (let attempt = 0; attempt < 600; attempt += 1) {
         const statusRes = await fetch(
@@ -244,13 +253,14 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
           if (!popup) toast.info("Open the OAuth link shown below to continue.");
         }
         if (["completed", "error", "cancelled"].includes(nextFlow.status)) {
+          activeOAuthFlowRef.current = null;
           await loadProviders();
           onModelsChanged?.();
           if (nextFlow.status === "completed") {
             const connection = providerConnectionsRef.current.find(item => item.id === nextFlow.connectionId);
             if (connection) editProviderConnection(connection);
             toast.success("OAuth connection completed");
-          } else if (nextFlow.error) {
+          } else if (nextFlow.status === "error" && nextFlow.error) {
             toast.error(nextFlow.error);
           }
           return;
@@ -261,24 +271,36 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "OAuth login failed");
     } finally {
+      // A polling failure must not leave the server waiting (and holding its callback port) for minutes.
+      const stillRunning = activeOAuthFlowRef.current;
+      activeOAuthFlowRef.current = null;
+      if (stillRunning) void cancelOAuthRequest(stillRunning);
       setProviderBusy(false);
     }
   }
 
   async function submitOAuthCode() {
-    if (!oauthFlow || !oauthCode.trim()) return;
-    const res = await fetch("/api/providers/oauth/input", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ flowId: oauthFlow.id, code: oauthCode.trim() }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      toast.error(data.error || "Failed to submit OAuth code");
-      return;
+    if (!oauthFlow || !oauthCode.trim() || oauthSubmitting) return;
+    setOauthSubmitting(true);
+    try {
+      const result = await submitOAuthInput(oauthFlow.id, oauthCode);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setOauthCode("");
+      toast.success("Sign-in address submitted");
+    } finally {
+      setOauthSubmitting(false);
     }
+  }
+
+  async function cancelProviderOAuth() {
+    const flow = oauthFlow;
+    if (!flow) return;
+    setOauthFlow({ ...flow, status: "cancelled", manualInputRequired: false });
     setOauthCode("");
-    toast.success("OAuth code submitted");
+    await cancelOAuthRequest(flow.id);
   }
 
   async function toggleProviderConnection(connection: ProviderConnection) {
@@ -395,6 +417,8 @@ export function useProviderConnections({ onSettingsTabChange, setSettingsPane, o
     oauthCode,
     setOauthCode,
     submitOAuthCode,
+    oauthSubmitting,
+    cancelProviderOAuth,
     discoverProviderModels,
     deleteProviderConnection,
   };

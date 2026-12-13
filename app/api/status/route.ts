@@ -35,6 +35,7 @@ export async function GET(req: Request) {
       label: connection.label,
       enabled: connection.enabled,
       hasSecret: connection.hasSecret,
+      lastCheckedAt: connection.lastCheckedAt,
       lastError: connection.lastError,
     })),
     mcp: gateway,

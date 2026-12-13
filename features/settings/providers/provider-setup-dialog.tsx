@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { OnboardingFooterActions } from "@/features/onboarding/onboarding-stage";
 import { ArrowRight, Check, KeyRound, LoaderCircle, PlugZap, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,12 @@ import {
   providerAcceptsCustomBaseUrl,
   providerSetupKeyIsOptional,
 } from "./provider-base-url";
+import type { ProviderConnection } from "@/shared/contracts/provider-connections";
+import { newProviderConnectionIdentity } from "./provider-connection-draft";
+import { createLocalClaude, type LaunchResult } from "./claude-cli-launch";
+import { ClaudeCliSignIn } from "./claude-cli-sign-in";
+import { OAuthFlowPanel } from "./oauth-flow-panel";
+import { cancelOAuthRequest, submitOAuthInput } from "./oauth-client";
 
 // Client onboarding owns account/client-scoped progress. Connecting a provider
 // must not mark a shared, global browser introduction as completed.
@@ -80,9 +86,18 @@ export function ProviderSetupDialog({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [connectionId, setConnectionId] = useState("");
   const [tested, setTested] = useState(false);
+  const [oauthCode, setOauthCode] = useState("");
+  const [oauthSubmitting, setOauthSubmitting] = useState(false);
+  const [claudeEnrollment, setClaudeEnrollment] = useState<{ available: boolean; reason?: string }>();
+  const [existingConnections, setExistingConnections] = useState<ProviderConnection[]>([]);
+  const [cliLaunch, setCliLaunch] = useState<LaunchResult>();
+  // The sign-in that is still running on the server. Closing the dialog must release its callback port.
+  const activeOAuthFlowRef = useRef<string | null>(null);
 
   const selected = providers.find((provider) => provider.key === selectedKey);
   const supportsOAuth = selected?.authTypes.includes("oauth") ?? false;
+  // Claude Code signs in through the official CLI by default; OAuth stays available as the experimental alternative.
+  const claudeCli = selected?.key === "claude-code" && selected.authTypes.includes("local");
   const supportsApiKey = selected?.authTypes.includes("api_key") ?? false;
   const apiKeyUrl = selected ? API_KEY_URLS[selected.key] : undefined;
   const showBaseUrl = supportsApiKey && providerAcceptsCustomBaseUrl(selected);
@@ -97,15 +112,23 @@ export function ProviderSetupDialog({
     setBaseUrl("");
     setBaseUrlError("");
     setOauthFlow(null);
+    setOauthCode("");
+    setClaudeEnrollment(undefined);
+    setExistingConnections([]);
+    setCliLaunch(undefined);
     setLoading(true);
     setError("");
     void fetch("/api/providers", { cache: "no-store" })
       .then(async (response) => {
         const data = (await response.json().catch(() => ({}))) as {
           providers?: ProviderDefinition[];
+          claudeCliEnrollment?: { available: boolean; reason?: string };
+          connections?: ProviderConnection[];
           error?: string;
         };
         if (!response.ok) throw new Error(data.error || "Could not load providers.");
+        setClaudeEnrollment(data.claudeCliEnrollment);
+        setExistingConnections(data.connections || []);
         const nextProviders = data.providers || [];
         setProviders(nextProviders);
         setSelectedKey((current) => current || nextProviders[0]?.key || "");
@@ -115,12 +138,32 @@ export function ProviderSetupDialog({
       .finally(() => setLoading(false));
   }, [open]);
 
+  useEffect(() => () => {
+    const id = activeOAuthFlowRef.current;
+    if (id) void cancelOAuthRequest(id);
+  }, []);
+
+  function stopOAuth() {
+    const id = activeOAuthFlowRef.current;
+    activeOAuthFlowRef.current = null;
+    if (id) void cancelOAuthRequest(id);
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (!next) stopOAuth();
+    onOpenChange(next);
+  }
+
   function selectProvider(providerKey: string) {
+    stopOAuth();
     setSelectedKey(providerKey);
     setSecret("");
     setBaseUrl(providers.find((provider) => provider.key === providerKey)?.defaultBaseUrl ?? "");
     setBaseUrlError("");
     setOauthFlow(null);
+    setOauthCode("");
+    setConnectionId("");
+    setCliLaunch(undefined);
     setError("");
     setStep(1);
   }
@@ -172,9 +215,13 @@ export function ProviderSetupDialog({
     try {
       const response = await fetch(`/api/providers/${encodeURIComponent(connectionId)}/test`, { method: "POST" });
       const data = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
-      if (!response.ok) throw new Error(data.error || "Connection test failed.");
+      if (!response.ok) {
+        throw new Error(claudeCli
+          ? "Could not verify the Claude sign-in yet. Finish signing in in the private tab, then select Check sign-in again."
+          : data.error || "Connection test failed.");
+      }
       setTested(true);
-      toast.success(data.detail || `${selected?.name || "Provider"} is ready`);
+      toast.success(data.detail || (claudeCli ? "Claude sign-in verified" : `${selected?.name || "Provider"} is ready`));
       setStep(4);
       onConnected();
     } catch (reason) {
@@ -186,9 +233,11 @@ export function ProviderSetupDialog({
 
   async function connectOAuth() {
     if (!selected || busy) return;
+    stopOAuth();
     setBusy(true);
     setError("");
     setOauthFlow(null);
+    setOauthCode("");
     let openedAuthUrl = false;
     try {
       const response = await fetch("/api/providers/oauth/start", {
@@ -206,6 +255,7 @@ export function ProviderSetupDialog({
       };
       if (!response.ok || !data.flow) throw new Error(data.error || "Could not start OAuth.");
       setOauthFlow(data.flow);
+      activeOAuthFlowRef.current = data.flow.id;
 
       for (let attempt = 0; attempt < 600; attempt += 1) {
         const statusResponse = await fetch(
@@ -226,6 +276,9 @@ export function ProviderSetupDialog({
           if (!popup) toast.info("Open the authorization link shown in the dialog.");
         }
         if (["completed", "error", "cancelled"].includes(statusData.flow.status)) {
+          activeOAuthFlowRef.current = null;
+          // A cancelled sign-in is the user's own choice and needs no error message.
+          if (statusData.flow.status === "cancelled") return;
           if (statusData.flow.status !== "completed") {
             throw new Error(statusData.flow.error || "OAuth was not completed.");
           }
@@ -240,9 +293,41 @@ export function ProviderSetupDialog({
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "OAuth login failed.");
     } finally {
+      stopOAuth();
       setBusy(false);
     }
   }
+
+  async function submitOAuthCode() {
+    if (!oauthFlow || !oauthCode.trim() || oauthSubmitting) return;
+    setOauthSubmitting(true);
+    setError("");
+    try {
+      const result = await submitOAuthInput(oauthFlow.id, oauthCode);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setOauthCode("");
+    } finally {
+      setOauthSubmitting(false);
+    }
+  }
+
+  async function cancelOAuth() {
+    const flow = oauthFlow;
+    if (!flow) return;
+    setOauthFlow({ ...flow, status: "cancelled", manualInputRequired: false });
+    setOauthCode("");
+    activeOAuthFlowRef.current = null;
+    await cancelOAuthRequest(flow.id);
+  }
+
+  const claudeCliCreate = (signal: AbortSignal) =>
+    createLocalClaude(
+      { id: "", providerKey: "claude-code", authType: "local", label: "Claude Code CLI",
+        slug: newProviderConnectionIdentity("claude-code", existingConnections).slug },
+      claudeEnrollment?.available === true, signal, (reason) => setClaudeEnrollment({ available: false, reason }));
 
   const ContinueSlot = embedded ? OnboardingFooterActions : Fragment;
   const body = (
@@ -320,7 +405,9 @@ export function ProviderSetupDialog({
                     ? keyOptional
                       ? `Enter the address of ${selected.name}${selected.setupHint ? ` — ${selected.setupHint}` : "."} You can go back and choose another provider at any time.`
                       : `Paste the API key from ${selected.name}. You can go back and choose another provider at any time.`
-                    : `Sign in with OAuth to connect ${selected.name}.`}
+                    : claudeCli
+                      ? "Sign in with your Claude subscription. A private sign-in tab opens; finish there, then come back and check the sign-in. OAuth (experimental) is the alternative."
+                      : `Sign in with OAuth to connect ${selected.name}.`}
                 </p>
                 {showBaseUrl ? (
                   <div className="space-y-1.5">
@@ -385,13 +472,29 @@ export function ProviderSetupDialog({
                     Get API Key
                   </Button>
                 ) : null}
+                {claudeCli ? (
+                  <ClaudeCliSignIn
+                    key={connectionId || "new"}
+                    connectionId={connectionId}
+                    enrollment={claudeEnrollment}
+                    disabled={busy}
+                    create={claudeCliCreate}
+                    onCreated={(connection, result) => {
+                      setExistingConnections((current) => [...current.filter((item) => item.id !== connection.id), connection]);
+                      setConnectionId(connection.id);
+                      setCliLaunch(result);
+                      setStep(3);
+                    }}
+                    clearInitial={() => undefined}
+                  />
+                ) : null}
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setStep(1)} disabled={busy}>
                     Back
                   </Button>
                   {supportsOAuth ? (
                     <Button type="button" variant="outline" onClick={() => void connectOAuth()} disabled={busy}>
-                      <ShieldCheck className="size-4" /> Use OAuth
+                      <ShieldCheck className="size-4" /> {claudeCli ? "Use OAuth (experimental)" : "Use OAuth"}
                     </Button>
                   ) : null}
                   {supportsApiKey ? (
@@ -402,12 +505,15 @@ export function ProviderSetupDialog({
                   ) : null}
                 </div>
                 {oauthFlow ? (
-                  <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs">
-                    <p>{oauthFlow.instructions || "Complete the authorization in the opened window."}</p>
-                    {oauthFlow.authUrl ? <a className="break-all underline" href={oauthFlow.authUrl} target="_blank" rel="noreferrer">{oauthFlow.authUrl}</a> : null}
-                    {oauthFlow.userCode ? <p className="font-mono">Code: {oauthFlow.userCode}</p> : null}
-                    <p className="text-muted-foreground">Status: {oauthFlow.status}</p>
-                  </div>
+                  <OAuthFlowPanel
+                    flow={oauthFlow}
+                    providerKey={selected.key}
+                    code={oauthCode}
+                    onCodeChange={setOauthCode}
+                    onSubmit={() => void submitOAuthCode()}
+                    onCancel={() => void cancelOAuth()}
+                    submitting={oauthSubmitting}
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -415,17 +521,30 @@ export function ProviderSetupDialog({
               <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-5">
                 <div>
                   <p className="flex items-center gap-2 text-sm font-medium">
-                    <PlugZap className="size-4" /> Test your connection
+                    <PlugZap className="size-4" /> {claudeCli ? "Check your sign-in" : "Test your connection"}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    We’ll make a quick request to confirm that {selected.name} and your API key work.
+                    {claudeCli
+                      ? "Finish signing in in the private tab. When you are back here, select Check sign-in."
+                      : `We’ll make a quick request to confirm that ${selected.name} and your API key work.`}
                   </p>
                 </div>
+                {claudeCli ? (
+                  <ClaudeCliSignIn
+                    connectionId={connectionId}
+                    enrollment={claudeEnrollment}
+                    disabled={busy}
+                    create={claudeCliCreate}
+                    onCreated={() => undefined}
+                    initial={cliLaunch}
+                    clearInitial={() => setCliLaunch(undefined)}
+                  />
+                ) : null}
                 <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setStep(2)} disabled={busy}>Back</Button>
+                  {claudeCli ? null : <Button type="button" variant="ghost" onClick={() => setStep(2)} disabled={busy}>Back</Button>}
                   <Button type="button" onClick={() => void testConnection()} disabled={busy || !connectionId}>
                     {busy ? <LoaderCircle className="size-4 animate-spin" /> : <PlugZap className="size-4" />}
-                    Test it out
+                    {claudeCli ? "Check sign-in" : "Test it out"}
                   </Button>
                 </div>
               </div>
@@ -466,7 +585,7 @@ export function ProviderSetupDialog({
     return <div className="space-y-4">{body}</div>;
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-xl" onPointerDownOutside={(event) => event.preventDefault()}>
         {body}
       </DialogContent>

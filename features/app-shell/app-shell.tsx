@@ -86,6 +86,7 @@ import { PlanWorkspacePane } from "@/features/workspace/plan-workspace-pane";
 import { CanvasWorkspacePane } from "@/features/workspace/canvas-workspace-pane";
 import { ChatLogDialog } from "@/features/chat/session/chat-log-dialog";
 import { ShellProviderSetupDialog } from "@/features/settings/providers/shell-provider-setup-dialog";
+import { providerSetupState } from "@/features/settings/providers/provider-setup-state";
 import { ChatShareDialog } from "@/features/chat/session/chat-share-dialog";
 import { ChatForkDialog, useChatForkDialog } from "@/features/chat/transcript/chat-fork-dialog";
 import { TranscriptDetailDialogs } from "@/features/chat/transcript/transcript-detail-dialogs";
@@ -1772,11 +1773,12 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const transcriptPinned = !showScrollDown;
   const transcriptMessages = useMemo(() => visibleTranscriptMessages(projectedTranscript, transcriptPinned), [projectedTranscript, transcriptPinned]);
   const hiddenTranscriptCount = hiddenTranscriptMessageCount(projectedTranscript.length, transcriptMessages.length);
-  const hasConnectedProvider = Boolean(
-    status?.cursorSdkConfigured ||
-    status?.providers?.some((provider) => provider.enabled && provider.hasSecret),
-  );
+  const providerSetup = providerSetupState(status);
+  const hasConnectedProvider = providerSetup === "ready";
   const providerSetupRequired = modelsLoaded && status !== null && !hasConnectedProvider;
+  // A connection exists but is not verified yet (for example a Claude CLI sign-in still to be checked).
+  const providerSetupPending = providerSetupRequired && providerSetup === "pending";
+  const openProviderSettings = () => { setSettingsTab("models"); setSettingsSectionRequest("settings-providers"); openAccountPage("settings"); };
 
   const getComposerInputActions = () => createComposerInputActions({
     inputEpochRef, setInputState, previousComposerInputRef, draftInputRef, stateRef, inputUpdatedAtRef,
@@ -1949,6 +1951,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         pendingFiles,
         projectModelLock,
         providerSetupRequired,
+        providerSetupPending,
         queuedList,
         queuedMessages,
         referenceCategoriesVisible,
@@ -2026,6 +2029,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
         setModelSearch,
         setModelSearchOpen,
         setProviderSetupOpen,
+        openProviderSettings,
         setReferenceIndex,
         setReferenceMenu,
         setReferenceText,
@@ -2223,7 +2227,7 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
       setSettingsOpen, setSettingsTab, setSettingsSectionRequest, setSoundCuesEnabled, saveVoiceApiKey,
       updateVoiceInputSettings, updateBrowserSettings, updateCompressionSettings, toggleFavoriteModel,
       updateSubagentModelEnabled, updateSubagentModelId, updateSubagentModelParams, setFinishSound,
-      playFinishSound, loadMemories, setMemories, loadChats, loadChat, refreshPlanUsage, loadModels, loadModes,
+      playFinishSound, loadMemories, setMemories, loadChats, loadChat, refreshPlanUsage, loadModels, loadModes, refreshStatus,
     }}
   />;
   const browserPanel = <BrowserWorkspacePanel browserState={browserState} browserCommands={browserCommands} workspaceOpen={workspaceOpen} activeChatId={activeChatId} updateBrowserSettings={updateBrowserSettings} workspaceWidthInput={workspaceWidthInput} setWorkspaceWidthInput={setWorkspaceWidthInput} applyWorkspaceWidth={applyWorkspaceWidth} workspaceWidth={workspaceWidth} />;

@@ -4,9 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import {
   getOAuthFlow,
+  logOAuthEvent,
+  persistOAuthFlowResult,
+  registerActiveOAuthLogin,
+  releaseActiveOAuthLogin,
   updateOAuthFlow,
   waitForOAuthManualCode,
 } from "@/server/providers/oauth-flows";
+import { classifyOAuthFailure } from "@/server/providers/oauth-errors";
 import {
   getProviderConnectionSecret,
   updateProviderConnection,
@@ -334,6 +339,9 @@ export async function runOAuthFlow(input: {
 }) {
   const credential = getProviderConnectionSecret(input.connectionId, input.ownerId);
   if (!credential) throw new Error("OAuth connection not found.");
+  const startedAt = Date.now();
+  const trace = { flowId: input.flowId, ownerId: input.ownerId, providerKey: input.providerKey };
+  logOAuthEvent("info", "OAuth sign-in started", { ...trace, context: { deviceAuth: input.deviceAuth === true } });
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "ai-chat-oauth-"));
   const authFile = path.join(tempDir, "oauth.json");
   await writeFile(authFile, credential.secret || "{}\n", { encoding: "utf8", mode: 0o600 });
@@ -372,6 +380,9 @@ export async function runOAuthFlow(input: {
     },
   };
 
+  // The login library may hold a fixed callback port until this function ends; track it so a second
+  // person gets a clear message instead of a raw EADDRINUSE. Released in the finally below.
+  registerActiveOAuthLogin(input.flowId, input.ownerId, input.providerKey);
   try {
     const authData = input.providerKey === "antigravity"
       ? await (async () => {
@@ -426,24 +437,49 @@ export async function runOAuthFlow(input: {
       const savedConnection = getProviderConnectionSecret(input.connectionId, input.ownerId);
       if (savedConnection) await refreshProviderModels(savedConnection).catch(() => undefined);
     }
-    updateOAuthFlow(input.flowId, input.ownerId, {
+    const saved = await persistOAuthFlowResult(input.flowId, input.ownerId, {
       status: "completed",
       instructions: "OAuth connection completed.",
     });
+    if (!saved) throw new Error("database is locked");
+    logOAuthEvent("info", "OAuth sign-in completed", { ...trace, context: { durationMs: Date.now() - startedAt } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "OAuth login failed.";
-    updateOAuthFlow(input.flowId, input.ownerId, {
-      status: "error",
-      error: message.slice(0, 500),
-    });
-    const current = getProviderConnectionSecret(input.connectionId, input.ownerId);
-    if (current) {
-      updateProviderConnection(input.connectionId, input.ownerId, {
-        config: { ...current.config, pendingOAuthFlow: false },
-        enabled: current.enabled,
+    const failure = classifyOAuthFailure(error, input.providerKey);
+    let cancelled = failure.cause === "cancelled";
+    try {
+      cancelled ||= getOAuthFlow(input.flowId, input.ownerId)?.status === "cancelled";
+    } catch { /* a busy database cannot change the classification above */ }
+    if (cancelled) {
+      logOAuthEvent("info", "OAuth sign-in ended after cancellation", { ...trace, cause: "cancelled", context: { durationMs: Date.now() - startedAt } });
+    } else {
+      // Keep the real reason even when the database is busy: retry the write instead of replacing it.
+      const stored = await persistOAuthFlowResult(input.flowId, input.ownerId, { status: "error", error: failure.message });
+      logOAuthEvent(failure.cause === "timeout" || failure.cause === "port-in-use" ? "warn" : "error", "OAuth sign-in failed", {
+        ...trace,
+        cause: failure.cause,
+        context: {
+          durationMs: Date.now() - startedAt,
+          flowStateSaved: stored,
+          ...(failure.httpStatus ? { httpStatus: failure.httpStatus } : {}),
+        },
+      });
+    }
+    try {
+      const current = getProviderConnectionSecret(input.connectionId, input.ownerId);
+      if (current) {
+        updateProviderConnection(input.connectionId, input.ownerId, {
+          config: { ...current.config, pendingOAuthFlow: false },
+          enabled: current.enabled,
+        });
+      }
+    } catch (cleanup) {
+      logOAuthEvent("error", "OAuth sign-in cleanup failed", {
+        ...trace, cause: "cleanup-failed",
+        context: { detail: classifyOAuthFailure(cleanup, input.providerKey).cause },
       });
     }
   } finally {
+    releaseActiveOAuthLogin(input.flowId);
     await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

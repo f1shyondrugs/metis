@@ -57,6 +57,7 @@ type ChatComposerPanelProps = {
     pendingFiles: import("@/shared/contracts/chat-client").PendingFile[];
     projectModelLock: string | undefined;
     providerSetupRequired: boolean;
+    providerSetupPending: boolean;
     queuedList: import("react").JSX.Element;
     queuedMessages: import("@/shared/contracts/chat-client").QueuedMessage[];
     referenceCategoriesVisible: boolean;
@@ -134,6 +135,7 @@ type ChatComposerPanelProps = {
     setModelSearch: import("react").Dispatch<import("react").SetStateAction<string>>;
     setModelSearchOpen: import("react").Dispatch<import("react").SetStateAction<boolean>>;
     setProviderSetupOpen: import("react").Dispatch<import("react").SetStateAction<boolean>>;
+    openProviderSettings: () => void;
     setReferenceIndex: import("react").Dispatch<import("react").SetStateAction<number>>;
     setReferenceMenu: import("react").Dispatch<import("react").SetStateAction<import("@/shared/references/composer-references").ComposerMentionQuery | null>>;
     setReferenceText: import("react").Dispatch<import("react").SetStateAction<string>>;
@@ -201,6 +203,7 @@ export function ChatComposerPanel({ state, actions, refs }: ChatComposerPanelPro
     pendingFiles,
     projectModelLock,
     providerSetupRequired,
+    providerSetupPending,
     queuedList,
     queuedMessages,
     referenceCategoriesVisible,
@@ -278,6 +281,7 @@ export function ChatComposerPanel({ state, actions, refs }: ChatComposerPanelPro
     setModelSearch,
     setModelSearchOpen,
     setProviderSetupOpen,
+    openProviderSettings,
     setReferenceIndex,
     setReferenceMenu,
     setReferenceText,
@@ -316,7 +320,7 @@ export function ChatComposerPanel({ state, actions, refs }: ChatComposerPanelPro
   const composerCanExpand = (composerOverflowing || composerFullscreen) && (!voiceRecording || composerFullscreen) && !workspaceFullscreen;
   const activeComposerPickerClass = cn(composerPickerSurfaceClass, composerFullscreen && "bottom-3 mb-0");
   return providerSetupRequired ? (
-    <ProviderSetupPrompt onClick={() => setProviderSetupOpen(true)} />
+    <ProviderSetupPrompt pending={providerSetupPending} onClick={() => providerSetupPending ? openProviderSettings() : setProviderSetupOpen(true)} />
   ) : (
     <div className={cn("w-full space-y-2", composerFullscreen && "flex min-h-0 flex-1 flex-col overflow-hidden")}>
       {queuedMessages.length > 0 && <QueuedMessagesDisclosure key={activeChatId ?? "draft"} count={queuedMessages.length}>{queuedList}</QueuedMessagesDisclosure>}

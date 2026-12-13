@@ -23,6 +23,24 @@ browser on the server. Metis relays the official login terminal, without saving
 terminal input or output. The original CLI performs the authorization and keeps
 its credentials in the selected connection's private profile.
 
+## Experimental OAuth from another computer
+
+Prefer **Claude Code CLI**. If you choose **OAuth (experimental)** and your browser runs on a different
+computer than the Metis server, the sign-in works in three steps:
+
+1. Choose **Open sign-in page** and log in with Claude.
+2. Your browser may then show a page that cannot be reached, such as "localhost refused to connect". That is
+   expected: the return address points at the Metis server, not at your computer.
+3. Copy the **full address** from the address bar (it starts with `http://localhost`) and paste it into the
+   field in Metis, then choose **Submit**. You have 5 minutes; after that the sign-in ends with a clear message.
+
+The sign-in uses one fixed callback port on the Metis server, so only one person can be signing in with Claude
+OAuth at a time. A second person gets "Someone else is signing in … Try again in about N minutes". You can end your own
+attempt with **Cancel sign-in** (closing the dialog does the same) and the port is free again within a second.
+Starting a new sign-in replaces your own earlier attempt. Operators can follow each attempt in **Settings →
+Application logs** (entries named `OAuth sign-in started`, `completed`, `failed`, `cancelled`, with a cause such
+as `timeout` or `port-in-use`; pasted addresses and codes are never logged).
+
 ## Models shown for an official CLI connection
 
 After verification, the picker requests the model choices from the CLI in that

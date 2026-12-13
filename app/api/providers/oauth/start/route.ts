@@ -1,5 +1,5 @@
 import { getAuthenticatedUserId, isAuthenticated } from "@/server/auth/auth";
-import { createOAuthFlow, updateOAuthFlow } from "@/server/providers/oauth-flows";
+import { createOAuthFlow, reserveOAuthLogin, updateOAuthFlow } from "@/server/providers/oauth-flows";
 import { getProviderConnection, upsertProviderConnection } from "@/server/providers/provider-connections";
 import { runOAuthFlow } from "@/server/providers/oauth";
 
@@ -24,6 +24,16 @@ export async function POST(req: Request) {
   if (id && (!existing || existing.providerKey !== providerKey || existing.authType !== "oauth")) {
     return Response.json({ error: "OAuth connection not found." }, { status: 404 });
   }
+  // Providers with a fixed callback port serve one sign-in at a time. Refuse early and clearly, before a
+  // half-finished connection is created, and let people replace their own earlier attempt.
+  const reservation = reserveOAuthLogin(providerKey, ownerId);
+  if (!reservation.ok) {
+    return Response.json(
+      { error: reservation.message, retryAfterSeconds: reservation.retryAfterSeconds },
+      { status: 409, headers: { "Retry-After": String(reservation.retryAfterSeconds) } },
+    );
+  }
+  if (reservation.waitMs > 0) await new Promise((resolve) => setTimeout(resolve, reservation.waitMs));
   const slug = existing?.slug || (typeof body.slug === "string" ? body.slug.trim() : `${providerKey}-oauth`);
   const label = typeof body.label === "string" ? body.label.trim() : `${providerKey} OAuth`;
   const config =
@@ -53,10 +63,13 @@ export async function POST(req: Request) {
       providerKey: providerKey as "codex" | "claude-code" | "antigravity",
       deviceAuth: providerKey === "codex",
     }).catch((error) => {
-      updateOAuthFlow(flow.id, ownerId, {
-        status: "error",
-        error: error instanceof Error ? error.message : "OAuth login failed.",
-      });
+      // runOAuthFlow reports its own failures; this only guards an unexpected escape without hiding the cause.
+      try {
+        updateOAuthFlow(flow.id, ownerId, {
+          status: "error",
+          error: error instanceof Error ? error.message.slice(0, 300) : "OAuth login failed.",
+        });
+      } catch { /* the flow row stays as it is; the client times out with its own message */ }
     });
     return Response.json({ flow }, { status: 202 });
   } catch (error) {

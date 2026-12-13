@@ -18,6 +18,7 @@ export type StatusPayload = {
     label: string;
     enabled: boolean;
     hasSecret: boolean;
+    lastCheckedAt?: string;
     lastError?: string;
   }>;
 };

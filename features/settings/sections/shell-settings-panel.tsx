@@ -55,6 +55,7 @@ type ShellSettingsPanelProps = {
     refreshPlanUsage: (force?: boolean) => Promise<void>;
     loadModels: () => Promise<void>;
     loadModes: () => Promise<void>;
+    refreshStatus?: () => Promise<void>;
   };
 };
 
@@ -71,7 +72,7 @@ export function ShellSettingsPanel({ state, actions }: ShellSettingsPanelProps) 
     setSettingsOpen, setSettingsTab, setSettingsSectionRequest, setSoundCuesEnabled, saveVoiceApiKey,
     updateVoiceInputSettings, updateBrowserSettings, updateCompressionSettings, toggleFavoriteModel,
     updateSubagentModelEnabled, updateSubagentModelId, updateSubagentModelParams, setFinishSound,
-    playFinishSound, loadMemories, setMemories, loadChats, loadChat, refreshPlanUsage, loadModels, loadModes,
+    playFinishSound, loadMemories, setMemories, loadChats, loadChat, refreshPlanUsage, loadModels, loadModes, refreshStatus,
   } = actions;
   return (
 settingsOpen ? (
@@ -126,7 +127,7 @@ settingsOpen ? (
         onTranscriptImported={id => { setSettingsOpen(false); void loadChats(); void loadChat(id); }}
         usageSnapshot={planUsageSnapshot}
         onRefreshUsage={() => refreshPlanUsage(true)}
-        onModelsChanged={() => void loadModels()}
+        onModelsChanged={() => { void loadModels(); void refreshStatus?.(); }}
         onModesChanged={() => void loadModes()}
         isHostAdmin={Boolean(status?.isHostAdmin)}
       />
