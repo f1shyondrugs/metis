@@ -40,11 +40,26 @@ test("thinking and Fast come from the selected model options and are empty when 
   assert.deepEqual(modelPresenceOptions(model, [{ id: "effort", value: "none" }, { id: "speed", value: "standard" }]), { thinking: "", fast: false });
 });
 
+test("a chat report carries model, thinking level and Fast, and names nothing until the model is known", async () => {
+  const { discordPresenceContext } = await import("../features/devices/use-discord-presence");
+  const model = {
+    id: "claude-code:opus", providerId: "claude-code", displayName: "Claude Opus",
+    parameters: [
+      { id: "effort", displayName: "Thinking", values: [{ value: "high", displayName: "High" }] },
+      { id: "fast", displayName: "Fast", values: [{ value: "false", displayName: "Off" }, { value: "true", displayName: "On" }] },
+    ],
+  } as unknown as ModelInfo;
+  assert.deepEqual(discordPresenceContext("chat", model, [{ id: "effort", value: "high" }, { id: "fast", value: "true" }]),
+    { view: "chat", provider: "claude-code", model: "Claude Opus", thinking: "High", fast: true });
+  assert.deepEqual(discordPresenceContext("chat", undefined, [{ id: "fast", value: "true" }]),
+    { view: "chat", provider: "", model: "", thinking: "", fast: false });
+});
+
 test("presence images exist for every section and provider the desktop app can name", () => {
   for (const name of ["logo",
     ...["chat", "notes", "calendar", "automations", "project", "assistant", "background", "sleep"].map(item => `section-${item}`),
     ...["anthropic", "gemini", "antigravity", "cursor", "openrouter", "ollama", "xai", "openai", "codex", "google-cloud", "grok"].map(item => `provider-${item}`)]) {
-    assert.ok(existsSync(path.join(process.cwd(), "public/discord", `${name}.png`)), name);
+    assert.ok(existsSync(path.join(process.cwd(), "public/discord/v2", `${name}.png`)), name);
   }
 });
 

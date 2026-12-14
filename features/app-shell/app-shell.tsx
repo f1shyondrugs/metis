@@ -16,6 +16,7 @@ import { notifyClientError } from "@/features/app-shell/client-error-notificatio
 import { useNotificationInbox } from "@/features/account/use-notification-inbox";
 import { DesktopFileDrop } from "@/features/devices/desktop-file-drop";
 import { useDiscordPresence } from "@/features/devices/use-discord-presence";
+import { modelForSelection } from "@/shared/model-picker/model-selection";
 import { SignInScreen } from "@/features/auth/sign-in-screen";
 import { AccountMenu, useAccountProfile } from "@/features/account/account-menu";
 
@@ -1724,7 +1725,8 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   useDiscordPresence({
     owner: authenticatedOwner,
     view: calendarOpen ? "calendar" : notesOpen ? "notes" : automationsOpen ? "automations" : projectHomeId ? "project" : "chat",
-    model: selectedModel, modelParams,
+    // Not `selectedModel`: its placeholder would be shown as "Using Select a model".
+    model: modelForSelection(models, modelId), modelParams,
     onOpenSettings: () => { setSettingsTab("general"); setSettingsSectionRequest("settings-discord"); openAccountPage("settings"); },
   });
 

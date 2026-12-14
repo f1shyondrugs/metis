@@ -65,10 +65,10 @@ function Preview({ snapshot, now }: { snapshot: DiscordPresenceSnapshot; now: nu
       <div className="flex items-start gap-3">
         <div className="relative size-16 shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/discord/${card.largeImage}.png`} alt="Metis" title={card.largeText} className="size-16 rounded-lg" />
+          <img src={`/discord/v2/${card.largeImage}.png`} alt="Metis" title={card.largeText} className="size-16 rounded-lg" />
           {card.smallImage ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/discord/${card.smallImage}.png`} alt={card.smallText} title={card.smallText} className="absolute -bottom-1 -right-1 size-6 rounded-full border-2 border-background" />
+            <img src={`/discord/v2/${card.smallImage}.png`} alt={card.smallText} title={card.smallText} className="absolute -bottom-1 -right-1 size-6 rounded-full border-2 border-background" />
           ) : null}
         </div>
         <div className="min-w-0 text-xs leading-5">
