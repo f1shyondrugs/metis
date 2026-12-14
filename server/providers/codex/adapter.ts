@@ -8,6 +8,7 @@ import { providerErrorWithCause } from "@/server/providers/provider-rate-limit";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { CodexOptions } from "@openai/codex-sdk";
+import { attachCodexGeneratedImages } from "./generated-images";
 import { loadManagedProviderSdk } from "../managed-cli";
 import { config } from "@/server/runtime/config";
 import { createCodexHome } from "@/server/providers/codex/home";
@@ -65,7 +66,12 @@ export function codexGatewayMcpConfig(mcp: { type: string; url?: string; command
   };
 }
 
-export function codexMcpOnlyConfig() {
+/**
+ * Metis keeps Codex's own tools off and exposes its gateway over MCP. Image generation is the one built-in
+ * tool that stays available for ChatGPT-login connections: it runs on the account's Codex limits and the
+ * adapter attaches its output files to the chat. API-key connections keep it off.
+ */
+export function codexMcpOnlyConfig(options: { imageGeneration?: boolean } = {}) {
   return {
     features: {
       shell_tool: false,
@@ -78,7 +84,7 @@ export function codexMcpOnlyConfig() {
       multi_agent: false,
       goals: false,
       hooks: false,
-      image_generation: false,
+      image_generation: options.imageGeneration === true,
       in_app_browser: false,
       plugins: false,
       skill_mcp_dependency_install: false,
@@ -253,6 +259,8 @@ async function runCodex(context: ProviderContext): Promise<ProviderResult> {
       : undefined;
   let instructionsFile: string | undefined;
   let imageInput: ReturnType<typeof prepareCodexInput> | undefined;
+  // Set once the turn starts; read in finally to collect images the turn generated.
+  let generatedImageScan: { sinceMs: number; threadId: () => string | undefined } | undefined;
   try {
     const agentCwd = getUserAgentCwd(context.job.userId);
     const nativeMcp=getMcpServers(providerMcpContext(context));assertNativeMcpServers(nativeMcp);
@@ -270,13 +278,16 @@ async function runCodex(context: ProviderContext): Promise<ProviderResult> {
     const selectedModel = providerModelsForConnection(context.connection).find(model => model.id === context.modelId);
     const promptParts = buildProviderPromptParts({ job: context.job, toolNames: ["metis_ai"], nativeTools: true });
     instructionsFile = createCodexInstructionFile(promptParts.instructions, codexHome?.home);
+    // A CODEX_HOME exists exactly for ChatGPT-login connections (oauth/account), and only there can the
+    // adapter find and attach the generated files.
+    const modeConfig = codexMcpOnlyConfig({ imageGeneration: Boolean(codexHome) });
     const codexConfig: NonNullable<CodexOptions["config"]> = {
       model_instructions_file: instructionsFile,
       ...codexContextConfig(selectedModel, modelParams),
       ...(codexHome ? { cli_auth_credentials_store: "file" } : {}),
       ...(serviceTier ? { service_tier: serviceTier } : {}),
-      ...codexMcpOnlyConfig(),
-      ...(serviceTier === "fast" ? { features: { ...codexMcpOnlyConfig().features, fast_mode: true } } : {}),
+      ...modeConfig,
+      ...(serviceTier === "fast" ? { features: { ...modeConfig.features, fast_mode: true } } : {}),
       mcp_servers: { metis_ai: codexMcp },
     };
     const isolated=codexNativeExecutable(codexCliExecutable(),env);
@@ -320,6 +331,7 @@ async function runCodex(context: ProviderContext): Promise<ProviderResult> {
       ? (codexHome ? readCodexThreadUsage(codexHome.home, previousId) : undefined) || sessionBinding?.lastUsageTotals
       : undefined;
     const turnStartedAt = Date.now();
+    generatedImageScan = { sinceMs: turnStartedAt, threadId: () => thread.id ?? undefined };
     const prompt = [
       promptParts.context,
       previousId
@@ -421,6 +433,17 @@ async function runCodex(context: ProviderContext): Promise<ProviderResult> {
   } finally {
     imageInput?.dispose();
     if (instructionsFile) await rm(instructionsFile, { force: true }).catch(() => undefined);
+    // Before the home is removed: a cancelled run publishes nothing, a failed one still keeps what was paid for.
+    if (codexHome && generatedImageScan && !context.signal.aborted) {
+      await attachCodexGeneratedImages({
+        home: codexHome.home,
+        sinceMs: generatedImageScan.sinceMs,
+        threadId: generatedImageScan.threadId(),
+        chatId: context.chat.id,
+        jobId: context.job.id,
+        ownerId: context.job.userId,
+      });
+    }
     if (codexHome) {
       await persistCodexOAuthHome(context, codexHome);
       if (codexHome.temporary) {
