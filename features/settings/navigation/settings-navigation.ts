@@ -1,4 +1,4 @@
-export type SettingsSection = { id: string; label: string; keywords?: string; parentSectionId?: string };
+export type SettingsSection = { id: string; label: string; keywords?: string; parentSectionId?: string; desktopOnly?: boolean };
 export const SETTINGS_SECTIONS: Record<string, SettingsSection[]> = {
   security: [
     { id: "settings-passkeys", label: "Passkeys", keywords: "passkey webauthn sign in login fingerprint biometrics security key pin passschlussel passschlüssel fingerabdruck sicherheitsschlüssel" },
@@ -13,6 +13,7 @@ export const SETTINGS_SECTIONS: Record<string, SettingsSection[]> = {
     { id: "settings-browser", label: "Browser", keywords: "realtime preview stream fps viewport width height echtzeit breite hohe höhe" },
     { id: "settings-browser-storage", label: "Browser storage", parentSectionId: "settings-browser", keywords: "cookies persistent website sessions localstorage sessionstorage speicher sitzungen" },
     { id: "settings-application-logs", label: "Application logs", keywords: "diagnostics frontend browser API worker runtime errors remote audit protokolle diagnose" },
+    { id: "settings-discord", label: "Discord", keywords: "discord rich presence status activity", desktopOnly: true },
     { id: "settings-links", label: "Website, GitHub & desktop download", keywords: "links website github source code webseite quellcode desktop app installer download herunterladen" },
   ],
   models: [
@@ -59,13 +60,14 @@ export function visibleSettingsTabs(isHostAdmin: boolean) {
   return SETTINGS_TABS.filter(tab => isHostAdmin || tab.value !== "admin");
 }
 
-export function visibleSettingsSections(tab: string, isHostAdmin: boolean) {
+/** `desktop` adds the pages that only work inside the desktop app. */
+export function visibleSettingsSections(tab: string, isHostAdmin: boolean, desktop = false) {
   if (tab === "admin" && !isHostAdmin) return [];
-  return SETTINGS_SECTIONS[tab] || [];
+  return (SETTINGS_SECTIONS[tab] || []).filter(item => desktop || !item.desktopOnly);
 }
 
-export function settingsOverviewSections(tab: string, isHostAdmin: boolean) {
-  return visibleSettingsSections(tab, isHostAdmin).filter(item => !item.parentSectionId);
+export function settingsOverviewSections(tab: string, isHostAdmin: boolean, desktop = false) {
+  return visibleSettingsSections(tab, isHostAdmin, desktop).filter(item => !item.parentSectionId);
 }
 
 export type SettingsSearchEntry = {
@@ -77,12 +79,12 @@ export type SettingsSearchEntry = {
   sectionId?: string;
 };
 
-export function settingsSearchEntries(isHostAdmin: boolean): SettingsSearchEntry[] {
+export function settingsSearchEntries(isHostAdmin: boolean, desktop = false): SettingsSearchEntry[] {
   return visibleSettingsTabs(isHostAdmin).flatMap(tab => {
     const category = tab.label;
     return [
       { id: tab.value, tab: tab.value, label: category, category: "Settings", keywords: "keywords" in tab ? tab.keywords : undefined },
-      ...visibleSettingsSections(tab.value, isHostAdmin).map(item => ({
+      ...visibleSettingsSections(tab.value, isHostAdmin, desktop).map(item => ({
         id: item.id, tab: tab.value, sectionId: item.id, label: item.label, category, keywords: item.keywords,
       })),
     ];

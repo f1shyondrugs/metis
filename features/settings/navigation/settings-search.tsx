@@ -6,19 +6,21 @@ import {Input} from "@/shared/ui/input";
 import {Popover, PopoverAnchor, PopoverContent} from "@/shared/ui/popover";
 import {searchSettings, settingsSearchEntries, type SettingsSearchEntry} from "@/features/settings/navigation/settings-navigation";
 import {cn} from "@/shared/ui/utils";
+import {useDiscordAvailable} from "@/features/devices/desktop-bridge";
 
 export function SettingsSearch({isHostAdmin, mobile = false, onSelect}: {
   isHostAdmin: boolean;
   mobile?: boolean;
   onSelect: (entry: SettingsSearchEntry) => void;
 }) {
+  const discordAvailable = useDiscordAvailable();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const entries = useMemo(() => settingsSearchEntries(isHostAdmin).map(entry =>
-    mobile && entry.sectionId === "settings-links" ? {...entry, category: "Settings"} : entry), [isHostAdmin, mobile]);
+  const entries = useMemo(() => settingsSearchEntries(isHostAdmin, discordAvailable).map(entry =>
+    mobile && entry.sectionId === "settings-links" ? {...entry, category: "Settings"} : entry), [isHostAdmin, mobile, discordAvailable]);
   const results = useMemo(() => searchSettings(entries, query), [entries, query]);
   const showingResults = open && Boolean(query.trim());
   const activeResult = results[activeIndex];

@@ -29,6 +29,7 @@ export type SettingsPaneId =
   | "agent-settings"
   | "dictionary"
   | "application-logs"
+  | "discord"
   | "attachments"
   | "subagent-model"
   | "compression"
@@ -57,6 +58,7 @@ export const SETTINGS_SECTION_TO_PANE: Partial<Record<string, Exclude<SettingsPa
   "settings-agent-runtime": "agent-settings",
   "settings-dictionary": "dictionary",
   "settings-application-logs": "application-logs",
+  "settings-discord": "discord",
   "settings-attachments": "attachments",
   "settings-subagent-model": "subagent-model",
   "settings-token-compression": "compression",

@@ -22,6 +22,26 @@ function displayLabel(param: ModelParameter, value: string): string {
   return (match?.displayName || value).replace(/\u200b/g, "").trim();
 }
 
+/** The thinking level and Fast mode of the current selection, only when they are active. */
+export function modelPresenceOptions(
+  model: ModelInfo,
+  params: ModelParamSelection[],
+): { thinking: string; fast: boolean } {
+  const effort =
+    paramSelection(model, params, "effort") ||
+    paramSelection(model, params, "reasoning");
+  let thinking = "";
+  if (effort && effort.value !== "false" && effort.value !== "none") {
+    thinking = effort.value === "true" ? "Thinking" : displayLabel(effort.param, effort.value);
+    // Providers that only report raw levels ("high") still read as a label.
+    if (thinking === effort.value) thinking = thinking.charAt(0).toUpperCase() + thinking.slice(1);
+  }
+  const fast =
+    paramSelection(model, params, "speed")?.value === "fast" ||
+    paramSelection(model, params, "fast")?.value === "true";
+  return { thinking, fast };
+}
+
 /**
  * Secondary attrs after the model name:
  * `<context> <effort|reasoning> <Fast if on>`

@@ -15,7 +15,7 @@ import { NamedVaultEntriesPanel } from "@/features/settings/sections/named-vault
 import { PasskeySettings } from "@/features/settings/sections/passkey-settings";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, Bell, Brain, BookOpen, Check, ChevronDown, FileUp, Gauge, Paperclip, Download, Globe2, KeyRound, Link2, ListFilter, Mic, Monitor, MoreHorizontal, Palette, Puzzle, Plus, RefreshCw, Server, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Activity, Archive, ArchiveRestore, ArrowLeft, Bell, Brain, BookOpen, Check, ChevronDown, FileUp, Gauge, Paperclip, Download, Globe2, KeyRound, Link2, ListFilter, Mic, Monitor, MoreHorizontal, Palette, Puzzle, Plus, RefreshCw, Server, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Apple as AppleLogo, Microsoft as MicrosoftLogo } from "@lobehub/icons";
 import { Badge } from "@/shared/ui/badge";
@@ -58,6 +58,8 @@ import { RemoteNotificationSettings, RemoteDeviceNotificationSwitch } from "@/fe
 import { useNotificationSettings } from "@/features/account/use-notification-settings";
 import { AgentRuntimeSettings } from "@/features/settings/sections/agent-runtime-settings";
 import { AttachmentSettings } from "@/features/settings/sections/attachment-settings";
+import { DiscordSettings } from "@/features/settings/sections/discord-settings";
+import { useDiscordAvailable } from "@/features/devices/desktop-bridge";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
 import { AdminUsersPanel } from "@/features/settings/sections/admin-users-panel";
 import { PlanUsagePanel } from "@/features/chat/composer/quota-gauges";
@@ -206,6 +208,7 @@ export function SettingsPanel({
   isHostAdmin = false,
 }: Props) {
   const appearance = useAppearance();
+  const discordAvailable = useDiscordAvailable();
   const publicBaseUrl = usePublicBaseUrl();
   const { draft, setDraft, busy, deletingMemoryIds, addMemory, removeMemory } =
     useSettingsMemories({ onMemoriesChanged, onMemoryDeleted });
@@ -550,7 +553,7 @@ export function SettingsPanel({
            {label}
            </TabsTrigger>
            {expanded
-           ? settingsOverviewSections(tab.value, isHostAdmin).map((item) => (
+           ? settingsOverviewSections(tab.value, isHostAdmin, discordAvailable).map((item) => (
            <button
             key={item.id}
             type="button"
@@ -792,6 +795,10 @@ export function SettingsPanel({
  ) : settingsPane === "application-logs" ? (
  <SettingsFeaturePane backLabel="General" title="Application logs" slot="application-logs" onBack={() => backToSettings("settings-application-logs")}>
    {open ? <SettingsApplicationLogs key={String(isHostAdmin)} isHostAdmin={isHostAdmin} /> : null}
+ </SettingsFeaturePane>
+ ) : settingsPane === "discord" ? (
+ <SettingsFeaturePane backLabel="General" title="Discord" description="Show what you are doing in Metis as your Discord status." slot="discord-settings" onBack={() => backToSettings("settings-discord")}>
+   {open ? <DiscordSettings /> : null}
  </SettingsFeaturePane>
  ) : settingsPane === "attachments" ? (
  <SettingsFeaturePane backLabel="General" title="Attachments" slot="attachment-settings" onBack={() => backToSettings("settings-attachments")}>
@@ -1383,6 +1390,7 @@ export function SettingsPanel({
   <SettingsTile id="settings-voice-input" title="Voice & dictionary" meta={voiceInputEnabled ? `On · ${voiceModelId || "Transcription settings"}` : "Voice input off"} icon={Mic} onOpen={() => openSettingsPane("voice")} />
   <SettingsTile id="settings-browser" title="Browser" meta={browserEnabled ? `On · ${browserViewportWidth} × ${browserViewportHeight}` : "Browser workspace off"} icon={Globe2} onOpen={() => openSettingsPane("browser")} />
   <SettingsTile id="settings-application-logs" title="Application logs" meta="View recent errors, warnings, and info" icon={ListFilter} onOpen={() => openSettingsPane("application-logs")} />
+  {discordAvailable ? <SettingsTile id="settings-discord" title="Discord" meta="Rich Presence status" icon={Activity} onOpen={() => openSettingsPane("discord")} /> : null}
   {!mobile ? <SettingsExternalLinks /> : null}
  </SettingsOverview>
 </TabsContent>

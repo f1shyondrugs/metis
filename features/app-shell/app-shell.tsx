@@ -15,6 +15,7 @@ import { useNotesSpellcheck } from "@/shared/editor/spellcheck-menu";
 import { notifyClientError } from "@/features/app-shell/client-error-notifications";
 import { useNotificationInbox } from "@/features/account/use-notification-inbox";
 import { DesktopFileDrop } from "@/features/devices/desktop-file-drop";
+import { useDiscordPresence } from "@/features/devices/use-discord-presence";
 import { SignInScreen } from "@/features/auth/sign-in-screen";
 import { AccountMenu, useAccountProfile } from "@/features/account/account-menu";
 
@@ -1719,6 +1720,13 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
   const projectModelLock = projectModel ? projectModelLockMessage(modeProject?.name || "this project") : undefined;
  const activeProjectId = projectHomeId || chats.find(chat => chat.id === activeChatId)?.projectId || draftProjectId || null;
  const isAgentChat = !notesOpen && !automationsOpen && !projectHomeId && Boolean(activeChatId && sidebarProjects.find(project => project.id === activeProjectId)?.mode === "agents");
+
+  useDiscordPresence({
+    owner: authenticatedOwner,
+    view: calendarOpen ? "calendar" : notesOpen ? "notes" : automationsOpen ? "automations" : projectHomeId ? "project" : "chat",
+    model: selectedModel, modelParams,
+    onOpenSettings: () => { setSettingsTab("general"); setSettingsSectionRequest("settings-discord"); openAccountPage("settings"); },
+  });
 
   const workspaceCommandTabs = WORKSPACE_COMMAND_TABS.filter(tab => (tab.id !== "browser" || browserEnabled) && (tab.id !== "team" || isAgentChat));
   const modelOptionLock = projectModelLock || (chatModelChain.chain ? "Model options are set in Settings → Models → Model Chains." : undefined);
