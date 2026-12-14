@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { desktopBridge } from "@/features/devices/desktop-bridge";
 import type { DiscordPresenceContext, DiscordPresenceView } from "@/shared/domain/devices/discord-presence";
 import { modelPresenceOptions } from "@/shared/model-picker/model-label";
@@ -14,7 +14,7 @@ export function discordPresenceContext(view: DiscordPresenceView, model: ModelIn
 }
 
 /** Sends the current token totals and running agent count to the desktop app. */
-export async function reportDiscordStats(signal?: AbortSignal) {
+async function reportDiscordStats(signal?: AbortSignal) {
   const bridge = desktopBridge();
   if (!bridge?.setPresence) return;
   const todayStart = new Date().setHours(0, 0, 0, 0);
@@ -23,12 +23,11 @@ export async function reportDiscordStats(signal?: AbortSignal) {
 }
 
 /** Reports what is open to the desktop app. Does nothing in a browser or an older desktop app. */
-export function useDiscordPresence({ owner, view, model, modelParams, onOpenSettings }: {
+export function useDiscordPresence({ owner, view, model, modelParams }: {
   owner: string | undefined;
   view: DiscordPresenceView;
   model: ModelInfo | undefined;
   modelParams: ModelParamSelection[];
-  onOpenSettings: () => void;
 }) {
   const { provider, model: name, thinking, fast } = discordPresenceContext(view, model, modelParams);
 
@@ -50,12 +49,5 @@ export function useDiscordPresence({ owner, view, model, modelParams, onOpenSett
     run();
     const timer = window.setInterval(run, STATS_MS);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [owner]);
-
-  const openSettings = useRef(onOpenSettings);
-  useEffect(() => { openSettings.current = onOpenSettings; });
-  useEffect(() => {
-    if (!owner) return;
-    return desktopBridge()?.onOpenDiscordSettings?.(() => openSettings.current());
   }, [owner]);
 }

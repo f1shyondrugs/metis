@@ -1727,7 +1727,6 @@ export default function AppShell({ defaultCwd }: { defaultCwd: string }) {
     view: calendarOpen ? "calendar" : notesOpen ? "notes" : automationsOpen ? "automations" : projectHomeId ? "project" : "chat",
     // Not `selectedModel`: its placeholder would be shown as "Using Select a model".
     model: modelForSelection(models, modelId), modelParams,
-    onOpenSettings: () => { setSettingsTab("general"); setSettingsSectionRequest("settings-discord"); openAccountPage("settings"); },
   });
 
   const workspaceCommandTabs = WORKSPACE_COMMAND_TABS.filter(tab => (tab.id !== "browser" || browserEnabled) && (tab.id !== "team" || isAgentChat));

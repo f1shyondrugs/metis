@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { DesktopShortcuts } from "@/shared/domain/devices/desktop-assistant";
-import type { DiscordPresenceReport, DiscordPresenceSettings, DiscordPresenceSnapshot } from "@/shared/domain/devices/discord-presence";
+import type { DiscordPresenceReport, DiscordPresenceSnapshot } from "@/shared/domain/devices/discord-presence";
 
 export const DESKTOP_APP_DOWNLOAD_URL = "https://github.com/f1shyondrugs/Metis-Apps/releases/latest";
 
@@ -28,8 +28,7 @@ export type DesktopBridge = {
   setShortcutCapture?: (active:boolean) => Promise<void>;
   setPresence?: (value:DiscordPresenceReport) => Promise<void>;
   discordSettings?: () => Promise<DiscordPresenceSnapshot | null>;
-  setDiscordSettings?: (value:Partial<DiscordPresenceSettings>) => Promise<DiscordPresenceSnapshot | null>;
-  onOpenDiscordSettings?: (callback:() => void) => (()=>void);
+  openDiscordSettings?: () => Promise<void>;
 };
 export function desktopBridge(): DesktopBridge | undefined {
   if (typeof window === "undefined") return undefined;
@@ -39,7 +38,7 @@ export function desktopBridge(): DesktopBridge | undefined {
 /** True only in a desktop app new enough to offer Discord Rich Presence. */
 export function useDiscordAvailable() {
   const [available, setAvailable] = useState(false);
-  useEffect(() => { setAvailable(Boolean(desktopBridge()?.discordSettings)); }, []);
+  useEffect(() => { setAvailable(Boolean(desktopBridge()?.openDiscordSettings)); }, []);
   return available;
 }
 
