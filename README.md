@@ -141,12 +141,6 @@ The author and contributors take **no responsibility or liability** for:
 
 You are responsible for your own deployment, backups, credentials and compliance with applicable laws and provider terms. See the [MIT License](./LICENSE) for the full warranty disclaimer and limitation of liability.
 
-<p align="center">
-  <a href="https://blog.codinghorror.com/the-works-on-my-machine-certification-program/">
-    <img src="./public/works-on-my-machine.png" alt="Official Works On My Machine Certification Badge" width="280">
-  </a>
-</p>
-
 ## License
 
-Metis is released under the [MIT License](./LICENSE). Its free too
+Metis is released under the [MIT License](./LICENSE).
